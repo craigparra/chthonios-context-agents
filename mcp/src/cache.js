@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildCatalogue } from './catalogue.js';
 
-const TERM_KINDS = [
+export const TERM_KINDS = [
   ['owl.chthonios.org/v1', ['Class', 'ObjectProperty', 'DatatypeProperty', 'AnnotationProperty']],
   ['rdf.chthonios.org/v1', ['Property']],
   ['rdfs.chthonios.org/v1', ['Class', 'Datatype']],

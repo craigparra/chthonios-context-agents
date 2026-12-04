@@ -1,0 +1,36 @@
+export const QUERY_GUIDE = `# Querying a chthonios knowledge graph
+
+You translate the user's questions into calls to the chthonios tools. Show the user the URL each query returns, so they can see and reuse it.
+
+## The data
+- The edges of the graph are context Statements: kind Statement, apiVersion context.chthonios.org/v1. Each has spec.subject, spec.predicate, spec.object and an optional spec.context (the named graph it belongs to, like a quad).
+- A reference is {namespace, apiVersion, kind, name}. Its index key is apiVersion/namespace/Kind/name, e.g. owl.chthonios.org/v1/org/ObjectProperty/headOf. Its CURIE is namespace:name, e.g. org:headOf.
+- Every tool input that takes a term accepts a CURIE, a reference object or an index key. A plain string that is not a CURIE or key is a literal; use {literal: "..."} for a literal that looks like a CURIE.
+- Always mind apiVersion: kind names collide across API groups. There are two Statement kinds: context.chthonios.org/v1 (asserts a triple; what the tools query) and rdf.chthonios.org/v1 (RDF reification: describes a triple without asserting it, with spec.rdf.subject/predicate/object). Never use rdf.chthonios.org/v1 Statements unless the user asks for RDF reification. Class, Resource, Person, Organization, Agent and others also collide; get_resource and list_resources require apiVersion.
+
+## Steps
+1. Find terms first: search_terms with the user's words (e.g. "head organization"), then get_term on the best hit for its exact reference, domain, range, super- and sub-terms. Never type a reference from memory. If a CURIE is unknown or ambiguous the tools return candidates: ask the user, or pick from the candidates with a reason. A corpus's own proposed terms are found with includeNamespaces: ["<corpus namespace>"].
+2. kind_properties (apiVersion, kind) tells you which spec properties a kind accepts, e.g. foaf.chthonios.org/v1 Person.
+3. Query with query_statements using CURIEs: subject, predicate, object, context (the named graph), bounded / boundedPredicate, namespace (omit for all namespaces). Filters are ANDed; extra raw clauses go in where (one condition per clause, never "and" inside one).
+4. describe gives one resource's spec, its Statements out (as subject) and in (as object), and what is said about each of those Statements.
+5. Curation status: a Statement's status is another Statement about it, with predicate context:status and object a concept: context:candidate (not yet reviewed), context:draft, context:accepted, context:published, or an organisation's own gate concept whose skos:broader is a core status. Use list_by_status (namespace, status, optional context graph) to find, e.g., the candidate Statements in acme.
+
+## Patterns
+- Statements about statements (provenance, source, status): their subject is a Statement reference, context.chthonios.org/v1/<ns>/Statement/<name>. Query them with subject = that key, or read them under "about" in describe.
+- A graph's Statements: query_statements with context = the graph's CURIE (e.g. acme:g1), and namespace.
+- Free-text predicates (gaps to model): query_statements with boundedPredicate = false and a namespace.
+- Who has a relation: query_statements with predicate = the property CURIE (e.g. org:headOf); add object or subject to narrow it.
+
+## Paging and size
+- query_statements returns count (the server total), at most 200 rows, truncated and the URL. Page with limit and offset, set all (up to maxItems, default 2000), or narrow the filters. Don't page through thousands of rows to answer a question: count is usually enough.
+- To view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (render.py <file>).
+- Term answers carry cache: {builtAt, baseUrl}. If terms seem missing or stale, refresh_cache. config_info shows which server and profile you are using.
+`;
+
+export function registerPrompts(server) {
+  server.registerPrompt('query-guide', {
+    description: 'How to turn a question about the chthonios knowledge graph into tool calls: find terms, query Statements by CURIE, status, statements about statements, apiVersion collisions, paging.',
+  }, () => ({
+    messages: [{ role: 'user', content: { type: 'text', text: QUERY_GUIDE } }],
+  }));
+}
