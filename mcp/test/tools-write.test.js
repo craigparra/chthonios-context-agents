@@ -165,3 +165,16 @@ test('upload_document infers text/markdown', async (t) => {
   assert.match(up.body, /content-type: text\/markdown/i);
   assert.equal((await call('upload_document', { namespace: 'acme', path: path.join(d, 'missing.md') })).isError, true);
 });
+
+test('delete and upload_document reject unsafe path segments and send no DELETE', async (t) => {
+  const { call, fake } = await setup(t);
+  for (const bad of [{ name: '..' }, { name: '' }, { name: '.' }, { name: 'a\\b' }, { namespace: 'a/b' }, { kind: '..' }]) {
+    const r = await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 's5', ...bad });
+    assert.equal(r.isError, true, JSON.stringify(bad));
+  }
+  assert.ok(!fake.requests.some((x) => x.method === 'DELETE'));
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.md'), 'x');
+  assert.equal((await call('upload_document', { namespace: '..', path: path.join(d, 'a.md') })).isError, true);
+  assert.ok(!fake.requests.some((x) => x.method === 'POST' && x.url.startsWith('/documents')));
+});

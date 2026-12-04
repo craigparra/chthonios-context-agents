@@ -4,8 +4,8 @@ import { z } from 'zod';
 import YAML from 'yaml';
 import { isRef, refCurie, compactTerm } from '../refs.js';
 import { ChthoniosError } from '../client.js';
-import { tool, enc, termInput, CONTEXT_API } from './util.js';
-import { STATUS_KEY, statusRefOf } from './statements.js';
+import { tool, enc, termInput, segment, assertSegment, CONTEXT_API } from './util.js';
+import { statusRefOf } from './statements.js';
 
 const lc = (s) => String(s ?? '').toLowerCase();
 const STATUS_PREDICATE = { namespace: 'context', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: 'status' };
@@ -57,8 +57,9 @@ async function applyDocs(client, docs) {
 }
 
 function incomplete(out) {
+  const shown = { ...out, missing: out.missing.slice(0, 50), ...(out.missing.length > 50 ? { missingTotal: out.missing.length } : {}) };
   const why = out.failures.length ? out.failures.join('; ') : 'the server accepted the request but the documents are not listed afterwards';
-  const e = new Error(`apply incomplete: ${out.missing.length} document(s) not applied (${why}). Report: ${JSON.stringify(out)}`);
+  const e = new Error(`apply incomplete: ${out.missing.length} document(s) not applied (${why}). Report: ${JSON.stringify(shown)}`);
   return e;
 }
 
@@ -102,6 +103,8 @@ export function register(server, ctxFor) {
       if (lc(sref.kind) !== 'statement' || lc(sref.apiVersion) !== CONTEXT_API) {
         throw new Error(`${compactTerm(sref)} is a ${sref.apiVersion} ${sref.kind}; set_status needs a ${CONTEXT_API} Statement`);
       }
+      assertSegment(sref.namespace, 'statement namespace');
+      assertSegment(sref.name, 'statement name');
       const curie = `${sref.namespace}:${sref.name}`;
       const spath = (n) => `/namespaces/${enc(sref.namespace)}/Statement/${enc(n)}`;
       let st;
@@ -136,9 +139,9 @@ export function register(server, ctxFor) {
     'Delete one resource by apiVersion, kind, namespace and name. For a context.chthonios.org/v1 Statement the <name>-status Statement is deleted too unless deleteStatusToo is false (the way a rejected Statement is removed). Returns {deleted, notFound} as CURIEs; a 404 on the resource itself is an error, a 404 on the status companion is listed in notFound. The server\'s RBAC decides what is allowed.',
     {
       apiVersion: z.string().describe('e.g. context.chthonios.org/v1; kind names collide across groups, so it is required'),
-      kind: z.string(),
-      namespace: z.string(),
-      name: z.string(),
+      kind: segment,
+      namespace: segment,
+      name: segment,
       deleteStatusToo: z.boolean().optional().describe('Statements only; default true'),
     },
     async ({ profile, apiVersion, kind, namespace, name, deleteStatusToo }) => {
@@ -163,7 +166,7 @@ export function register(server, ctxFor) {
   tool(server, 'upload_document',
     'Upload a local file as a document of a namespace (POST /documents/<namespace>), then read it back to confirm. The content type comes from the extension (.md text/markdown, .ttl text/turtle, .html text/html, .json application/json, .yaml/.yml application/yaml, else application/octet-stream) unless contentType is given. The stored file name is the file\'s base name; a relative path resolves against the server process\'s working directory. Returns {status, url, path} where path is the server path /documents/<namespace>/<file>.',
     {
-      namespace: z.string(),
+      namespace: segment,
       path: z.string().describe('Local file path'),
       contentType: z.string().optional(),
     },

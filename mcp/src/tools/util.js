@@ -45,6 +45,14 @@ export const refSchema = z.object({
   namespace: z.string(), apiVersion: z.string(), kind: z.string(), name: z.string(),
 }).describe('A full reference {namespace, apiVersion, kind, name}');
 
+// One URL path segment: non-empty, not . or .., no slash or backslash (fetch would collapse them).
+const SEGMENT_RE = /^(?!\.{1,2}$)[^/\\]+$/;
+export const segment = z.string().regex(SEGMENT_RE, 'must be one non-empty path segment: not "." or "..", no "/" or "\\"');
+export function assertSegment(value, what = 'value') {
+  if (typeof value !== 'string' || !SEGMENT_RE.test(value)) throw new Error(`${what} ${JSON.stringify(value)} must be one non-empty path segment: not "." or "..", no "/" or "\\"`);
+  return value;
+}
+
 export const termInput = z.union([z.string(), refSchema]);
 
 export const valueInput = z.union([
