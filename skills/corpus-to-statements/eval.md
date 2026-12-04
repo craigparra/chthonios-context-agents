@@ -98,4 +98,6 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=object = 
 $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=predicate = owl.chthonios.org/v1/context/ObjectProperty/status&w=object = skos.chthonios.org/v1/eval/Concept/auto-accepted
 ```
 
+**Re-applying the corpus files resets the gates.** The files' `-status` Statements say `context:candidate`, and applying them overwrites the gates the service set. After re-applying a corpus, run `curl -X POST 'localhost:8000/rescore?namespace=<ns>'`.
+
 If gates don't appear within a minute, the event path is down. `curl -X POST 'localhost:8000/rescore?namespace=<ns>'` rescores the namespace from what's stored.
