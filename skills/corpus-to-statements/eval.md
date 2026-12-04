@@ -13,7 +13,7 @@ Use this when the ontologist chose eval mode in Phase 0. Agents write **evidence
 ## The loop, per named graph
 
 1. **Kinds first.** Create every entity as `owl.chthonios.org/v1` `Thing`, with only a label. For each entity, write a candidate `rdf:type` Statement for **every** type the text could plausibly support, not just your favourite. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Each Statement has its `-status` Statement (`context:candidate`), evidence annotation and claim, as in Phase 6. Run `check`, then apply.
-2. **Evidence for types.** Run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Apply the Evidence resources first, then their links.
+2. **Look up existing evidence first** (Reusing evidence, below), and link what applies. Then **write new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Apply the Evidence resources first, then their links.
 3. **Read the gates** a few seconds later (queries below). For `insufficient` or `escalated`, run **one** more targeted pass: refute the competitors, look for the missing source. If a Statement is still `escalated` after two passes, it goes to the ontologist.
 4. **Relations.** Once each entity has one `auto-accepted` type, choose predicates against the settled types (Phase 5). Write the relation Statements as candidates, then repeat steps 2 and 3 for them.
 5. **Escalations** go to the ontologist (below). Their answers are `human` evidence, and the service rescores.
@@ -41,6 +41,24 @@ alice-ev-4  heuristic-basis  "Alice acts and decides in the minutes" (actor-pers
 alice-ev-5  model            "Alice is a common given name for people"                          supports alice rdf:type foaf:Person
 alice-ev-6  web              "Alice is also a fictional character"           strength 0.3      refutes  alice-ev-5
 ```
+
+## Reusing evidence
+
+Before writing evidence for a Statement, ask the service what already exists:
+
+```sh
+curl -s 'localhost:8000/similar?namespace=<ns>&statement=<statement>'
+```
+
+It finds candidates by fixed rules and leaves the decision to you. Evidence already linked to the Statement isn't offered.
+
+| `via` | Found by | Reuse it by |
+|---|---|---|
+| `same-claim` | Another Statement with the same subject, predicate and object, in another graph or namespace | Linking the existing Evidence directly: a link Statement in your namespace and graph whose subject is that Evidence, in its own namespace |
+| `same-entity` | The same predicate and object about a subject linked by `owl:sameAs` or `skos:exactMatch` | Linking it directly, as for `same-claim`, once you're sure the identity holds. Check the sameAs Statement's own assessment |
+| `pattern` | The same predicate and object about another subject whose Statement is `auto-accepted`; its supporting corpus, heuristic and human evidence | Analogy, never a direct link. Write a new Evidence (`corpus-inferred`, `strength` = `suggestedStrength`, comment "By analogy with <statement>: ...", the original's `sourceKey`) only if the same reasoning really applies. When one pattern keeps recurring, propose it as a heuristic instead |
+
+Read each candidate's `comment` and `basis` before linking it: does it bear on **this** subject? Reused evidence keeps its source, so it never counts twice.
 
 ## Writing evidence
 
