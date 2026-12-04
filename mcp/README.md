@@ -76,7 +76,7 @@ There is also a `query-guide` prompt and the resource `chthonios://context/index
 
 ## Cache
 
-One directory per server under `cacheDir` (default `~/.cache/chthonios-mcp/<host>_<port><path>/`). It holds `catalogue.json` (every reference-namespace term: reference, CURIE, types, label, comment, domain, range, super-terms; with `builtAt` and `baseUrl`) and the kind schemas fetched on demand. It builds on first use (about 9,100 Statements) and is rebuilt in the background when older than `cacheTtlHours` (default 168). Call `refresh_cache` after loading new vocabularies. Writes are atomic; a corrupt file is rebuilt.
+One directory per server under `cacheDir` (default `~/.cache/chthonios-mcp/<host>_<port><path>_<hash>/`, where `<hash>` is 8 hex characters of the profile's sorted reference namespaces, so profiles on one server with different `referenceNamespaces` don't share a catalogue). It holds `catalogue.json` (every reference-namespace term: reference, CURIE, types, label, comment, domain, range, super-terms; with `builtAt` and `baseUrl`) and the kind schemas fetched on demand. It builds on first use (about 9,100 Statements) and is rebuilt in the background when older than `cacheTtlHours` (default 168). Call `refresh_cache` after loading new vocabularies. Writes are atomic; a corrupt file is rebuilt.
 
 ## Testing
 

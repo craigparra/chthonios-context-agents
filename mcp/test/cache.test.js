@@ -25,10 +25,16 @@ async function setup(t, extra = {}) {
   return { fake, dir, profile, client, mk: (o = {}) => new CatalogueCache(client, profile, { cacheDir: dir, cacheTtlHours: 1, ...o }) };
 }
 
-test('dir() is host_port', async (t) => {
-  const { fake, mk, dir } = await setup(t);
+test('dir() is host_port_<hash of the reference namespaces>', async (t) => {
+  const { fake, mk, dir, client, profile } = await setup(t);
   const u = new URL(fake.baseUrl);
-  assert.equal(mk().dir(), path.join(dir, `${u.hostname}_${u.port}`));
+  const d = mk().dir();
+  assert.match(path.basename(d), new RegExp(`^${u.hostname.replace(/\./g, '\\.')}_${u.port}_[0-9a-f]{8}$`));
+  assert.equal(path.dirname(d), dir);
+  const same = new CatalogueCache(client, { ...profile, referenceNamespaces: ['context', 'org', 'foaf'] }, { cacheDir: dir });
+  assert.equal(same.dir(), d, 'namespace order does not matter');
+  const other = new CatalogueCache(client, { ...profile, referenceNamespaces: ['foaf'] }, { cacheDir: dir });
+  assert.notEqual(other.dir(), d, 'different reference namespaces get their own cache dir');
 });
 
 test('refresh lists every reference namespace with apiVersion and writes catalogue.json', async (t) => {

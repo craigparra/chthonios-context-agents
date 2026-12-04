@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCatalogue } from './catalogue.js';
@@ -37,7 +38,10 @@ export class CatalogueCache {
   dir() {
     const u = new URL(this.profile.baseUrl);
     const p = u.pathname.replace(/\/+$/, '').replace(/\//g, '_');
-    return path.join(this.cacheDir, `${u.hostname}_${u.port || (u.protocol === 'https:' ? '443' : '80')}${p}`);
+    // Profiles on one server with different reference namespaces get different catalogues.
+    const nsList = [...new Set((this.profile.referenceNamespaces ?? []).map(lc))].sort().join(',');
+    const h = crypto.createHash('sha256').update(nsList).digest('hex').slice(0, 8);
+    return path.join(this.cacheDir, `${u.hostname}_${u.port || (u.protocol === 'https:' ? '443' : '80')}${p}_${h}`);
   }
 
   // The memoised or validated on-disk catalogue, or null. Never builds.
