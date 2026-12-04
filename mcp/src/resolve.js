@@ -3,6 +3,7 @@ import { getTerm, searchTerms } from './catalogue.js';
 import { ChthoniosError } from './client.js';
 
 const CONTEXT_API = 'context.chthonios.org/v1';
+const CORPUS_LIMIT = 200;
 const lc = (s) => String(s ?? '').toLowerCase();
 
 export class ResolveError extends Error {
@@ -40,21 +41,23 @@ export class Resolver {
       throw new ResolveError(`"${s}" is ambiguous: ${hit.candidates.length} terms match`, hit.candidates.map(cand));
     }
 
+    // Both sides, before deciding: a same-named resource of another kind may appear only as an object.
     const found = new Map();
     for (const col of ['subject', 'object']) {
       let items;
       try {
         ({ items } = await this.client.list(`/namespaces/${encodeURIComponent(c.prefix)}/Statement`,
-          { apiVersion: CONTEXT_API, w: `${col} like %/${c.prefix}/%/${c.local}`, limit: 5 }));
+          { apiVersion: CONTEXT_API, w: `${col} like %/${c.prefix}/%/${c.local}`, limit: CORPUS_LIMIT }));
       } catch (e) {
-        if (e instanceof ChthoniosError && e.status === 404) throw new ResolveError(`"${s}": unknown namespace ${c.prefix}`);
+        if (e instanceof ChthoniosError && e.status === 404) {
+          throw new ResolveError(`"${s}": unknown namespace ${c.prefix}; if this is a literal, give it as {"literal": ${JSON.stringify(s)}}`);
+        }
         throw e;
       }
       for (const st of items) {
         const o = st?.spec?.[col];
         if (isRef(o) && lc(o.namespace) === lc(c.prefix) && lc(o.name) === lc(c.local)) found.set(refToKey(o), o);
       }
-      if (found.size) break;
     }
     if (found.size === 1) return [...found.values()][0];
     if (found.size > 1) {

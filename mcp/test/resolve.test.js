@@ -26,6 +26,8 @@ const acme = [
   stmt('s2', person('carol'), knows, person('Dave')),
   stmt('s3', person('dup'), knows, person('bob')),
   stmt('s4', { ...person('dup'), kind: 'Agent', apiVersion: 'foaf.chthonios.org/v1' }, knows, person('bob')),
+  stmt('s5', person('eve'), knows, person('bob')),
+  stmt('s6', person('alice'), knows, { ...person('eve'), kind: 'Organization', apiVersion: 'org.chthonios.org/v1' }),
 ];
 
 async function setup(t) {
@@ -120,4 +122,21 @@ test("CURIE with kind+apiVersion makes no requests and doesn't load catalogue", 
   assert.deepEqual(ref, { namespace: 'acme', apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: 'zed' });
   assert.equal(fake.requests.length, 0);
   assert.equal(gets, 0);
+});
+
+test('same-named corpus resources, one only as an object, are ambiguous', async (t) => {
+  const { r } = await setup(t);
+  await assert.rejects(r.ref('acme:eve'), (e) => e instanceof ResolveError && /ambiguous/.test(e.message) &&
+    e.candidates.length === 2 && e.candidates.some((c) => c.ref.kind === 'Organization'));
+});
+
+test('a CURIE-shaped literal in an unknown namespace suggests {"literal": ...}', async (t) => {
+  const fake = await startFake({ statements, resources: [orgRes, ...ctxRes], crds: [crd], htmlErrorFor: (m, p) => (p.startsWith('/namespaces/10/') ? 404 : undefined) });
+  t.after(() => fake.close());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chres-'));
+  const profile = { name: 'p', baseUrl: fake.baseUrl, headers: {}, referenceNamespaces: ['foaf', 'org', 'context'] };
+  const client = new Client(profile);
+  const r = new Resolver(new CatalogueCache(client, profile, { cacheDir: dir, cacheTtlHours: 1 }), client);
+  await assert.rejects(r.indexValue('10:30'), (e) => e instanceof ResolveError && /unknown namespace 10/.test(e.message) &&
+    e.message.includes('{"literal": "10:30"}'));
 });
