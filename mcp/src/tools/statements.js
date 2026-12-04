@@ -7,7 +7,7 @@ import { ResolveError } from '../resolve.js';
 import { ChthoniosError } from '../client.js';
 import { tool, cap, statementRow, enc, mapLimit, termInput, valueInput, CONTEXT_API, ROW_CAP } from './util.js';
 
-const STATUS_KEY = 'owl.chthonios.org/v1/context/ObjectProperty/status';
+export const STATUS_KEY = 'owl.chthonios.org/v1/context/ObjectProperty/status';
 const SKOS_API = 'skos.chthonios.org/v1';
 const ABOUT_LIMIT = 50;
 const lc = (s) => String(s ?? '').toLowerCase();
@@ -45,7 +45,7 @@ function truncNote(shown, offset, count) {
   return `showing ${shown} of ${count} from offset ${offset}; page on with offset (limit at most 200), narrow the filters, or use save_statements to write them all to a file`;
 }
 
-async function statusRefOf({ cache, client, profile }, status) {
+export async function statusRefOf({ cache, client, profile }, status) {
   if (isRef(status)) return status;
   const s = String(status ?? '').trim();
   const k = keyToRef(s);

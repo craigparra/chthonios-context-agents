@@ -1,0 +1,167 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { startFake } from './fake-server.js';
+import { createServer } from '../src/server.js';
+
+const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
+const CTX = 'context.chthonios.org/v1';
+const ref = (namespace, apiVersion, kind, name) => ({ namespace, apiVersion, kind, name });
+const alice = ref('acme', 'foaf.chthonios.org/v1', 'Person', 'alice');
+const knows = ref('foaf', 'owl.chthonios.org/v1', 'ObjectProperty', 'knows');
+const status = ref('context', 'owl.chthonios.org/v1', 'ObjectProperty', 'status');
+const concept = (name) => ref('context', 'skos.chthonios.org/v1', 'Concept', name);
+const graph = ref('acme', 'prov.chthonios.org/v1', 'Entity', 'g1');
+const graph2 = ref('acme', 'prov.chthonios.org/v1', 'Entity', 'g2');
+const stRef = (name) => ref('acme', CTX, 'Statement', name);
+const stmt = (name, spec) => ({ apiVersion: CTX, kind: 'Statement', metadata: { namespace: 'acme', name }, spec });
+const gateRes = { apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { namespace: 'acme', name: 'legal-approved' }, spec: {} };
+
+const seed = [
+  stmt('s1', { subject: alice, predicate: knows, object: alice, context: graph }),
+  stmt('s1-status', { subject: stRef('s1'), predicate: status, object: concept('candidate'), context: graph2 }),
+  stmt('s2', { subject: alice, predicate: knows, object: alice, context: graph }),
+  stmt('s3', { subject: alice, predicate: knows, object: alice }),
+  stmt('s4', { subject: alice, predicate: knows, object: alice, context: graph }),
+  stmt('s4-status', { subject: stRef('s4'), predicate: status, object: concept('candidate'), context: graph }),
+  stmt('s5', { subject: alice, predicate: knows, object: alice }),
+];
+
+async function setup(t, fakeOpts = {}) {
+  const fake = await startFake({
+    statements: seed, resources: [...read('context-status.json'), gateRes],
+    crds: [read('crd-foaf-person.json')], ...fakeOpts,
+  });
+  t.after(() => fake.close());
+  const config = {
+    profile: 'p',
+    profiles: { p: { baseUrl: fake.baseUrl, headers: {}, referenceNamespaces: ['foaf', 'org', 'dcterms', 'rdfs', 'context'] } },
+    cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'chwrite-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1, env: {},
+  };
+  const server = createServer({ config });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  t.after(() => client.close());
+  const call = async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { isError: !!r.isError, text: r.content[0].text, json: (() => { try { return JSON.parse(r.content[0].text); } catch { return null; } })() };
+  };
+  return { fake, call };
+}
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'chw-files-'));
+const yamlFor = (names) => names.map((n) => `apiVersion: foaf.chthonios.org/v1\nkind: Person\nmetadata:\n  name: ${n}\n  namespace: acme\nspec: {}\n`).join('---\n');
+const get = (fake, name, kind = 'Statement', api = CTX) =>
+  fake.store.get(['acme', api, kind, name].map((x) => x.toLowerCase()).join('|'));
+
+test('apply from files reports counts', async (t) => {
+  const { call, fake } = await setup(t);
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.yaml'), `---\n${yamlFor(['p1', 'p2'])}---\n`);
+  fs.writeFileSync(path.join(d, 'b.yaml'), yamlFor(['p3']).replace('foaf.chthonios.org/v1\nkind: Person', 'org.chthonios.org/v1\nkind: Organization'));
+  const r = await call('apply', { files: [path.join(d, 'a.yaml'), path.join(d, 'b.yaml')] });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.applied, 3);
+  assert.deepEqual(r.json.perKind, { 'foaf.chthonios.org/v1 Person': 2, 'org.chthonios.org/v1 Organization': 1 });
+  assert.deepEqual(r.json.missing, []);
+  assert.ok(get(fake, 'p2', 'Person', 'foaf.chthonios.org/v1'));
+});
+
+test('apply from yaml text; both or neither of yaml/files is an error', async (t) => {
+  const { call } = await setup(t);
+  assert.equal((await call('apply', { yaml: yamlFor(['y1']) })).json.applied, 1);
+  assert.equal((await call('apply', {})).isError, true);
+  assert.equal((await call('apply', { yaml: 'a: 1', files: ['x'] })).isError, true);
+});
+
+test('apply re-applies after partial 504', async (t) => {
+  const { call } = await setup(t, { failAfter: 2 });
+  const r = await call('apply', { yaml: yamlFor(['q1', 'q2', 'q3', 'q4']) });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.applied, 4);
+  assert.equal(r.json.reapplied, 2);
+  assert.deepEqual(r.json.missing, []);
+  assert.equal(r.json.reapplyBatches.length, 1);
+});
+
+test('apply 403 comes back legible', async (t) => {
+  const { call } = await setup(t, { applyStatus: 403 });
+  const r = await call('apply', { yaml: yamlFor(['z1']) });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /403: forbidden/);
+  assert.match(r.text, /acme:z1/);
+});
+
+test('set_status creates -status with candidate→accepted, keeping context', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('set_status', { statement: 'acme:s1', status: 'context:accepted' });
+  assert.equal(r.isError, false, r.text);
+  assert.deepEqual(r.json, { statement: 'acme:s1', before: 'context:candidate', after: 'context:accepted', name: 's1-status' });
+  const doc = get(fake, 's1-status');
+  assert.equal(doc.spec.object.name, 'accepted');
+  assert.deepEqual(doc.spec.subject, stRef('s1'));
+  assert.deepEqual(doc.spec.predicate, status);
+  assert.deepEqual(doc.spec.context, graph2); // existing status context wins over the statement's
+  // no existing status: takes the statement's context; given context beats both
+  const r2 = await call('set_status', { statement: 'acme:s2', status: 'context:candidate' });
+  assert.equal(r2.json.before, null);
+  assert.deepEqual(get(fake, 's2-status').spec.context, graph);
+  await call('set_status', { statement: 'acme:s2', status: 'context:accepted', context: graph2 });
+  assert.deepEqual(get(fake, 's2-status').spec.context, graph2);
+  // no context anywhere: omitted
+  await call('set_status', { statement: 'acme:s3', status: 'context:draft' });
+  assert.equal('context' in get(fake, 's3-status').spec, false);
+});
+
+test('set_status to a gate concept in the corpus namespace', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('set_status', { statement: stRef('s4'), status: 'acme:legal-approved' });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.after, 'acme:legal-approved');
+  assert.equal(r.json.before, 'context:candidate');
+  assert.equal(get(fake, 's4-status').spec.object.apiVersion, 'skos.chthonios.org/v1');
+});
+
+test('set_status on a missing Statement is an error and writes nothing', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('set_status', { statement: 'acme:nope', status: 'context:accepted' });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /no Statement acme:nope/);
+  assert.ok(!fake.requests.some((x) => x.method === 'POST' && x.url.startsWith('/apply')));
+});
+
+test('delete Statement also deletes -status', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 's4' });
+  assert.equal(r.isError, false, r.text);
+  assert.deepEqual(r.json, { deleted: ['acme:s4', 'acme:s4-status'], notFound: [] });
+  assert.equal(get(fake, 's4'), undefined);
+  assert.equal(get(fake, 's4-status'), undefined);
+  // no -status companion: goes to notFound; deleteStatusToo false skips it
+  const r2 = await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 's5' });
+  assert.deepEqual(r2.json, { deleted: ['acme:s5'], notFound: ['acme:s5-status'] });
+  const r3 = await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 's1', deleteStatusToo: false });
+  assert.deepEqual(r3.json, { deleted: ['acme:s1'], notFound: [] });
+  assert.ok(get(fake, 's1-status'));
+  // 404 on the main resource is an error
+  assert.equal((await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 'gone' })).isError, true);
+});
+
+test('upload_document infers text/markdown', async (t) => {
+  const { call, fake } = await setup(t);
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'index.md'), '# Hello\n');
+  const r = await call('upload_document', { namespace: 'acme', path: path.join(d, 'index.md') });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.status, 200);
+  assert.equal(r.json.path, '/documents/acme/index.md');
+  assert.match(r.json.url, /\/documents\/acme\/index\.md$/);
+  const up = fake.requests.find((x) => x.method === 'POST' && x.url.startsWith('/documents/acme'));
+  assert.match(up.body, /content-type: text\/markdown/i);
+  assert.equal((await call('upload_document', { namespace: 'acme', path: path.join(d, 'missing.md') })).isError, true);
+});

@@ -98,9 +98,14 @@ export class Client {
     const body = docs.map((d) => YAML.stringify(d)).join('---\n');
     try {
       const r = await this.#request('POST', this.url('/apply'), { body, headers: { 'content-type': 'application/yaml' } });
-      return r.status;
+      return { status: r.status };
     } catch (e) {
-      if (e instanceof ChthoniosError) return e.status; // 504 and timeouts: verification decides what is missing
+      if (e instanceof ChthoniosError) { // 504 and timeouts: verification decides what is missing
+        let error;
+        try { const j = JSON.parse(e.body); error = j.message ?? j.error; } catch { /* not JSON */ }
+        error ??= e.body ? e.body.slice(0, 300) : e.message;
+        return { status: e.status, error: String(error).slice(0, 300) };
+      }
       throw e;
     }
   }
@@ -109,7 +114,7 @@ export class Client {
     const batches = [];
     for (let i = 0; i < docs.length; i += this.applyBatch) {
       const chunk = docs.slice(i, i + this.applyBatch);
-      batches.push({ size: chunk.length, status: await this.#post(chunk) });
+      batches.push({ size: chunk.length, ...(await this.#post(chunk)) });
     }
     return batches;
   }
@@ -137,13 +142,14 @@ export class Client {
     const batches = await this.#postBatches(docs);
     let missingDocs = await this.#findMissing(docs);
     let reapplied = 0;
+    let reapplyBatches = [];
     if (missingDocs.length) {
       reapplied = missingDocs.length;
-      await this.#postBatches(missingDocs);
+      reapplyBatches = await this.#postBatches(missingDocs);
       missingDocs = await this.#findMissing(missingDocs);
     }
     const missing = missingDocs.map((d) => ({ namespace: d.metadata.namespace, apiVersion: d.apiVersion, kind: d.kind, name: d.metadata.name }));
-    return { applied: docs.length - missing.length, batches, missing, reapplied };
+    return { applied: docs.length - missing.length, batches, reapplyBatches, missing, reapplied };
   }
 
   async upload(namespace, filePath, contentType) {

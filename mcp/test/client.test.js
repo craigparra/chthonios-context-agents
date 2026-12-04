@@ -110,3 +110,18 @@ test('upload posts multipart and confirms; del removes', async () => {
     assert.ok(d instanceof ChthoniosError && d.status === 404);
   } finally { await fake.close(); }
 });
+
+test('applyYaml: a 403 apply batch carries the server message', async () => {
+  const docs = [{ apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { namespace: 'org', name: 'X' }, spec: {} }];
+  const fake = await startFake({ applyStatus: 403 });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    const r = await c.applyYaml(docs);
+    assert.equal(r.batches[0].status, 403);
+    assert.match(r.batches[0].error, /forbidden/);
+    assert.equal(r.reapplyBatches[0].status, 403);
+    assert.match(r.reapplyBatches[0].error, /forbidden/);
+    assert.equal(r.missing.length, 1);
+    assert.ok(!JSON.stringify(r).includes('Authorization'));
+  } finally { await fake.close(); }
+});

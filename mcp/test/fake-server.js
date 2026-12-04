@@ -7,6 +7,7 @@
 //   failAfter: N. While armed, the fake keeps only the first N documents received across all
 //     POST /apply requests and silently drops the rest (a simulated partial 504). It disarms itself
 //     on the first list request after at least one document was dropped; later applies store everything.
+//   applyStatus: a status (e.g. 403) that every POST /apply answers with a JSON {message} body, storing nothing.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
 // Returns {baseUrl, requests: [{method, url, headers, body}], store, close()}.
 import http from 'node:http';
@@ -39,7 +40,7 @@ function matcher(expr) {
   return (d) => { const v = column(d, col); return v !== undefined && re.test(v); };
 }
 
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -103,6 +104,7 @@ export async function startFake({ statements = [], resources = [], documents = {
         return send(res, 200, { message: 'deleted' });
       }
       if (req.method === 'POST' && seg[0] === 'apply') {
+        if (applyStatus) return send(res, applyStatus, { message: `${applyStatus === 403 ? 'forbidden' : 'error'}: apply denied by fake` });
         const parsed = YAML.parseAllDocuments(raw.toString('utf8')).map((d) => d.toJS()).filter((d) => d && d.kind);
         let kept = 0;
         for (const d of parsed) {
