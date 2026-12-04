@@ -1,0 +1,163 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import YAML from 'yaml';
+
+export class ChthoniosError extends Error {
+  constructor(message, { status, method, url, body } = {}) {
+    super(message);
+    this.name = 'ChthoniosError';
+    this.status = status;
+    this.method = method;
+    this.url = url;
+    this.body = body;
+  }
+}
+
+const lc = (s) => String(s ?? '').toLowerCase();
+
+export class Client {
+  constructor(profile, { timeoutMs = 120000, applyBatch = 150 } = {}) {
+    this.profile = profile;
+    this.timeoutMs = timeoutMs;
+    this.applyBatch = applyBatch;
+  }
+
+  url(path_, params = {}) {
+    const parts = [];
+    for (const [k, v] of Object.entries(params ?? {})) {
+      for (const x of Array.isArray(v) ? v : [v]) {
+        if (x === undefined || x === null) continue;
+        parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(x))}`);
+      }
+    }
+    return `${this.profile.baseUrl}${path_}${parts.length ? `?${parts.join('&')}` : ''}`;
+  }
+
+  async #request(method, url, { body, headers = {} } = {}) {
+    let res;
+    let text;
+    try {
+      res = await fetch(url, {
+        method,
+        headers: { ...this.profile.headers, ...headers },
+        body,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      text = await res.text();
+    } catch (e) {
+      throw new ChthoniosError(`${method} ${url} -> request failed: ${e.name === 'TimeoutError' ? `timed out after ${this.timeoutMs} ms` : e.message}`,
+        { status: 0, method, url });
+    }
+    if (!res.ok) {
+      let msg;
+      try { const j = JSON.parse(text); msg = j.message ?? j.error; } catch { /* not JSON */ }
+      throw new ChthoniosError(`${method} ${url} -> ${res.status}: ${msg ?? text.slice(0, 300)}`,
+        { status: res.status, method, url, body: text });
+    }
+    return { status: res.status, text };
+  }
+
+  async #json(method, url, opts) {
+    const { status, text } = await this.#request(method, url, opts);
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new ChthoniosError(`${method} ${url} -> ${status}: response is not JSON: ${text.slice(0, 300)}`,
+        { status, method, url, body: text });
+    }
+  }
+
+  get(path_, params) { return this.#json('GET', this.url(path_, params)); }
+
+  async getText(path_) { return (await this.#request('GET', this.url(path_))).text; }
+
+  async list(path_, params) {
+    const url = this.url(path_, params);
+    const j = await this.#json('GET', url);
+    const items = j?.spec?.items ?? [];
+    return { items, count: j?.metadata?.count ?? items.length, url };
+  }
+
+  async listAll(path_, params = {}, maxItems = Infinity) {
+    const limit = 1000;
+    const items = [];
+    let count = 0;
+    let first;
+    for (let offset = 0; ; offset += limit) {
+      const page = await this.list(path_, { ...params, offset, limit });
+      first ??= page.url;
+      count = page.count;
+      items.push(...page.items);
+      if (page.items.length < limit || items.length >= maxItems) break;
+    }
+    const truncated = items.length > maxItems || (items.length >= maxItems && count > maxItems);
+    return { items: items.slice(0, maxItems), count, truncated, url: first };
+  }
+
+  async #post(docs) {
+    const body = docs.map((d) => YAML.stringify(d)).join('---\n');
+    try {
+      const r = await this.#request('POST', this.url('/apply'), { body, headers: { 'content-type': 'application/yaml' } });
+      return r.status;
+    } catch (e) {
+      if (e instanceof ChthoniosError) return e.status; // 504 and timeouts: verification decides what is missing
+      throw e;
+    }
+  }
+
+  async #postBatches(docs) {
+    const batches = [];
+    for (let i = 0; i < docs.length; i += this.applyBatch) {
+      const chunk = docs.slice(i, i + this.applyBatch);
+      batches.push({ size: chunk.length, status: await this.#post(chunk) });
+    }
+    return batches;
+  }
+
+  async #findMissing(docs) {
+    const groups = new Map();
+    for (const d of docs) {
+      const ns = d.metadata?.namespace;
+      if (!ns) continue;
+      const k = [ns, d.apiVersion, d.kind].join('\0');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(d);
+    }
+    const missing = [];
+    for (const group of groups.values()) {
+      const { metadata: { namespace }, apiVersion, kind } = group[0];
+      const { items } = await this.listAll(`/namespaces/${encodeURIComponent(namespace)}/${encodeURIComponent(kind)}`, { apiVersion });
+      const have = new Set(items.map((i) => lc(i.metadata?.name)));
+      for (const d of group) if (!have.has(lc(d.metadata.name))) missing.push(d);
+    }
+    return missing;
+  }
+
+  async applyYaml(docs) {
+    const batches = await this.#postBatches(docs);
+    let missingDocs = await this.#findMissing(docs);
+    let reapplied = 0;
+    if (missingDocs.length) {
+      reapplied = missingDocs.length;
+      await this.#postBatches(missingDocs);
+      missingDocs = await this.#findMissing(missingDocs);
+    }
+    const missing = missingDocs.map((d) => ({ namespace: d.metadata.namespace, apiVersion: d.apiVersion, kind: d.kind, name: d.metadata.name }));
+    return { applied: docs.length - missing.length, batches, missing, reapplied };
+  }
+
+  async upload(namespace, filePath, contentType) {
+    const name = path.basename(filePath);
+    const form = new FormData();
+    form.append('document', new Blob([fs.readFileSync(filePath)], { type: contentType }), name);
+    const { status } = await this.#request('POST', this.url(`/documents/${encodeURIComponent(namespace)}`), { body: form });
+    const url = this.url(`/documents/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
+    await this.#request('GET', url);
+    return { status, url };
+  }
+
+  async del(path_, params) {
+    const { status } = await this.#request('DELETE', this.url(path_, params));
+    return { status };
+  }
+}

@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client, ChthoniosError } from '../src/client.js';
+import { startFake } from './fake-server.js';
+
+const ref = (ns, kind, name) => ({ namespace: ns, apiVersion: 'owl.chthonios.org/v1', kind, name });
+const stmt = (i, ns = 'n') => ({
+  apiVersion: 'context.chthonios.org/v1', kind: 'Statement', metadata: { namespace: ns, name: `s${i}` },
+  spec: { subject: ref('org', 'Class', 'Org'), predicate: ref('org', 'ObjectProperty', 'headOf'), object: { value: `v${i}` } },
+});
+const profile = (baseUrl, headers = {}) => ({ name: 't', baseUrl, headers, referenceNamespaces: [] });
+
+test('sends profile headers on every request', async () => {
+  const fake = await startFake({ statements: [stmt(1)] });
+  try {
+    const c = new Client(profile(fake.baseUrl, { authorization: 'Bearer t' }), { timeoutMs: 5000 });
+    await c.get('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' });
+    await c.list('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' });
+    assert.ok(fake.requests.length >= 2);
+    for (const r of fake.requests) assert.equal(r.headers.authorization, 'Bearer t');
+  } finally { await fake.close(); }
+});
+
+test('url encodes repeated w=', () => {
+  const c = new Client(profile('http://x/iac'), {});
+  assert.equal(c.url('/kinds/Statement', { w: ['a = 1', 'b = 2'], limit: 5 }),
+    'http://x/iac/kinds/Statement?w=a%20%3D%201&w=b%20%3D%202&limit=5');
+});
+
+test('w filters by subject and name like', async () => {
+  const fake = await startFake({ statements: [stmt(1), stmt(2)] });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    const r = await c.list('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1',
+      w: ['subject = owl.chthonios.org/v1/org/Class/Org', 'name like S%2', 'bounded = false'] });
+    assert.equal(r.count, 1);
+    assert.equal(r.items[0].metadata.name, 's2');
+    await assert.rejects(c.list('/kinds/Statement', {}), (e) => e instanceof ChthoniosError && e.status === 400);
+  } finally { await fake.close(); }
+});
+
+test('listAll pages until short page and reports truncated at maxItems', async () => {
+  const statements = Array.from({ length: 2500 }, (_, i) => stmt(i));
+  const fake = await startFake({ statements });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    const r = await c.listAll('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' }, 2000);
+    assert.equal(r.items.length, 2000);
+    assert.equal(r.truncated, true);
+    assert.equal(r.count, 2500);
+    const all = await c.listAll('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' }, 10000);
+    assert.equal(all.items.length, 2500);
+    assert.equal(all.truncated, false);
+  } finally { await fake.close(); }
+});
+
+test('non-JSON error body', async () => {
+  const fake = await startFake({ statements: [], htmlErrorFor: () => 504 });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    await assert.rejects(c.get('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' }), (e) => {
+      assert.ok(e instanceof ChthoniosError);
+      assert.equal(e.status, 504);
+      assert.match(e.message, /GET .*\/kinds\/Statement.* -> 504/);
+      return true;
+    });
+  } finally { await fake.close(); }
+});
+
+test('non-JSON success body is a ChthoniosError', async () => {
+  const fake = await startFake({ documents: { 'n/a.md': '# hi' } });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    await assert.rejects(c.get('/documents/n/a.md'), (e) => e instanceof ChthoniosError);
+    assert.equal(await c.getText('/documents/n/a.md'), '# hi');
+  } finally { await fake.close(); }
+});
+
+test('applyYaml batches and re-applies missing', async () => {
+  const docs = Array.from({ length: 300 }, (_, i) => ({
+    apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { namespace: 'org', name: `C${i}` }, spec: {},
+  }));
+  const fake = await startFake({ failAfter: 200 });
+  try {
+    const c = new Client(profile(fake.baseUrl), { applyBatch: 150 });
+    const r = await c.applyYaml(docs);
+    assert.equal(r.batches.length, 2);
+    assert.deepEqual(r.batches.map((b) => b.size), [150, 150]);
+    assert.equal(r.reapplied, 100);
+    assert.equal(r.missing.length, 0);
+    assert.equal(r.applied, 300);
+  } finally { await fake.close(); }
+});
+
+test('upload posts multipart and confirms; del removes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'up-'));
+  const file = path.join(dir, 'index.md');
+  fs.writeFileSync(file, '# Title\n');
+  const fake = await startFake({});
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    const r = await c.upload('foo', file, 'text/markdown');
+    assert.equal(r.status, 200);
+    assert.match(r.url, /\/documents\/foo\/index\.md$/);
+    assert.equal(await c.getText('/documents/foo/index.md'), '# Title\n');
+    const d = await c.del('/namespaces/foo/Class/x', { apiVersion: 'owl.chthonios.org/v1' }).catch((e) => e);
+    assert.ok(d instanceof ChthoniosError && d.status === 404);
+  } finally { await fake.close(); }
+});

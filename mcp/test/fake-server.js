@@ -1,0 +1,152 @@
+// In-process fake of the chthonios service's REST surface, for tests.
+//
+// startFake({statements, resources, documents, crds, failAfter, htmlErrorFor})
+//   statements, resources: arrays of full documents (apiVersion, kind, metadata.namespace/name, spec)
+//   documents: {'<ns>/<file>': text}
+//   crds: array returned by GET /kinds/CustomResourceDefinition
+//   failAfter: N. While armed, the fake keeps only the first N documents received across all
+//     POST /apply requests and silently drops the rest (a simulated partial 504). It disarms itself
+//     on the first list request after at least one document was dropped; later applies store everything.
+//   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
+// Returns {baseUrl, requests: [{method, url, headers, body}], store, close()}.
+import http from 'node:http';
+import path from 'node:path';
+import YAML from 'yaml';
+import { indexValue, isRef } from '../src/refs.js';
+
+const lc = (s) => String(s ?? '').toLowerCase();
+const skey = (ns, api, kind, name) => [lc(ns), lc(api), lc(kind), lc(name)].join('|');
+
+function column(doc, col) {
+  const spec = doc.spec ?? {};
+  switch (col) {
+    case 'name': return doc.metadata?.name ?? '';
+    case 'subject': case 'predicate': case 'object': case 'context':
+      return spec[col] === undefined ? '' : indexValue(spec[col]);
+    case 'bounded':
+      return String(isRef(spec.predicate) && isRef(spec.object) && (spec.context === undefined || isRef(spec.context)));
+    case 'boundedPredicate': return String(isRef(spec.predicate));
+    default: return undefined;
+  }
+}
+
+function matcher(expr) {
+  const m = /^\s*(\w+)\s+(=|like)\s+([\s\S]*)$/.exec(expr);
+  if (!m) return () => false;
+  const [, col, op, val] = m;
+  if (op === '=') return (d) => column(d, col) === val;
+  const re = new RegExp(`^${val.split('%').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'is');
+  return (d) => { const v = column(d, col); return v !== undefined && re.test(v); };
+}
+
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor } = {}) {
+  const store = new Map();
+  const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
+  [...statements, ...resources].forEach(put);
+  const docs = new Map(Object.entries(documents).map(([k, v]) => [k, { contentType: 'text/plain', body: Buffer.from(v) }]));
+  const requests = [];
+  let armed = typeof failAfter === 'number';
+  let received = 0;
+  let dropped = 0;
+
+  const send = (res, status, obj) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(obj));
+  };
+
+  function listResponse(res, url, items) {
+    for (const w of url.searchParams.getAll('w')) items = items.filter(matcher(w));
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const limit = Number(url.searchParams.get('limit') ?? 25);
+    send(res, 200, {
+      apiVersion: 'iac.chthonios.org/v1', kind: 'ResourceList',
+      metadata: { count: items.length }, spec: { items: items.slice(offset, offset + limit) },
+    });
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks);
+    const url = new URL(req.url, 'http://fake');
+    requests.push({ method: req.method, url: req.url, headers: { ...req.headers }, body: raw.toString('latin1') });
+    const p = url.pathname.replace(/\/+$/, '');
+    const err = htmlErrorFor?.(req.method, p);
+    if (err) {
+      res.writeHead(err, { 'content-type': 'text/html' });
+      return res.end(`<html><body><h1>${err} Gateway Time-out</h1></body></html>`);
+    }
+    const seg = p.split('/').filter(Boolean).map(decodeURIComponent);
+    const api = url.searchParams.get('apiVersion');
+    try {
+      if (req.method === 'GET' && seg[0] === 'kinds' && seg[1] === 'CustomResourceDefinition') {
+        if (armed && dropped) armed = false;
+        return listResponse(res, url, crds);
+      }
+      if (req.method === 'GET' && seg[0] === 'kinds' && seg.length === 2) {
+        if (!api) return send(res, 400, { message: 'apiVersion is required' });
+        if (armed && dropped) armed = false;
+        return listResponse(res, url, [...store.values()].filter((d) => lc(d.kind) === lc(seg[1]) && lc(d.apiVersion) === lc(api)));
+      }
+      if (seg[0] === 'namespaces' && seg.length >= 3 && ['GET', 'DELETE'].includes(req.method)) {
+        if (!api) return send(res, 400, { message: 'apiVersion is required' });
+        const [, ns, kind, name] = seg;
+        if (seg.length === 3 && req.method === 'GET') {
+          if (armed && dropped) armed = false;
+          return listResponse(res, url, [...store.values()].filter((d) =>
+            lc(d.metadata?.namespace) === lc(ns) && lc(d.kind) === lc(kind) && lc(d.apiVersion) === lc(api)));
+        }
+        const k = skey(ns, api, kind, name);
+        if (!store.has(k)) return send(res, 404, { message: `${kind} ${name} not found` });
+        if (req.method === 'GET') return send(res, 200, store.get(k));
+        store.delete(k);
+        return send(res, 200, { message: 'deleted' });
+      }
+      if (req.method === 'POST' && seg[0] === 'apply') {
+        const parsed = YAML.parseAllDocuments(raw.toString('utf8')).map((d) => d.toJS()).filter((d) => d && d.kind);
+        let kept = 0;
+        for (const d of parsed) {
+          if (armed) {
+            received += 1;
+            if (received > failAfter) { dropped += 1; continue; }
+          }
+          put(d);
+          kept += 1;
+        }
+        return send(res, 200, { applied: kept });
+      }
+      if (req.method === 'POST' && seg[0] === 'documents' && seg.length === 2) {
+        const ct = req.headers['content-type'] ?? '';
+        const boundary = /boundary=(.+)$/.exec(ct)?.[1];
+        if (!boundary) return send(res, 400, { message: 'multipart required' });
+        const text = raw.toString('latin1');
+        const part = text.split(`--${boundary}`).find((s) => /name="document"/.test(s));
+        if (!part) return send(res, 400, { message: 'document field required' });
+        const headEnd = part.indexOf('\r\n\r\n');
+        const head = part.slice(0, headEnd);
+        const filename = /filename="([^"]+)"/.exec(head)?.[1];
+        const partType = /content-type:\s*([^\r\n]+)/i.exec(head)?.[1] ?? 'application/octet-stream';
+        const body = part.slice(headEnd + 4).replace(/\r\n$/, '');
+        docs.set(`${seg[1]}/${path.basename(filename)}`, { contentType: partType, body: Buffer.from(body, 'latin1') });
+        return send(res, 200, { message: 'stored' });
+      }
+      if (req.method === 'GET' && seg[0] === 'documents' && seg.length === 3) {
+        const d = docs.get(`${seg[1]}/${seg[2]}`);
+        if (!d) return send(res, 404, { message: 'document not found' });
+        res.writeHead(200, { 'content-type': d.contentType });
+        return res.end(d.body);
+      }
+      return send(res, 404, { message: `no route ${req.method} ${p}` });
+    } catch (e) {
+      return send(res, 500, { message: String(e.message) });
+    }
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    requests, store,
+    close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }),
+  };
+}
