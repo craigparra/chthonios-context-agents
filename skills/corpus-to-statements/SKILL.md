@@ -1,0 +1,302 @@
+---
+name: corpus-to-statements
+description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph, when loading a corpus into a chthonios namespace as structured knowledge, or when curating draft or candidate Statements with an ontologist. Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
+---
+
+# Corpus to Statements
+
+## Overview
+
+Turn a text corpus into a curated set of `context.chthonios.org/v1` Statements that assert what the text means, in loaded vocabulary terms, bounded by named graphs, each traceable to a verbatim passage and carrying a curation status.
+
+**Core principle: the corpus is converted one claim at a time, and nothing is final until the ontologist accepts it.** The agent proposes. The ontologist decides. Every Statement starts as `context:candidate`.
+
+Direct text-to-triples fails in predictable ways: predicates invented or left as free text, whole sentences stored as literals, one person under three names, references to terms that don't exist, n-ary facts squashed into lossy triples, and facts the text never stated. Each phase below exists to block one of those, and the checker enforces them.
+
+Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim doesn't fit a single triple.
+
+## Requirements
+
+- Run everything from the `chthonios-context` repository root. The vocabularies' YAML there is the term catalogue.
+- `.venv` with `jsonschema referencing pyyaml` (`python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml`).
+- The service, default `http://localhost:8080/iac` (`.http/http-client.env.json`). Below, `$BASE` is that URL.
+- `terms` and `check` below are shell functions. Define them in each shell (a string variable doesn't split into words in zsh):
+  ```sh
+  terms() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/terms.py "$@"; }
+  check() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/check.py "$@"; }
+  ```
+
+## Workspace
+
+One directory per corpus, `corpora/<corpus>/` (ask the ontologist if they want it elsewhere):
+
+| File | Holds |
+|---|---|
+| `source/<file>` | The corpus text the evidence quotes. A PDF or DOCX is converted to Markdown first. The Markdown is the source of truth for quoting |
+| `plan.yaml` | Namespace, competency questions, segments, named graphs |
+| `entities.yaml` | The entity register: one entry per real-world thing, its name, kind, mentions, and the existing resource if one was found |
+| `terms.yaml` | Every vocabulary decision: concept, candidates considered, chosen term reference, rationale; proposed new terms |
+| `claims/<segment>.yaml` | The claims extracted from a segment, with evidence, shape, generated Statement names, status and the ontologist's decision |
+| `resources.yaml` | Namespace, corpus document, document parts, named graphs, new classes and properties, instances |
+| `statements.yaml` | Asserted Statements and their status Statements |
+| `review.md` | One section per review round: what was shown, the ontologist's decisions verbatim, what changed |
+
+## Conventions
+
+**Named graph.** Each Statement's `spec.context` references a named graph: a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<topic>`, with `dcterms.title` and `dcterms.source` referencing the `bibo:DocumentPart`(s) it came from. One graph per topic (Graph per Aspect), and one corpus-wide graph `g-<corpus>` that the topic graphs are `dcterms.isPartOf` (Graph per Source).
+
+**Status.** Every asserted Statement has exactly one status Statement, named `<statement>-status`, in the same graph. Its predicate is `context:status` and its object is a status concept (`context/status.yaml`):
+
+```yaml
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata: { name: alice-example-org-headOf-acme-ltd-status, namespace: acme }
+spec:
+  subject:   { namespace: acme, apiVersion: context.chthonios.org/v1, kind: Statement, name: alice-example-org-headOf-acme-ltd }
+  predicate: { namespace: context, apiVersion: owl.chthonios.org/v1, kind: ObjectProperty, name: status }
+  object:    { namespace: context, apiVersion: skos.chthonios.org/v1, kind: Concept, name: candidate }
+  context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-leadership }
+```
+
+The core lifecycle is the scheme `context:StatementStatus`:
+
+| Status | Meaning | Set by |
+|---|---|---|
+| `context:candidate` | Proposed by the agent, not yet reviewed | Agent, on creation |
+| `context:draft` | Reviewed and kept, but changed in review (and so due for another look) | Agent, after a **change** decision |
+| `context:accepted` | The ontologist agreed it asserts what the text means | Ontologist's decision only |
+| `context:published` | Accepted and released for consumers | Ontologist's decision only |
+
+There's no rejected status on the server: a rejected Statement is deleted, because a context Statement *asserts* its triple. The rejection stays in the claim file so it isn't proposed again.
+
+**Gates.** When an organisation's process needs more states (legal review, security sign-off), ask the ontologist for them in Phase 0. Each one is a `skos.chthonios.org/v1` `Concept` in the corpus namespace, or in the organisation's own namespace, in a `ConceptScheme` of its gates, with `skos.broader` the core status it refines (`acme:legal-approved` broader `context:accepted`). Then tools that know only the core lifecycle still read it correctly. `check` warns about a status concept with no broader chain to a core status. Only the ontologist, or whoever owns the gate, moves a Statement into a gate status.
+
+**Evidence.** Every asserted Statement has the annotation `context.chthonios.org/evidence`: the shortest verbatim passage of `source/` that supports it. Also `context.chthonios.org/claim: <claim id>`. A Statement whose evidence can't be quoted verbatim isn't stated in the text. Don't create it.
+
+**Facts are Statements.** Which `spec` content goes where depends on what the resource is:
+- **Resources the process creates to hold the corpus**: the document, its parts, the named graphs, and new terms. Their `spec` describes them in full (`dcterms.title`, `dcterms.source`, `dcterms.isPartOf`, `bibo.uri`; for terms `rdfs.subClassOf`, `domain`, `range`, `label`, `comment`). These aren't claims of the corpus, so they carry no evidence or status. New terms are reviewed in Phase 8.
+- **Resources the corpus is about** (people, organisations, places, events, relation nodes): their `spec` holds only a label (`foaf.name`, `skos.prefLabel`, `rdfs.label`). Every relationship, attribute and type the text states, including a type beyond the kind (`rdf:type acme:Board`), is a Statement, so that it has evidence, a graph and a status. `check` counts `rdf:type` Statements as types when it checks domains and ranges.
+
+**Names.** Lower-case slugs from the thing's natural name or key (`acme-ltd`, `alice-example`, `rfc-9110`), stable across rounds. chthonios matches names case-insensitively, so `Acme` and `acme` collide (`check` reports it). Statements: `<subject>-<prefix>-<predicate>-<object>` (`alice-example-org-headOf-acme-ltd`), or `<subject>-<prefix>-<predicate>` for a literal object. The predicate part is the reference's `name` as is (`org-organization-2`). When that would pass 128 characters, use `<claim id>-<prefix>-<predicate>` (`s02-c01-org-member`). Relation nodes: `<relation>-<participant>-<participant>[-<qualifier>]`, shortened to stay well under 60.
+
+**References.** Copy term references from `terms get` output. Never type one from memory: kinds differ (`dcterms:title` is `Property` in `rdf.chthonios.org/v1`, `foaf:name` is `DatatypeProperty` in `owl.chthonios.org/v1`), and some names are renamed (`org:organization` is `organization-2`). Every reference has an `apiVersion`.
+
+## The process
+
+```dot
+digraph process {
+  rankdir=TB; node [shape=box];
+  frame [label="0. Frame\nnamespace, competency questions"];
+  load [label="1. Load the corpus\nupload or cite"];
+  seg [label="2. Segment\ntopics -> named graphs"];
+  claims [label="3. Extract claims\nper segment, verbatim evidence"];
+  ent [label="4. Resolve entities"];
+  terms [label="5. Choose terms\nterms.py; propose new ones"];
+  model [label="6. Model and generate\npatterns.md"];
+  check [label="7. check.py\n0 errors"];
+  review [label="8. Review round\nwith the ontologist"];
+  apply [label="9. Apply\naccepted -> status flip\nrejected -> delete"];
+  done [label="10. Close\ncoverage + competency queries"];
+  more [label="More segments?" shape=diamond];
+  frame -> load -> seg -> claims -> ent -> terms -> model -> check;
+  check -> model [label="errors"];
+  check -> review -> apply -> more;
+  review -> terms [label="term changes"];
+  review -> claims [label="missed / wrong claims"];
+  more -> claims [label="yes"];
+  more -> done [label="no"];
+}
+```
+
+Work one named graph (a few segments) at a time through Phases 3–9. A whole corpus in one pass produces a review nobody can do.
+
+### Phase 0. Frame (with the ontologist)
+
+Agree, and record in `plan.yaml`:
+- **Namespace** for the corpus's resources, a DNS label (`acme-annual-2026`).
+- **Purpose and competency questions**: 3–10 questions the graph must answer ("Who chairs the board, and since when?", "Which obligations apply to the payments service?"). They decide what's worth modelling and are the acceptance test in Phase 10.
+- **Gates**: any approval states beyond the core lifecycle (see Gates above).
+- **Scope**: sections to skip (boilerplate, tables of contents, legal footers), and whether hypotheticals, examples and opinions are in scope.
+
+Ask these together, in one message. Don't start Phase 3 without competency questions.
+
+### Phase 1. Load the corpus
+
+1. Create the namespace (`apiVersion: iac.chthonios.org/v1`, `kind: Namespace`, `metadata.name: <ns>`) as the first document of `resources.yaml`.
+2. Upload the source, size permitting:
+   ```sh
+   curl -s -w '%{http_code}\n' -F "document=@corpora/<c>/source/<file>;type=text/markdown" $BASE/documents/<ns>
+   curl -s -o /dev/null -w '%{http_code}\n' $BASE/documents/<ns>/<file>     # expect 200
+   ```
+3. Describe it with the most specific `bibo` document kind that fits (`Report`, `Specification`, `Standard`, `Manual`, `Article`, `Webpage`, `Email`, `Note`, else `Document`), with `dcterms.title`, `dcterms.creator`/`publisher`/`issued` when the text states them, `dcterms.format`, and `bibo.uri` (`{value: /iac/documents/<ns>/<file>, datatype: xsd:anyURI}`).
+4. If the upload is refused (too large, wrong type), don't retry. Set `bibo.uri` to the original location and `dcterms.source` to where it came from, and tell the ontologist the text isn't held on the server.
+
+### Phase 2. Segment
+
+Split the source into **segments**: the text under one heading, or a run of paragraphs on one topic when a section is long or has no headings. Each segment gets an id (`s01`, `s02` ...), its heading path, line range and a one-line topic. Each segment becomes a `bibo:DocumentPart` (`dcterms.isPartOf` the document, `dcterms.title` its heading, `bibo.section` its number).
+
+Group segments into **named graphs** by topic (`g-leadership`, `g-obligations`), not one graph per segment unless segments are independent. Record segments and graphs in `plan.yaml` and show the ontologist the graph list (names, one-line topics, segments) before extracting. Changing graphs later means renaming every Statement's context.
+
+### Phase 3. Extract claims
+
+For each segment in the current graph, write `claims/<segment>.yaml`. A **claim** is one fact, in plain words, as the text states it:
+
+```yaml
+segment: s02
+graph: g-leadership
+claims:
+  - id: s02-c01
+    text: Alice Example chairs the Acme board, from March 2019.
+    evidence: "Alice Example has chaired the Acme board since March 2019."
+    modality: asserted        # asserted | normative | attributed | hypothetical | negated | definition
+    shape: time-indexed-role  # a shape from patterns.md
+    entities: [alice-example, acme-board]
+    status: draft             # draft | accepted | rejected | deferred | skipped | merged
+    statements: []            # filled in Phase 6
+skipped:
+  - lines: 14-16
+    reason: worked example, out of scope (Phase 0)
+```
+
+- **Evidence is copied, never paraphrased.** It's the shortest verbatim span that supports the claim. If you can only support it by combining sentences, it's two claims, or it's inference: mark it `modality: hypothetical` and raise it in review.
+- **One fact per claim.** "Alice, who joined in 2015, chairs the board and the audit committee" is three claims. A fact is one situation: an event or qualified relation with all its participants and qualifiers ("in March 2025 the Trust bought the works from Caledon for £12.5m") is **one** claim, modelled as one relation node with several Statements. A further fact about that situation ("financed by a loan from the Bank") is a second claim.
+- **Every sentence is accounted for**: covered by a claim, or listed in `skipped` with a reason. Headings and titles aren't sentences: they become the document parts' titles.
+- A claim that only says two names are the same thing ("Meridian Water Trust (the Trust)") is resolved in Phase 4: status `merged`, no Statements.
+- Resolving a pronoun or a role mention ("the Chief Executive") to a particular entity is inference, unless the same segment names it. Record the resolution in the claim's `note` and raise it in review.
+- Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. See patterns.md.
+
+Extraction for several segments can be handed to subagents in parallel (give each the segment text, this phase's rules and the claim format). Phases 4 onwards are done centrally, so entities and terms stay consistent.
+
+### Phase 4. Resolve entities
+
+Build `entities.yaml` from every claim's `entities`:
+
+```yaml
+- name: alice-example
+  kind: { apiVersion: foaf.chthonios.org/v1, kind: Person }
+  label: Alice Example
+  mentions: [Alice Example, Ms Example, the chair, she]
+  existing: null          # or the reference of a resource already on the server
+```
+
+- One entry per real-world thing. Merge mentions that refer to the same thing ("the Company", "Acme", "Acme Ltd") and record them all.
+- Look for an existing resource before creating one: `GET $BASE/kinds/<Kind>?apiVersion=<group>&w=name like %<slug>%`, and in the corpus namespace. Reuse it by reference.
+- Never merge two things because their names are similar. If unsure, keep them apart and raise it in review.
+
+### Phase 5. Choose terms
+
+For every predicate and type the claims need, search, then inspect:
+
+```sh
+terms search <words> --type property     # or --type class / individual
+terms get <prefix:name>                  # the exact reference, domain, range, super-terms
+terms props <apiVersion> <Kind>          # what a kind's spec accepts
+```
+
+Record each decision in `terms.yaml`: the concept, the candidates considered (at least two searches with different wording), the chosen reference copied from `terms get`, and why. Check the domain and range against the kinds from Phase 4. A domain or range that doesn't fit means the wrong term, or a missing relation node (patterns.md).
+
+When no loaded term fits:
+- **Propose a new term** in the corpus namespace: an `owl.chthonios.org/v1` `Class` with `rdfs.subClassOf`, or an `ObjectProperty`/`DatatypeProperty` with `rdfs.subPropertyOf`, `rdfs.domain` and `rdfs.range`, with `rdfs.label` and `rdfs.comment`. Anchor it to the nearest loaded term whose meaning it narrows. If no loaded term's meaning contains it, leave `subPropertyOf`/`subClassOf` out and say so in review. A loose anchor (`dcterms:relation` for everything) tells the ontologist nothing.
+- **Don't add types to satisfy the checker.** If a term's domain or range rejects a resource that should fit (an `org:Organization` isn't a `prov:Agent` in the loaded vocabularies), choose or propose a term whose domain and range fit, and raise the mismatch in review. Use `terms search ... --with corpora/<c>/resources.yaml` to find terms you've already proposed.
+- **Instances of a new class** use the nearest generated kind and add the class to `spec.rdf.type` (a new class has no kind until a CRD is generated for it).
+- New terms are draft until the ontologist accepts them. Show them **before** the Statements that depend on them.
+- A free-text predicate is a last resort: allowed only in a draft, recorded in `terms.yaml` as an open gap, and raised in review.
+
+### Phase 6. Model and generate
+
+For each claim, pick its pattern from patterns.md by its `shape` and `modality`, then write the resources and Statements:
+- Resources (instances, relation nodes, new terms, document parts, graphs) go to `resources.yaml`.
+- Each Statement gets `spec.context` (its graph), the `evidence` and `claim` annotations, and a `-status` Statement with `context:candidate`, all in `statements.yaml`.
+- Write the Statement names back into the claim's `statements` list.
+
+Generate the YAML with a short Python script over the claim and term files, rather than by hand, when there are more than about 20 Statements. Hand-typed references drift.
+
+### Phase 7. Check
+
+```sh
+check --source corpora/<c>/source/<file> --claims corpora/<c>/claims corpora/<c>/resources.yaml corpora/<c>/statements.yaml
+```
+
+Fix every error before review: schema failures, references that resolve to nothing, wrong `apiVersion`, names that collide or are too long, missing graph, status, claim or evidence, evidence that isn't verbatim, invalid literals, and domain, range or datatype violations. `check` only shows that the evidence occurs in the source. Whether it supports the Statement is for the review. Each warning (free-text predicate, sentence-sized literal) goes into the review as an open question.
+
+### Phase 8. Review round (with the ontologist)
+
+Present one graph at a time, in this order, in one message:
+
+1. **New terms** proposed this round: CURIE, super-term, domain → range, one-line definition.
+2. **The Statements**, as a table: `#`, claim id, the Statement in CURIE form (`acme:alice-example  org:headOf  acme:acme-ltd`), the pattern used, and the evidence (shortened). Relation nodes are shown as their group of Statements under one row number.
+3. **Open questions**: entity merges you weren't sure of, competing terms, warnings from the checker, claims you skipped or deferred and why.
+4. **How to answer**: `accept 1-12`, `reject 7: <reason>`, `change 9: <instruction>`, `defer 4`.
+
+When a choice between terms is genuinely open, ask it as a question with the two or three candidates and your recommendation first.
+
+Record the ontologist's decisions verbatim in `review.md` and in each claim's `decision`. Then:
+- **accept** → claim `status: accepted`; status Statement object `context:accepted` (or the gate status the ontologist names).
+- **reject** → claim `status: rejected` with the reason; delete the Statement and its status Statement from the files (and from the server, if applied). Don't propose it again.
+- **change** → apply the instruction, set the status to `context:draft`, re-run `check`, and show the changed rows in the next round.
+- **defer** → claim `status: deferred`; no Statement.
+
+Repeat until every claim in the graph is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
+
+### Phase 9. Apply
+
+After `check` passes with 0 errors and the ontologist has seen the round:
+
+```sh
+.venv/bin/python -I tools/apply.py corpora/<c>/resources.yaml corpora/<c>/statements.yaml
+```
+
+`apply.py` batches, then lists what's on the server and re-applies what's missing; it exits 1 if anything is still missing. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.
+
+Delete a rejected Statement and its status Statement:
+
+```sh
+curl -s -X DELETE "$BASE/namespaces/<ns>/statements/<name>?apiVersion=context.chthonios.org/v1"
+```
+
+Useful queries (repeat `w=` to combine conditions; `and` inside one `w=` returns nothing):
+
+```text
+# A graph's statements
+$BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=context = prov.chthonios.org/v1/<ns>/Entity/<graph>
+# Candidate status statements (their subjects are the unreviewed Statements); use draft, accepted ... likewise
+$BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=predicate = owl.chthonios.org/v1/context/ObjectProperty/status&w=object = skos.chthonios.org/v1/context/Concept/candidate
+# Free-text predicates (bounded = false also counts every literal object, so it isn't a gap list)
+$BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=boundedPredicate = false
+```
+
+### Phase 10. Close
+
+When every graph is done, report to the ontologist:
+- **Coverage**: claims per segment by status, sentences skipped and why, unbounded Statements left.
+- **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
+- **New terms** accepted, for adding to a vocabulary later.
+
+## Quick reference
+
+| Situation | Do |
+|---|---|
+| A predicate is needed | `terms search`, then `terms get`; copy the reference |
+| No term fits | Propose a sub-term of the nearest loaded term; show it first in review |
+| A fact has a time, role, quantity, source or more than two participants | A relation node (patterns.md) |
+| The text says "must", "shall", "should", "may" | Normative pattern with a `bcp14` keyword |
+| The text reports what someone said or believes | Attributed pattern: don't assert it as fact |
+| A sentence would be the object | Split it into claims; a literal is a value, not a statement |
+| Same thing, different names | One entity, all mentions recorded |
+| Evidence can't be quoted verbatim | No Statement; raise it as inference |
+| The ontologist hasn't decided | It stays `context:candidate` (or `context:draft` once changed) |
+
+## Common mistakes
+
+| Mistake | Fix |
+|---|---|
+| Asserting the whole corpus in one pass | One graph per round |
+| Free-text predicates ("is responsible for") | Search for the term; propose a sub-property if none fits |
+| `dcterms:description` holding a paragraph | Extract the facts in the paragraph as claims |
+| References typed from memory | Copy from `terms get`; run `check` |
+| A dated or qualified fact flattened to one triple, the date lost | Relation node with `time:Interval` or a qualifier |
+| "X must do Y" asserted as "X does Y" | Normative pattern |
+| Using `rdf.chthonios.org/v1` `Statement` | Always `context.chthonios.org/v1` |
+| Facts written into a resource's `spec` | Statements, so they carry evidence, graph and status |
+| Marking Statements accepted because they passed `check` | Only the ontologist accepts |
+| Re-proposing a rejected claim in a later round | Read the claim files' rejections first |
