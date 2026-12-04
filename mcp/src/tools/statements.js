@@ -41,11 +41,11 @@ async function buildQuery({ resolver }, args) {
   return { path: p, w };
 }
 
-function truncNote(shown, count) {
-  return `showing ${shown} of ${count}; page with offset/limit on the url, narrow the filters, or use save_statements to write them all to a file`;
+function truncNote(shown, offset, count) {
+  return `showing ${shown} of ${count} from offset ${offset}; page on with offset (limit at most 200), narrow the filters, or use save_statements to write them all to a file`;
 }
 
-async function statusRefOf({ cache }, status) {
+async function statusRefOf({ cache, client, profile }, status) {
   if (isRef(status)) return status;
   const s = String(status ?? '').trim();
   const k = keyToRef(s);
@@ -57,8 +57,21 @@ async function statusRefOf({ cache }, status) {
   if (hit.candidates?.length > 1 && hit.candidates.some((t) => lc(t.curie) === lc(s))) {
     throw new ResolveError(`"${s}" is ambiguous`, hit.candidates.map((t) => ({ curie: t.curie, ref: t.ref })));
   }
-  // A gate concept in a corpus namespace: a skos:Concept there.
-  return { namespace: c.prefix, apiVersion: SKOS_API, kind: 'Concept', name: c.local };
+  const cands = (hit.candidates ?? []).map((t) => ({ curie: t.curie, ref: t.ref }));
+  if (profile.referenceNamespaces.some((ns) => lc(ns) === lc(c.prefix))) {
+    throw new ResolveError(`status "${s}" not found`, cands);
+  }
+  // A gate concept in a corpus namespace: a skos:Concept there, which must exist.
+  const ref = { namespace: c.prefix, apiVersion: SKOS_API, kind: 'Concept', name: c.local };
+  try {
+    await client.get(`/namespaces/${enc(ref.namespace)}/Concept/${enc(ref.name)}`, { apiVersion: SKOS_API });
+  } catch (e) {
+    if (e instanceof ChthoniosError && e.status === 404) {
+      throw new ResolveError(`status "${s}" not found: no ${SKOS_API} Concept ${ref.name} in namespace ${ref.namespace}`, cands);
+    }
+    throw e;
+  }
+  return ref;
 }
 
 async function statementsAbout(client, st) {
@@ -71,39 +84,35 @@ async function statementsAbout(client, st) {
 
 export function register(server, ctxFor) {
   tool(server, 'query_statements',
-    'Query context Statements (kind Statement, apiVersion context.chthonios.org/v1: the asserted edges of the knowledge graph) by subject, predicate, object and context. Each filter accepts a CURIE (org:headOf), a reference object or an apiVersion/namespace/Kind/name index key, or a literal; CURIEs are resolved to exact references, never guessed (unknown or ambiguous ones return candidates). Find terms with search_terms first. Returns the server count, compact rows (s, p, o, c as CURIEs or quoted literals, plus evidence and claim annotations), at most 200 rows, and the exact URL queried: show it to the user.',
+    'Query context Statements (kind Statement, apiVersion context.chthonios.org/v1: the asserted edges of the knowledge graph) by subject, predicate, object and context. Each filter accepts a CURIE (org:headOf), a reference object or an apiVersion/namespace/Kind/name index key, or a literal; CURIEs are resolved to exact references, never guessed (unknown or ambiguous ones return candidates). Find terms with search_terms first. Returns the server count, compact rows (s, p, o, c as CURIEs or quoted literals, plus evidence and claim annotations), and the exact URL queried: show it to the user. Rows come one page at a time (limit at most 200, then offset); all: true gives the exact count with the first 200 rows; save_statements writes every row to a file.',
     {
       ...filterShape,
-      limit: z.number().int().positive().max(1000).optional().describe('Page size, default 100'),
+      limit: z.number().int().positive().max(200).optional().describe('Page size, default 100, at most 200; page on with offset'),
       offset: z.number().int().min(0).optional(),
-      all: z.boolean().optional().describe('Follow pages up to maxItems (count is still the server total)'),
-      maxItems: z.number().int().positive().optional().describe('With all: stop after this many, default 2000'),
+      all: z.boolean().optional().describe('Return the exact total count and the first 200 rows (ignores limit/offset); use save_statements to get every row'),
     },
     async (args) => {
       const ctx = ctxFor(args.profile);
       const { path: p, w } = await buildQuery(ctx, args);
-      let items, count, url, more;
-      if (args.all) {
-        ({ items, count, url, truncated: more } = await ctx.client.listAll(p, { apiVersion: CONTEXT_API, w }, args.maxItems ?? 2000));
-      } else {
-        const offset = args.offset ?? 0;
-        ({ items, count, url } = await ctx.client.list(p, { apiVersion: CONTEXT_API, w, limit: args.limit ?? 100, offset }));
-        more = count > offset + items.length;
-      }
-      const c = cap(items.map(statementRow));
-      const truncated = c.truncated || more;
-      return { url, count, returned: items.length, rows: c.rows, truncated, ...(truncated ? { note: truncNote(c.rows.length, count) } : {}) };
+      const offset = args.all ? 0 : args.offset ?? 0;
+      const limit = args.all ? ROW_CAP : args.limit ?? 100;
+      const { items, count, url } = await ctx.client.list(p, { apiVersion: CONTEXT_API, w, limit, offset });
+      const rows = cap(items.map(statementRow)).rows;
+      const truncated = count > offset + items.length;
+      return { url, count, offset, returned: rows.length, rows, truncated, ...(truncated ? { note: truncNote(rows.length, offset, count) } : {}) };
     });
 
   tool(server, 'describe',
-    'Everything about one resource: its spec, the context Statements (context.chthonios.org/v1) with it as subject (out) and as object (in), across all namespaces, each grouped by predicate CURIE, and for each of those Statements the Statements about it (curation status, source, ...) grouped by predicate CURIE. The resource is a CURIE (acme:alice, foaf:Person), a reference or an index key; give kind and apiVersion with a CURIE in a namespace that is not a reference vocabulary if lookup is ambiguous. At most 200 Statements per direction, with totals.',
+    'Everything about one resource: its spec, the context Statements (context.chthonios.org/v1) with it as subject (out) and as object (in), across all namespaces, each grouped by predicate CURIE, and for each of those Statements outside the reference vocabularies the Statements about it (curation status, source, ...) grouped by predicate CURIE. The resource is a CURIE (acme:alice, foaf:Person), a reference or an index key; give kind and apiVersion with a CURIE in a namespace that is not a reference vocabulary if lookup is ambiguous. At most 200 Statements per direction, with totals.',
     {
       resource: termInput.describe('CURIE, reference or index key'),
       kind: z.string().optional().describe('With apiVersion: build the reference directly from a CURIE, without lookup'),
       apiVersion: z.string().optional(),
     },
     async ({ profile, resource, kind, apiVersion }) => {
-      const { client, resolver } = ctxFor(profile);
+      if (!kind !== !apiVersion) throw new Error('give both kind and apiVersion, or neither');
+      const { client, resolver, profile: prof } = ctxFor(profile);
+      const refNs = new Set(prof.referenceNamespaces.map(lc));
       const ref = await resolver.ref(resource, kind && apiVersion ? { kind, apiVersion } : {});
       const key = refToKey(ref);
       let res = null;
@@ -114,7 +123,10 @@ export function register(server, ctxFor) {
       }
       const side = async (col) => {
         const { items, count, url } = await client.list('/kinds/Statement', { apiVersion: CONTEXT_API, w: `${col} = ${key}`, limit: ROW_CAP });
-        const rows = await mapLimit(items, 8, async (st) => ({ ...statementRow(st), about: await statementsAbout(client, st) }));
+        // Statements about vocabulary Statements aren't fetched: hubs like rdfs:label have thousands.
+        const rows = await mapLimit(items, 8, async (st) => (refNs.has(lc(st.metadata?.namespace))
+          ? statementRow(st)
+          : { ...statementRow(st), about: await statementsAbout(client, st) }));
         const byPredicate = {};
         for (const r of rows) (byPredicate[r.p] ??= []).push(r);
         return { url, total: count, truncated: count > items.length, byPredicate };
@@ -158,7 +170,7 @@ export function register(server, ctxFor) {
         }
       });
       const truncated = count > rows.length;
-      return { url, status: statusCurie, statusKey: refToKey(sref), count, rows, truncated, ...(truncated ? { note: truncNote(rows.length, count) } : {}) };
+      return { url, status: statusCurie, statusKey: refToKey(sref), count, rows, truncated, ...(truncated ? { note: truncNote(rows.length, 0, count) } : {}) };
     });
 
   tool(server, 'save_statements',

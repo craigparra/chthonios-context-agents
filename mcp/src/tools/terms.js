@@ -1,20 +1,13 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
 import { redact } from '../config.js';
 import { isRef, refToKey } from '../refs.js';
 import { buildCatalogue, searchTerms, getTerm, subTerms } from '../catalogue.js';
 import { TERM_KINDS } from '../cache.js';
 import { ResolveError } from '../resolve.js';
-import { tool, cacheInfo, termInput, enc, CONTEXT_API } from './util.js';
+import { tool, cap, cacheInfo, termInput, enc, CONTEXT_API } from './util.js';
 
 const LIVE_MAX = 20000;
 const IDS = 'Inputs accept a CURIE (org:headOf), a full reference {namespace, apiVersion, kind, name} or an index key (owl.chthonios.org/v1/org/ObjectProperty/headOf).';
-
-function peekCatalogue(cache) {
-  if (cache.memo) return cache.memo;
-  try { return JSON.parse(fs.readFileSync(path.join(cache.dir(), 'catalogue.json'), 'utf8')); } catch { return null; }
-}
 
 function brief(t) {
   return { curie: t.curie, key: t.key, kind: t.ref.kind, category: t.category, label: t.label,
@@ -54,7 +47,7 @@ export function register(server, ctxFor) {
     {},
     async ({ profile }) => {
       const { profile: p, cache } = ctxFor(profile);
-      const cat = peekCatalogue(cache);
+      const cat = cache.peek();
       const namespaces = {};
       for (const t of Object.values(cat?.terms ?? {})) namespaces[t.ref.namespace] = (namespaces[t.ref.namespace] ?? 0) + 1;
       return {
@@ -81,7 +74,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'get_term',
-    `One vocabulary term in full: exact reference and index key, types, label, comment, definition, domain, range, super-terms (subClassOf, subPropertyOf, broader) and sub-terms. ${IDS} Unknown or ambiguous inputs return an error listing candidates; nothing is guessed.`,
+    `One vocabulary term in full: exact reference and index key, types, label, comment, definition, domain, range, super-terms (subClassOf, subPropertyOf, broader) and sub-terms (at most 200, with subTermsTotal). ${IDS} Unknown or ambiguous inputs return an error listing candidates; nothing is guessed.`,
     { term: termInput.describe('CURIE, reference or index key'), includeNamespaces: includeInput },
     async ({ profile, term, includeNamespaces }) => {
       const cat = await catalogueFor(ctxFor(profile), includeNamespaces);
@@ -92,8 +85,8 @@ export function register(server, ctxFor) {
         throw new ResolveError(`"${q}" ${n > 1 && hit.candidates.some((t) => t.curie.toLowerCase() === String(q).toLowerCase()) ? 'is ambiguous' : 'not found'}`,
           (hit.candidates ?? []).map((t) => ({ curie: t.curie, ref: t.ref })));
       }
-      const subs = subTerms(cat, hit.term.key).map((k) => ({ curie: cat.terms[k].curie, key: k }));
-      return { cache: cacheInfo(cat), term: { ...hit.term, subTerms: subs } };
+      const subs = subTerms(cat, hit.term.key);
+      return { cache: cacheInfo(cat), term: { ...hit.term, subTerms: cap(subs).rows.map((k) => ({ curie: cat.terms[k].curie, key: k })), subTermsTotal: subs.length } };
     });
 
   tool(server, 'kind_properties',

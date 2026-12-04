@@ -23,7 +23,7 @@ export function register(server, ctxFor) {
       kind: z.string().describe('e.g. Concept'),
       namespace: z.string().optional().describe('Omit to list across all namespaces'),
       where: z.array(z.string()).optional().describe('Raw w= clauses, e.g. "name like alice%"; each is ANDed, never write "and" inside one'),
-      limit: z.number().int().positive().max(1000).optional().describe('Default 100'),
+      limit: z.number().int().positive().max(200).optional().describe('Page size, default 100, at most 200; page on with offset'),
       offset: z.number().int().min(0).optional(),
     },
     async ({ profile, apiVersion, kind, namespace, where, limit, offset }) => {

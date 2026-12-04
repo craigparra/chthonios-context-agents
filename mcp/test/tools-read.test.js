@@ -36,16 +36,18 @@ const acme = [
   stmt('alice-org-headOf-acme-ltd-status', { subject: stRef('alice-org-headOf-acme-ltd'), predicate: status, object: concept('candidate'), context: graph }),
   stmt('alice-org-headOf-acme-ltd-source', { subject: stRef('alice-org-headOf-acme-ltd'), predicate: source, object: 'annual report' }),
   stmt('bob-foaf-knows-alice', { subject: bob, predicate: knows, object: alice, context: graph }),
+  stmt('bob-foaf-knows-alice-gate', { subject: stRef('bob-foaf-knows-alice'), predicate: status, object: ref('acme', 'skos.chthonios.org/v1', 'Concept', 'legal-approved') }),
   stmt('bob-foaf-knows-alice-status', { subject: stRef('bob-foaf-knows-alice'), predicate: status, object: concept('accepted'), context: graph }),
 ];
 const bulk = Array.from({ length: 500 }, (_, i) =>
   stmt(`bulk-${i}`, { subject: ref('acme', 'rdfs.chthonios.org/v1', 'Resource', `thing-${i}`), predicate: title, object: `Thing ${i}` }));
+const gateRes = { apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { namespace: 'acme', name: 'legal-approved' }, spec: {} };
 const aliceRes = { apiVersion: alice.apiVersion, kind: 'Person', metadata: { namespace: 'acme', name: 'alice' }, spec: { foaf: { name: 'Alice' } } };
 
 async function setup(t) {
   const fake = await startFake({
     statements: [...read('statements.json'), ...acme, ...bulk],
-    resources: [...read('context-status.json'), aliceRes],
+    resources: [...read('context-status.json'), aliceRes, gateRes],
     crds: [read('crd-foaf-person.json')],
     documents: { 'context/index.md': '# Context\n\nStatements are context.chthonios.org/v1.\n' },
   });
@@ -126,9 +128,16 @@ test('query_statements caps rows at 200 with total and url', async (t) => {
   assert.equal(r.json.rows.length, 200);
   assert.equal(r.json.truncated, true);
   assert.match(r.json.url, /\/namespaces\/acme\/Statement\?/);
-  const r2 = await call('query_statements', { namespace: 'acme', predicate: 'dcterms:title', limit: 500 });
-  assert.equal(r2.json.rows.length, 200);
-  assert.equal(r2.json.truncated, true);
+  assert.match(r.json.note, /save_statements/);
+  const tooBig = await call('query_statements', { namespace: 'acme', predicate: 'dcterms:title', limit: 500 });
+  assert.equal(tooBig.isError, true);
+  const p1 = await call('query_statements', { namespace: 'acme', predicate: 'dcterms:title', limit: 200 });
+  const p2 = await call('query_statements', { namespace: 'acme', predicate: 'dcterms:title', limit: 200, offset: 200 });
+  assert.equal(p1.json.rows.length, 200);
+  assert.equal(p2.json.rows.length, 200);
+  assert.equal(p1.json.truncated, true);
+  const seen = new Set([...p1.json.rows, ...p2.json.rows].map((x) => x.name));
+  assert.equal(seen.size, 400, 'paging with limit/offset skips no rows');
 });
 
 test('list_by_status candidate returns the candidate Statements', async (t) => {
@@ -146,6 +155,41 @@ test('list_by_status candidate returns the candidate Statements', async (t) => {
   assert.equal(r.json.rows[0].status, 'context:candidate');
 });
 
+test('list_by_status context:candidat is isError with context:candidate among candidates', async (t) => {
+  const { call } = await setup(t);
+  const r = await call('list_by_status', { namespace: 'acme', status: 'context:candidat' });
+  assert.equal(r.isError, true);
+  assert.ok(r.json.candidates.some((c) => c.curie === 'context:candidate'), r.text);
+});
+
+test('list_by_status gate concept in a corpus namespace: found when it exists, isError when not', async (t) => {
+  const { call } = await setup(t);
+  const ok = await call('list_by_status', { namespace: 'acme', status: 'acme:legal-approved' });
+  assert.equal(ok.isError, false, ok.text);
+  assert.equal(ok.json.statusKey, 'skos.chthonios.org/v1/acme/Concept/legal-approved');
+  assert.equal(ok.json.rows[0].name, 'bob-foaf-knows-alice');
+  const bad = await call('list_by_status', { namespace: 'acme', status: 'acme:legal-aproved' });
+  assert.equal(bad.isError, true);
+  assert.match(bad.text, /legal-aproved/);
+});
+
+test('describe with only one of kind/apiVersion is isError', async (t) => {
+  const { call } = await setup(t);
+  const r = await call('describe', { resource: 'acme:alice', kind: 'Person' });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /both/);
+});
+
+test('describe skips statements-about for Statements in reference namespaces', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('describe', { resource: 'org:headOf' });
+  assert.equal(r.isError, false, r.text);
+  const rows = Object.values(r.json.out.byPredicate).flat();
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((x) => x.about === undefined));
+  assert.ok(!fake.requests.some((x) => wOf(x).some((w) => /^subject = context\.chthonios\.org\/v1\/org\/Statement\//.test(w))));
+});
+
 test('describe returns out, in and statements-about grouped by predicate', async (t) => {
   const { call } = await setup(t);
   const r = await call('describe', { resource: 'acme:alice' });
@@ -159,7 +203,7 @@ test('describe returns out, in and statements-about grouped by predicate', async
   assert.deepEqual(out[0].about['dcterms:source'], ['"annual report"']);
   const inn = r.json.in.byPredicate['foaf:knows'];
   assert.equal(inn[0].s, 'acme:bob');
-  assert.deepEqual(inn[0].about['context:status'], ['context:accepted']);
+  assert.deepEqual(inn[0].about['context:status'].sort(), ['acme:legal-approved', 'context:accepted']);
   assert.equal(r.json.out.total, 1);
   assert.equal(r.json.in.total, 1);
 });
@@ -170,6 +214,7 @@ test('get_term returns the term and its sub-terms, with cache info', async (t) =
   assert.equal(r.isError, false, r.text);
   assert.equal(r.json.term.key, 'owl.chthonios.org/v1/org/ObjectProperty/headOf');
   assert.ok(Array.isArray(r.json.term.subTerms));
+  assert.equal(r.json.term.subTermsTotal, r.json.term.subTerms.length);
   assert.ok(r.json.cache.builtAt);
   const live = await call('search_terms', { query: 'alice', includeNamespaces: ['acme'] });
   assert.ok(live.json.terms.some((x) => x.curie === 'acme:alice'), live.text);

@@ -126,3 +126,16 @@ test('stale rebuild failure keeps old catalogue, no crash', async (t) => {
     console.error = orig;
   }
 });
+
+test('peek returns null without building, then the catalogue once built', async (t) => {
+  const { fake, mk } = await setup(t);
+  const c = mk();
+  assert.equal(c.peek(), null);
+  assert.equal(fake.requests.length, 0);
+  const built = await c.refresh();
+  assert.equal(c.peek(), built);
+  const fresh = mk();
+  assert.equal(fresh.peek().builtAt, built.builtAt);
+  fs.writeFileSync(path.join(fresh.dir(), 'catalogue.json'), '{"terms":');
+  assert.equal(mk().peek(), null);
+});

@@ -22,8 +22,8 @@ You translate the user's questions into calls to the chthonios tools. Show the u
 - Who has a relation: query_statements with predicate = the property CURIE (e.g. org:headOf); add object or subject to narrow it.
 
 ## Paging and size
-- query_statements returns count (the server total), at most 200 rows, truncated and the URL. Page with limit and offset, set all (up to maxItems, default 2000), or narrow the filters. Don't page through thousands of rows to answer a question: count is usually enough.
-- To view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (render.py <file>).
+- query_statements returns count (the server total), one page of rows, truncated and the URL. Page with limit (at most 200) and offset, or narrow the filters. all: true returns the exact total with the first 200 rows. Don't page through thousands of rows to answer a question: count is usually enough.
+- To get every row, or to view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (render.py <file>).
 - Term answers carry cache: {builtAt, baseUrl}. If terms seem missing or stale, refresh_cache. config_info shows which server and profile you are using.
 `;
 

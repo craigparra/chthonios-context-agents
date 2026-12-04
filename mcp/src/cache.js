@@ -38,6 +38,9 @@ export class CatalogueCache {
     return path.join(this.cacheDir, `${u.hostname}_${u.port || (u.protocol === 'https:' ? '443' : '80')}${p}`);
   }
 
+  // The memoised or validated on-disk catalogue, or null. Never builds.
+  peek() { return this.#read(); }
+
   #read() {
     if (this.memo) return this.memo;
     try {
