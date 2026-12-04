@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startFake } from './fake-server.js';
+import { Client } from '../src/client.js';
+import { CatalogueCache } from '../src/cache.js';
+
+const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
+const statements = read('statements.json');
+const crd = read('crd-foaf-person.json');
+const orgRes = {
+  apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty',
+  metadata: { name: 'organization-2', namespace: 'org', annotations: { 'rdf.chthonios.org/curie': 'org:organization' } }, spec: {},
+};
+
+async function setup(t, extra = {}) {
+  const fake = await startFake({ statements, resources: [orgRes], crds: [crd], ...extra });
+  t.after(() => fake.close());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chcache-'));
+  const profile = { name: 'p', baseUrl: fake.baseUrl, headers: {}, referenceNamespaces: ['foaf', 'org', 'context'] };
+  const client = new Client(profile);
+  return { fake, dir, profile, client, mk: (o = {}) => new CatalogueCache(client, profile, { cacheDir: dir, cacheTtlHours: 1, ...o }) };
+}
+
+test('dir() is host_port', async (t) => {
+  const { fake, mk, dir } = await setup(t);
+  const u = new URL(fake.baseUrl);
+  assert.equal(mk().dir(), path.join(dir, `${u.hostname}_${u.port}`));
+});
+
+test('refresh lists every reference namespace with apiVersion and writes catalogue.json', async (t) => {
+  const { fake, mk } = await setup(t);
+  const c = mk();
+  const cat = await c.refresh();
+  const lists = fake.requests.filter((r) => /\/namespaces\/[^/]+\/Statement\?/.test(r.url));
+  assert.deepEqual(lists.map((r) => r.url.split('/')[2]).sort(), ['context', 'foaf', 'org']);
+  assert.ok(lists.every((r) => r.url.includes('apiVersion=context.chthonios.org%2Fv1')));
+  assert.ok(fs.existsSync(path.join(c.dir(), 'catalogue.json')));
+  assert.ok(!fs.existsSync(path.join(c.dir(), 'catalogue.json.tmp')));
+  assert.equal(cat.terms['owl.chthonios.org/v1/org/ObjectProperty/organization-2'].curie, 'org:organization');
+});
+
+test('get reuses the file without network', async (t) => {
+  const { fake, mk } = await setup(t);
+  await mk().refresh();
+  const n = fake.requests.length;
+  const cat = await mk().get();
+  assert.ok(Object.keys(cat.terms).length > 0);
+  assert.equal(fake.requests.length, n);
+});
+
+test('corrupt catalogue.json triggers a rebuild', async (t) => {
+  const { fake, mk } = await setup(t);
+  const c = mk();
+  await c.refresh();
+  fs.writeFileSync(path.join(c.dir(), 'catalogue.json'), '{"terms": {"a"');
+  const n = fake.requests.length;
+  const cat = await mk().get();
+  assert.ok(fake.requests.length > n);
+  assert.ok(Object.keys(cat.terms).length > 0);
+});
+
+test('stale cache returns old copy and rebuilds once in background', async (t) => {
+  const { fake, mk } = await setup(t);
+  let clock = 1_000_000;
+  const c = mk({ now: () => clock });
+  await c.refresh();
+  clock += 2 * 3600 * 1000;
+  const n = fake.requests.length;
+  const [a, b] = await Promise.all([c.get(), c.get()]);
+  assert.equal(a.builtAt, 1_000_000);
+  assert.equal(b.builtAt, 1_000_000);
+  await c.rebuilding;
+  const lists = fake.requests.slice(n).filter((r) => /\/namespaces\/foaf\/Statement\?/.test(r.url));
+  assert.equal(lists.length, 1);
+  assert.equal((await c.get()).builtAt, clock);
+});
+
+test('kindSchema reads groups from fake CRD and caches per group', async (t) => {
+  const { fake, mk, dir } = await setup(t);
+  const c = mk();
+  const s = await c.kindSchema('foaf.chthonios.org/v1', 'Person');
+  assert.ok(s.groups.rdf);
+  assert.equal(s.groups.rdf.type, 'rdfs-chthonios-org-v1-ClassRefs');
+  assert.equal(await c.kindSchema('foaf.chthonios.org/v1', 'Nope'), null);
+  const n = fake.requests.length;
+  await mk().kindSchema('foaf.chthonios.org/v1', 'Person');
+  assert.equal(fake.requests.length, n);
+  assert.ok(fs.existsSync(path.join(c.dir(), 'kinds', 'foaf.chthonios.org-v1.json')));
+  await mk().refresh();
+  assert.ok(!fs.existsSync(path.join(c.dir(), 'kinds')));
+});

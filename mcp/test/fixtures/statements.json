@@ -1,0 +1,1823 @@
+[
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-a-rdfs-Class",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Class"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-rdfs-label",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": "Person"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-rdfs-comment",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": "A person."
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-vs-term_status",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": "vs:term_status",
+   "object": "stable"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-a-owl-Class",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Class"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-owl-equivalentClass-schema-Person",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "owl",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "equivalentClass"
+   },
+   "object": "schema:Person"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-owl-equivalentClass",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "owl",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "equivalentClass"
+   },
+   "object": "http://www.w3.org/2000/10/swap/pim/contact#Person"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-rdfs-subClassOf-foaf-Agent",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "subClassOf"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Agent"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-rdfs-subClassOf",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "subClassOf"
+   },
+   "object": "http://www.w3.org/2003/01/geo/wgs84_pos#SpatialThing"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-rdfs-isDefinedBy-foaf-foaf-0_1",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "foaf-0_1"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-owl-disjointWith-foaf-Organization",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "owl",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "disjointWith"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Organization"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "Person-owl-disjointWith-foaf-Project",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Person"
+   },
+   "predicate": {
+    "namespace": "owl",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "disjointWith"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Project"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-a-rdf-Property",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdf",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Property"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-vs-term_status",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": "vs:term_status",
+   "object": "testing"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-label",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": "name"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-comment",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": "A name for some thing."
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-a-owl-DatatypeProperty",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "DatatypeProperty"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-domain-owl-Thing",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "domain"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Thing"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-range-rdfs-Literal",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Literal"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-isDefinedBy-foaf-foaf-0_1",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "foaf-0_1"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "name-rdfs-subPropertyOf-rdfs-label",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "DatatypeProperty",
+    "name": "name"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "subPropertyOf"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-a-owl-ObjectProperty",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "ObjectProperty"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-a-rdf-Property",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdf",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Property"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-a-owl-FunctionalProperty",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "FunctionalProperty"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-label",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "organization",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-label-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "organisation",
+    "language": "fr"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-label-3",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "organizzazione",
+    "language": "it"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-domain-org-Membership",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "domain"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Membership"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-range-org-Organization",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Organization"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-comment",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indicates Organization in which the Agent is a member.",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-comment-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indique l'Organization dont l'agent est membre.",
+    "language": "fr"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-comment-3",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indica l'Organization in cui l'Agent \u00e8 un membro.",
+    "language": "it"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-comment-4",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8\u304c\u30e1\u30f3\u30d0\u30fc\u3067\u3042\u308b\u7d44\u7e54\u3092\u793a\u3057\u307e\u3059\u3002",
+    "language": "ja"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-isDefinedBy-org-org",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "org"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-label-4",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "es condici\u00f3n de miembro sobre organizaci\u00f3n",
+    "language": "es"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "organization-2-rdfs-comment-5",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "organization-2"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Organizaci\u00f3n a la que pertenece el agente en calidad de miembro.",
+    "language": "es"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-a-owl-ObjectProperty",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "ObjectProperty"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-a-rdf-Property",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdf",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Property"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-label",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "head of",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-label-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "responsable de",
+    "language": "fr"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-label-3",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "responsabile di",
+    "language": "it"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-domain-foaf-Agent",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "domain"
+   },
+   "object": {
+    "namespace": "foaf",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Agent"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-range-org-Organization",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Organization"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-subPropertyOf-org-memberOf",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "subPropertyOf"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "memberOf"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-comment",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indicates that a person is the leader or formal head of the Organization. This will normally mean that they are the root of the `org:reportsTo` (acyclic) graph, though an organization may have more than one head.",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-comment-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indique qu'une personne est le directeur ou le responsable formel d'une Organisation. Ceci indique souvent qu'il est au sommet de du graphe acyclique des `org:reportsTo`, m\u00eame si une organisation peut avoir plus d'un responsable.",
+    "language": "fr"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-comment-3",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Indica che una persona \u00e8 leader o responsabile formale di una Organization. Questo significa che la persona \u00e8 alla radice del grafo (aciclico) creato dalle `org:reportsTo`, sebbene un'organizzazione possa avere pi\u00f9 di un responsabile.",
+    "language": "it"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-comment-4",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "\u4eba\uff08\u307e\u305f\u306f\u4ed6\u306e\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8\uff09\u304c\u7d44\u7e54\u306e\u30ea\u30fc\u30c0\u30fc\u3084\u6b63\u5f0f\u306a\u30c8\u30c3\u30d7\u3067\u3042\u308b\u3053\u3068\u3092\u793a\u3057\u307e\u3059\u3002",
+    "language": "ja"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-isDefinedBy-org-org",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "org"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-label-4",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "es director ejecutivo de",
+    "language": "es"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "headOf-rdfs-comment-5",
+   "namespace": "org"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "org",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "headOf"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "Persona que es jefe o jefa, representante ,,director o directora de la organizaci\u00f3n. Esto significa que dicha persona es el rango de la relaci\u00f3n `org:reportsTo` en el organigrama de la organizaci\u00f3n (ac\u00edclico), aunque una organizaci\u00f3n puede tener m\u00e1s de un jefe.",
+    "language": "es"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-dcterms-issued",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "issued"
+   },
+   "object": {
+    "value": "2008-01-14",
+    "datatype": "xsd:date"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-a-rdf-Property",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdf",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Property"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-rdfs-comment",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": {
+    "value": "A name given to the resource.",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-rdfs-isDefinedBy-dcterms-terms",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "dcterms",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "terms"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-rdfs-label",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "Title",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-rdfs-range-rdfs-Literal",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Literal"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "title-rdfs-subPropertyOf-dc-title",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "dcterms",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "subPropertyOf"
+   },
+   "object": {
+    "namespace": "dc",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "title"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-a-rdf-Property",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "rdf",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Property"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-rdfs-isDefinedBy-rdfs-rdf-schema",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "isDefinedBy"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Ontology",
+    "name": "rdf-schema"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-rdfs-label",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": "label"
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-rdfs-comment",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "comment"
+   },
+   "object": "A human-readable name for the subject."
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-rdfs-domain-rdfs-Resource",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "domain"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Resource"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "label-rdfs-range-rdfs-Literal",
+   "namespace": "rdfs"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "rdfs",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Literal"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "status-a-ObjectProperty",
+   "namespace": "context"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "context",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "status"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "owl",
+    "apiVersion": "rdfs.chthonios.org/v1",
+    "kind": "Class",
+    "name": "ObjectProperty"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "status-label",
+   "namespace": "context"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "context",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "status"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "label"
+   },
+   "object": {
+    "value": "status",
+    "language": "en"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "status-range",
+   "namespace": "context"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "context",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "ObjectProperty",
+    "name": "status"
+   },
+   "predicate": {
+    "namespace": "rdfs",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "range"
+   },
+   "object": {
+    "namespace": "skos",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Concept"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "candidate-a-Concept",
+   "namespace": "context"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "context",
+    "apiVersion": "skos.chthonios.org/v1",
+    "kind": "Concept",
+    "name": "candidate"
+   },
+   "predicate": {
+    "namespace": "rdf",
+    "apiVersion": "rdf.chthonios.org/v1",
+    "kind": "Property",
+    "name": "type"
+   },
+   "object": {
+    "namespace": "skos",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "Class",
+    "name": "Concept"
+   }
+  }
+ },
+ {
+  "apiVersion": "context.chthonios.org/v1",
+  "kind": "Statement",
+  "metadata": {
+   "name": "candidate-prefLabel",
+   "namespace": "context"
+  },
+  "spec": {
+   "subject": {
+    "namespace": "context",
+    "apiVersion": "skos.chthonios.org/v1",
+    "kind": "Concept",
+    "name": "candidate"
+   },
+   "predicate": {
+    "namespace": "skos",
+    "apiVersion": "owl.chthonios.org/v1",
+    "kind": "AnnotationProperty",
+    "name": "prefLabel"
+   },
+   "object": {
+    "value": "candidate",
+    "language": "en"
+   }
+  }
+ }
+]
