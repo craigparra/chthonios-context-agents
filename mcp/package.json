@@ -7,7 +7,7 @@
     "chthonios-mcp": "bin/chthonios-mcp.js"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"
