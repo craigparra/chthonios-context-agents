@@ -8,7 +8,7 @@ Use this when the ontologist chose eval mode in Phase 0. Agents write **evidence
 
 - `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1` returns the method, so the service is running.
 - `GET $BASE/namespaces/eval/eval-heuristics?apiVersion=eval.chthonios.org/v1` lists the heuristics. Read each one's `rdfs.comment`: it is the rule to apply.
-- From Phase 0, check whether **web evidence** is allowed. A web search sends names from the corpus outside. Without explicit permission, use only the `corpus-*`, `heuristic-basis` and `model` bases.
+- Read the corpus's **access** from `plan.yaml` (Phase 0). It decides whether the web pass runs (Web evidence, below).
 
 ## The loop, per named graph
 
@@ -28,7 +28,7 @@ Each pass is a short, focused step that gathers **distinct** evidence. Don't res
 | Corpus | `corpus-verbatim` (a quote states it), `corpus-inferred` (passages imply it) | Every passage about the subject. "Alice is listed in the directory with an email." "Alice chaired the March meeting." |
 | Heuristics | `heuristic-basis`, with `eval.cites` | Each heuristic whose rule applies. Say why in the comment |
 | Model | `model` | What you know about the world that bears on it, without a source. Weakest basis, and all model evidence counts as one source |
-| Web (if allowed) | `web` | A quoted page about **this** referent. A page about the name (Alice in Wonderland) is evidence about the name: use it only to refute evidence that rests on the name |
+| Web (unless the corpus is closed) | `web` | A quoted page about **this** referent. A page about the name (Alice in Wonderland) is evidence about the name: use it only to refute evidence that rests on the name |
 | Refutation | any basis, as `eval:refutes` | Evidence **against** the Statement, and against weak evidence for it ("the name alone doesn't show a person"). Always run this pass |
 
 The reasoning goes from small observations to the type, and lets them compete:
@@ -41,6 +41,29 @@ alice-ev-4  heuristic-basis  "Alice acts and decides in the minutes" (actor-pers
 alice-ev-5  model            "Alice is a common given name for people"                          supports alice rdf:type foaf:Person
 alice-ev-6  web              "Alice is also a fictional character"           strength 0.3      refutes  alice-ev-5
 ```
+
+## Web evidence
+
+The web pass runs **by default**. A search sends words from the corpus outside, so it doesn't run when the corpus is closed. Phase 0 records the corpus's access in `plan.yaml`:
+
+```yaml
+access: open        # open | closed | unclear
+access_reason: three Wikipedia introductions, CC BY-SA
+```
+
+| Access | When | Web pass |
+|---|---|---|
+| `open` | Published and freely readable: public web pages, openly licensed or public-domain text, public reports, freely available standards, press releases | Runs |
+| `closed` | Any of: marked confidential, commercial in confidence, internal, restricted or under NDA; paywalled, subscription-only or licensed for limited use; unpublished, draft or embargoed; legally privileged; personal data about private individuals; or the ontologist says so | Doesn't run. No query, not even a public name, since the query itself can disclose what the corpus is about |
+| `unclear` | Neither can be told from the text or its provenance: no marking, an unknown origin, or a mix of open and closed parts | Escalate to the ontologist in Phase 0, with what you saw and your recommendation. Run the corpus, heuristic and model passes in the meantime, and the web pass only once they answer `open` |
+
+Classify from the text and where it came from, not from whether a search would be useful. A closed corpus about a public subject is still closed. When a closed corpus mixes in public material (a public standard quoted in an internal report), the ontologist may allow named queries; record them in `access_reason`.
+
+On an open corpus:
+- **Quote the page itself.** Fetch it and copy the passage word for word into `eval.quote`. A search engine's summary isn't the page.
+- **One source per page:** `sourceKey` is the page's URL.
+- **Query with names and short claims** ("Hunter S. Thompson Hell's Angels 1967"), not passages of the corpus.
+- **Link each page to what it bears on:** the Statement, or the evidence it confirms or refutes (a chain). Method 1.2.0 counts a page as its own source either way.
 
 ## Reusing evidence
 
