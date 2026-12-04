@@ -56,3 +56,27 @@ test('bin exits 1 on a missing explicit config file', async () => {
   assert.equal(code, 1);
   assert.match(err, /config file not found/);
 });
+
+test('a set header variable never appears in tool results or stderr', async (t) => {
+  const fake = await startFake({ htmlErrorFor: () => 502 });
+  t.after(() => fake.close());
+  const file = tmpConfig(t, { profiles: { p: { baseUrl: fake.baseUrl, headers: { Authorization: 'Bearer ${CHTHONIOS_TOKEN}' } } } });
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: [BIN],
+    env: { ...process.env, CHTHONIOS_MCP_CONFIG: file, CHTHONIOS_TOKEN: 's3cr3t-value' }, stderr: 'pipe',
+  });
+  let err = '';
+  transport.stderr.on('data', (d) => { err += d; });
+  const client = new Client({ name: 'test', version: '0' });
+  t.after(() => client.close());
+  await client.connect(transport);
+  const texts = [];
+  for (const [name, args] of [['query_statements', { predicate: 'org:headOf' }], ['config_info', {}], ['get_document', { namespace: 'context', file: 'index.md' }]]) {
+    const r = await client.callTool({ name, arguments: args });
+    texts.push(r.content.map((c) => c.text).join('\n'));
+  }
+  assert.ok(texts[0].includes('502'), texts[0]);
+  assert.ok(fake.requests.some((r) => r.headers.authorization === 'Bearer s3cr3t-value'), 'the header was sent');
+  for (const x of texts) assert.ok(!x.includes('s3cr3t-value'), x);
+  assert.ok(!err.includes('s3cr3t-value'), err);
+});
