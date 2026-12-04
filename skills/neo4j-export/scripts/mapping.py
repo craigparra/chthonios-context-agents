@@ -16,15 +16,16 @@ LABEL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 
 def uid(ref: dict) -> str:
-    return f"{ref['apiVersion']}/{ref['namespace']}/{ref['kind']}/{ref['name']}"
+    """apiVersion/namespace/kind/name. The reference schema requires only kind and name: a missing part is empty."""
+    return f"{ref.get('apiVersion', '')}/{ref.get('namespace', '')}/{ref['kind']}/{ref['name']}"
 
 
 def curie(ref: dict) -> str:
-    return f"{ref['namespace']}:{ref['name']}"
+    return f"{ref.get('namespace', '')}:{ref['name']}"
 
 
 def is_ref(obj) -> bool:
-    return isinstance(obj, dict) and all(k in obj for k in ("namespace", "apiVersion", "kind", "name"))
+    return isinstance(obj, dict) and "kind" in obj and "name" in obj
 
 
 def literal_text(value) -> str:
@@ -61,7 +62,8 @@ class Rows:
     def resource(self, ref: dict) -> str:
         key = uid(ref)
         if key not in self.resources:
-            self.resources[key] = {"uid": key, "namespace": ref["namespace"], "apiVersion": ref["apiVersion"],
+            self.resources[key] = {"uid": key, "namespace": ref.get("namespace", ""),
+                                   "apiVersion": ref.get("apiVersion", ""),
                                    "kind": ref["kind"], "name": ref["name"], "curie": curie(ref)}
         return key
 

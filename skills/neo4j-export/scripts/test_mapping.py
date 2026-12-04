@@ -130,6 +130,17 @@ class MappingTest(unittest.TestCase):
         # no resource node for a free-text predicate
         self.assertEqual(len(rows.resources), 5)
 
+    def test_reference_without_api_version(self):
+        # The reference schema requires only kind and name.
+        r = {"namespace": "context", "kind": "Resource", "name": "craig-parra"}
+        self.assertEqual(uid(r), "/context/Resource/craig-parra")
+        self.assertEqual(uid({"kind": "Resource", "name": "x"}), "//Resource/x")
+        rows = build_rows([st("a", r, "is married to", {"kind": "Resource", "name": "x"}, ns="context")], NOW)
+        s = rows.statements[0]
+        self.assertEqual((s["subject_uid"], s["object_uid"], s["object_kind"]),
+                         ("/context/Resource/craig-parra", "//Resource/x", "ref"))
+        self.assertEqual(rows.resources["/context/Resource/craig-parra"]["apiVersion"], "")
+
     def test_kind_label_validated(self):
         self.assertTrue(LABEL.match("Class"))
         self.assertFalse(LABEL.match("Bad-Kind"))
