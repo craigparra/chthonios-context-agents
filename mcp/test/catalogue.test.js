@@ -64,7 +64,7 @@ test('context:candidate resolves from resources with no Statements', () => {
   const c = getTerm(cat, 'context:candidate').term;
   assert.equal(c.category, 'individual');
   assert.equal(c.label, 'candidate');
-  assert.ok(c.inScheme.length > 0 || c.broader.length >= 0);
+  assert.deepEqual(c.inScheme, ['skos.chthonios.org/v1/context/ConceptScheme/StatementStatus']);
   assert.deepEqual(getTerm(cat, 'context:status').term.range, ['owl.chthonios.org/v1/skos/Class/Concept']);
 });
 
@@ -118,4 +118,11 @@ test('subTerms', () => {
   const personKey = getTerm(cat, 'foaf:Person').term.key;
   const sup = getTerm(cat, 'foaf:Person').term.subClassOf[0];
   assert.ok(subTerms(cat, sup).includes(personKey));
+});
+
+test('search does not match the curie prefix', () => {
+  const r = { apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { name: 'abc', namespace: 'zzz' }, spec: {} };
+  const c = buildCatalogue([], { ...opts, resources: [r] });
+  assert.deepEqual(searchTerms(c, ['zzz']), []);
+  assert.equal(searchTerms(c, ['abc']).length, 1);
 });

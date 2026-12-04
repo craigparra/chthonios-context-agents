@@ -29,6 +29,7 @@ export class CatalogueCache {
     this.now = now;
     this.inflight = null;
     this.rebuilding = null;
+    this.memo = null;
   }
 
   dir() {
@@ -38,9 +39,10 @@ export class CatalogueCache {
   }
 
   #read() {
+    if (this.memo) return this.memo;
     try {
       const c = JSON.parse(fs.readFileSync(path.join(this.dir(), 'catalogue.json'), 'utf8'));
-      if (c && typeof c === 'object' && c.terms && typeof c.terms === 'object' && c.byCurie && typeof c.builtAt === 'number') return c;
+      if (c && typeof c === 'object' && c.terms && typeof c.terms === 'object' && c.byCurie && typeof c.builtAt === 'number') return (this.memo = c);
     } catch { /* missing or corrupt: rebuild */ }
     return null;
   }
@@ -49,7 +51,10 @@ export class CatalogueCache {
     const c = this.#read();
     if (!c) return this.refresh();
     if (this.now() - c.builtAt > this.ttlMs && !this.inflight) {
-      this.rebuilding = this.refresh().catch(() => null);
+      this.rebuilding = this.refresh().catch((e) => {
+        console.error(`chthonios-mcp: catalogue rebuild failed: ${e?.message ?? e}`);
+        return null;
+      });
     }
     return c;
   }
@@ -86,6 +91,7 @@ export class CatalogueCache {
     const file = path.join(dir, 'catalogue.json');
     fs.writeFileSync(`${file}.tmp`, JSON.stringify(cat));
     fs.renameSync(`${file}.tmp`, file);
+    this.memo = cat;
     fs.rmSync(path.join(dir, 'kinds'), { recursive: true, force: true });
     return cat;
   }

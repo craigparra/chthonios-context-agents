@@ -103,3 +103,26 @@ test('kindSchema reads groups from fake CRD and caches per group', async (t) => 
   await mk().refresh();
   assert.ok(!fs.existsSync(path.join(c.dir(), 'kinds')));
 });
+
+test('stale rebuild failure keeps old catalogue, no crash', async (t) => {
+  let fail = false;
+  const { mk } = await setup(t, { htmlErrorFor: (m, p) => (fail && p.includes('/Statement') ? 504 : undefined) });
+  let clock = 1_000_000;
+  const c = mk({ now: () => clock });
+  await c.refresh();
+  clock += 2 * 3600 * 1000;
+  fail = true;
+  const lines = [];
+  const orig = console.error;
+  console.error = (...a) => lines.push(a.join(' '));
+  try {
+    const cat = await c.get();
+    await c.rebuilding;
+    assert.equal(cat.builtAt, 1_000_000);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^chthonios-mcp: catalogue rebuild failed: /);
+    assert.equal((await c.get()).builtAt, 1_000_000);
+  } finally {
+    console.error = orig;
+  }
+});

@@ -114,7 +114,8 @@ export function searchTerms(cat, words, { category: cat_, namespaces, limit = 20
   for (const t of Object.values(cat.terms)) {
     if (cat_ && t.category !== cat_) continue;
     if (ns && !ns.has(lc(t.ref.namespace))) continue;
-    const name = lc(`${t.ref.name} ${t.curie}`);
+    const local = t.curie.includes(':') ? t.curie.slice(t.curie.indexOf(':') + 1) : t.curie;
+    const name = lc(`${t.ref.name} ${local}`);
     const label = lc(t.label);
     const rest = lc(`${t.comment} ${t.definition}`);
     let score = 0;
