@@ -55,6 +55,7 @@ async function setup(t) {
     resources: [...read('context-status.json'), aliceRes, gateRes, orgClassRes, orgPropRes],
     crds: [read('crd-foaf-person.json')],
     documents: { 'context/index.md': '# Context\n\nStatements are context.chthonios.org/v1.\n' },
+    htmlErrorFor: (m, p) => (p.startsWith('/namespaces/ghost/') ? 404 : undefined),
   });
   t.after(() => fake.close());
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chtools-'));
@@ -63,7 +64,7 @@ async function setup(t) {
     profiles: {
       p: {
         baseUrl: fake.baseUrl, headers: { Authorization: 'Bearer ${TOKEN}' },
-        referenceNamespaces: ['foaf', 'org', 'dcterms', 'rdfs', 'context'],
+        referenceNamespaces: ['foaf', 'org', 'dcterms', 'rdfs', 'context', 'ghost'],
       },
     },
     cacheDir, timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1, env: { TOKEN: 's3cret-value' },
@@ -298,4 +299,12 @@ test('query_statements resolves case-different CURIEs org:Organization and org:o
   const ws = fake.requests.filter((x) => x.url.startsWith('/kinds/Statement?')).map(wOf);
   assert.ok(ws.some((w) => w[0] === 'object = owl.chthonios.org/v1/org/Class/Organization'), JSON.stringify(ws));
   assert.ok(ws.some((w) => w[0] === 'predicate = owl.chthonios.org/v1/org/ObjectProperty/organization-2'), JSON.stringify(ws));
+});
+
+test('config_info lists reference namespaces missing on the server', async (t) => {
+  const { call } = await setup(t);
+  assert.equal((await call('refresh_cache')).isError, false);
+  const r = await call('config_info');
+  assert.deepEqual(r.json.cache.missingNamespaces, ['ghost']);
+  assert.ok(r.json.cache.serverCounts.acme === undefined && r.json.cache.serverCounts.foaf.statements > 0, r.text);
 });

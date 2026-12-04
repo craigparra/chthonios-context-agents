@@ -71,24 +71,33 @@ export class CatalogueCache {
 
   async #build() {
     const statements = [];
-    for (const ns of this.profile.referenceNamespaces) {
-      const r = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/Statement`, { apiVersion: CONTEXT_API });
-      statements.push(...r.items);
-    }
     const resources = [];
+    const serverCounts = {};
+    const missingNamespaces = [];
     for (const ns of this.profile.referenceNamespaces) {
+      let r;
+      try {
+        r = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/Statement`, { apiVersion: CONTEXT_API });
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        missingNamespaces.push(ns);
+        continue;
+      }
+      statements.push(...r.items);
+      const counts = serverCounts[ns] = { statements: r.count, resources: 0 };
       for (const [apiVersion, kinds] of TERM_KINDS) {
         for (const kind of kinds) {
           try {
-            const r = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/${kind}`, { apiVersion });
-            resources.push(...r.items);
+            const k = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/${kind}`, { apiVersion });
+            resources.push(...k.items);
+            counts.resources += k.items.length;
           } catch (e) {
             if (e.status !== 404) throw e;
           }
         }
       }
     }
-    const cat = buildCatalogue(statements, { baseUrl: this.profile.baseUrl, builtAt: this.now(), resources });
+    const cat = { ...buildCatalogue(statements, { baseUrl: this.profile.baseUrl, builtAt: this.now(), resources }), serverCounts, missingNamespaces };
     const dir = this.dir();
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'catalogue.json');

@@ -139,3 +139,14 @@ test('peek returns null without building, then the catalogue once built', async 
   fs.writeFileSync(path.join(fresh.dir(), 'catalogue.json'), '{"terms":');
   assert.equal(mk().peek(), null);
 });
+
+test('refresh skips a reference namespace that 404s and records serverCounts and missingNamespaces', async (t) => {
+  const { mk } = await setup(t, { htmlErrorFor: (m, p) => (p.startsWith('/namespaces/org/') ? 404 : undefined) });
+  const cat = await mk().refresh();
+  assert.deepEqual(cat.missingNamespaces, ['org']);
+  assert.ok(cat.terms['owl.chthonios.org/v1/foaf/Class/Person'] || Object.keys(cat.terms).some((k) => k.includes('/foaf/')));
+  assert.equal(cat.serverCounts.org, undefined);
+  assert.ok(cat.serverCounts.foaf.statements > 0);
+  assert.equal(typeof cat.serverCounts.context.resources, 'number');
+  assert.ok(cat.serverCounts.context.resources > 0);
+});

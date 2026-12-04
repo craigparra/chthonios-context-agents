@@ -53,7 +53,7 @@ export function register(server, ctxFor) {
       return {
         profile: redact(p),
         cache: cat
-          ? { ...cacheInfo(cat), dir: cache.dir(), terms: Object.keys(cat.terms).length, namespaces }
+          ? { ...cacheInfo(cat), dir: cache.dir(), terms: Object.keys(cat.terms).length, namespaces, missingNamespaces: cat.missingNamespaces ?? [], serverCounts: cat.serverCounts ?? {} }
           : { built: false, dir: cache.dir(), note: 'built on first term lookup, or with refresh_cache' },
       };
     });
