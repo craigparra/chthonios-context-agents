@@ -50,6 +50,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 - The active profile is `--profile`, then `$CHTHONIOS_PROFILE`, then `profile`. Every tool also takes an optional `profile` argument, so one session can compare servers.
 - `referenceNamespaces` defaults to `context` plus the 20 vocabularies this repo loads.
 - Header values are never printed; `config_info` shows header names only. The server logs to stderr only.
+- Put secrets (tokens, API keys) in `headers`, never in `baseUrl`: the base URL is not redacted. It appears in every error message, in each result's `url`, and in `config_info`.
 
 ## Tools
 
