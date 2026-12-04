@@ -1,0 +1,20 @@
+{
+  "name": "chthonios-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for talking to a chthonios knowledge-graph service",
+  "type": "module",
+  "bin": {
+    "chthonios-mcp": "bin/chthonios-mcp.js"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

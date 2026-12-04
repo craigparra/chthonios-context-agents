@@ -1,0 +1,92 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const DEFAULT_REFERENCE_NAMESPACES = [
+  'context', 'rdfs', 'rdf', 'dcam', 'dc', 'dcterms', 'dcmitype', 'xsd', 'owl', 'skos', 'skosxl',
+  'foaf', 'vann', 'prov', 'time', 'vcard', 'org', 'dcat', 'rfc', 'bcp14', 'bibo',
+];
+
+const IMPLICIT_PROFILE = { baseUrl: 'http://localhost:8080/iac', headers: {} };
+
+function argValue(argv, flag) {
+  const i = argv.indexOf(flag);
+  if (i >= 0 && i + 1 < argv.length) return argv[i + 1];
+  const prefix = `${flag}=`;
+  const eq = argv.find((a) => a.startsWith(prefix));
+  return eq ? eq.slice(prefix.length) : undefined;
+}
+
+function expandHome(p, home) {
+  if (p === '~') return home;
+  if (p.startsWith('~/')) return path.join(home, p.slice(2));
+  return p;
+}
+
+function readJson(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return undefined;
+    throw new Error(`cannot read config ${file}: ${e.message}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`config ${file} is not valid JSON: ${e.message}`);
+  }
+}
+
+export function loadConfig({ configPath, env = process.env, argv = process.argv.slice(2), homedir = os.homedir() } = {}) {
+  const argConfig = argValue(argv, '--config');
+  const explicit = argConfig ?? env.CHTHONIOS_MCP_CONFIG;
+  const file = explicit ?? configPath ?? path.join(homedir, '.config', 'chthonios-mcp', 'config.json');
+  const raw = readJson(file);
+  if (raw === undefined && explicit) throw new Error(`config file not found: ${explicit}`);
+  const data = raw ?? {};
+  const profiles = data.profiles && Object.keys(data.profiles).length
+    ? data.profiles
+    : { default: IMPLICIT_PROFILE };
+  const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? data.profile ?? Object.keys(profiles)[0];
+  return {
+    profile,
+    profiles,
+    cacheDir: expandHome(data.cacheDir ?? '~/.cache/chthonios-mcp', homedir),
+    timeoutMs: data.timeoutMs ?? 120000,
+    applyBatch: data.applyBatch ?? 150,
+    cacheTtlHours: data.cacheTtlHours ?? 168,
+    env,
+  };
+}
+
+function interpolate(value, env, where) {
+  return String(value).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => {
+    if (env[name] === undefined) throw new Error(`environment variable ${name} is not set (used in ${where})`);
+    return env[name];
+  });
+}
+
+export function getProfile(config, name) {
+  const key = name ?? config.profile;
+  const p = config.profiles[key];
+  if (!p) throw new Error(`unknown profile "${key}"; known profiles: ${Object.keys(config.profiles).join(', ')}`);
+  const env = config.env ?? process.env;
+  const headers = {};
+  for (const [k, v] of Object.entries(p.headers ?? {})) headers[k] = interpolate(v, env, `profile ${key} header ${k}`);
+  return {
+    name: key,
+    baseUrl: interpolate(p.baseUrl ?? IMPLICIT_PROFILE.baseUrl, env, `profile ${key} baseUrl`).replace(/\/+$/, ''),
+    headers,
+    referenceNamespaces: p.referenceNamespaces ?? [...DEFAULT_REFERENCE_NAMESPACES],
+  };
+}
+
+export function redact(profile) {
+  return {
+    name: profile.name,
+    baseUrl: profile.baseUrl,
+    headerNames: Object.keys(profile.headers ?? {}),
+    referenceNamespaces: profile.referenceNamespaces,
+  };
+}

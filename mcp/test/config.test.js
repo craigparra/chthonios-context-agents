@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig, getProfile, redact } from '../src/config.js';
+
+function tmpFile(obj, name = 'config.json') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-'));
+  const p = path.join(dir, name);
+  fs.writeFileSync(p, JSON.stringify(obj));
+  return p;
+}
+
+test('no config file gives implicit local profile', () => {
+  const c = loadConfig({ configPath: '/nonexistent.json', env: {} });
+  const p = getProfile(c);
+  assert.equal(p.baseUrl, 'http://localhost:8080/iac');
+  assert.deepEqual(p.headers, {});
+  assert.equal(p.referenceNamespaces.length, 21);
+  assert.equal(c.timeoutMs, 120000);
+  assert.equal(c.applyBatch, 150);
+  assert.equal(c.cacheTtlHours, 168);
+  assert.equal(c.cacheDir, path.join(os.homedir(), '.cache', 'chthonios-mcp'));
+});
+
+test('interpolates ${VAR} in baseUrl and headers', () => {
+  const f = tmpFile({ profile: 'a', profiles: { a: { baseUrl: 'https://${H}/iac', headers: { Authorization: 'Bearer ${T}' } } } });
+  const p = getProfile(loadConfig({ configPath: f, env: { T: 'abc', H: 'x.org' } }));
+  assert.equal(p.headers.Authorization, 'Bearer abc');
+  assert.equal(p.baseUrl, 'https://x.org/iac');
+});
+
+test('unset ${VAR} throws naming the variable, only for the used profile', () => {
+  const f = tmpFile({ profile: 'a', profiles: {
+    a: { baseUrl: 'http://a', headers: { Authorization: 'Bearer ${CHTHONIOS_TOKEN}' } },
+    b: { baseUrl: 'http://b', headers: { X: '${OTHER_UNSET}' } } } });
+  const c = loadConfig({ configPath: f, env: {} });
+  assert.throws(() => getProfile(c), /CHTHONIOS_TOKEN/);
+  assert.equal(getProfile(loadConfig({ configPath: f, env: { CHTHONIOS_TOKEN: 't' } })).name, 'a');
+});
+
+test('profile precedence: argv --profile > env CHTHONIOS_PROFILE > file', () => {
+  const f = tmpFile({ profile: 'a', profiles: { a: { baseUrl: 'http://a' }, b: { baseUrl: 'http://b' }, c: { baseUrl: 'http://c' } } });
+  assert.equal(getProfile(loadConfig({ configPath: f, env: {} })).baseUrl, 'http://a');
+  assert.equal(getProfile(loadConfig({ configPath: f, env: { CHTHONIOS_PROFILE: 'b' } })).baseUrl, 'http://b');
+  assert.equal(getProfile(loadConfig({ configPath: f, env: { CHTHONIOS_PROFILE: 'b' }, argv: ['--profile', 'c'] })).baseUrl, 'http://c');
+});
+
+test('config path precedence: argv --config > env CHTHONIOS_MCP_CONFIG > ~/.config/...', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-home-'));
+  fs.mkdirSync(path.join(home, '.config', 'chthonios-mcp'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.config', 'chthonios-mcp', 'config.json'), JSON.stringify({ profiles: { default: { baseUrl: 'http://home' } }, profile: 'default' }));
+  const envF = tmpFile({ profiles: { default: { baseUrl: 'http://env' } }, profile: 'default' });
+  const argF = tmpFile({ profiles: { default: { baseUrl: 'http://arg' } }, profile: 'default' });
+  const url = (o) => getProfile(loadConfig({ homedir: home, ...o })).baseUrl;
+  assert.equal(url({ env: {} }), 'http://home');
+  assert.equal(url({ env: { CHTHONIOS_MCP_CONFIG: envF } }), 'http://env');
+  assert.equal(url({ env: { CHTHONIOS_MCP_CONFIG: envF }, argv: ['--config', argF] }), 'http://arg');
+});
+
+test('redact shows header names only', () => {
+  const r = redact({ name: 'x', baseUrl: 'u', headers: { Authorization: 'secret' }, referenceNamespaces: [] });
+  assert.deepEqual(r.headerNames, ['Authorization']);
+  assert.ok(!JSON.stringify(r).includes('secret'));
+});
+
+test('trailing slash stripped from baseUrl; ~ expanded in cacheDir', () => {
+  const f = tmpFile({ cacheDir: '~/cc', profiles: { default: { baseUrl: 'http://a/iac//' } } });
+  const c = loadConfig({ configPath: f, env: {}, homedir: '/h' });
+  assert.equal(c.cacheDir, path.join('/h', 'cc'));
+  assert.equal(getProfile(c, 'default').baseUrl, 'http://a/iac');
+});
+
+test('unknown profile name throws listing known profiles', () => {
+  const f = tmpFile({ profiles: { alpha: { baseUrl: 'http://a' }, beta: { baseUrl: 'http://b' } }, profile: 'alpha' });
+  const c = loadConfig({ configPath: f, env: {} });
+  assert.throws(() => getProfile(c, 'nope'), /nope.*alpha.*beta/s);
+});
+
+test('explicitly requested config file that is missing throws; malformed file throws', () => {
+  assert.throws(() => loadConfig({ env: {}, argv: ['--config', '/nonexistent.json'] }), /nonexistent/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-'));
+  const p = path.join(dir, 'bad.json');
+  fs.writeFileSync(p, '{nope');
+  assert.throws(() => loadConfig({ configPath: p, env: {} }), /bad\.json/);
+});
