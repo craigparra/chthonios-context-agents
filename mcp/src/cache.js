@@ -9,6 +9,7 @@ export const TERM_KINDS = [
   ['skos.chthonios.org/v1', ['Concept', 'ConceptScheme']],
 ];
 const CONTEXT_API = 'context.chthonios.org/v1';
+const RETRY_BACKOFF_MS = 5 * 60 * 1000;
 const lc = (s) => String(s ?? '').toLowerCase();
 
 function valueType(s) {
@@ -30,6 +31,7 @@ export class CatalogueCache {
     this.inflight = null;
     this.rebuilding = null;
     this.memo = null;
+    this.retryAfter = 0;
   }
 
   dir() {
@@ -53,8 +55,9 @@ export class CatalogueCache {
   async get() {
     const c = this.#read();
     if (!c) return this.refresh();
-    if (this.now() - c.builtAt > this.ttlMs && !this.inflight) {
+    if (this.now() - c.builtAt > this.ttlMs && !this.inflight && this.now() >= this.retryAfter) {
       this.rebuilding = this.refresh().catch((e) => {
+        this.retryAfter = this.now() + RETRY_BACKOFF_MS; // during an outage, don't retry on every call
         console.error(`chthonios-mcp: catalogue rebuild failed: ${e?.message ?? e}`);
         return null;
       });

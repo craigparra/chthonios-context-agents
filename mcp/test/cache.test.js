@@ -150,3 +150,29 @@ test('refresh skips a reference namespace that 404s and records serverCounts and
   assert.equal(typeof cat.serverCounts.context.resources, 'number');
   assert.ok(cat.serverCounts.context.resources > 0);
 });
+
+test('after a failed background rebuild, no new rebuild starts for 5 minutes', async (t) => {
+  let fail = false;
+  const { fake, mk } = await setup(t, { htmlErrorFor: (m, p) => (fail && p.includes('/Statement') ? 504 : undefined) });
+  let clock = 1_000_000;
+  const c = mk({ now: () => clock });
+  await c.refresh();
+  clock += 2 * 3600 * 1000;
+  fail = true;
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    const attempts = () => fake.requests.filter((r) => /\/namespaces\/foaf\/Statement\?/.test(r.url)).length;
+    const n0 = attempts();
+    await c.get(); await c.rebuilding;
+    assert.equal(attempts(), n0 + 1);
+    clock += 60 * 1000;
+    await c.get(); await c.rebuilding;
+    assert.equal(attempts(), n0 + 1, 'retried within the backoff');
+    clock += 5 * 60 * 1000;
+    await c.get(); await c.rebuilding;
+    assert.equal(attempts(), n0 + 2, 'no retry after the backoff');
+  } finally {
+    console.error = orig;
+  }
+});
