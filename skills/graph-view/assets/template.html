@@ -260,8 +260,11 @@ for (const row of DATA.statements) {
 }
 for (const row of DATA.statements) {
   if (!isRef(row.s)) continue;
-  const s = node(row.s);
   row.pk = predKey(row.p);
+  // A statement about a Statement in the set (its status, its provenance) is shown on that Statement's edge and in
+  // its inspector, not as nodes: a node for the Statement would take the edge's id, and cytoscape drops the edge.
+  if (row.isMeta) continue;
+  const s = node(row.s);
   if (isRef(row.o)) {
     const o = node(row.o);
     s.out.push(row); o.inc.push(row);
@@ -334,7 +337,7 @@ const dateFmt = d => d.toLocaleDateString(undefined, { year: "numeric", month: "
 document.title = VIEW.title;
 $("#title").textContent = VIEW.title;
 const realStmts = DATA.statements.filter(r => !r.self).length;
-const realNodes = new Set(DATA.statements.filter(r => !r.self).flatMap(r => [r.s, r.o].filter(isRef).map(rid))).size;
+const realNodes = new Set(DATA.statements.filter(r => !r.self && !r.isMeta).flatMap(r => [r.s, r.o].filter(isRef).map(rid))).size;
 $("#sub").innerHTML = (VIEW.home ? `<a href="${esc(VIEW.home.href)}">← ${esc(VIEW.home.label)}</a>` : "") + `<span><b>${realStmts.toLocaleString()}</b> statements</span><span><b>${realNodes.toLocaleString()}</b> resources</span><span><b>${nsOrder.length}</b> namespaces</span>` +
   `<details class="sources"><summary>${VIEW.sources.length} source${VIEW.sources.length === 1 ? "" : "s"}</summary><ul>${VIEW.sources.map(s => `<li>${esc(s)}</li>`).join("")}</ul></details>`;
 $("#stamp").innerHTML = `<small>VIEWED</small><big>${esc(dateFmt(created)).toUpperCase()}</big><small>${esc(created.toISOString().slice(11, 16))} UTC</small>`;
@@ -364,7 +367,7 @@ for (const row of DATA.statements) {
     literalNodes.push({ group: "nodes", data: { id: t, label: short, ns: "#lit", role: "literal", size: 8, w: 10 + short.length * 4.6, stmt: row.id }, classes: "literal" });
   }
   const st = statusOf(row.id);
-  els.push({ group: "edges", data: { id: row.id, source: s, target: t, label: row.pk, pns: isRef(row.p) ? row.p.namespace : "#free" },
+  els.push({ group: "edges", data: { id: "e:" + row.id, stmt: row.id, source: s, target: t, label: row.pk, pns: isRef(row.p) ? row.p.namespace : "#free" },
              classes: [isRef(row.o) ? "" : "litedge", row.pk === "rdf:type" ? "type" : "", isRef(row.p) ? "" : "free", st ? "st-" + st : "", row.self ? "selfedge" : ""].join(" ") });
 }
 
@@ -530,7 +533,7 @@ function pushCrumb(id, text) {
 $("#crumbs").onclick = ev => { const b = ev.target.closest("button"); if (b) go(b.dataset.id); };
 
 cy.on("tap", "node", e => { const id = e.target.id(); if (id.startsWith("lit:")) go(e.target.data("stmt")); else go(id); });
-cy.on("tap", "edge", e => go(e.target.id()));
+cy.on("tap", "edge", e => go(e.target.data("stmt")));
 cy.on("tap", e => { if (e.target === cy) { history.pushState(null, "", location.pathname + location.search); route(); } });
 cy.on("mouseover", "node", e => { if (!cy.$(":selected").length) highlight(hood(e.target)); });
 cy.on("mouseout", "node", () => { if (!cy.$(":selected").length) clearHL(); });
@@ -605,7 +608,7 @@ function showNode(id) {
 function navClick(ev) { const g = ev.target.closest("[data-go]"); if (g) { ev.preventDefault(); go(g.dataset.go); } }
 
 function showStatement(id) {
-  const r = stmts.get(id), ele = cy.getElementById(id);
+  const r = stmts.get(id), ele = cy.getElementById("e:" + id);   // edge ids are "e:" + the Statement id, apart from node ids
   pushCrumb(id, "¶ " + r.n);
   cy.elements().unselect();
   if (ele.length && ele.visible()) { ele.select(); highlight(ele.union(ele.connectedNodes())); reveal(ele); }
