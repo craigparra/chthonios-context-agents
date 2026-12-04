@@ -110,3 +110,14 @@ test('indexValue of a CURIE propagates errors', async (t) => {
   const { r } = await setup(t);
   await assert.rejects(r.indexValue('acme:nobody'), ResolveError);
 });
+
+test("CURIE with kind+apiVersion makes no requests and doesn't load catalogue", async (t) => {
+  const { r, fake } = await setup(t);
+  let gets = 0;
+  const orig = r.cache.get.bind(r.cache);
+  r.cache.get = (...a) => { gets += 1; return orig(...a); };
+  const ref = await r.ref('acme:zed', { kind: 'Statement', apiVersion: 'context.chthonios.org/v1' });
+  assert.deepEqual(ref, { namespace: 'acme', apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: 'zed' });
+  assert.equal(fake.requests.length, 0);
+  assert.equal(gets, 0);
+});

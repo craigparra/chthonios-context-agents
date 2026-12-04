@@ -31,13 +31,14 @@ export class Resolver {
     const c = parseCurie(s);
     if (!c) throw new ResolveError(`cannot resolve "${s}": not a reference, key or CURIE`);
 
+    if (kind && apiVersion) return { namespace: c.prefix, apiVersion, kind, name: c.local };
+
     const hit = getTerm(await this.cache.get(), s);
     if (hit.term) return hit.term.ref;
     if (hit.candidates?.length > 1 && hit.candidates.some((t) => lc(t.curie) === lc(s) ||
       lc(`${t.ref.namespace}:${t.ref.name}`) === lc(s))) {
       throw new ResolveError(`"${s}" is ambiguous: ${hit.candidates.length} terms match`, hit.candidates.map(cand));
     }
-    if (kind && apiVersion) return { namespace: c.prefix, apiVersion, kind, name: c.local };
 
     const found = new Map();
     for (const col of ['subject', 'object']) {
