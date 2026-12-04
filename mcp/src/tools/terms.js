@@ -4,7 +4,7 @@ import { isRef, refToKey } from '../refs.js';
 import { buildCatalogue, searchTerms, getTerm, subTerms } from '../catalogue.js';
 import { TERM_KINDS } from '../cache.js';
 import { ResolveError } from '../resolve.js';
-import { tool, cap, cacheInfo, termInput, enc, CONTEXT_API } from './util.js';
+import { tool, cap, cacheInfo, termInput, enc, segment, CONTEXT_API } from './util.js';
 
 const LIVE_MAX = 20000;
 const IDS = 'Inputs accept a CURIE (org:headOf), a full reference {namespace, apiVersion, kind, name} or an index key (owl.chthonios.org/v1/org/ObjectProperty/headOf).';
@@ -38,7 +38,7 @@ async function catalogueFor({ cache, client }, includeNamespaces) {
   return { ...cat, terms: { ...cat.terms, ...live.terms }, byCurie };
 }
 
-const includeInput = z.array(z.string()).optional()
+const includeInput = z.array(segment).optional()
   .describe('Namespaces (e.g. a corpus namespace "acme") to read live, uncached, and search alongside the reference vocabularies');
 
 export function register(server, ctxFor) {

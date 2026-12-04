@@ -308,3 +308,15 @@ test('config_info lists reference namespaces missing on the server', async (t) =
   assert.deepEqual(r.json.cache.missingNamespaces, ['ghost']);
   assert.ok(r.json.cache.serverCounts.acme === undefined && r.json.cache.serverCounts.foaf.statements > 0, r.text);
 });
+
+test('read tools reject path segments like ".." without sending a request', async (t) => {
+  const { call, fake } = await setup(t);
+  const n = fake.requests.length;
+  const a = await call('get_resource', { apiVersion: 'foaf.chthonios.org/v1', kind: 'Person', namespace: 'acme', name: '..' });
+  assert.equal(a.isError, true);
+  const b = await call('get_document', { namespace: 'context', file: '../x' });
+  assert.equal(b.isError, true);
+  const c = await call('describe', { resource: { namespace: '..', apiVersion: 'foaf.chthonios.org/v1', kind: 'Person', name: 'x' } });
+  assert.equal(c.isError, true);
+  assert.equal(fake.requests.length, n);
+});

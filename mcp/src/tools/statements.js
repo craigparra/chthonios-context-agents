@@ -5,7 +5,7 @@ import { isRef, refToKey, keyToRef, parseCurie, compactTerm } from '../refs.js';
 import { getTerm } from '../catalogue.js';
 import { ResolveError } from '../resolve.js';
 import { ChthoniosError } from '../client.js';
-import { tool, cap, statementRow, enc, mapLimit, termInput, valueInput, CONTEXT_API, ROW_CAP } from './util.js';
+import { tool, cap, statementRow, enc, mapLimit, termInput, valueInput, segment, assertSegment, CONTEXT_API, ROW_CAP } from './util.js';
 
 export const STATUS_KEY = 'owl.chthonios.org/v1/context/ObjectProperty/status';
 const SKOS_API = 'skos.chthonios.org/v1';
@@ -21,7 +21,7 @@ const filterShape = {
   context: valueInput.optional().describe(`Context (the named graph the Statement is in): ${VALUE_HELP}`),
   bounded: z.boolean().optional().describe('true: predicate, object (and context if any) are all references; false: some are free text or literals'),
   boundedPredicate: z.boolean().optional().describe('false finds free-text predicates'),
-  namespace: z.string().optional().describe('Only Statements stored in this namespace; omit to search all namespaces'),
+  namespace: segment.optional().describe('Only Statements stored in this namespace; omit to search all namespaces'),
   where: z.array(z.string()).optional()
     .describe('Extra raw w= clauses, each "<column> = <value>" or "<column> like <pattern>" (% wildcard); columns: name, subject, predicate, object, context, bounded, boundedPredicate. Each clause is ANDed; never write "and" inside one'),
 };
@@ -63,6 +63,8 @@ export async function statusRefOf({ cache, client, profile }, status) {
   }
   // A gate concept in a corpus namespace: a skos:Concept there, which must exist.
   const ref = { namespace: c.prefix, apiVersion: SKOS_API, kind: 'Concept', name: c.local };
+  assertSegment(ref.namespace, 'status namespace');
+  assertSegment(ref.name, 'status name');
   try {
     await client.get(`/namespaces/${enc(ref.namespace)}/Concept/${enc(ref.name)}`, { apiVersion: SKOS_API });
   } catch (e) {
@@ -114,6 +116,7 @@ export function register(server, ctxFor) {
       const { client, resolver, profile: prof } = ctxFor(profile);
       const refNs = new Set(prof.referenceNamespaces.map(lc));
       const ref = await resolver.ref(resource, kind && apiVersion ? { kind, apiVersion } : {});
+      for (const f of ['namespace', 'kind', 'name']) assertSegment(ref[f], `resource ${f}`);
       const key = refToKey(ref);
       let res = null;
       try {
@@ -145,7 +148,7 @@ export function register(server, ctxFor) {
     'List Statements by curation status. Status is a context:status Statement about another Statement; this finds the status Statements (predicate context:status, object the status concept) and fetches the Statements they are about. status is a CURIE: a core status (context:candidate, context:draft, context:accepted, context:published) or an approval-gate skos:Concept in a corpus namespace (acme:legal-approved). Returns rows (at most 200) with their status, the count and the URL queried.',
     {
       status: termInput.describe('Status concept CURIE, e.g. context:candidate'),
-      namespace: z.string().optional().describe('Namespace of the Statements, e.g. acme; omit for all namespaces'),
+      namespace: segment.optional().describe('Namespace of the Statements, e.g. acme; omit for all namespaces'),
       context: valueInput.optional().describe('Only status Statements in this named graph (CURIE, reference or key)'),
     },
     async ({ profile, status, namespace, context }) => {
