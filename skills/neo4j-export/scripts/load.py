@@ -10,6 +10,7 @@ import datetime as dt
 import os
 import sys
 import time
+import urllib.parse
 from collections import Counter
 from pathlib import Path
 
@@ -48,6 +49,9 @@ def parse_args(argv):
         p.error("give at least one INPUT, or --all")
     if args.batch < 1:
         p.error("--batch must be positive")
+    if args.replace and any("w=" in urllib.parse.urlsplit(i).query for i in args.inputs):
+        p.error("--replace with a w= query would delete the rest of every namespace the query touches; "
+                "load the whole namespace instead")
     return args
 
 
@@ -87,6 +91,14 @@ class Writer:
                 counters = session.execute_write(lambda tx: tx.run(query, rows=part, **params).consume().counters)
                 self._count(phase, counters)
 
+    def read(self, query, rows):
+        """(subject uid, predicate) pairs a query returns, over batches of rows."""
+        out = set()
+        with self.driver.session(database=self.database) as session:
+            for part in chunks(rows, self.batch):
+                out.update((r["subject"], r["predicate"]) for r in session.run(query, rows=part))
+        return out
+
     def _count(self, phase, c):
         for k in ("nodes_created", "nodes_deleted", "relationships_created", "relationships_deleted",
                   "properties_set", "labels_added"):
@@ -110,33 +122,67 @@ def wipe(w, database, yes):
     w.run("wipe", "MATCH (n) CALL { WITH n DETACH DELETE n } IN TRANSACTIONS OF 10000 ROWS")
 
 
+OLD_LITERALS = """
+    UNWIND $rows AS u MATCH (s:Resource {uid: u})-[:SUBJECT]->(n) WHERE s.object_kind = 'literal'
+    RETURN n.uid AS subject, s.predicate AS predicate"""
+
+
 def replace(w, rows, namespaces):
-    """Delete the covered namespaces' Statements (and their direct relationships) that aren't in the input, and
-    the literal list properties the input sets, on the subjects it sets them on. Incoming links to Statements that
-    stay in the input are kept."""
-    keep = [r["uid"] for r in rows.statements]
+    """Delete the covered namespaces' Statements (and their direct relationships) that aren't in the input.
+    Incoming links to Statements that stay in the input are kept. Returns the (subject, predicate) literal lists
+    the deleted Statements contributed to, for recompute_literals."""
+    by_ns = {}
+    for r in rows.statements:
+        by_ns.setdefault(r["uid"].split("/")[2], []).append(r["uid"])
+    touched = set()
     for ns in namespaces:
+        with w.driver.session(database=w.database) as session:
+            stale = [r["uid"] for r in session.run(
+                "MATCH (s:Statement:Resource {namespace: $ns, apiVersion: $group}) WHERE NOT s.uid IN $keep "
+                "RETURN s.uid AS uid", ns=ns, group=STATEMENT_GROUP, keep=by_ns.get(ns, []))]
+        touched |= w.read(OLD_LITERALS, stale)
         w.run("replace", """
-            MATCH (s:Statement:Resource {namespace: $ns, apiVersion: $group}) WHERE NOT s.uid IN $keep
-            OPTIONAL MATCH (s)-[:SUBJECT]->()-[r]->() WHERE r.statement = s.uid
+            UNWIND $rows AS u MATCH (s:Resource {uid: u})
+            OPTIONAL MATCH (s)-[:SUBJECT]->()-[r]->() WHERE r.statement = u
             DELETE r
             WITH DISTINCT s
-            DETACH DELETE s""", ns=ns, group=STATEMENT_GROUP, keep=keep)
-    for prop, items in rows.literals.items():
-        uids = sorted({i["uid"] for i in items})
-        w.run("replace", f"UNWIND $rows AS u MATCH (n:Resource {{uid: u}}) REMOVE n.`{prop}`", rows=uids)
+            DETACH DELETE s""", rows=stale)
+    return touched
 
 
 def refresh(w, rows):
     """Clear the outgoing links and direct relationships of the Statements about to be loaded, so a changed
-    subject, object or context doesn't leave its old edge behind."""
+    subject, object or context doesn't leave its old edge behind. Returns the (subject, predicate) literal lists
+    their previous versions contributed to, for recompute_literals."""
     uids = [r["uid"] for r in rows.statements]
+    touched = w.read(OLD_LITERALS, uids)
     w.run("refresh", """
         UNWIND $rows AS u MATCH (s:Resource {uid: u})
         OPTIONAL MATCH (s)-[:SUBJECT]->()-[r]->() WHERE r.statement = u
         DELETE r""", rows=uids)
     w.run("refresh", f"""
         UNWIND $rows AS u MATCH (s:Resource {{uid: u}})-[l:{STRUCTURAL}]->() DELETE l""", rows=uids)
+    return touched
+
+
+def recompute_literals(w, pairs):
+    """Literal list properties are derived data: rebuild each (subject, predicate) list from the literal
+    Statement nodes now linked to the subject, from every namespace. An empty list removes the property."""
+    by_predicate = {}
+    for subject, predicate in pairs:
+        if predicate and REL_TYPE.match(predicate):
+            by_predicate.setdefault(predicate, set()).add(subject)
+    for prop, subjects in sorted(by_predicate.items()):
+        w.run("literals", f"""
+            UNWIND $rows AS u MATCH (n:Resource {{uid: u}})
+            OPTIONAL MATCH (s:Statement)-[:SUBJECT]->(n) WHERE s.predicate = $p AND s.object_kind = 'literal'
+            WITH n, reduce(acc = [], v IN collect(s.value) | CASE WHEN v IN acc THEN acc ELSE acc + v END) AS vs
+            SET n.`{prop}` = CASE WHEN size(vs) = 0 THEN null ELSE vs END""", rows=sorted(subjects), p=prop)
+
+
+def remove_orphans(w):
+    """A node with no relationships exists only because something once referenced it."""
+    w.run("orphans", "MATCH (n:Resource) WHERE NOT (n)--() DELETE n")
 
 
 def write(w, rows):
@@ -171,13 +217,6 @@ def write(w, rows):
             MERGE (a)-[x:`{rel_type}` {{statement: r.statement}}]->(b)
             SET x.namespace = r.namespace, x.context = r.context""", rows=items)
 
-    for prop, items in sorted(rows.literals.items()):
-        assert REL_TYPE.match(prop)
-        w.run("literals", f"""
-            UNWIND $rows AS r MATCH (n:Resource {{uid: r.uid}})
-            SET n.`{prop}` = CASE WHEN r.value IN coalesce(n.`{prop}`, []) THEN n.`{prop}`
-                                  ELSE coalesce(n.`{prop}`, []) + r.value END""", rows=items)
-
 
 def main(argv=None):
     args = parse_args(argv)
@@ -206,10 +245,12 @@ def main(argv=None):
                 schema(w)
                 if args.wipe:
                     wipe(w, args.database, args.yes)
-                if args.replace:
-                    replace(w, rows, namespaces)
-                refresh(w, rows)
+                touched = replace(w, rows, namespaces) if args.replace else set()
+                touched |= refresh(w, rows)
                 write(w, rows)
+                touched |= {(i["uid"], p) for p, items in rows.literals.items() for i in items}
+                recompute_literals(w, touched)
+                remove_orphans(w)
         except (AuthError, ServiceUnavailable) as e:
             print(f"can't reach Neo4j at {args.uri}: {e.__class__.__name__}", file=sys.stderr)
             return 2

@@ -20,6 +20,7 @@ Every Statement is loaded twice over:
 
 - Run from the `chthonios-context` repository root, with `.venv` set up: `python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml 'neo4j>=5,<6'`.
 - A reachable Neo4j 5 (Community is enough), such as the `neo4j` service in the chthonios compose file.
+- Tests: `scripts/test_mapping.py` (no Neo4j needed), and `scripts/test_load.py`, which needs `NEO4J_TEST_URI` and `NEO4J_TEST_PASSWORD` and writes only to `zz-test-*` namespaces.
 - Environment variables: `NEO4J_PASSWORD` (required, never a flag), `NEO4J_URI` (default `bolt://localhost:7687`) and `NEO4J_USER` (default `neo4j`).
 
 ```sh
@@ -48,12 +49,12 @@ The whole context base (about 9,300 Statements) loads in seconds.
 | `--all` | Every Statement on the service: `$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1` |
 | `--base` | The chthonios API. Default `http://localhost:8080/iac` |
 | `--uri`, `--user`, `--database` | The Neo4j connection. Defaults `$NEO4J_URI` or `bolt://localhost:7687`, `$NEO4J_USER` or `neo4j`, and `neo4j` |
-| `--replace` | Make Neo4j match the input for the namespaces it covers. Statements of those namespaces that aren't in the input are deleted, with their relationships |
+| `--replace` | Make Neo4j match the input for the namespaces it covers. Statements of those namespaces that aren't in the input are deleted, with their relationships. It refuses a `w=` query, which would cover a namespace only in part: load the whole namespace |
 | `--wipe` | Delete everything in the database first. It asks unless `--yes` is given |
 | `--batch` | Rows per transaction. Default 1000 |
 | `--dry-run` | Parse and count without connecting |
 
-Rerunning is safe: nodes and relationships are merged, never duplicated. A Statement whose subject, object or context changed loses its old edges when it's loaded again.
+Rerunning is safe: nodes and relationships are merged, never duplicated. A Statement whose subject, object, context or literal value changed loses its old edges and values when it's loaded again. Nodes left with no relationships are removed. If a run fails partway, run it again.
 
 ## The graph model
 
@@ -101,7 +102,7 @@ The same triple asserted in two named graphs gives two relationships.
 
 ### Literals
 
-Literals aren't nodes. The full literal, with its language and datatype, is on the Statement node. As a shortcut, the subject node also gets a list property named for the predicate, holding the values only, as strings: ``n.`rdfs:label` = ["Person"]``. With `--replace`, those lists are cleared for the predicates and subjects the input covers, then rebuilt. A value another namespace added to the same subject's list goes too, until that namespace is loaded again.
+Literals aren't nodes. The full literal, with its language and datatype, is on the Statement node. As a shortcut, the subject node also gets a list property named for the predicate, holding the values only, as strings: ``n.`rdfs:label` = ["Person"]``. These lists are derived: each load rebuilds the lists it touches from the literal Statement nodes, from every namespace, so a changed or deleted literal doesn't linger, and another namespace's values stay.
 
 ### What has no direct layer
 

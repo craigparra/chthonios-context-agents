@@ -141,6 +141,14 @@ class MappingTest(unittest.TestCase):
                          ("/context/Resource/craig-parra", "//Resource/x", "ref"))
         self.assertEqual(rows.resources["/context/Resource/craig-parra"]["apiVersion"], "")
 
+    def test_date_literal(self):
+        # yaml.safe_load turns an unquoted 2004-01-01 into a date
+        import datetime
+        rows = build_rows([st("a", FOAF_PERSON, RDFS_LABEL, datetime.date(2004, 1, 1)),
+                           st("b", FOAF_PERSON, RDFS_LABEL, {"value": datetime.datetime(2004, 1, 1, 12, 0)})], NOW)
+        self.assertEqual([s["object_kind"] for s in rows.statements], ["literal", "literal"])
+        self.assertEqual([s["value"] for s in rows.statements], ["2004-01-01", "2004-01-01T12:00:00"])
+
     def test_kind_label_validated(self):
         self.assertTrue(LABEL.match("Class"))
         self.assertFalse(LABEL.match("Bad-Kind"))

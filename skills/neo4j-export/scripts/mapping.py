@@ -5,6 +5,7 @@ Every referenced resource is a node keyed by uid = apiVersion/namespace/kind/nam
 reference object is also a direct relationship typed by the predicate's curie. A literal object is also a value in
 a list property, named by the predicate's curie, on the subject node. Pure: no I/O, no driver.
 """
+import datetime
 import json
 import re
 from dataclasses import dataclass, field
@@ -31,6 +32,8 @@ def is_ref(obj) -> bool:
 def literal_text(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, (datetime.date, datetime.datetime)):  # yaml.safe_load reads unquoted dates as these
+        return value.isoformat()
     return str(value)
 
 
@@ -103,7 +106,7 @@ def build_rows(statements: list, loaded_at: str) -> Rows:
             row["value"] = literal = literal_text(obj["value"])
             row["datatype"] = obj.get("datatype")
             row["language"] = obj.get("language")
-        elif isinstance(obj, (str, int, float, bool)):
+        elif isinstance(obj, (str, int, float, bool, datetime.date)):
             row["object_kind"] = "literal"
             row["value"] = literal = literal_text(obj)
         else:
