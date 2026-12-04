@@ -126,3 +126,19 @@ test('search does not match the curie prefix', () => {
   assert.deepEqual(searchTerms(c, ['zzz']), []);
   assert.equal(searchTerms(c, ['abc']).length, 1);
 });
+
+test('case-different CURIEs: an exact-case match wins, a case-only match is ambiguous', () => {
+  const orgClass = { apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { name: 'Organization', namespace: 'org' }, spec: {} };
+  const c = buildCatalogue([], { ...opts, resources: [orgClass, orgRes] });
+  assert.equal(getTerm(c, 'org:Organization').term?.ref.name, 'Organization');
+  assert.equal(getTerm(c, 'org:organization').term?.ref.name, 'organization-2');
+  assert.equal(getTerm(c, 'org:organization-2').term?.ref.name, 'organization-2');
+  const amb = getTerm(c, 'ORG:ORGANIZATION');
+  assert.equal(amb.term, undefined);
+  assert.equal(amb.candidates.length, 2);
+});
+
+test('getTerm with a wrong-case index key resolves case-insensitively', () => {
+  const k = getTerm(cat, 'org:headOf').term.key;
+  assert.equal(getTerm(cat, k.toLowerCase()).term?.key, k);
+});

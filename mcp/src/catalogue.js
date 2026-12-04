@@ -133,10 +133,23 @@ export function searchTerms(cat, words, { category: cat_, namespaces, limit = 20
 
 export function getTerm(cat, curieOrKey) {
   const q = String(curieOrKey ?? '').trim();
-  if (keyToRef(q) && cat.terms[q]) return { term: cat.terms[q] };
+  if (keyToRef(q)) {
+    if (cat.terms[q]) return { term: cat.terms[q] };
+    const ci = Object.keys(cat.terms).filter((k) => lc(k) === lc(q));
+    if (ci.length === 1) return { term: cat.terms[ci[0]] };
+    if (ci.length > 1) return { candidates: ci.map((k) => cat.terms[k]) };
+  }
   const keys = cat.byCurie[lc(q)] ?? [];
   if (keys.length === 1) return { term: cat.terms[keys[0]] };
-  if (keys.length > 1) return { candidates: keys.map((k) => cat.terms[k]) };
+  if (keys.length > 1) {
+    // byCurie is case-insensitive; an exact-case match on the CURIE or ns:name picks one (org:Organization vs org:organization).
+    const exact = keys.filter((k) => {
+      const t = cat.terms[k];
+      return t.curie === q || `${t.ref.namespace}:${t.ref.name}` === q;
+    });
+    if (exact.length === 1) return { term: cat.terms[exact[0]] };
+    return { candidates: keys.map((k) => cat.terms[k]) };
+  }
   const local = q.includes(':') ? q.slice(q.indexOf(':') + 1) : q;
   return { candidates: local ? searchTerms(cat, [local], { limit: 5 }) : [] };
 }

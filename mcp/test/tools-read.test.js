@@ -42,12 +42,17 @@ const acme = [
 const bulk = Array.from({ length: 500 }, (_, i) =>
   stmt(`bulk-${i}`, { subject: ref('acme', 'rdfs.chthonios.org/v1', 'Resource', `thing-${i}`), predicate: title, object: `Thing ${i}` }));
 const gateRes = { apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { namespace: 'acme', name: 'legal-approved' }, spec: {} };
+const orgClassRes = { apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { namespace: 'org', name: 'Organization' }, spec: {} };
+const orgPropRes = {
+  apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty',
+  metadata: { namespace: 'org', name: 'organization-2', annotations: { 'rdf.chthonios.org/curie': 'org:organization' } }, spec: {},
+};
 const aliceRes = { apiVersion: alice.apiVersion, kind: 'Person', metadata: { namespace: 'acme', name: 'alice' }, spec: { foaf: { name: 'Alice' } } };
 
 async function setup(t) {
   const fake = await startFake({
     statements: [...read('statements.json'), ...acme, ...bulk],
-    resources: [...read('context-status.json'), aliceRes, gateRes],
+    resources: [...read('context-status.json'), aliceRes, gateRes, orgClassRes, orgPropRes],
     crds: [read('crd-foaf-person.json')],
     documents: { 'context/index.md': '# Context\n\nStatements are context.chthonios.org/v1.\n' },
   });
@@ -282,4 +287,15 @@ test('resources: get_resource, list_resources, get_document, kind_properties', a
   assert.equal(nf.isError, true);
   assert.equal(nf.json.status, 404);
   assert.equal(nf.json.method, 'GET');
+});
+
+test('query_statements resolves case-different CURIEs org:Organization and org:organization to different terms', async (t) => {
+  const { call, fake } = await setup(t);
+  const a = await call('query_statements', { object: 'org:Organization' });
+  assert.equal(a.isError, false, a.text);
+  const b = await call('query_statements', { predicate: 'org:organization' });
+  assert.equal(b.isError, false, b.text);
+  const ws = fake.requests.filter((x) => x.url.startsWith('/kinds/Statement?')).map(wOf);
+  assert.ok(ws.some((w) => w[0] === 'object = owl.chthonios.org/v1/org/Class/Organization'), JSON.stringify(ws));
+  assert.ok(ws.some((w) => w[0] === 'predicate = owl.chthonios.org/v1/org/ObjectProperty/organization-2'), JSON.stringify(ws));
 });
