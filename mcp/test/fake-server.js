@@ -9,6 +9,7 @@
 //     on the first list request after at least one document was dropped; later applies store everything.
 //   applyStatus: a status (e.g. 403) that every POST /apply answers with a JSON {message} body, storing nothing.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
+//   maxPage: a server-side page size cap; a list returns at most this many items whatever limit asks.
 // Returns {baseUrl, requests: [{method, url, headers, body}], store, close()}.
 import http from 'node:http';
 import path from 'node:path';
@@ -40,7 +41,7 @@ function matcher(expr) {
   return (d) => { const v = column(d, col); return v !== undefined && re.test(v); };
 }
 
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -58,7 +59,7 @@ export async function startFake({ statements = [], resources = [], documents = {
   function listResponse(res, url, items) {
     for (const w of url.searchParams.getAll('w')) items = items.filter(matcher(w));
     const offset = Number(url.searchParams.get('offset') ?? 0);
-    const limit = Number(url.searchParams.get('limit') ?? 25);
+    const limit = Math.min(Number(url.searchParams.get('limit') ?? 25), maxPage ?? Infinity);
     send(res, 200, {
       apiVersion: 'iac.chthonios.org/v1', kind: 'ResourceList',
       metadata: { count: items.length }, spec: { items: items.slice(offset, offset + limit) },

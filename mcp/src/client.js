@@ -75,7 +75,8 @@ export class Client {
     const url = this.url(path_, params);
     const j = await this.#json('GET', url);
     const items = j?.spec?.items ?? [];
-    return { items, count: j?.metadata?.count ?? items.length, url };
+    const counted = typeof j?.metadata?.count === 'number';
+    return { items, count: counted ? j.metadata.count : items.length, counted, url };
   }
 
   async listAll(path_, params = {}, maxItems = Infinity) {
@@ -83,13 +84,17 @@ export class Client {
     const items = [];
     let count = 0;
     let first;
-    for (let offset = 0; ; offset += limit) {
+    // Stop on the server's count, not the page size: the server may cap pages below `limit`.
+    for (let offset = 0; ;) {
       const page = await this.list(path_, { ...params, offset, limit });
       first ??= page.url;
       count = page.count;
       items.push(...page.items);
-      if (page.items.length < limit || items.length >= maxItems) break;
+      offset += page.items.length;
+      if (!page.items.length || items.length >= maxItems) break;
+      if (page.counted ? items.length >= count : page.items.length < limit) break;
     }
+    if (count < items.length) count = items.length;
     const truncated = items.length > maxItems || (items.length >= maxItems && count > maxItems);
     return { items: items.slice(0, maxItems), count, truncated, url: first };
   }

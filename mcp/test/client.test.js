@@ -125,3 +125,15 @@ test('applyYaml: a 403 apply batch carries the server message', async () => {
     assert.ok(!JSON.stringify(r).includes('Authorization'));
   } finally { await fake.close(); }
 });
+
+test('listAll pages on when the server caps page size below the requested limit', async () => {
+  const fake = await startFake({ statements: Array.from({ length: 1200 }, (_, i) => stmt(i)), maxPage: 500 });
+  try {
+    const c = new Client(profile(fake.baseUrl), {});
+    const r = await c.listAll('/kinds/Statement', { apiVersion: 'context.chthonios.org/v1' });
+    assert.equal(r.count, 1200);
+    assert.equal(r.items.length, 1200);
+    assert.equal(new Set(r.items.map((x) => x.metadata.name)).size, 1200);
+    assert.equal(r.truncated, false);
+  } finally { await fake.close(); }
+});
