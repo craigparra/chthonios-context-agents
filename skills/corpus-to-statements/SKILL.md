@@ -25,6 +25,18 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   terms() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/terms.py "$@"; }
   check() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/check.py "$@"; }
   ```
+- If the `chthonios` MCP server is connected, use its tools; the scripts below are the fallback inside this repo. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check.py` has no tool: it reads this repository's YAML catalogue, so it needs this repo (outside it, review the Statements against `get_term`/`kind_properties` by hand and say so).
+
+  | Script or curl | MCP tool |
+  |---|---|
+  | `terms search` (`--with <resources.yaml>`) | `search_terms` (`includeNamespaces: ["<ns>"]`) |
+  | `terms get` | `get_term` |
+  | `terms props` | `kind_properties` |
+  | curl queries of Statements | `query_statements`, `list_by_status` (`describe` for one resource and the Statements about it) |
+  | `tools/apply.py` | `apply` |
+  | flipping a status Statement | `set_status` |
+  | `curl -X DELETE` | `delete` |
+  | `curl -F document=@...` | `upload_document` |
 
 ## Workspace
 
@@ -129,6 +141,7 @@ Ask these together, in one message. Don't start Phase 3 without competency quest
    curl -s -o /dev/null -w '%{http_code}\n' $BASE/documents/<ns>/<file>     # expect 200
    ```
 3. Describe it with the most specific `bibo` document kind that fits (`Report`, `Specification`, `Standard`, `Manual`, `Article`, `Webpage`, `Email`, `Note`, else `Document`), with `dcterms.title`, `dcterms.creator`/`publisher`/`issued` when the text states them, `dcterms.format`, and `bibo.uri` (`{value: /iac/documents/<ns>/<file>, datatype: xsd:anyURI}`).
+   With the MCP: `upload_document` (it confirms with a GET).
 4. If the upload is refused (too large, wrong type), don't retry. Set `bibo.uri` to the original location and `dcterms.source` to where it came from, and tell the ontologist the text isn't held on the server.
 
 ### Phase 2. Segment
@@ -193,6 +206,8 @@ terms get <prefix:name>                  # the exact reference, domain, range, s
 terms props <apiVersion> <Kind>          # what a kind's spec accepts
 ```
 
+With the MCP: `search_terms` (`includeNamespaces: ["<ns>"]` finds the terms you've already proposed, replacing `--with`), `get_term`, and `kind_properties` (a kind's accepted properties; `get_term` doesn't list them).
+
 Record each decision in `terms.yaml`: the concept, the candidates considered (at least two searches with different wording), the chosen reference copied from `terms get`, and why. Check the domain and range against the kinds from Phase 4. A domain or range that doesn't fit means the wrong term, or a missing relation node (patterns.md).
 
 When no loaded term fits:
@@ -236,6 +251,8 @@ Record the ontologist's decisions verbatim in `review.md` and in each claim's `d
 - **change** → apply the instruction, set the status to `context:draft`, re-run `check`, and show the changed rows in the next round.
 - **defer** → claim `status: deferred`; no Statement.
 
+With the MCP: `list_by_status` lists a graph's Statements by status, `set_status` records a decision, and `delete` removes a rejected Statement (and its `-status` Statement by default).
+
 Repeat until every claim in the graph is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
 
 ### Phase 9. Apply
@@ -247,6 +264,8 @@ After `check` passes with 0 errors and the ontologist has seen the round:
 ```
 
 `apply.py` batches, then lists what's on the server and re-applies what's missing; it exits 1 if anything is still missing. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.
+
+With the MCP: `apply` (files or YAML text; it batches, re-applies what's missing and reports RBAC denials with the server's message), `delete`, `list_by_status`.
 
 Delete a rejected Statement and its status Statement:
 

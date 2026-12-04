@@ -34,6 +34,8 @@ Any mix of the following, de-duplicated by Statement namespace and name:
 
 Quote URLs. Spaces in `w=` are fine: the script encodes them.
 
+With the `chthonios` MCP server: `save_statements` runs a Statement query (all pages) and writes a `ResourceList` JSON file; render that file with `render.py <file>`. This works against servers that need auth headers, which the script's own URL fetching can't send.
+
 ## Making a view
 
 ```sh
@@ -85,6 +87,8 @@ Only when the person asks to publish. Uploading and applying change the service.
 curl -s -w '%{http_code}\n' -F "document=@views/subclass-20261204.html;type=text/html" $BASE/documents/<namespace>
 .venv/bin/python -I tools/apply.py views/subclass-20261204.yaml
 ```
+
+With the MCP: `upload_document` for the page, then `apply` for its Statements.
 
 The upload must land at the `--document-path` the view states. Check with `curl -s -o /dev/null -w '%{http_code}\n' $BASE/documents/<namespace>/<file>`. A later view of the same namespace can then show the earlier views as nodes.
 
