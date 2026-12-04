@@ -34,6 +34,7 @@ Warnings:
 A status other than the core context:StatementStatus concepts (candidate, draft, accepted, published), such as an
 organisation's gate, is warned about unless it's defined in the given files with a skos:broader chain to a core one.
 Evidence is only checked to occur in the source, not to support the Statement: that's the review.
+Evidence links (eval:supports, eval:refutes) need a graph but no evidence, claim or status of their own.
 """
 import argparse
 import functools
@@ -54,7 +55,8 @@ from referencing import Registry, Resource
 CTX = "context.chthonios.org/v1"
 STATUS_PRED = ("context", "ObjectProperty", "status")
 CORE_STATUSES = {"candidate", "draft", "accepted", "published"}
-HAND_WRITTEN_TERMS = ["context/status.yaml"]  # vocabulary files outside the generated */classes|properties|instances.yaml
+HAND_WRITTEN_TERMS = ["context/status.yaml"]
+GATES = "eval/gates.yaml"  # hand-written status concepts whose broader chain reaches the core lifecycle  # vocabulary files outside the generated */classes|properties|instances.yaml
 EVIDENCE, CLAIM = "context.chthonios.org/evidence", "context.chthonios.org/claim"
 REF_KEYS = {"namespace", "apiVersion", "kind", "name"}
 TOP = {"rdfs:Resource", "owl:Thing"}
@@ -323,6 +325,10 @@ def main():
 
     concepts = {curie_of({"namespace": d["metadata"].get("namespace"), "kind": "Concept", "name": d["metadata"]["name"]}).lower(): d
                 for _, d in mine if d["kind"] == "Concept"}
+    if os.path.exists(GATES):  # eval's gates: statuses with a broader chain to the core lifecycle
+        for d in yaml.safe_load_all(open(GATES)):
+            if d and d.get("kind") == "Concept":
+                concepts.setdefault(curie_of({"namespace": d["metadata"].get("namespace"), "kind": "Concept", "name": d["metadata"]["name"]}).lower(), d)
 
     def is_core_status(c, depth=0):
         if c.get("namespace") == "context" and c["name"] in CORE_STATUSES:
@@ -334,6 +340,10 @@ def main():
     def is_status(s):
         pr = s.get("predicate")
         return is_ref(pr) and (pr.get("namespace"), pr["kind"], pr["name"]) == STATUS_PRED
+
+    def is_eval_link(s):  # evidence links (eval mode): process Statements, not claims of the corpus
+        pr = s.get("predicate")
+        return is_ref(pr) and pr.get("namespace") == "eval" and pr["name"] in ("supports", "refutes")
 
     status_of = defaultdict(list)
     for n, d in stmts.items():
@@ -356,6 +366,7 @@ def main():
             errors.append(f"{label}: not in the same graph as {subj['name']}")
 
     counts, graphs, unbounded, claim_ids = Counter(), Counter(), 0, defaultdict(list)
+    links = 0
     for n, d in stmts.items():
         s, m = d["spec"], d["metadata"]
         label = f"Statement {m.get('namespace')}/{m['name']}"
@@ -364,6 +375,9 @@ def main():
         else:
             graphs[s["context"]["name"] if isinstance(s["context"], dict) else s["context"]] += 1
         if is_status(s):
+            continue
+        if is_eval_link(s):
+            links += 1
             continue
         st = status_of.get(n, [])
         if len(st) != 1:
@@ -418,7 +432,7 @@ def main():
     for e in errors:
         print("ERROR", e)
     asserted = sum(counts.values())
-    print(f"\n{len(mine)} documents, {len(stmts)} Statements ({asserted} asserted, {len(stmts) - asserted} status)")
+    print(f"\n{len(mine)} documents, {len(stmts)} Statements ({asserted} asserted, {len(stmts) - asserted - links} status, {links} evidence links)")
     print("by status:", dict(counts) or "-", "| unbounded predicates:", unbounded)
     print("by graph:", dict(graphs) or "-")
     if a.claims:

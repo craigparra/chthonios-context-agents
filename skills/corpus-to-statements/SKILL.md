@@ -1,6 +1,6 @@
 ---
 name: corpus-to-statements
-description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph, when loading a corpus into a chthonios namespace as structured knowledge, or when curating draft or candidate Statements with an ontologist. Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
+description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph, when loading a corpus into a chthonios namespace as structured knowledge, or when curating draft or candidate Statements with an ontologist, or with evidence scored by the eval service instead (eval mode). Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
 ---
 
 # Corpus to Statements
@@ -10,6 +10,8 @@ description: Use when turning unstructured text (a document, report, specificati
 Turn a text corpus into a curated set of `context.chthonios.org/v1` Statements that assert what the text means, in loaded vocabulary terms, bounded by named graphs, each traceable to a verbatim passage and carrying a curation status.
 
 **Core principle: the corpus is converted one claim at a time, and nothing is final until the ontologist accepts it.** The agent proposes. The ontologist decides. Every Statement starts as `context:candidate`.
+
+**Eval mode** replaces most of the ontologist's decisions with evidence. Agents write short, atomic evidence for and against each Statement; the site's eval service scores it deterministically and sets a gate (`eval:auto-accepted`, `eval:escalated`, `eval:insufficient`). The ontologist answers only escalations, and their answer is evidence too. Read [eval.md](eval.md) when the ontologist chooses it in Phase 0.
 
 Direct text-to-triples fails in predictable ways: predicates invented or left as free text, whole sentences stored as literals, one person under three names, references to terms that don't exist, n-ary facts squashed into lossy triples, and facts the text never stated. Each phase below exists to block one of those, and the checker enforces them.
 
@@ -127,6 +129,7 @@ Work one named graph (a few segments) at a time through Phases 3–9. A whole co
 Agree, and record in `plan.yaml`:
 - **Namespace** for the corpus's resources, a DNS label (`acme-annual-2026`).
 - **Purpose and competency questions**: 3–10 questions the graph must answer ("Who chairs the board, and since when?", "Which obligations apply to the payments service?"). They decide what's worth modelling and are the acceptance test in Phase 10.
+- **Review mode**: the ontologist reviews every Statement (the default), or eval mode ([eval.md](eval.md)): evidence is scored by the eval service, and the ontologist answers only escalations. Eval mode needs the `eval` namespace, the Route `eval/evidence-events` and the service running (`services/eval/README.md`); check `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1`.
 - **Gates**: any approval states beyond the core lifecycle (see Gates above).
 - **Scope**: sections to skip (boilerplate, tables of contents, legal footers), and whether hypotheticals, examples and opinions are in scope.
 
@@ -195,6 +198,7 @@ Build `entities.yaml` from every claim's `entities`:
 - One entry per real-world thing. Merge mentions that refer to the same thing ("the Company", "Acme", "Acme Ltd") and record them all.
 - Look for an existing resource before creating one: `GET $BASE/kinds/<Kind>?apiVersion=<group>&w=name like %<slug>%`, and in the corpus namespace. Reuse it by reference.
 - Never merge two things because their names are similar. If unsure, keep them apart and raise it in review.
+- **In eval mode, kinds come first.** Create each entity as `owl.chthonios.org/v1` `Thing`, and every type the text could support as a candidate `rdf:type` Statement (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence on the types and let them be scored before choosing predicates against them (eval.md). Give the entity its settled kind only once one type is `auto-accepted`.
 
 ### Phase 5. Choose terms
 
@@ -255,6 +259,8 @@ With the MCP: `list_by_status` lists a graph's Statements by status, `set_status
 
 Repeat until every claim in the graph is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
 
+**In eval mode** this phase is an evidence round instead ([eval.md](eval.md)): apply the Statements as candidates, run the evidence agents, and read the gates. Show the ontologist only the `escalated` Statements, each with its evidence and scores. Record each answer as `human` evidence, never as a status, and turn each reasoned answer into a candidate heuristic for them to accept once.
+
 ### Phase 9. Apply
 
 After `check` passes with 0 errors and the ontologist has seen the round:
@@ -304,6 +310,7 @@ When every graph is done, report to the ontologist:
 | Same thing, different names | One entity, all mentions recorded |
 | Evidence can't be quoted verbatim | No Statement; raise it as inference |
 | The ontologist hasn't decided | It stays `context:candidate` (or `context:draft` once changed) |
+| Eval mode, a Statement is escalated | Show it with its evidence and scores; record the answer as `human` evidence (eval.md) |
 
 ## Common mistakes
 
@@ -317,5 +324,7 @@ When every graph is done, report to the ontologist:
 | "X must do Y" asserted as "X does Y" | Normative pattern |
 | Using `rdf.chthonios.org/v1` `Statement` | Always `context.chthonios.org/v1` |
 | Facts written into a resource's `spec` | Statements, so they carry evidence, graph and status |
-| Marking Statements accepted because they passed `check` | Only the ontologist accepts |
+| Marking Statements accepted because they passed `check` | Only the ontologist accepts, or in eval mode the service's gate |
+| Eval mode: writing an Assessment or a gate status by hand | Only the eval service writes them; agents write evidence |
+| Eval mode: one long evidence paragraph | One short claim per Evidence, each with its own basis and source |
 | Re-proposing a rejected claim in a later round | Read the claim files' rejections first |
