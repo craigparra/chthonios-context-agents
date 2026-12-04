@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="chthonios statements-to-html">
+<title>__VIEW_TITLE__</title>
+<style>
+:root {
+  --paper: #f3efe6; --paper-2: #ebe5d8; --card: #fbf9f4; --ink: #1f1c17; --ink-2: #5a5348; --ink-3: #8c8476;
+  --rule: #d6cebd; --rule-2: #c3b9a4; --accent: #a8401c; --accent-soft: #a8401c1f; --edge: #a89f8e;
+  --focus: #1f6f78; --lit: #6b5d3f; --shadow: 0 1px 0 #fff8, 0 10px 30px -18px #3b2f1a66;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Charter", Georgia, serif;
+  --sans: "Avenir Next", "Seravek", "Gill Sans Nova", "Gill Sans", "Segoe UI Variable Text", "Trebuchet MS", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #16140f; --paper-2: #1d1a14; --card: #211e17; --ink: #ece5d6; --ink-2: #b4ab99; --ink-3: #7e7666;
+  --rule: #353026; --rule-2: #4a4334; --accent: #e57a4e; --accent-soft: #e57a4e26; --edge: #5f584a;
+  --focus: #5cc0c9; --lit: #cbb98d; --shadow: 0 10px 30px -18px #000c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper); color: var(--ink); font: 14px/1.45 var(--sans);
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+}
+button, input { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* ---------- masthead ---------- */
+header {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 22px; align-items: center;
+  padding: 14px 22px 12px; border-bottom: 1px solid var(--rule-2);
+  background: linear-gradient(var(--paper), var(--paper-2));
+  position: relative; z-index: 3;
+}
+header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; border-bottom: 1px solid var(--rule); }
+.kicker { font: 600 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font: 500 25px/1.15 var(--serif); margin: 4px 0 3px; letter-spacing: -.01em; }
+.sub { color: var(--ink-2); font-size: 12.5px; display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+.sub b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sub button.linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+
+.stamp {
+  font: 700 11px/1.15 var(--mono); text-transform: uppercase; letter-spacing: .08em; text-align: center;
+  color: var(--accent); border: 2px solid var(--accent); border-radius: 4px; padding: 6px 10px 5px;
+  transform: rotate(-3.5deg); opacity: .88; position: relative; cursor: pointer; user-select: none;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px var(--accent);
+  animation: stamp .55s cubic-bezier(.2,1.6,.4,1) .15s both;
+}
+.stamp big { display: block; font-size: 15px; letter-spacing: .04em; margin: 2px 0 1px; }
+.stamp small { font-size: 9px; letter-spacing: .14em; opacity: .8; }
+@keyframes stamp { from { transform: rotate(-12deg) scale(1.6); opacity: 0; } to { transform: rotate(-3.5deg) scale(1); opacity: .88; } }
+
+.tools { display: flex; gap: 8px; align-items: center; }
+.search { position: relative; }
+.search input {
+  width: 290px; padding: 8px 12px 8px 30px; border: 1px solid var(--rule-2); border-radius: 999px;
+  background: var(--card); outline: none; font-family: var(--mono); font-size: 12.5px;
+}
+.search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search::before { content: "⌕"; position: absolute; left: 11px; top: 5px; font-size: 17px; color: var(--ink-3); }
+.search kbd { position: absolute; right: 10px; top: 8px; font: 11px var(--mono); color: var(--ink-3); border: 1px solid var(--rule-2); border-radius: 4px; padding: 0 5px; }
+.results {
+  position: absolute; top: calc(100% + 6px); right: 0; width: 420px; max-height: 60vh; overflow: auto;
+  background: var(--card); border: 1px solid var(--rule-2); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 4px; display: none;
+}
+.results.open { display: block; }
+.results button { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.results button:hover, .results button.active { background: var(--accent-soft); }
+.results .r-label { color: var(--ink-3); font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.btn {
+  border: 1px solid var(--rule-2); background: var(--card); border-radius: 8px; padding: 6px 10px; cursor: pointer;
+  font-size: 12.5px; color: var(--ink-2); white-space: nowrap;
+}
+.btn:hover { color: var(--ink); border-color: var(--ink-3); }
+.btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* ---------- body grid ---------- */
+main { display: grid; grid-template-columns: 250px 1fr 380px; min-height: 0; }
+aside { min-height: 0; overflow: auto; }
+#filters { border-right: 1px solid var(--rule); padding: 16px 16px 30px; background: var(--paper); }
+#inspector { border-left: 1px solid var(--rule); background: var(--card); padding: 20px 22px 40px; }
+h2 { font: 600 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 18px 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
+h2:first-child { margin-top: 0; }
+h2 button { font: 500 11px var(--sans); letter-spacing: 0; text-transform: none; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; }
+.toggles label, .facet label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; font-size: 13px; }
+.facet label { font-family: var(--mono); font-size: 12px; }
+.facet label .count { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.facet label.off { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--rule-2); }
+.facet label.off .dot { opacity: .3; }
+input[type=checkbox] { accent-color: var(--accent); margin: 0; }
+.facet input[type=checkbox] { display: none; }
+.facet { max-height: 34vh; overflow: auto; margin-right: -6px; padding-right: 6px; }
+.legend-shapes { display: grid; grid-template-columns: 18px 1fr; gap: 5px 8px; font-size: 12.5px; color: var(--ink-2); align-items: center; }
+.legend-shapes svg { width: 16px; height: 16px; }
+
+#stage { position: relative; min-width: 0; background:
+  radial-gradient(circle at 1px 1px, var(--rule) 1px, transparent 1.2px) 0 0 / 22px 22px, var(--paper); }
+#cy { position: absolute; inset: 0; }
+#busy { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: italic 17px var(--serif); color: var(--ink-2); background: color-mix(in srgb, var(--paper) 70%, transparent); transition: opacity .3s; }
+#busy.done { opacity: 0; }
+.hud { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+.hud .btn { box-shadow: var(--shadow); }
+.crumbs { position: absolute; left: 14px; top: 12px; right: 14px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.crumbs button { pointer-events: auto; font: 11.5px var(--mono); border: 1px solid var(--rule); background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 999px; padding: 3px 9px; cursor: pointer; color: var(--ink-2); }
+.crumbs button.cur { border-color: var(--accent); color: var(--accent); }
+.crumbs span { color: var(--ink-3); font-size: 11px; align-self: center; }
+
+/* ---------- inspector ---------- */
+.empty { color: var(--ink-2); font: 15px/1.55 var(--serif); }
+.empty p { margin: 0 0 12px; }
+.empty .hint { font: 12.5px/1.6 var(--sans); color: var(--ink-3); }
+.empty kbd { font: 11px var(--mono); border: 1px solid var(--rule-2); border-radius: 4px; padding: 0 4px; }
+.i-kind { display: flex; gap: 8px; align-items: center; font: 600 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.i-title { font: 500 23px/1.2 var(--serif); margin: 8px 0 2px; word-break: break-word; }
+.i-curie { font: 13px var(--mono); color: var(--accent); word-break: break-all; }
+.i-desc { font: 14.5px/1.55 var(--serif); color: var(--ink-2); margin: 12px 0 4px; }
+.i-desc.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.gloss { font-size: 11.5px; color: var(--ink-3); font-style: italic; margin-top: 4px; }
+.i-actions { display: flex; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; }
+.chip { font: 11.5px var(--mono); border: 1px solid var(--rule-2); border-radius: 999px; padding: 2px 9px; background: var(--paper); cursor: pointer; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
+.chip:hover { border-color: var(--accent); }
+.chip.static { cursor: default; }
+section.block { margin-top: 18px; }
+.rows { border-top: 1px solid var(--rule); }
+.row { display: grid; grid-template-columns: minmax(90px, 38%) 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); align-items: start; }
+.row .pred { font: 11.5px var(--mono); color: var(--ink-3); word-break: break-all; padding-top: 2px; }
+.row .pred.free { font: italic 13px var(--serif); color: var(--ink-2); }
+.row .vals { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.val { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.val .lit { font: 13.5px/1.45 var(--serif); color: var(--ink); word-break: break-word; }
+.val .tag { font: 10.5px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.val .ref { font: 12.5px var(--mono); background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; text-align: left; word-break: break-all; display: inline-flex; gap: 6px; align-items: baseline; }
+.val .ref:hover { color: var(--accent); }
+.val .ref .dot { transform: translateY(1px); }
+.val .st { margin-left: auto; border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 12px; padding: 0 2px; flex: none; }
+.val .st:hover { color: var(--accent); }
+.val .status { font: 600 9.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; border-radius: 3px; padding: 1px 5px; border: 1px solid currentColor; flex: none; }
+.more { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 2px 0; font-size: 12px; text-align: left; }
+pre.json { font: 11.5px/1.5 var(--mono); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 10px; overflow: auto; max-height: 240px; white-space: pre-wrap; word-break: break-all; }
+.triple { display: grid; gap: 6px; margin: 14px 0; padding: 12px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; }
+.triple .lbl { font: 600 9.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--accent); font: italic 14px/1.5 var(--serif); color: var(--ink-2); background: var(--paper); }
+.meta { font-size: 12px; color: var(--ink-3); margin-top: 18px; line-height: 1.7; }
+.meta code { font: 11.5px var(--mono); color: var(--ink-2); }
+details.sources { font-size: 12px; }
+details.sources summary { cursor: pointer; color: var(--accent); list-style: none; }
+details.sources ul { margin: 6px 0 0; padding-left: 16px; font: 11.5px var(--mono); color: var(--ink-2); }
+
+@media (max-width: 1100px) { main { grid-template-columns: 210px 1fr 320px; } .search input { width: 200px; } }
+@media (max-width: 820px) {
+  body { overflow: auto; } main { grid-template-columns: 1fr; grid-template-rows: 60vh auto auto; }
+  #stage { order: 1; } #inspector { order: 2; border-left: 0; } #filters { order: 3; }
+  header { grid-template-columns: 1fr; } .stamp { justify-self: start; }
+}
+@media print { header .tools, .hud, #filters { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker">chthonios context · graph view</div>
+    <h1 id="title"></h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="tools">
+    <div class="search">
+      <input id="q" type="search" placeholder="Find a resource…" autocomplete="off" spellcheck="false" aria-label="Find a resource">
+      <kbd>/</kbd>
+      <div class="results" id="results" role="listbox"></div>
+    </div>
+    <button class="btn" id="theme" title="Light or dark">◐</button>
+  </div>
+  <div class="stamp" id="stamp" title="This view is a dated document. Click to inspect it."></div>
+</header>
+<main>
+  <aside id="filters">
+    <h2>Show</h2>
+    <div class="toggles">
+      <label><input type="checkbox" id="t-type"> <span><span class="mono">rdf:type</span> edges</span></label>
+      <label><input type="checkbox" id="t-lit"> literals as nodes</label>
+      <label><input type="checkbox" id="t-elabel" checked> edge labels</label>
+      <label><input type="checkbox" id="t-orphan"> resources with no visible edge</label>
+      <label><input type="checkbox" id="t-self" checked> this view's own statements</label>
+    </div>
+    <h2>Namespaces <button data-all="ns">all / none</button></h2>
+    <div class="facet" id="f-ns"></div>
+    <h2>Predicates <button data-all="pred">all / none</button></h2>
+    <div class="facet" id="f-pred"></div>
+    <h2>Shapes</h2>
+    <div class="legend-shapes" id="shapes"></div>
+  </aside>
+  <div id="stage">
+    <div id="cy" role="img" aria-label="Graph of statements"></div>
+    <div class="crumbs" id="crumbs"></div>
+    <div class="hud">
+      <button class="btn" id="fit">Fit</button>
+      <button class="btn" id="relayout">Re-lay out</button>
+      <button class="btn" id="focus1" title="Show only the selected resource and its neighbours">Neighbours</button>
+      <button class="btn" id="focus2" title="Two steps out">2 steps</button>
+      <button class="btn" id="showall">Whole graph</button>
+      <button class="btn" id="png">PNG</button>
+      <button class="btn" id="json">Statements JSON</button>
+    </div>
+    <div id="busy">Laying out the graph…</div>
+  </div>
+  <aside id="inspector" aria-live="polite"></aside>
+</main>
+
+<script>/*__VENDOR__*/</script>
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+(() => {
+"use strict";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const VIEW = DATA.view;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+/* ---------- model ---------- */
+const STATEMENT = "context.chthonios.org/v1";
+const isRef = v => v && typeof v === "object" && !Array.isArray(v) && "name" in v && "kind" in v;
+const rid = r => `${r.apiVersion || ""}/${r.namespace || ""}/${r.kind}/${r.name}`;
+const curie = r => `${r.namespace || "?"}:${r.name}`;
+const predKey = p => isRef(p) ? curie(p) : `“${p}”`;
+const PROP_KINDS = /Property$/;
+const CLASS_KINDS = /^(Class|Datatype|Restriction|ConceptScheme|Ontology)$/;
+const LABEL_PREDS = ["rdfs:label", "skos:prefLabel", "dcterms:title", "foaf:name", "dc:title", "vcard:fn", "rdfs:label"];
+const DESC_PREDS = ["skos:definition", "rdfs:comment", "dcterms:description", "dc:description", "skos:scopeNote", "prov:definition"];
+const viewId = rid(VIEW.ref);
+
+const nodes = new Map();      // id -> node record
+const stmts = new Map();      // statement id -> row
+const meta = new Map();       // statement id -> rows about that statement
+const literalNodes = [];
+
+function node(r) {
+  const id = rid(r);
+  let n = nodes.get(id);
+  if (!n) {
+    n = { id, ref: r, curie: curie(r), ns: r.namespace || "?", kind: r.kind, types: [], lits: [], out: [], inc: [], label: null, desc: null, self: id === viewId };
+    nodes.set(id, n);
+  }
+  return n;
+}
+const stmtRef = row => ({ namespace: row.ns, apiVersion: STATEMENT, kind: "Statement", name: row.n });
+for (const row of DATA.statements) { row.id = rid(stmtRef(row)); stmts.set(row.id, row); row.self = isRef(row.s) && rid(row.s) === viewId; }
+for (const row of DATA.statements) {
+  if (isRef(row.s) && row.s.kind === "Statement" && row.s.apiVersion === STATEMENT && stmts.has(rid(row.s))) {
+    const k = rid(row.s); if (!meta.has(k)) meta.set(k, []); meta.get(k).push(row); row.isMeta = true;
+  }
+}
+for (const row of DATA.statements) {
+  if (!isRef(row.s)) continue;
+  const s = node(row.s);
+  row.pk = predKey(row.p);
+  if (isRef(row.o)) {
+    const o = node(row.o);
+    s.out.push(row); o.inc.push(row);
+    if (row.pk === "rdf:type") s.types.push(row.o);
+  } else {
+    s.lits.push(row);
+    if (!s.label && LABEL_PREDS.includes(row.pk)) s.label = litText(row.o);
+    if (!s.desc && DESC_PREDS.includes(row.pk)) s.desc = litText(row.o);
+  }
+}
+for (const row of DATA.statements) {     // second pass: label preference order
+  if (!isRef(row.s) || isRef(row.o)) continue;
+  const s = nodes.get(rid(row.s));
+  const li = LABEL_PREDS.indexOf(row.pk), cur = s._li ?? 99;
+  if (li >= 0 && li < cur) { s.label = litText(row.o); s._li = li; }
+  const di = DESC_PREDS.indexOf(row.pk), curd = s._di ?? 99;
+  if (di >= 0 && di < curd) { s.desc = litText(row.o); s._di = di; }
+}
+// glossary: labels and definitions from the reference vocabularies, for resources the query didn't describe
+const GLOSS = DATA.glossary || {};
+for (const n of nodes.values()) {
+  const g = GLOSS[n.id]; if (!g) continue;
+  if (!n.label && g.label) { n.label = g.label; n.glossLabel = true; }
+  if (!n.desc && g.desc) { n.desc = g.desc; n.glossDesc = true; }
+}
+// status of a statement: the object of a meta statement whose predicate is context:status
+const statusOf = id => { const m = meta.get(id); const r = m && m.find(x => x.pk === "context:status" && isRef(x.o)); return r ? r.o.name : null; };
+
+function litText(o) {
+  if (o === null || o === undefined) return "";
+  if (typeof o !== "object") return String(o);
+  if ("value" in o && Object.keys(o).every(k => ["value","language","datatype"].includes(k))) return String(o.value);
+  return JSON.stringify(o);
+}
+function litTag(o) {
+  if (o && typeof o === "object" && !Array.isArray(o)) {
+    if (o.language) return "@" + o.language;
+    if (o.datatype) return "^^" + o.datatype;
+    if (!("value" in o)) return "node";
+  }
+  if (typeof o === "number") return "number";
+  if (typeof o === "boolean") return "boolean";
+  return "";
+}
+function role(n) {
+  if (n.self) return "view";
+  if (n.kind === "Statement" && n.ref.apiVersion === STATEMENT) return "statement";
+  if (n.ns === "#lit") return "literal";
+  if (PROP_KINDS.test(n.kind)) return "property";
+  if (CLASS_KINDS.test(n.kind)) return "class";
+  if (n.kind === "Concept") return "concept";
+  return "thing";
+}
+
+/* ---------- palette (namespace colours) ---------- */
+const PAL = {
+  light: ["#1f6f78","#a8401c","#6a7d2a","#7a4b8c","#b07d12","#2f5d9b","#9b3550","#3d7f5b","#8a5a2b","#4f6470","#b0562f","#5c6f9e","#7f7a1e","#a04a7a"],
+  dark:  ["#5cc0c9","#e57a4e","#a9c25a","#c08fd6","#e3b44a","#79a6e6","#e07595","#73c497","#d39a5f","#9db3bf","#f09a6b","#a3b4e6","#cfc960","#e08cbc"]
+};
+const nsCount = new Map();
+for (const n of nodes.values()) nsCount.set(n.ns, (nsCount.get(n.ns) || 0) + 1);
+const nsOrder = [...nsCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(e => e[0]);
+const theme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+const nsColor = ns => { const p = PAL[theme()]; const i = nsOrder.indexOf(ns); return i < 0 ? "#888" : p[i % p.length]; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------- header ---------- */
+const created = new Date(VIEW.created);
+const dateFmt = d => d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" });
+document.title = VIEW.title;
+$("#title").textContent = VIEW.title;
+const realStmts = DATA.statements.filter(r => !r.self).length;
+const realNodes = new Set(DATA.statements.filter(r => !r.self).flatMap(r => [r.s, r.o].filter(isRef).map(rid))).size;
+$("#sub").innerHTML = (VIEW.home ? `<a href="${esc(VIEW.home.href)}">← ${esc(VIEW.home.label)}</a>` : "") + `<span><b>${realStmts.toLocaleString()}</b> statements</span><span><b>${realNodes.toLocaleString()}</b> resources</span><span><b>${nsOrder.length}</b> namespaces</span>` +
+  `<details class="sources"><summary>${VIEW.sources.length} source${VIEW.sources.length === 1 ? "" : "s"}</summary><ul>${VIEW.sources.map(s => `<li>${esc(s)}</li>`).join("")}</ul></details>`;
+$("#stamp").innerHTML = `<small>VIEWED</small><big>${esc(dateFmt(created)).toUpperCase()}</big><small>${esc(created.toISOString().slice(11, 16))} UTC</small>`;
+$("#stamp").onclick = () => go(viewId);
+
+/* ---------- theme ---------- */
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+document.documentElement.dataset.theme = localStorage.getItem("cgv-theme") || (prefersDark.matches ? "dark" : "light");
+$("#theme").onclick = () => { const t = theme() === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("cgv-theme", t); restyle(); };
+
+/* ---------- cytoscape elements ---------- */
+cytoscape.use(cytoscapeFcose);
+const deg = n => n.out.length + n.inc.length;
+const els = [];
+for (const n of nodes.values()) {
+  els.push({ group: "nodes", data: { id: n.id, label: n.curie, ns: n.ns, role: role(n), size: 14 + Math.min(34, Math.sqrt(deg(n)) * 5) }, classes: [role(n), n.self ? "selfish" : ""].join(" ") });
+}
+for (const row of DATA.statements) {
+  if (!isRef(row.s) || row.isMeta) continue;
+  const s = rid(row.s);
+  let t;
+  if (isRef(row.o)) t = rid(row.o);
+  else {
+    t = "lit:" + row.id;
+    const txt = litText(row.o);
+    const short = txt.length > 42 ? txt.slice(0, 40) + "…" : txt;
+    literalNodes.push({ group: "nodes", data: { id: t, label: short, ns: "#lit", role: "literal", size: 8, w: 10 + short.length * 4.6, stmt: row.id }, classes: "literal" });
+  }
+  const st = statusOf(row.id);
+  els.push({ group: "edges", data: { id: row.id, source: s, target: t, label: row.pk, pns: isRef(row.p) ? row.p.namespace : "#free" },
+             classes: [isRef(row.o) ? "" : "litedge", row.pk === "rdf:type" ? "type" : "", isRef(row.p) ? "" : "free", st ? "st-" + st : "", row.self ? "selfedge" : ""].join(" ") });
+}
+
+function styles() {
+  const ink = css("--ink"), ink2 = css("--ink-2"), ink3 = css("--ink-3"), paper = css("--paper"), edge = css("--edge"), accent = css("--accent"), focus = css("--focus"), lit = css("--lit"), card = css("--card");
+  return [
+    { selector: "node", style: {
+      "width": "data(size)", "height": "data(size)", "background-color": e => nsColor(e.data("ns")), "border-width": 1.5, "border-color": paper,
+      "label": "data(label)", "font-family": css("--mono").split(",")[0].replace(/"/g, "") + ", monospace", "font-size": 9, "color": ink2,
+      "text-valign": "bottom", "text-margin-y": 3, "text-outline-width": 2.5, "text-outline-color": paper, "text-outline-opacity": .9,
+      "min-zoomed-font-size": 7, "text-max-width": 140, "text-wrap": "ellipsis", "transition-property": "opacity, background-color", "transition-duration": "150ms" } },
+    { selector: "node.class", style: { "shape": "round-rectangle" } },
+    { selector: "node.property", style: { "shape": "round-diamond" } },
+    { selector: "node.concept", style: { "shape": "round-hexagon" } },
+    { selector: "node.statement", style: { "shape": "round-tag", "background-color": ink3 } },
+    { selector: "node.view", style: { "shape": "star", "background-color": accent, "width": 34, "height": 34, "border-color": paper, "border-width": 2, "font-weight": 700, "color": accent, "font-size": 10.5 } },
+    { selector: "node.literal", style: { "shape": "rectangle", "width": "data(w)", "height": 14, "padding": 2, "background-color": card, "border-color": lit, "border-width": 1, "text-valign": "center", "text-margin-y": 0, "color": lit, "font-family": css("--serif").split(",")[0].replace(/"/g, ""), "font-style": "italic", "font-size": 8.5, "text-outline-width": 0 } },
+    { selector: "edge", style: {
+      "width": 1, "line-color": edge, "target-arrow-color": edge, "target-arrow-shape": "triangle", "arrow-scale": .7, "curve-style": "bezier",
+      "label": "data(label)", "font-size": 7.5, "font-family": css("--mono").split(",")[0].replace(/"/g, ""), "color": ink3, "text-rotation": "autorotate",
+      "text-background-color": paper, "text-background-opacity": .85, "text-background-padding": 1.5, "min-zoomed-font-size": 9, "opacity": .85 } },
+    { selector: "edge.free", style: { "line-style": "dashed", "font-family": css("--serif").split(",")[0].replace(/"/g, ""), "font-style": "italic" } },
+    { selector: "edge.litedge", style: { "line-color": lit, "target-arrow-shape": "none", "line-style": "dotted" } },
+    { selector: "edge.selfedge", style: { "line-color": accent, "target-arrow-color": accent, "width": 1.5 } },
+    { selector: "edge.st-candidate", style: { "line-style": "dashed", "line-dash-pattern": [4, 3] } },
+    { selector: "edge.st-draft", style: { "line-style": "dashed", "line-dash-pattern": [8, 3] } },
+    { selector: "edge.st-published", style: { "width": 2 } },
+    { selector: ".nolabel", style: { "label": "" } },
+    { selector: ".hidden", style: { "display": "none" } },
+    { selector: ".faded", style: { "opacity": .12, "text-opacity": 0 } },
+    { selector: "node.hl", style: { "opacity": 1, "text-opacity": 1, "color": ink, "font-size": 10 } },
+    { selector: "edge.hl", style: { "opacity": 1, "line-color": focus, "target-arrow-color": focus, "color": focus, "width": 1.6, "z-index": 9, "min-zoomed-font-size": 4 } },
+    { selector: "node:selected", style: { "border-color": accent, "border-width": 3, "color": ink, "font-weight": 700, "font-size": 11, "z-index": 10 } },
+    { selector: "edge:selected", style: { "line-color": accent, "target-arrow-color": accent, "color": accent, "width": 2.5, "z-index": 10, "min-zoomed-font-size": 1 } },
+  ];
+}
+
+const big = nodes.size > 700;
+const cy = cytoscape({ container: $("#cy"), elements: els.filter(e => !(e.group === "edges" && e.data.target.startsWith("lit:"))), style: styles(), wheelSensitivity: .25, minZoom: .05, maxZoom: 4,
+  textureOnViewport: big, hideEdgesOnViewport: big, pixelRatio: big ? 1 : "auto", boxSelectionEnabled: false });
+function restyle() { cy.style(styles()); paintFacets(); }
+
+/* ---------- layout ---------- */
+function layout(eles, { animate = false, fit = true } = {}) {
+  const busy = $("#busy"); busy.classList.remove("done");
+  const run = () => {
+    const vis = (eles || cy.elements()).filter(":visible");
+    const n = vis.nodes().length;
+    const l = vis.layout({ name: "fcose", quality: n > 1200 ? "draft" : "default", randomize: true, animate: animate && n < 300, animationDuration: 500,
+      fit, padding: 40, nodeDimensionsIncludeLabels: n < 600, packComponents: true, nodeSeparation: 60,
+      idealEdgeLength: e => e.hasClass("litedge") ? 30 : 70 + Math.min(60, e.data("label").length * 2), edgeElasticity: .45,
+      nodeRepulsion: n2 => 6000 + n2.degree() * 400, gravity: .25, gravityRangeCompound: 1.5, numIter: n > 1200 ? 1500 : 2500, tile: true });
+    l.one("layoutstop", () => {
+      busy.classList.add("done");
+      if (fit) { if (cy.zoom() > 1.4) cy.zoom(1.4); cy.center(vis); }
+      const sel = cy.$(":selected").filter(":visible");   // a deep link or earlier selection: keep it in view
+      if (sel.length) cy.animate({ center: { eles: sel }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: 350 });
+    });
+    l.run();
+  };
+  requestAnimationFrame(() => setTimeout(run, 20));
+}
+
+/* ---------- filters ---------- */
+const hiddenNs = new Set(), hiddenPred = new Set();
+const predCount = new Map();
+for (const row of DATA.statements) if (isRef(row.s) && !row.isMeta && !row.self) predCount.set(row.pk, (predCount.get(row.pk) || 0) + 1);
+const predOrder = [...predCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+function facet(el, entries, set, dotFor) {
+  el.innerHTML = entries.map(([k, c]) => `<label data-k="${esc(k)}">${dotFor ? `<span class="dot" data-ns="${esc(dotFor(k))}"></span>` : ""}<input type="checkbox" checked>${esc(k)}<span class="count">${c}</span></label>`).join("");
+  el.onclick = ev => { const lab = ev.target.closest("label"); if (!lab) return; ev.preventDefault(); const k = lab.dataset.k; set.has(k) ? set.delete(k) : set.add(k); lab.classList.toggle("off", set.has(k)); applyFilters(); };
+}
+facet($("#f-ns"), nsOrder.map(ns => [ns, nsCount.get(ns)]), hiddenNs, k => k);
+facet($("#f-pred"), predOrder, hiddenPred, null);
+function paintFacets() { for (const d of document.querySelectorAll(".dot[data-ns]")) d.style.background = nsColor(d.dataset.ns); }
+paintFacets();
+document.querySelectorAll("h2 button[data-all]").forEach(b => b.onclick = () => {
+  const [set, keys, el] = b.dataset.all === "ns" ? [hiddenNs, nsOrder, $("#f-ns")] : [hiddenPred, predOrder.map(e => e[0]), $("#f-pred")];
+  const allOn = set.size === 0; set.clear(); if (allOn) keys.forEach(k => set.add(k));
+  el.querySelectorAll("label").forEach(l => l.classList.toggle("off", set.has(l.dataset.k))); applyFilters();
+});
+const shapes = [["class","M2 3h12v10H2z","Class or datatype"],["property","M8 1l7 7-7 7-7-7z","Property"],["concept","M4.5 2h7l3.5 6-3.5 6h-7L1 8z","SKOS concept"],["thing","","Other resource"],["statement","M1 3h10l4 5-4 5H1z","Statement (as subject)"],["view","M8 1l2 5h5l-4 3.5 1.5 5.5L8 12l-4.5 3 1.5-5.5L1 6h5z","This view"]];
+$("#shapes").innerHTML = shapes.map(([k, d, t]) => `<svg viewBox="0 0 16 16">${d ? `<path d="${d}" fill="${k === "view" ? "var(--accent)" : "var(--ink-3)"}"/>` : `<circle cx="8" cy="8" r="6" fill="var(--ink-3)"/>`}</svg><span>${t}</span>`).join("") +
+  `<svg viewBox="0 0 16 16"><path d="M1 8h14" stroke="var(--ink-3)" stroke-dasharray="3 2"/></svg><span>Free-text predicate, or candidate status</span>`;
+
+let focusSet = null;
+const pinned = new Set();   // resources navigated to, shown even with no visible edge
+function applyFilters(relayout = false) {
+  const showType = $("#t-type").checked, showLit = $("#t-lit").checked, showSelf = $("#t-self").checked;
+  cy.batch(() => {
+    cy.nodes().forEach(n => {
+      const ns = n.data("ns");
+      let hide = hiddenNs.has(ns) || (n.hasClass("view") && !showSelf);
+      if (focusSet && !focusSet.has(n.id()) && !n.hasClass("literal")) hide = true;
+      n.toggleClass("hidden", hide);
+    });
+    // a literal shows only with its subject
+    cy.nodes(".literal").forEach(n => {
+      const row = stmts.get(n.data("stmt"));
+      n.toggleClass("hidden", !showLit || hiddenPred.has(row.pk) || (row.self && !showSelf) || cy.getElementById(rid(row.s)).hasClass("hidden"));
+    });
+    cy.edges().forEach(e => {
+      const hide = hiddenPred.has(e.data("label")) || (e.hasClass("type") && !showType) || (e.hasClass("selfedge") && !showSelf);
+      e.toggleClass("hidden", hide);
+    });
+    // a resource whose every edge is filtered out is noise in the picture, unless asked for (pinned)
+    if (!$("#t-orphan").checked) cy.nodes().forEach(n => {
+      if (n.hasClass("hidden") || n.hasClass("view") || n.hasClass("literal") || pinned.has(n.id())) return;
+      const live = n.connectedEdges().some(e => !e.hasClass("hidden") && !e.source().hasClass("hidden") && !e.target().hasClass("hidden"));
+      if (!live) n.addClass("hidden");
+    });
+    cy.elements().toggleClass("nolabel", false);
+    if (!$("#t-elabel").checked) cy.edges().addClass("nolabel");
+  });
+  if (relayout) layout();
+}
+["#t-type", "#t-self", "#t-elabel"].forEach(s => $(s).onchange = () => applyFilters(false));
+$("#t-orphan").onchange = () => applyFilters(true);
+// literal edges point at literal nodes, which are only added when asked for
+const litEdgeEls = els.filter(e => e.group === "edges" && e.data.target.startsWith("lit:"));
+$("#t-lit").onchange = () => {
+  if ($("#t-lit").checked && !cy.nodes(".literal").length) { cy.add(literalNodes); cy.add(litEdgeEls); cy.style(styles()); }
+  applyFilters(true);
+};
+
+/* ---------- navigation ---------- */
+const trail = [];
+function go(id) {
+  const h = "#" + encodeURIComponent(id);
+  if (location.hash !== h) location.hash = h; else route();
+}
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id) { cy.elements().unselect(); clearHL(); renderEmpty(); return; }
+  if (stmts.has(id)) return showStatement(id);
+  if (nodes.has(id)) return showNode(id);
+  renderEmpty(`Nothing called <span class="mono">${esc(id)}</span> in this view.`);
+}
+addEventListener("hashchange", route);
+
+function clearHL() { cy.elements().removeClass("faded hl"); }
+const hood = ele => { const es = ele.connectedEdges(":visible"); return ele.union(es).union(es.connectedNodes()); };
+function highlight(eles) {
+  cy.batch(() => { cy.elements().addClass("faded").removeClass("hl"); eles.removeClass("faded").addClass("hl"); });
+}
+function reveal(ele) {
+  if (ele.hasClass("hidden") && ele.isNode()) {   // jumped to something filtered out: bring it in next to a neighbour
+    if (focusSet) focusSet.add(ele.id());
+    pinned.add(ele.id());
+    applyFilters();
+    const nb = ele.neighborhood("node").filter(":visible");
+    if (nb.length) { const p = nb[0].position(); ele.position({ x: p.x + 40 + Math.random() * 30, y: p.y + 40 + Math.random() * 30 }); }
+    else { const ext = cy.extent(); ele.position({ x: (ext.x1 + ext.x2) / 2, y: (ext.y1 + ext.y2) / 2 }); }
+  }
+  if (!ele.visible()) return;
+  cy.animate({ center: { eles: ele }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: 350, easing: "ease-out-cubic" });
+}
+function pushCrumb(id, text) {
+  const i = trail.findIndex(t => t.id === id); if (i >= 0) trail.splice(i, 1);
+  trail.push({ id, text }); if (trail.length > 7) trail.shift();
+  $("#crumbs").innerHTML = trail.map((t, k) => `${k ? "<span>›</span>" : ""}<button data-id="${esc(t.id)}" class="${t.id === id ? "cur" : ""}">${esc(t.text)}</button>`).join("");
+}
+$("#crumbs").onclick = ev => { const b = ev.target.closest("button"); if (b) go(b.dataset.id); };
+
+cy.on("tap", "node", e => { const id = e.target.id(); if (id.startsWith("lit:")) go(e.target.data("stmt")); else go(id); });
+cy.on("tap", "edge", e => go(e.target.id()));
+cy.on("tap", e => { if (e.target === cy) { history.pushState(null, "", location.pathname + location.search); route(); } });
+cy.on("mouseover", "node", e => { if (!cy.$(":selected").length) highlight(hood(e.target)); });
+cy.on("mouseout", "node", () => { if (!cy.$(":selected").length) clearHL(); });
+
+/* ---------- inspector ---------- */
+const insp = $("#inspector");
+function renderEmpty(msg) {
+  insp.innerHTML = `<div class="empty">${msg ? `<p>${msg}</p>` : ""}
+    <p>A dated view of <b>${realStmts.toLocaleString()}</b> statements about <b>${realNodes.toLocaleString()}</b> resources.</p>
+    <p class="hint">Click a resource or an edge to read its statements; follow any reference to walk the graph. Your browser's back button retraces your steps, and the address bar links to what's selected.</p>
+    <p class="hint"><kbd>/</kbd> find · <kbd>f</kbd> fit · <kbd>n</kbd> neighbours · <kbd>a</kbd> whole graph · <kbd>Esc</kbd> clear</p>
+    ${VIEW.description ? `<p>${esc(VIEW.description)}</p>` : ""}
+    <p class="hint">This page describes itself in its own graph: <a href="#${encodeURIComponent(viewId)}">${esc(curie(VIEW.ref))}</a>.</p></div>`;
+}
+const refHtml = (r, extra = "") => `<button class="ref" data-go="${esc(rid(r))}"><span class="dot" style="background:${nsColor(r.namespace)}"></span>${esc(curie(r))}${extra}</button>`;
+const statusHtml = id => { const s = statusOf(id); return s ? `<span class="status" style="color:${s === "accepted" || s === "published" ? "var(--focus)" : "var(--accent)"}">${esc(s)}</span>` : ""; };
+const predHtml = pk => `<div class="pred ${pk.startsWith("“") ? "free" : ""}">${esc(pk)}</div>`;
+function litHtml(o) {
+  const tag = litTag(o);
+  if (tag === "node") return `<pre class="json">${esc(JSON.stringify(o, null, 2))}</pre>`;
+  const t = litText(o);
+  const isUrl = /^(https?:|\/iac\/)/.test(t);
+  return `<span class="lit">${isUrl ? `<a href="${esc(t)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ""}`;
+}
+function groupRows(rows, render, limit = 12) {
+  const g = new Map();
+  for (const r of rows) { if (!g.has(r.pk)) g.set(r.pk, []); g.get(r.pk).push(r); }
+  return `<div class="rows">${[...g.entries()].map(([pk, rs]) => {
+    const shown = rs.slice(0, limit);
+    return `<div class="row">${predHtml(pk)}<div class="vals">${shown.map(r => `<div class="val">${render(r)}${statusHtml(r.id)}<button class="st" title="The statement" data-go="${esc(r.id)}">¶</button></div>`).join("")}${rs.length > limit ? `<button class="more" data-more="${esc(pk)}">+ ${rs.length - limit} more</button>` : ""}</div></div>`;
+  }).join("")}</div>`;
+}
+function serverLink(r) {
+  if (!VIEW.base) return "";
+  return `${VIEW.base}/namespaces/${encodeURIComponent(r.namespace)}/${encodeURIComponent(r.kind)}/${encodeURIComponent(r.name)}?apiVersion=${encodeURIComponent(r.apiVersion)}`;
+}
+
+function showNode(id) {
+  const n = nodes.get(id), ele = cy.getElementById(id);
+  pushCrumb(id, n.curie);
+  if (ele.length) { cy.elements().unselect(); ele.select(); reveal(ele); highlight(hood(ele)); }
+  const ref = n.ref, out = n.out.filter(r => r.pk !== "rdf:type");
+  let limitOut = 12, limitIn = 12;
+  const draw = () => {
+    insp.innerHTML = `
+      <div class="i-kind"><span class="dot" style="background:${nsColor(n.ns)}"></span>${esc(ref.kind)} · ${esc(ref.apiVersion || "")}</div>
+      <div class="i-title">${esc(n.label || ref.name)}</div>
+      <div class="i-curie">${esc(n.curie)}</div>
+      ${n.types.length ? `<div class="chips">${n.types.map(t => `<button class="chip" data-go="${esc(rid(t))}"><span class="dot" style="background:${nsColor(t.namespace)}"></span>a ${esc(curie(t))}</button>`).join("")}</div>` : ""}
+      ${n.desc ? `<div class="i-desc clamp" title="Click to expand">${esc(n.desc)}</div>` : ""}
+      ${n.glossLabel || n.glossDesc ? `<div class="gloss">Label${n.glossDesc ? " and definition" : ""} from the reference vocabulary, not from this view's statements.</div>` : ""}
+      <div class="i-actions">
+        <button class="btn" data-act="n1">Neighbours</button><button class="btn" data-act="n2">2 steps</button>
+        ${serverLink(ref) ? `<a class="btn" href="${esc(serverLink(ref))}" target="_blank" rel="noopener">On the server ↗</a>` : ""}
+      </div>
+      ${n.lits.length ? `<section class="block"><h2>Values <span>${n.lits.length}</span></h2>${groupRows(n.lits, r => litHtml(r.o), 6)}</section>` : ""}
+      ${out.length ? `<section class="block"><h2>Points to <span>${out.length}</span></h2>${groupRows(out, r => refHtml(r.o), limitOut)}</section>` : ""}
+      ${n.inc.length ? `<section class="block"><h2>Pointed to by <span>${n.inc.length}</span></h2>${groupRows(n.inc, r => refHtml(r.s), limitIn)}</section>` : ""}
+      ${!n.lits.length && !out.length && !n.inc.length ? `<p class="empty">No statements in this view have it as subject or object.</p>` : ""}
+      <div class="meta">${n.self ? "This is the page you're reading, as a resource in its own graph. " : ""}Referenced as <code>{namespace: ${esc(ref.namespace)}, apiVersion: ${esc(ref.apiVersion)}, kind: ${esc(ref.kind)}, name: ${esc(ref.name)}}</code></div>`;
+  };
+  draw();
+  insp.onclick = ev => {
+    const more = ev.target.closest("[data-more]");
+    if (more) { limitOut = limitIn = 1e9; draw(); return; }
+    const d = ev.target.closest(".i-desc"); if (d) { d.classList.toggle("clamp"); return; }
+    const a = ev.target.closest("[data-act]"); if (a) { focus(id, a.dataset.act === "n2" ? 2 : 1); return; }
+    navClick(ev);
+  };
+  insp.scrollTop = 0;
+}
+function navClick(ev) { const g = ev.target.closest("[data-go]"); if (g) { ev.preventDefault(); go(g.dataset.go); } }
+
+function showStatement(id) {
+  const r = stmts.get(id), ele = cy.getElementById(id);
+  pushCrumb(id, "¶ " + r.n);
+  cy.elements().unselect();
+  if (ele.length && ele.visible()) { ele.select(); highlight(ele.union(ele.connectedNodes())); reveal(ele); }
+  else if (isRef(r.s) && cy.getElementById(rid(r.s)).length) { const s = cy.getElementById(rid(r.s)); highlight(s); reveal(s); }
+  const ctx = r.c === undefined || r.c === null ? null : r.c;
+  const ann = r.a || {};
+  const ev = ann["context.chthonios.org/evidence"];
+  const about = meta.get(id) || [];
+  insp.innerHTML = `
+    <div class="i-kind"><span class="dot" style="background:${css("--ink-3")}"></span>Statement · ${STATEMENT} ${statusHtml(id)}</div>
+    <div class="i-title mono" style="font-size:15px">${esc(r.n)}</div>
+    <div class="i-curie">${esc(r.ns)}:${esc(r.n)}</div>
+    <div class="triple">
+      <span class="lbl">subject</span><div class="val">${isRef(r.s) ? refHtml(r.s) : litHtml(r.s)}</div>
+      <span class="lbl">predicate</span><div class="val">${isRef(r.p) ? refHtml(r.p) : `<span class="lit"><i>${esc(r.p)}</i></span><span class="tag">free text</span>`}</div>
+      <span class="lbl">object</span><div class="val">${isRef(r.o) ? refHtml(r.o) : litHtml(r.o)}</div>
+      ${ctx ? `<span class="lbl">context</span><div class="val">${isRef(ctx) ? refHtml(ctx) : `<span class="lit"><i>${esc(ctx)}</i></span><span class="tag">free text</span>`}</div>` : ""}
+    </div>
+    ${ev ? `<h2>Evidence</h2><blockquote>${esc(ev)}</blockquote>` : ""}
+    ${about.length ? `<section class="block"><h2>Statements about it <span>${about.length}</span></h2>${groupRows(about, x => isRef(x.o) ? refHtml(x.o) : litHtml(x.o))}</section>` : ""}
+    ${Object.keys(ann).filter(k => k !== "context.chthonios.org/evidence").length ? `<h2>Annotations</h2><pre class="json">${esc(JSON.stringify(Object.fromEntries(Object.entries(ann).filter(([k]) => k !== "context.chthonios.org/evidence")), null, 2))}</pre>` : ""}
+    <div class="i-actions">${serverLink(stmtRef(r)) ? `<a class="btn" href="${esc(serverLink(stmtRef(r)))}" target="_blank" rel="noopener">On the server ↗</a>` : ""}</div>`;
+  insp.onclick = navClick;
+  insp.scrollTop = 0;
+}
+
+/* ---------- focus (neighbourhood) ---------- */
+function focus(id, depth) {
+  const start = cy.getElementById(id); if (!start.length) return;
+  // walk over edges that are currently allowed by the filters
+  const allowed = cy.edges().filter(e => !(hiddenPred.has(e.data("label")) || (e.hasClass("type") && !$("#t-type").checked)));
+  let set = start;
+  for (let i = 0; i < depth; i++) set = set.union(set.connectedEdges().intersection(allowed).connectedNodes());
+  focusSet = new Set(set.nodes().map(n => n.id()));
+  applyFilters();
+  clearHL();
+  layout(cy.elements(), { animate: true });
+  setTimeout(() => { start.select(); }, 50);
+}
+$("#focus1").onclick = () => { const s = cy.$("node:selected"); if (s.length) focus(s.id(), 1); };
+$("#focus2").onclick = () => { const s = cy.$("node:selected"); if (s.length) focus(s.id(), 2); };
+$("#showall").onclick = () => { focusSet = null; applyFilters(); clearHL(); layout(); };
+$("#fit").onclick = () => cy.animate({ fit: { eles: cy.elements(":visible"), padding: 40 } }, { duration: 300 });
+$("#relayout").onclick = () => layout(cy.elements(), { animate: true });
+
+/* ---------- export ---------- */
+function download(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const base = VIEW.ref.name;
+$("#png").onclick = () => download(base + ".png", cy.png({ full: true, scale: 2, bg: css("--paper"), output: "blob" }));
+$("#json").onclick = () => download(base + ".statements.json", new Blob([JSON.stringify({ view: VIEW, statements: DATA.statements.map(({ id, pk, isMeta, self, ...r }) => r) }, null, 1)], { type: "application/json" }));
+
+/* ---------- search ---------- */
+const index = [...nodes.values()].map(n => ({ id: n.id, curie: n.curie, label: n.label || "", ns: n.ns, hay: (n.curie + " " + (n.label || "")).toLowerCase(), deg: deg(n) }));
+const q = $("#q"), res = $("#results");
+let active = 0, hits = [];
+function search() {
+  const t = q.value.trim().toLowerCase();
+  if (!t) { res.classList.remove("open"); return; }
+  const words = t.split(/\s+/);
+  hits = index.filter(x => words.every(w => x.hay.includes(w)))
+    .map(x => ({ x, score: (x.curie.toLowerCase() === t ? 0 : x.curie.toLowerCase().endsWith(":" + t) ? 1 : x.curie.toLowerCase().includes(t) ? 2 : 3) * 1e4 - x.deg }))
+    .sort((a, b) => a.score - b.score).slice(0, 30).map(h => h.x);
+  active = 0;
+  res.innerHTML = hits.length ? hits.map((h, i) => `<button role="option" data-i="${i}" class="${i === active ? "active" : ""}"><span class="dot" style="background:${nsColor(h.ns)}"></span><span><span class="mono">${esc(h.curie)}</span>${h.label && h.label !== h.curie.split(":")[1] ? `<span class="r-label">${esc(h.label)}</span>` : ""}</span></button>`).join("") : `<div class="empty" style="padding:10px;font-size:13px">No match.</div>`;
+  res.classList.add("open");
+}
+function pick(i) { const h = hits[i]; if (!h) return; res.classList.remove("open"); q.blur(); const ele = cy.getElementById(h.id); if (ele.hasClass("hidden")) { const ns = h.ns; if (hiddenNs.has(ns)) { hiddenNs.delete(ns); $(`#f-ns label[data-k="${CSS.escape(ns)}"]`)?.classList.remove("off"); } focusSet = null; applyFilters(); } go(h.id); }
+q.oninput = search;
+q.onkeydown = e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length; res.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === active)); res.querySelector(".active")?.scrollIntoView({ block: "nearest" }); }
+  else if (e.key === "Enter") { e.preventDefault(); pick(active); }
+  else if (e.key === "Escape") { res.classList.remove("open"); q.blur(); }
+};
+res.onclick = e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); };
+document.addEventListener("click", e => { if (!e.target.closest(".search")) res.classList.remove("open"); });
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input")) return;
+  if (e.key === "/") { e.preventDefault(); q.focus(); q.select(); }
+  else if (e.key === "f") $("#fit").click();
+  else if (e.key === "n") $("#focus1").click();
+  else if (e.key === "a") $("#showall").click();
+  else if (e.key === "Escape") { history.pushState(null, "", location.pathname + location.search); route(); }
+});
+prefersDark.addEventListener("change", e => { if (!localStorage.getItem("cgv-theme")) { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; restyle(); } });
+
+/* ---------- go ---------- */
+applyFilters();
+layout();
+route();
+})();
+</script>
+</body>
+</html>
