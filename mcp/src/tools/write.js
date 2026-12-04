@@ -136,7 +136,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'delete',
-    'Delete one resource by apiVersion, kind, namespace and name. For a context.chthonios.org/v1 Statement the <name>-status Statement is deleted too unless deleteStatusToo is false (the way a rejected Statement is removed). Returns {deleted, notFound} as CURIEs; a 404 on the resource itself is an error, a 404 on the status companion is listed in notFound. The server\'s RBAC decides what is allowed.',
+    'Delete one resource by apiVersion, kind, namespace and name. For a context.chthonios.org/v1 Statement the <name>-status Statement is deleted too unless deleteStatusToo is false (the way a rejected Statement is removed). Returns {deleted, notFound} as CURIEs; a 404 on the status companion is listed in notFound. A 404 on the resource itself is an error, reported after the status companion is still deleted, with the same deleted and notFound lists. The server\'s RBAC decides what is allowed.',
     {
       apiVersion: z.string().describe('e.g. context.chthonios.org/v1; kind names collide across groups, so it is required'),
       kind: segment,
@@ -148,8 +148,15 @@ export function register(server, ctxFor) {
       const { client } = ctxFor(profile);
       const del = (n) => client.del(`/namespaces/${enc(namespace)}/${enc(kind)}/${enc(n)}`, { apiVersion });
       const out = { deleted: [], notFound: [] };
-      await del(name);
-      out.deleted.push(`${namespace}:${name}`);
+      let mainMissing = null;
+      try {
+        await del(name);
+        out.deleted.push(`${namespace}:${name}`);
+      } catch (e) {
+        if (!notFound(e)) throw e;
+        mainMissing = e; // still remove a -status companion left behind, then report the 404
+        out.notFound.push(`${namespace}:${name}`);
+      }
       if (lc(apiVersion) === CONTEXT_API && lc(kind) === 'statement' && deleteStatusToo !== false) {
         const companion = `${name}-status`;
         try {
@@ -159,6 +166,12 @@ export function register(server, ctxFor) {
           if (!notFound(e)) throw e;
           out.notFound.push(`${namespace}:${companion}`);
         }
+      }
+      if (mainMissing) {
+        const e = new ChthoniosError(`no ${apiVersion} ${kind} ${namespace}:${name} (${mainMissing.message}); deleted: ${out.deleted.length ? out.deleted.join(', ') : 'nothing'}`,
+          { status: mainMissing.status, method: mainMissing.method, url: mainMissing.url });
+        e.report = out;
+        throw e;
       }
       return out;
     });

@@ -14,6 +14,7 @@ export function error(e) {
   const out = { error: e?.message ?? String(e) };
   if (e instanceof ResolveError) out.candidates = e.candidates;
   if (e instanceof ChthoniosError) Object.assign(out, { status: e.status, method: e.method, url: e.url });
+  if (e?.report && typeof e.report === 'object') Object.assign(out, e.report); // partial outcome, e.g. what delete removed
   return { isError: true, content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] };
 }
 

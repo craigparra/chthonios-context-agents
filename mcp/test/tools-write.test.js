@@ -29,6 +29,7 @@ const seed = [
   stmt('s4', { subject: alice, predicate: knows, object: alice, context: graph }),
   stmt('s4-status', { subject: stRef('s4'), predicate: status, object: concept('candidate'), context: graph }),
   stmt('s5', { subject: alice, predicate: knows, object: alice }),
+  stmt('orphan-status', { subject: stRef('orphan'), predicate: status, object: concept('candidate') }),
 ];
 
 async function setup(t, fakeOpts = {}) {
@@ -177,4 +178,15 @@ test('delete and upload_document reject unsafe path segments and send no DELETE'
   fs.writeFileSync(path.join(d, 'a.md'), 'x');
   assert.equal((await call('upload_document', { namespace: '..', path: path.join(d, 'a.md') })).isError, true);
   assert.ok(!fake.requests.some((x) => x.method === 'POST' && x.url.startsWith('/documents')));
+});
+
+test('delete: a missing Statement still has its -status companion deleted, then reports the error', async (t) => {
+  const { call, fake } = await setup(t);
+  const r = await call('delete', { apiVersion: CTX, kind: 'Statement', namespace: 'acme', name: 'orphan' });
+  assert.equal(r.isError, true);
+  assert.equal(get(fake, 'orphan-status'), undefined, 'companion deleted');
+  assert.equal(r.json.status, 404);
+  assert.match(r.json.error, /acme:orphan\b/);
+  assert.deepEqual(r.json.deleted, ['acme:orphan-status']);
+  assert.deepEqual(r.json.notFound, ['acme:orphan']);
 });
