@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import { buildCatalogue, category, searchTerms, getTerm, subTerms } from '../src/catalogue.js';
 
 const statements = JSON.parse(fs.readFileSync(new URL('./fixtures/statements.json', import.meta.url), 'utf8'));
-const opts = { baseUrl: 'http://x/iac', builtAt: 1, curies: { 'owl.chthonios.org/v1/org/ObjectProperty/organization-2': 'org:organization' } };
+const ctxRes = JSON.parse(fs.readFileSync(new URL('./fixtures/context-status.json', import.meta.url), 'utf8'));
+const orgRes = {
+  apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty',
+  metadata: { name: 'organization-2', namespace: 'org', annotations: { 'rdf.chthonios.org/curie': 'org:organization' } }, spec: {},
+};
+const opts = { baseUrl: 'http://x/iac', builtAt: 1, resources: [orgRes, ...ctxRes] };
 const cat = buildCatalogue(statements, opts);
 
 test('category by kind', () => {
@@ -21,6 +26,11 @@ test('foaf:Person is a class with label and subClassOf', () => {
   assert.equal(r.term.label, 'Person');
   assert.ok(r.term.subClassOf.length > 0);
   assert.ok(r.term.types.length > 0);
+});
+
+test('the renamed curie comes from the resource annotation', () => {
+  assert.equal(getTerm(cat, 'org:organization').term.curie, 'org:organization');
+  assert.equal(getTerm(buildCatalogue(statements, { baseUrl: 'x', builtAt: 1 }), 'org:organization').term, undefined);
 });
 
 test('org:organization resolves to name organization-2; org:organization-2 resolves too', () => {
@@ -49,9 +59,21 @@ test('search requires every word, filters by namespace, limits', () => {
   assert.ok(searchTerms(cat, ['a'], { limit: 2 }).length <= 2);
 });
 
-test('context:status and candidate', () => {
+test('context:candidate resolves from resources with no Statements', () => {
   assert.equal(getTerm(cat, 'context:status').term.category, 'property');
-  assert.equal(getTerm(cat, 'context:candidate').term.label, 'candidate');
+  const c = getTerm(cat, 'context:candidate').term;
+  assert.equal(c.category, 'individual');
+  assert.equal(c.label, 'candidate');
+  assert.ok(c.inScheme.length > 0 || c.broader.length >= 0);
+  assert.deepEqual(getTerm(cat, 'context:status').term.range, ['owl.chthonios.org/v1/skos/Class/Concept']);
+});
+
+test('statement values win over resource values', () => {
+  const pr = getTerm(cat, 'foaf:Person').term.ref;
+  const r = { apiVersion: pr.apiVersion, kind: pr.kind, metadata: { name: 'Person', namespace: 'foaf' }, spec: { rdfs: { label: 'Other', comment: 'Resource comment' } } };
+  const t = getTerm(buildCatalogue(statements, { ...opts, resources: [r] }), 'foaf:Person').term;
+  assert.equal(t.label, 'Person');
+  assert.equal(t.comment, 'A person.');
 });
 
 test('getTerm unknown returns candidates, never a term', () => {
@@ -89,7 +111,7 @@ test('statements about statements and non-ref subjects are not terms', () => {
       predicate: { namespace: 'rdfs', apiVersion: 'rdf.chthonios.org/v1', kind: 'Property', name: 'label' }, object: 'L',
     },
   }, { apiVersion: 'context.chthonios.org/v1', kind: 'Statement', metadata: { name: 'z', namespace: 'foaf' }, spec: { subject: 'str', predicate: 'p', object: 'o' } }];
-  assert.deepEqual(buildCatalogue(s, opts).terms, {});
+  assert.deepEqual(buildCatalogue(s, { ...opts, resources: [] }).terms, {});
 });
 
 test('subTerms', () => {

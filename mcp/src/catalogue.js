@@ -25,7 +25,28 @@ function textOf(o) {
 
 function termValue(o) { return isRef(o) ? refToKey(o) : compactTerm(o); }
 
-export function buildCatalogue(statements, { baseUrl, builtAt, curies = {} } = {}) {
+const CURIE_ANNOTATION = 'rdf.chthonios.org/curie';
+const RESOURCE_FIELDS = [
+  ['rdfs', 'label', 'label'], ['skos', 'prefLabel', 'label'], ['rdfs', 'comment', 'comment'], ['skos', 'definition', 'definition'],
+  ['rdfs', 'domain', 'domain'], ['rdfs', 'range', 'range'], ['rdfs', 'subClassOf', 'subClassOf'],
+  ['rdfs', 'subPropertyOf', 'subPropertyOf'], ['skos', 'broader', 'broader'], ['skos', 'inScheme', 'inScheme'],
+];
+
+function newTerm(ref, annotations) {
+  const key = refToKey(ref);
+  return {
+    key, ref, curie: refCurie(ref, annotations), category: category(ref.kind), types: [], label: '', comment: '', definition: '',
+    domain: [], range: [], subClassOf: [], subPropertyOf: [], inverseOf: [], broader: [], inScheme: [], deprecated: false,
+  };
+}
+
+function bestText(v) {
+  const xs = (Array.isArray(v) ? v : [v]).map(textOf).filter(Boolean);
+  const pick = xs.find((x) => x.lang === 'en') ?? xs.find((x) => x.lang === '') ?? xs[0];
+  return pick ? pick.text : '';
+}
+
+export function buildCatalogue(statements, { baseUrl, builtAt, resources = [] } = {}) {
   const terms = {};
   const rank = {};
   for (const st of statements) {
@@ -36,11 +57,7 @@ export function buildCatalogue(statements, { baseUrl, builtAt, curies = {} } = {
     const key = refToKey(s);
     let t = terms[key];
     if (!t) {
-      t = terms[key] = {
-        key, ref: s, curie: refCurie(s, curies[key] ? { 'rdf.chthonios.org/curie': curies[key] } : undefined),
-        category: category(s.kind), types: [], label: '', comment: '', definition: '',
-        domain: [], range: [], subClassOf: [], subPropertyOf: [], inverseOf: [], broader: [], inScheme: [], deprecated: false,
-      };
+      t = terms[key] = newTerm(s);
       rank[key] = {};
     }
     const p = `${lc(spec.predicate.namespace)}:${lc(spec.predicate.name)}`;
@@ -56,6 +73,25 @@ export function buildCatalogue(statements, { baseUrl, builtAt, curies = {} } = {
     } else if (p === 'owl:deprecated') {
       const x = textOf(spec.object);
       t.deprecated = x ? lc(x.text) === 'true' : spec.object === true;
+    }
+  }
+  // Term resources: add terms that have no Statements; their spec only fills fields Statements left empty.
+  for (const r of resources) {
+    const m = r?.metadata;
+    if (!m?.name || !m.namespace || !r.apiVersion || !r.kind || SKIP_KINDS.has(lc(r.kind))) continue;
+    const ref = { namespace: m.namespace, apiVersion: r.apiVersion, kind: r.kind, name: m.name };
+    const key = refToKey(ref);
+    const t = terms[key] ??= newTerm(ref);
+    const ann = m.annotations?.[CURIE_ANNOTATION];
+    if (typeof ann === 'string' && ann) t.curie = ann;
+    for (const [grp, prop, field] of RESOURCE_FIELDS) {
+      const v = r.spec?.[grp]?.[prop];
+      if (v === undefined || v === null) continue;
+      if (typeof t[field] === 'string') {
+        if (!t[field]) t[field] = bestText(v);
+      } else if (t[field].length === 0) {
+        t[field] = (Array.isArray(v) ? v : [v]).map(termValue);
+      }
     }
   }
   const byCurie = {};

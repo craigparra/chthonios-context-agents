@@ -10,13 +10,14 @@ import { CatalogueCache } from '../src/cache.js';
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 const statements = read('statements.json');
 const crd = read('crd-foaf-person.json');
+const ctxRes = read('context-status.json');
 const orgRes = {
   apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty',
   metadata: { name: 'organization-2', namespace: 'org', annotations: { 'rdf.chthonios.org/curie': 'org:organization' } }, spec: {},
 };
 
 async function setup(t, extra = {}) {
-  const fake = await startFake({ statements, resources: [orgRes], crds: [crd], ...extra });
+  const fake = await startFake({ statements, resources: [orgRes, ...ctxRes], crds: [crd], ...extra });
   t.after(() => fake.close());
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chcache-'));
   const profile = { name: 'p', baseUrl: fake.baseUrl, headers: {}, referenceNamespaces: ['foaf', 'org', 'context'] };
@@ -40,6 +41,16 @@ test('refresh lists every reference namespace with apiVersion and writes catalog
   assert.ok(fs.existsSync(path.join(c.dir(), 'catalogue.json')));
   assert.ok(!fs.existsSync(path.join(c.dir(), 'catalogue.json.tmp')));
   assert.equal(cat.terms['owl.chthonios.org/v1/org/ObjectProperty/organization-2'].curie, 'org:organization');
+});
+
+test('refresh lists the term kinds with apiVersion', async (t) => {
+  const { fake, mk } = await setup(t);
+  const cat = await mk().refresh();
+  const urls = fake.requests.map((r) => r.url);
+  assert.ok(urls.some((u) => u.startsWith('/namespaces/context/ObjectProperty?apiVersion=owl.chthonios.org%2Fv1')));
+  assert.ok(urls.some((u) => u.startsWith('/namespaces/foaf/Property?apiVersion=rdf.chthonios.org%2Fv1')));
+  assert.ok(urls.some((u) => u.startsWith('/namespaces/org/ConceptScheme?apiVersion=skos.chthonios.org%2Fv1')));
+  assert.equal(cat.terms['skos.chthonios.org/v1/context/Concept/candidate'].label, 'candidate');
 });
 
 test('get reuses the file without network', async (t) => {

@@ -1,0 +1,180 @@
+[
+ {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "name": "status",
+   "namespace": "context"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "status",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The curation status of a Statement, or of any other curated resource, as a concept. The core lifecycle is the scheme context:StatementStatus. A further status, such as an organisation's approval gate, is a concept in that organisation's own scheme whose skos:broader is a core status.",
+     "language": "en"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "ConceptScheme",
+  "metadata": {
+   "name": "StatementStatus",
+   "namespace": "context"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Statement status",
+     "language": "en"
+    },
+    "definition": {
+     "value": "The core curation lifecycle of a context Statement, from candidate to published.",
+     "language": "en"
+    }
+   }
+  }
+ },
+ {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "name": "candidate",
+   "namespace": "context"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "candidate",
+     "language": "en"
+    },
+    "notation": "1",
+    "definition": {
+     "value": "Proposed, by an agent or a person, and not yet reviewed. It asserts nothing anyone has agreed to.",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    },
+    "topConceptOf": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    }
+   }
+  }
+ },
+ {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "name": "draft",
+   "namespace": "context"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "draft",
+     "language": "en"
+    },
+    "notation": "2",
+    "definition": {
+     "value": "Reviewed and kept, but changed in review or waiting on a decision. Not yet accepted.",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    },
+    "topConceptOf": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    }
+   }
+  }
+ },
+ {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "name": "accepted",
+   "namespace": "context"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "accepted",
+     "language": "en"
+    },
+    "notation": "3",
+    "definition": {
+     "value": "Accepted by the responsible curator as asserting what its source means.",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    },
+    "topConceptOf": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    }
+   }
+  }
+ },
+ {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "name": "published",
+   "namespace": "context"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "published",
+     "language": "en"
+    },
+    "notation": "4",
+    "definition": {
+     "value": "Accepted, and released for consumers to rely on.",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    },
+    "topConceptOf": {
+     "namespace": "context",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "StatementStatus"
+    }
+   }
+  }
+ }
+]

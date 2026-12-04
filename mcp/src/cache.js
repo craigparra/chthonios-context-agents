@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCatalogue } from './catalogue.js';
-import { isRef, refToKey } from './refs.js';
 
-const CURIE_ANNOTATION = 'rdf.chthonios.org/curie';
+const TERM_KINDS = [
+  ['owl.chthonios.org/v1', ['Class', 'ObjectProperty', 'DatatypeProperty', 'AnnotationProperty']],
+  ['rdf.chthonios.org/v1', ['Property']],
+  ['rdfs.chthonios.org/v1', ['Class', 'Datatype']],
+  ['skos.chthonios.org/v1', ['Concept', 'ConceptScheme']],
+];
 const CONTEXT_API = 'context.chthonios.org/v1';
 const lc = (s) => String(s ?? '').toLowerCase();
 
@@ -63,8 +67,20 @@ export class CatalogueCache {
       const r = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/Statement`, { apiVersion: CONTEXT_API });
       statements.push(...r.items);
     }
-    const curies = await this.#renamedCuries(statements);
-    const cat = buildCatalogue(statements, { baseUrl: this.profile.baseUrl, builtAt: this.now(), curies });
+    const resources = [];
+    for (const ns of this.profile.referenceNamespaces) {
+      for (const [apiVersion, kinds] of TERM_KINDS) {
+        for (const kind of kinds) {
+          try {
+            const r = await this.client.listAll(`/namespaces/${encodeURIComponent(ns)}/${kind}`, { apiVersion });
+            resources.push(...r.items);
+          } catch (e) {
+            if (e.status !== 404) throw e;
+          }
+        }
+      }
+    }
+    const cat = buildCatalogue(statements, { baseUrl: this.profile.baseUrl, builtAt: this.now(), resources });
     const dir = this.dir();
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'catalogue.json');
@@ -72,24 +88,6 @@ export class CatalogueCache {
     fs.renameSync(`${file}.tmp`, file);
     fs.rmSync(path.join(dir, 'kinds'), { recursive: true, force: true });
     return cat;
-  }
-
-  // Statements carry no annotations; a renamed term (name ends in -N) keeps its real CURIE on the term resource.
-  async #renamedCuries(statements) {
-    const subjects = new Map();
-    for (const st of statements) {
-      const s = st?.spec?.subject;
-      if (isRef(s) && /-\d+$/.test(s.name) && !['statement', 'namespace'].includes(lc(s.kind))) subjects.set(refToKey(s), s);
-    }
-    const out = {};
-    for (const [key, s] of subjects) {
-      try {
-        const r = await this.client.get(`/namespaces/${encodeURIComponent(s.namespace)}/${encodeURIComponent(s.kind)}/${encodeURIComponent(s.name)}`, { apiVersion: s.apiVersion });
-        const c = r?.metadata?.annotations?.[CURIE_ANNOTATION];
-        if (typeof c === 'string' && c) out[key] = c;
-      } catch { /* not renamed or unreadable: fall back to ns:name */ }
-    }
-    return out;
   }
 
   async kindSchema(apiVersion, kind) {
