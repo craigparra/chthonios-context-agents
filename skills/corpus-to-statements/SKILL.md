@@ -130,7 +130,7 @@ Agree, and record in `plan.yaml`:
 - **Namespace** for the corpus's resources, a DNS label (`acme-annual-2026`).
 - **Purpose and competency questions**: 3–10 questions the graph must answer ("Who chairs the board, and since when?", "Which obligations apply to the payments service?"). They decide what's worth modelling and are the acceptance test in Phase 10.
 - **Review mode**: the ontologist reviews every Statement (the default), or eval mode ([eval.md](eval.md)): evidence is scored by the eval service, and the ontologist answers only escalations. Eval mode needs the `eval` namespace, the Route `eval/evidence-events` and the service running (`services/eval/README.md`); check `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1`.
-- **Access** (eval mode): `open`, `closed` or `unclear`, with a one-line reason, in `plan.yaml`. It decides the web evidence pass, which runs by default unless the corpus is closed: confidential, commercial in confidence, internal, paywalled or licensed, unpublished, privileged, or personal data about private individuals ([eval.md](eval.md), Web evidence). Classify it yourself from the text and its provenance; ask only when it's unclear.
+- **Corpus and session** (eval mode): record the corpus as an `eval` `Corpus` with its members (genre, access) and this session as an `eval` `Session` with its driver and its connectors ([eval.md](eval.md), Corpus, session and access). Access is `open` unless the ontologist says a member is closed: ask only that.
 - **Gates**: any approval states beyond the core lifecycle (see Gates above).
 - **Scope**: sections to skip (boilerplate, tables of contents, legal footers), and whether hypotheticals, examples and opinions are in scope.
 
@@ -311,7 +311,7 @@ When every graph is done, report to the ontologist:
 | Same thing, different names | One entity, all mentions recorded |
 | Evidence can't be quoted verbatim | No Statement; raise it as inference |
 | The ontologist hasn't decided | It stays `context:candidate` (or `context:draft` once changed) |
-| Eval mode, is the web pass allowed? | Yes, unless the corpus is closed (confidential, paywalled, internal, personal data); ask the ontologist when unclear |
+| Eval mode, is the web pass allowed? | Yes, unless the ontologist has marked a member of the corpus closed. Authenticated sources the session is connected to may always be researched |
 | Eval mode, a Statement is escalated | Show it with its evidence and scores; record the answer as `human` evidence (eval.md) |
 
 ## Common mistakes

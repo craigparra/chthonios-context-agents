@@ -8,7 +8,7 @@ Use this when the ontologist chose eval mode in Phase 0. Agents write **evidence
 
 - `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1` returns the method, so the service is running.
 - `GET $BASE/namespaces/eval/eval-heuristics?apiVersion=eval.chthonios.org/v1` lists the heuristics. Read each one's `rdfs.comment`: it is the rule to apply.
-- Read the corpus's **access** from `plan.yaml` (Phase 0). It decides whether the web pass runs (Web evidence, below).
+- Read the **corpus** and **session** resources (Phase 0): the members' `dcterms:accessRights` decide whether the web pass runs, and the session's `eval:connectedTo` services are where the authenticated pass may go (Corpus, session and access, below).
 
 ## The loop, per named graph
 
@@ -28,6 +28,7 @@ Each pass is a short, focused step that gathers **distinct** evidence. Don't res
 | Corpus | `corpus-verbatim` (a quote states it), `corpus-inferred` (passages imply it) | Every passage about the subject. "Alice is listed in the directory with an email." "Alice chaired the March meeting." |
 | Heuristics | `heuristic-basis`, with `eval.cites` | Each heuristic whose rule applies. Say why in the comment |
 | Model | `model` | What you know about the world that bears on it, without a source. Weakest basis, and all model evidence counts as one source |
+| Authenticated | `authenticated` | The organisation's own record of it, through the session's connectors (Jira, Confluence, SharePoint, GitLab): the ticket, page or issue that states or contradicts it. Quote it in `eval.quote` and put the item's URL or key in `dcterms:source` and `eval.sourceKey` |
 | Web (unless the corpus is closed) | `web` | A quoted page about **this** referent. A page about the name (Alice in Wonderland) is evidence about the name: use it only to refute evidence that rests on the name |
 | Refutation | any basis, as `eval:refutes` | Evidence **against** the Statement, and against weak evidence for it ("the name alone doesn't show a person"). Always run this pass |
 
@@ -42,22 +43,20 @@ alice-ev-5  model            "Alice is a common given name for people"          
 alice-ev-6  web              "Alice is also a fictional character"           strength 0.3      refutes  alice-ev-5
 ```
 
+## Corpus, session and access
+
+The corpus and the session are resources in the corpus namespace, recorded in Phase 0, not fields of `plan.yaml`:
+
+- **The corpus** is an `eval.chthonios.org/v1` `Corpus`, its members `dcterms.hasPart`. Each member has `eval.genre` (a concept in `eval:GenreScheme`: `agent-transcript`, `meeting-notes`, `email-thread`, `chat`, `ticket`, `wiki-page`, `document`, `commit`, `feature-file`, `test-code`, `test-report`, `web-page`) and `dcterms.accessRights` (`eval:open` or `eval:closed`). When members are added, the corpus gets a new version (`dcterms.isVersionOf`, `prov.wasRevisionOf`).
+- **The session** is an `eval.chthonios.org/v1` `Session`, `prov.wasAssociatedWith` its driver: the ontologist, or the `sdlc` `Persona` a pipeline acts as (with `prov.actedOnBehalfOf` the person). It is `eval.connectedTo` one `dcat` `DataService` (with `dcat.endpointURL`) for each authenticated source available through an MCP server or plugin in this session.
+
+**Access is `open` by default.** A member is `closed` only when the ontologist says so (an NDA, for example). Don't classify access from markings such as "internal" or "confidential". The corpus is closed when any member is. On a closed corpus, the web pass doesn't run, and no query is sent, not even a public name.
+
+**The authenticated pass** runs through the session's connectors, whatever the corpus's access: they don't disclose anything to anyone new. When evidence is needed from a source that isn't connected (a Confluence page that a ticket links to), ask the ontologist to connect it. Never fall back to the web for it. Each piece of `authenticated` evidence has `prov.wasGeneratedBy` the session.
+
 ## Web evidence
 
-The web pass runs **by default**. A search sends words from the corpus outside, so it doesn't run when the corpus is closed. Phase 0 records the corpus's access in `plan.yaml`:
-
-```yaml
-access: open        # open | closed | unclear
-access_reason: three Wikipedia introductions, CC BY-SA
-```
-
-| Access | When | Web pass |
-|---|---|---|
-| `open` | Published and freely readable: public web pages, openly licensed or public-domain text, public reports, freely available standards, press releases | Runs |
-| `closed` | Any of: marked confidential, commercial in confidence, internal, restricted or under NDA; paywalled, subscription-only or licensed for limited use; unpublished, draft or embargoed; legally privileged; personal data about private individuals; or the ontologist says so | Doesn't run. No query, not even a public name, since the query itself can disclose what the corpus is about |
-| `unclear` | Neither can be told from the text or its provenance: no marking, an unknown origin, or a mix of open and closed parts | Escalate to the ontologist in Phase 0, with what you saw and your recommendation. Run the corpus, heuristic and model passes in the meantime, and the web pass only once they answer `open` |
-
-Classify from the text and where it came from, not from whether a search would be useful. A closed corpus about a public subject is still closed. When a closed corpus mixes in public material (a public standard quoted in an internal report), the ontologist may allow named queries; record them in `access_reason`.
+The web pass runs by default, on an open corpus.
 
 On an open corpus:
 - **Quote the page itself.** Fetch it and copy the passage word for word into `eval.quote`. A search engine's summary isn't the page.
@@ -115,7 +114,7 @@ spec:
   context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-people }
 ```
 
-The server rejects a link whose subject isn't an Evidence, or whose object isn't a Statement or Evidence. The bases are `corpus-verbatim`, `corpus-inferred`, `heuristic-basis`, `model`, `web` and `human`. A complete example is `eval/examples/alice.yaml` and `alice-human.yaml`.
+The server rejects a link whose subject isn't an Evidence, or whose object isn't a Statement or Evidence. The bases are `corpus-verbatim`, `corpus-inferred`, `heuristic-basis`, `model`, `web`, `authenticated` and `human`. A complete example is `eval/examples/alice.yaml` and `alice-human.yaml`.
 
 ## Escalations
 
