@@ -28,6 +28,6 @@ In `skills/` (also `.claude/skills/`, a link, for Claude Code while developing h
 
 ```zsh
 (cd mcp && npm test)
-python3 -m unittest discover -s skills/corpus-to-statements/tests
-python3 -m unittest discover -s skills/neo4j-export/scripts
+.venv/bin/python -I -m unittest discover -s skills/corpus-to-statements/tests
+.venv/bin/python -I -m unittest discover -s skills/neo4j-export/scripts
 ```
