@@ -26,8 +26,10 @@ In `skills/` (also `.claude/skills/`, a link, for Claude Code while developing h
 
 ## Tests
 
+Python: `python3 -m venv .venv && .venv/bin/pip install pyyaml jsonschema referencing 'neo4j>=5,<6'`.
+
 ```zsh
 (cd mcp && npm test)
 .venv/bin/python -I -m unittest discover -s skills/corpus-to-statements/tests
-.venv/bin/python -I -m unittest discover -s skills/neo4j-export/scripts
+.venv/bin/python -I -m unittest discover -s skills/neo4j-export/scripts -p 'test_mapping.py'   # test_load.py needs NEO4J_TEST_URI
 ```

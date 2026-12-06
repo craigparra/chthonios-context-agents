@@ -72,6 +72,8 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `delete` | Deletes a resource; for a context Statement it also deletes `<name>-status` by default |
 | `upload_document` | Uploads a document to a namespace and confirms it with a GET |
 | `refresh_cache` | Rebuilds the term catalogue for the profile |
+| `similar_evidence` | Existing evidence that may bear on a Statement: the Statement verb `similar`, answered by the site's eval service through chthonios |
+| `rescore` | Rescores a namespace's Statements with evidence: the Statement verb `rescore`, through chthonios |
 
 There is also a `query-guide` prompt and the resource `chthonios://context/index.md`.
 

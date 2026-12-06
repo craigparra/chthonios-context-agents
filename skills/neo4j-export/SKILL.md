@@ -18,13 +18,13 @@ Every Statement is loaded twice over:
 
 ## Requirements
 
-- Run from the `chthonios-context` repository root, with `.venv` set up: `python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml 'neo4j>=5,<6'`.
+- Run from your own workspace, with a Python 3 that has `jsonschema referencing pyyaml 'neo4j>=5,<6'` (`python3 -m venv .venv && .venv/bin/pip install ...`). `$SKILL` is this skill's directory, where it's installed.
 - A reachable Neo4j 5 (Community is enough), such as the `neo4j` service in the chthonios compose file.
 - Tests: `scripts/test_mapping.py` (no Neo4j needed), and `scripts/test_load.py`, which needs `NEO4J_TEST_URI` and `NEO4J_TEST_PASSWORD` and writes only to `zz-test-*` namespaces.
 - Environment variables: `NEO4J_PASSWORD` (required, never a flag), `NEO4J_URI` (default `bolt://localhost:7687`) and `NEO4J_USER` (default `neo4j`).
 
 ```sh
-neo() { .venv/bin/python -I .claude/skills/neo4j-export/scripts/load.py "$@"; }
+neo() { .venv/bin/python -I "$SKILL/scripts/load.py" "$@"; }
 ```
 
 ## Loading
@@ -36,7 +36,7 @@ Inputs are the same as graph-view's: Statements YAML, a `ResourceList` (JSON or 
 | Everything on the service, fresh | `neo --all --wipe --yes` |
 | Everything, keeping what's in Neo4j | `neo --all` |
 | One namespace, replacing what Neo4j has for it | `neo --replace "$BASE/namespaces/foaf/Statement?apiVersion=context.chthonios.org/v1"` |
-| A corpus from its files | `neo --replace corpora/acme/statements.yaml` |
+| A corpus from its files | `neo --replace statements.yaml` (in the corpus's workspace) |
 | A query | `neo "$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1&w=predicate = rdf.chthonios.org/v1/rdfs/Property/subClassOf"` |
 | From a server that needs auth headers | Use MCP `save_statements` to write a `ResourceList` JSON file, then `neo <file>` |
 | Check before loading | `neo --dry-run --all` (counts only, doesn't connect) |

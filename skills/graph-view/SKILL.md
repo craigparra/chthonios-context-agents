@@ -13,12 +13,12 @@ Render a set of `context.chthonios.org/v1` Statements as **one static HTML file*
 
 ## Requirements
 
-- Run from the `chthonios-context` repository root.
-- `.venv` with `pyyaml` (`python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml`).
+- Run from your own workspace. `$SKILL` is this skill's directory, where it's installed.
+- A Python 3 with `pyyaml` (`python3 -m venv .venv && .venv/bin/pip install pyyaml`).
 - The service, for API inputs and the page's "On the server" links. Default `http://localhost:8080/iac`.
 
 ```sh
-view() { .venv/bin/python -I .claude/skills/graph-view/scripts/render.py "$@"; }
+view() { .venv/bin/python -I "$SKILL/scripts/render.py" "$@"; }
 ```
 
 ## Inputs
@@ -27,7 +27,7 @@ Any mix of the following, de-duplicated by Statement namespace and name:
 
 | Input | Example |
 |---|---|
-| A Statements file, multi-document YAML | `skos/statements.yaml`, `corpora/<c>/statements.yaml` |
+| A Statements file, multi-document YAML | `statements.yaml` in a corpus workspace |
 | A `ResourceList` saved as JSON or YAML | `curl ... > result.json` |
 | An API list URL. Every page is fetched (`offset`/`limit`, `metadata.continue`) | `"$BASE/namespaces/dcat/Statement?apiVersion=context.chthonios.org/v1"` |
 | A query by index (`w=` on `subject`, `predicate`, `object`, `context`) | `"$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1&w=predicate = rdf.chthonios.org/v1/rdfs/Property/subClassOf"` |
@@ -53,7 +53,7 @@ view "$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1&w=predicate = rd
 | `--name` | The view's resource name. Default `view-<title slug>-<yyyymmdd>-<hhmm>`, a new view each time. Give a stable name (`index-html`) for a view that stands for the current state: Statements of an earlier rendering with that name found in the input, and Statements about them, are dropped, so a rerun replaces them |
 | `--subject PREFIX:NAME` | What the view is about (`dcterms:subject`), repeatable. It must be a resource in the set. Default: the subjects of `rdf:type owl:Ontology` in the set. This is also what links the view's node to the rest of the graph |
 | `--description` | `dcterms:description`, also shown on the page |
-| `--glossary .` | Adds labels and definitions for the shown resources from `*/statements.yaml` under the repository root. Use it for query results (such as a predicate's Statements) that carry no labels. The page marks such text as coming from the reference vocabulary, not from the view's data |
+| `--glossary DIR` | Adds labels and definitions for the shown resources from `DIR/*/statements.yaml`, files of vocabulary Statements you have locally. Without them, add the vocabulary's Statements from the service as another input instead. Use it for query results (such as a predicate's Statements) that carry no labels. The page marks such text as coming from the reference vocabulary, not from the view's data |
 | `--emit FILE` | Writes the view's resource and Statements as YAML, for applying |
 | `--document-path` | The view's `bibo:uri`. Default `/iac/documents/<namespace>/<out file name>`. Set it when the page goes elsewhere |
 | `--base` | API base, for fetching and for making `dcterms:source` server-relative |
@@ -85,7 +85,7 @@ Only when the person asks to publish. Uploading and applying change the service.
 
 ```sh
 curl -s -w '%{http_code}\n' -F "document=@views/subclass-20261204.html;type=text/html" $BASE/documents/<namespace>
-.venv/bin/python -I tools/apply.py views/subclass-20261204.yaml
+curl -s -w '%{http_code}\n' -H 'Content-Type: application/yaml' --data-binary @views/subclass-20261204.yaml $BASE/apply
 ```
 
 With the MCP: `upload_document` for the page, then `apply` for its Statements.
@@ -94,15 +94,7 @@ The upload must land at the `--document-path` the view states. Check with `curl 
 
 ## Namespace views
 
-Each reference namespace has a view of its current Statements at `/iac/documents/<ns>/index.html`, linked from its `index.md` and from `context/index.md`. They're made, and with `--publish` uploaded and applied, by:
-
-```sh
-.venv/bin/python -I tools/views.py [--publish] [<ns> ...]
-```
-
-It renders from the service (not the YAML), names every view `index-html`, titles it from the `index.md` front matter, and writes `<ns>/index.html` and `<ns>/view.yaml` (both gitignored). Rerun it after a namespace's Statements change.
-
-The service refuses documents over `chthonios.service.iac.document.stores.default.max.size` bytes, which defaults in code to 50,000 (`Document exceeds max size (50000)`). A page is at least 800 KB, so the service must run with a larger limit (the `default` profile sets 20 MB).
+Each reference namespace has a view of its current Statements at `/iac/documents/<ns>/index.html`, linked from its `index.md`. The context pack makes and publishes those (with its own copy of this renderer). Make your own views of a namespace here as for any other input.
 
 ## The page
 

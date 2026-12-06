@@ -17,7 +17,7 @@ test('no config file gives implicit local profile', () => {
   const p = getProfile(c);
   assert.equal(p.baseUrl, 'http://localhost:8080/iac');
   assert.deepEqual(p.headers, {});
-  assert.equal(p.referenceNamespaces.length, 21);
+  assert.equal(p.referenceNamespaces.length, 28);
   assert.equal(c.timeoutMs, 120000);
   assert.equal(c.applyBatch, 150);
   assert.equal(c.cacheTtlHours, 168);

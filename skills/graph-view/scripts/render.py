@@ -9,8 +9,8 @@ Inputs, in any mix:
   - a YAML or JSON file: multi-document Statements (statements.yaml), or a ResourceList
   - an API URL that lists Statements; every page is fetched (offset/limit, metadata.continue)
 
-Usage (from the chthonios-context repository root):
-  .venv/bin/python -I .claude/skills/graph-view/scripts/render.py INPUT [INPUT ...] --title "..." --out view.html
+Usage (from your workspace; $SKILL is this skill's directory):
+  .venv/bin/python -I "$SKILL/scripts/render.py" INPUT [INPUT ...] --title "..." --out view.html
       [--namespace NS] [--name VIEW-NAME] [--base http://localhost:8080/iac]
       [--document-path /iac/documents/NS/view.html] [--emit view-statements.yaml]
       [--description "..."] [--created 2026-12-04T12:00:00Z]
@@ -249,7 +249,7 @@ def main(argv=None):
     ap.add_argument("--subject", action="append", metavar="PREFIX:NAME",
                     help="a resource the view is about (dcterms:subject); repeatable. Default: the ontology headers in the set")
     ap.add_argument("--created", help="ISO 8601 creation time (default: now, UTC)")
-    ap.add_argument("--glossary", metavar="ROOT", help="add labels and definitions for the shown resources from ROOT/*/statements.yaml (the repository root)")
+    ap.add_argument("--glossary", metavar="ROOT", help="add labels and definitions for the shown resources from ROOT/*/statements.yaml (local vocabulary Statement files)")
     ap.add_argument("--no-self", action="store_true", help="don't include the view's own Statements in the graph")
     args = ap.parse_args(argv)
 

@@ -85,6 +85,45 @@ async function statementsAbout(client, st) {
 }
 
 export function register(server, ctxFor) {
+  // The Statement kind's extended verbs, answered by the site's eval service through chthonios (never called directly).
+  const statementVerb = async (ctx, namespace, statement, verb) => {
+    for (const [f, v] of [['namespace', namespace], ['statement', statement]]) assertSegment(v, f);
+    try {
+      return await ctx.client.post(`/namespaces/${enc(namespace)}/Statement/${enc(statement)}/${verb}`, { apiVersion: CONTEXT_API });
+    } catch (e) {
+      if (e instanceof ChthoniosError && /No consumers available|eval-statement-verbs/.test(String(e.body ?? e.message))) {
+        throw new Error(`the server has no eval deployment (the Statement ${verb} verb has no route): ${e.message}`);
+      }
+      throw e;
+    }
+  };
+
+  tool(server, 'similar_evidence',
+    'Existing evidence that may bear on one context Statement, from the site\'s eval service through chthonios (the Statement verb similar): same-claim (the same triple elsewhere), same-entity (through owl:sameAs or skos:exactMatch) and pattern candidates, each with its statement, evidence, link kind, basis, comment, source key and suggested strength. Read-only: you decide what to link. Fails clearly on a server without the eval deployment.',
+    {
+      namespace: z.string().describe('The Statement\'s namespace'),
+      statement: z.string().describe('The Statement\'s name'),
+    },
+    async ({ profile, namespace, statement }) => statementVerb(ctxFor(profile), namespace, statement, 'similar'));
+
+  tool(server, 'rescore',
+    'Rescore every Statement with evidence in a namespace, through chthonios (the Statement verb rescore): after re-applying a corpus (its -status Statements reset the gates to candidate) or deleting Evidence without its links. Give a Statement in the namespace, or none and one is picked. Returns {namespace, rescored}. Fails clearly on a server without the eval deployment.',
+    {
+      namespace: z.string().describe('The namespace to rescore'),
+      statement: z.string().optional().describe('A Statement in it (any one; default: the first listed)'),
+    },
+    async ({ profile, namespace, statement }) => {
+      const ctx = ctxFor(profile);
+      let name = statement;
+      if (!name) {
+        assertSegment(namespace, 'namespace');
+        const { items } = await ctx.client.list(`/namespaces/${enc(namespace)}/Statement`, { apiVersion: CONTEXT_API, limit: 1 });
+        if (!items.length) throw new Error(`no Statements in ${namespace}: nothing to rescore`);
+        name = items[0].metadata.name;
+      }
+      return statementVerb(ctx, namespace, name, 'rescore');
+    });
+
   tool(server, 'query_statements',
     'Query context Statements (kind Statement, apiVersion context.chthonios.org/v1: the asserted edges of the knowledge graph) by subject, predicate, object and context. Each filter accepts a CURIE (org:headOf), a reference object or an apiVersion/namespace/Kind/name index key, or a literal; CURIEs are resolved to exact references, never guessed (unknown or ambiguous ones return candidates). Find terms with search_terms first. Returns the server count, compact rows (s, p, o, c as CURIEs or quoted literals, plus evidence and claim annotations), and the exact URL queried: show it to the user. Rows come one page at a time (limit at most 200, then offset); all: true gives the exact count with the first 200 rows; save_statements writes every row to a file.',
     {

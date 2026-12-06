@@ -190,3 +190,39 @@ test('delete: a missing Statement still has its -status companion deleted, then 
   assert.deepEqual(r.json.deleted, ['acme:orphan-status']);
   assert.deepEqual(r.json.notFound, ['acme:orphan']);
 });
+
+const verbReply = (verb, ns, kind, name, api) => (kind === 'Statement' && api === CTX
+  ? [200, verb === 'similar' ? { statement: stRef(name), candidates: [{ evidence: 'e1' }] } : { namespace: ns, rescored: 3 }]
+  : [400, { message: 'not a Statement' }]);
+
+test('similar_evidence posts the similar verb', async (t) => {
+  const { fake, call } = await setup(t, { verbs: verbReply });
+  const r = await call('similar_evidence', { namespace: 'acme', statement: 's1' });
+  assert.equal(r.isError, false, r.text);
+  assert.deepEqual(r.json.candidates, [{ evidence: 'e1' }]);
+  const req = fake.requests.find((q) => q.method === 'POST' && q.url.includes('/similar'));
+  assert.ok(req.url.startsWith('/namespaces/acme/Statement/s1/similar?apiVersion=context.chthonios.org%2Fv1'), req.url);
+});
+
+test('rescore posts the rescore verb', async (t) => {
+  const { fake, call } = await setup(t, { verbs: verbReply });
+  const r = await call('rescore', { namespace: 'acme', statement: 's2' });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.rescored, 3);
+  assert.ok(fake.requests.some((q) => q.method === 'POST' && q.url.startsWith('/namespaces/acme/Statement/s2/rescore')));
+});
+
+test('rescore with no statement picks one in the namespace', async (t) => {
+  const { fake, call } = await setup(t, { verbs: verbReply });
+  const r = await call('rescore', { namespace: 'acme' });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.namespace, 'acme');
+  assert.ok(fake.requests.some((q) => q.method === 'POST' && /\/namespaces\/acme\/Statement\/[^/]+\/rescore/.test(q.url)));
+});
+
+test('the verbs without an eval deployment are a legible error', async (t) => {
+  const { call } = await setup(t, { verbs: () => [500, { message: 'No consumers available on endpoint: direct://eval-statement-verbs?block=false.' }] });
+  const r = await call('similar_evidence', { namespace: 'acme', statement: 's1' });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /eval/);
+});

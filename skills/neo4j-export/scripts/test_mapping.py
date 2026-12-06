@@ -1,4 +1,4 @@
-"""Tests for mapping.py. Run: .venv/bin/python -I .claude/skills/neo4j-export/scripts/test_mapping.py -v"""
+"""Tests for mapping.py. Run: .venv/bin/python -I skills/neo4j-export/scripts/test_mapping.py -v"""
 import json
 import re
 import sys
@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[3]
+FIXTURES = HERE / "fixtures"  # three vocabularies' generated Statements (vann, dcam, bcp14), copied from the context pack
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / ".claude/skills/graph-view/scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "graph-view/scripts"))
 
 from mapping import LABEL, build_rows, curie, dedupe, uid  # noqa: E402
 
@@ -168,7 +168,8 @@ class MappingTest(unittest.TestCase):
 
     def test_real_files_parse(self):
         from render import load
-        files = sorted(ROOT.glob("*/statements.yaml"))
+        files = sorted(FIXTURES.glob("*/statements.yaml"))
+        self.assertEqual(len(files), 3)
         expected = sum(len(re.findall(r"(?m)^kind: Statement$", f.read_text(encoding="utf-8"))) for f in files)
         statements = []
         for f in files:

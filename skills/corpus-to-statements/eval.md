@@ -69,8 +69,10 @@ On an open corpus:
 Before writing evidence for a Statement, ask the service what already exists:
 
 ```sh
-curl -s 'localhost:8000/similar?namespace=<ns>&statement=<statement>'
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/similar?apiVersion=context.chthonios.org/v1"
 ```
+
+(or the MCP tool `similar_evidence`). It's the Statement kind's `similar` verb, which chthonios passes to the site's eval service: never call the eval service directly. On a server without the eval deployment, it fails with a 500 naming `direct://eval-statement-verbs`.
 
 It finds candidates by fixed rules and leaves the decision to you. Evidence already linked to the Statement isn't offered.
 
@@ -138,6 +140,6 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=object = 
 $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=predicate = owl.chthonios.org/v1/context/ObjectProperty/status&w=object = skos.chthonios.org/v1/eval/Concept/auto-accepted
 ```
 
-**Re-applying the corpus files resets the gates.** The files' `-status` Statements say `context:candidate`, and applying them overwrites the gates the service set. After re-applying a corpus, run `curl -X POST 'localhost:8000/rescore?namespace=<ns>'`.
+**Re-applying the corpus files resets the gates.** The files' `-status` Statements say `context:candidate`, and applying them overwrites the gates the service set. After re-applying a corpus, rescore it: the MCP tool `rescore` (`namespace`), or the `rescore` verb on any Statement in the namespace, `curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/rescore?apiVersion=context.chthonios.org/v1"`.
 
-If gates don't appear within a minute, the event path is down. `curl -X POST 'localhost:8000/rescore?namespace=<ns>'` rescores the namespace from what's stored.
+If gates don't appear within a minute, the event path is down. The `rescore` verb rescores the namespace from what's stored.

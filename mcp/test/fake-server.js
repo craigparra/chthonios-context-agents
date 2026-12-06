@@ -41,7 +41,9 @@ function matcher(expr) {
   return (d) => { const v = column(d, col); return v !== undefined && re.test(v); };
 }
 
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage } = {}) {
+//   verbs: (verb, namespace, kind, name, apiVersion) => [status, body] answers POST /namespaces/<ns>/<Kind>/<name>/<verb>
+//     (an extended verb, such as the Statement kind's similar and rescore); without it, those get a 404.
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage, verbs } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -103,6 +105,10 @@ export async function startFake({ statements = [], resources = [], documents = {
         if (req.method === 'GET') return send(res, 200, store.get(k));
         store.delete(k);
         return send(res, 200, { message: 'deleted' });
+      }
+      if (req.method === 'POST' && seg[0] === 'namespaces' && seg.length === 5 && verbs) {
+        const [status, body] = verbs(seg[4], seg[1], seg[2], seg[3], url.searchParams.get('apiVersion'));
+        return send(res, status, body);
       }
       if (req.method === 'POST' && seg[0] === 'apply') {
         if (applyStatus) return send(res, applyStatus, { message: `${applyStatus === 403 ? 'forbidden' : 'error'}: apply denied by fake` });

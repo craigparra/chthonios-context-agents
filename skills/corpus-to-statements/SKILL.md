@@ -19,15 +19,15 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
 
 ## Requirements
 
-- Run everything from the `chthonios-context` repository root. The vocabularies' YAML there is the term catalogue.
-- `.venv` with `jsonschema referencing pyyaml` (`python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml`).
-- The service, default `http://localhost:8080/iac` (`.http/http-client.env.json`). Below, `$BASE` is that URL.
-- `terms` and `check` below are shell functions. Define them in each shell (a string variable doesn't split into words in zsh):
+- Work in the corpus's own workspace: a directory holding the corpus and what you make from it, nothing else. Paths below are relative to it.
+- The service, with the context pack loaded: `--base`, then `$CHTHONIOS_BASE`, then `http://localhost:8080/iac`. Below, `$BASE` is that URL. The vocabularies, kinds and schemas come only from it; the scripts cache them per server (`--refresh` rebuilds the cache).
+- A Python 3 with `jsonschema referencing pyyaml` (`python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml`).
+- `terms` and `check` below are shell functions. `$SKILL` is this skill's directory, where it's installed. Define them in each shell (a string variable doesn't split into words in zsh):
   ```sh
-  terms() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/terms.py "$@"; }
-  check() { .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/check.py "$@"; }
+  terms() { .venv/bin/python -I "$SKILL/scripts/terms.py" --base "$BASE" "$@"; }
+  check() { .venv/bin/python -I "$SKILL/scripts/check.py" --base "$BASE" "$@"; }
   ```
-- If the `chthonios` MCP server is connected, use its tools; the scripts below are the fallback inside this repo. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check.py` has no tool: it reads this repository's YAML catalogue, so it needs this repo (outside it, review the Statements against `get_term`/`kind_properties` by hand and say so).
+- If the `chthonios` MCP server is connected, use its tools; the scripts are the fallback. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check.py` has no tool: run it as a script.
 
   | Script or curl | MCP tool |
   |---|---|
@@ -35,14 +35,16 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   | `terms get` | `get_term` |
   | `terms props` | `kind_properties` |
   | curl queries of Statements | `query_statements`, `list_by_status` (`describe` for one resource and the Statements about it) |
-  | `tools/apply.py` | `apply` |
+  | `curl --data-binary @<file> $BASE/apply` | `apply` (batches, then re-applies what's missing) |
   | flipping a status Statement | `set_status` |
   | `curl -X DELETE` | `delete` |
   | `curl -F document=@...` | `upload_document` |
+  | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/similar?...` (eval mode) | `similar_evidence` |
+  | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/rescore?...` (eval mode) | `rescore` |
 
 ## Workspace
 
-One directory per corpus, `corpora/<corpus>/` (ask the ontologist if they want it elsewhere):
+One workspace per corpus (ask the ontologist where):
 
 | File | Holds |
 |---|---|
@@ -141,7 +143,7 @@ Ask these together, in one message. Don't start Phase 3 without competency quest
 1. Create the namespace (`apiVersion: iac.chthonios.org/v1`, `kind: Namespace`, `metadata.name: <ns>`) as the first document of `resources.yaml`.
 2. Upload the source, size permitting:
    ```sh
-   curl -s -w '%{http_code}\n' -F "document=@corpora/<c>/source/<file>;type=text/markdown" $BASE/documents/<ns>
+   curl -s -w '%{http_code}\n' -F "document=@source/<file>;type=text/markdown" $BASE/documents/<ns>
    curl -s -o /dev/null -w '%{http_code}\n' $BASE/documents/<ns>/<file>     # expect 200
    ```
 3. Describe it with the most specific `bibo` document kind that fits (`Report`, `Specification`, `Standard`, `Manual`, `Article`, `Webpage`, `Email`, `Note`, else `Document`), with `dcterms.title`, `dcterms.creator`/`publisher`/`issued` when the text states them, `dcterms.format`, and `bibo.uri` (`{value: /iac/documents/<ns>/<file>, datatype: xsd:anyURI}`).
@@ -217,7 +219,7 @@ Record each decision in `terms.yaml`: the concept, the candidates considered (at
 
 When no loaded term fits:
 - **Propose a new term** in the corpus namespace: an `owl.chthonios.org/v1` `Class` with `rdfs.subClassOf`, or an `ObjectProperty`/`DatatypeProperty` with `rdfs.subPropertyOf`, `rdfs.domain` and `rdfs.range`, with `rdfs.label` and `rdfs.comment`. Anchor it to the nearest loaded term whose meaning it narrows. If no loaded term's meaning contains it, leave `subPropertyOf`/`subClassOf` out and say so in review. A loose anchor (`dcterms:relation` for everything) tells the ontologist nothing.
-- **Don't add types to satisfy the checker.** If a term's domain or range rejects a resource that should fit (an `org:Organization` isn't a `prov:Agent` in the loaded vocabularies), choose or propose a term whose domain and range fit, and raise the mismatch in review. Use `terms search ... --with corpora/<c>/resources.yaml` to find terms you've already proposed.
+- **Don't add types to satisfy the checker.** If a term's domain or range rejects a resource that should fit (an `org:Organization` isn't a `prov:Agent` in the loaded vocabularies), choose or propose a term whose domain and range fit, and raise the mismatch in review. Use `terms search ... --with resources.yaml` to find terms you've already proposed.
 - **Instances of a new class** use the nearest generated kind and add the class to `spec.rdf.type` (a new class has no kind until a CRD is generated for it).
 - New terms are draft until the ontologist accepts them. Show them **before** the Statements that depend on them.
 - A free-text predicate is a last resort: allowed only in a draft, recorded in `terms.yaml` as an open gap, and raised in review.
@@ -234,7 +236,7 @@ Generate the YAML with a short Python script over the claim and term files, rath
 ### Phase 7. Check
 
 ```sh
-check --source corpora/<c>/source/<file> --claims corpora/<c>/claims corpora/<c>/resources.yaml corpora/<c>/statements.yaml
+check --source source/<file> --claims claims resources.yaml statements.yaml
 ```
 
 Fix every error before review: schema failures, references that resolve to nothing, wrong `apiVersion`, names that collide or are too long, missing graph, status, claim or evidence, evidence that isn't verbatim, invalid literals, and domain, range or datatype violations. `check` only shows that the evidence occurs in the source. Whether it supports the Statement is for the review. Each warning (free-text predicate, sentence-sized literal) goes into the review as an open question.
@@ -266,11 +268,13 @@ Repeat until every claim in the graph is accepted, rejected or deferred. Don't m
 
 After `check` passes with 0 errors and the ontologist has seen the round:
 
+With the MCP server, its `apply` tool (`files: ["resources.yaml", "statements.yaml"]`): it batches, then lists what's on the server and re-applies what's missing, and reports anything still missing. Without it:
+
 ```sh
-.venv/bin/python -I tools/apply.py corpora/<c>/resources.yaml corpora/<c>/statements.yaml
+for f in resources.yaml statements.yaml; do curl -s -o /dev/null -w "$f %{http_code}\n" -H 'Content-Type: application/yaml' --data-binary @$f $BASE/apply; done
 ```
 
-`apply.py` batches, then lists what's on the server and re-applies what's missing; it exits 1 if anything is still missing. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.
+About 1,000 documents or more in one request outlast the service's 60-second reply (504, possibly partway): split larger files, and check the counts afterwards. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.
 
 With the MCP: `apply` (files or YAML text; it batches, re-applies what's missing and reports RBAC denials with the server's message), `delete`, `list_by_status`.
 

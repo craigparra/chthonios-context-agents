@@ -32,8 +32,8 @@ test('bin starts and answers tools/list over stdio', async (t) => {
   await client.connect(transport);
   const { tools } = await client.listTools();
   const names = tools.map((x) => x.name);
-  assert.equal(names.length, 16);
-  for (const n of ['search_terms', 'query_statements', 'apply', 'refresh_cache']) assert.ok(names.includes(n), n);
+  assert.equal(names.length, 18);
+  for (const n of ['search_terms', 'query_statements', 'apply', 'refresh_cache', 'similar_evidence', 'rescore']) assert.ok(names.includes(n), n);
 });
 
 test('bin exits 1 naming an unset variable, without printing header values', async (t) => {

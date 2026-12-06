@@ -1,7 +1,7 @@
 """Tests for load.py. The Neo4j tests run only with NEO4J_TEST_URI and NEO4J_TEST_PASSWORD set, and write only to
 namespaces starting zz-test-, which they delete. Run:
   NEO4J_TEST_URI=bolt://localhost:17687 NEO4J_TEST_PASSWORD=... \\
-  .venv/bin/python -I .claude/skills/neo4j-export/scripts/test_load.py -v
+  .venv/bin/python -I skills/neo4j-export/scripts/test_load.py -v
 """
 import contextlib
 import io

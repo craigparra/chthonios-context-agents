@@ -1,6 +1,6 @@
 """Load context.chthonios.org/v1 Statements into Neo4j (graph shape C). See ../SKILL.md.
 
-  .venv/bin/python -I .claude/skills/neo4j-export/scripts/load.py [INPUT ...] [--all] [--replace] [--dry-run]
+  .venv/bin/python -I "$SKILL/scripts/load.py" [INPUT ...] [--all] [--replace] [--dry-run]
 
 Exit 0 on success (Statements whose predicate isn't a CURIE load as nodes only, and are listed), 2 on usage or
 connection errors.

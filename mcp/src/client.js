@@ -69,6 +69,10 @@ export class Client {
 
   get(path_, params) { return this.#json('GET', this.url(path_, params)); }
 
+  post(path_, params, body = {}) {
+    return this.#json('POST', this.url(path_, params), { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+  }
+
   async getText(path_) { return (await this.#request('GET', this.url(path_))).text; }
 
   async list(path_, params) {
