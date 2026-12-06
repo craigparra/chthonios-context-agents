@@ -21,7 +21,7 @@ In this repo the checked-in `.mcp.json` already does it:
 In another repo, add the same entry to its `.mcp.json` with an absolute path:
 
 ```json
-{"mcpServers": {"chthonios": {"command": "node", "args": ["/path/to/chthonios-context/mcp/bin/chthonios-mcp.js"]}}}
+{"mcpServers": {"chthonios": {"command": "node", "args": ["/path/to/chthonios-context-agents/mcp/bin/chthonios-mcp.js"]}}}
 ```
 
 ## Config
