@@ -67,12 +67,26 @@ PERSON_CRD = {
 }
 
 
+STATEMENT_CRD = {
+    "apiVersion": "iac.chthonios.org/v1", "kind": "CustomResourceDefinition",
+    "metadata": {"name": "context-chthonios-org-v1-Statement"},
+    "spec": {"apiVersion": CTX, "kind": "Statement", "schema": {"schema": {
+        "$id": "https://iac.chthonios.org/json-schemas/context-chthonios-org-v1-Statement",
+        "type": "object", "properties": {
+            "apiVersion": {"const": CTX}, "kind": {"const": "Statement"}, "metadata": {"type": "object"},
+            "spec": {"type": "object", "required": ["subject", "predicate", "object"], "additionalProperties": False,
+                     "properties": {"subject": {"type": "object"}, "predicate": {"type": "object"}, "object": {},
+                                    "context": {"type": "object"}}},
+        }}}},
+}
+
+
 class Fake:
     """Serves GET /namespaces/<ns>/Statement and /kinds/<Kind> (with limit/offset); everything else is a 404."""
 
     def __init__(self, statements=None, kinds=None):
         self.statements = STATEMENTS if statements is None else statements
-        self.kinds = {"CustomResourceDefinition": [PERSON_CRD], "ResourceSchema": []} if kinds is None else kinds
+        self.kinds = {"CustomResourceDefinition": [PERSON_CRD, STATEMENT_CRD], "ResourceSchema": []} if kinds is None else kinds
         self.requests = []
         fake = self
 

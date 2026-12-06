@@ -2,11 +2,13 @@
 """
 Check a corpus's draft resources and Statements before they're shown to the ontologist or applied.
 
-Run from the chthonios-context repository root:
+Run from the corpus's workspace:
 
-    .venv/bin/python -I .claude/skills/corpus-to-statements/scripts/check.py \
-        --source corpora/<c>/source/<file> [--claims corpora/<c>/claims] \
-        corpora/<c>/resources.yaml corpora/<c>/statements.yaml [--base http://localhost:8080/iac | --offline]
+    python3 check.py --source source/<file> [--claims claims] resources.yaml statements.yaml [--base URL] [--offline] [--refresh]
+
+The kinds, value schemas and terms come from the service (--base, then $CHTHONIOS_BASE, then
+http://localhost:8080/iac), cached per server (chthonios_api.py). --offline uses only that cache, and makes no lookups
+of unresolved references; --refresh rebuilds it.
 
 Errors (exit 1):
   - a resource fails its kind's JSON schema (closed groups, domains, ranges, literal shapes)
@@ -49,14 +51,17 @@ from collections import Counter, defaultdict
 from datetime import date, datetime
 
 import yaml
+from pathlib import Path
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from chthonios_api import base_url, cache_dir, load_catalogue  # noqa: E402
 
 CTX = "context.chthonios.org/v1"
 STATUS_PRED = ("context", "ObjectProperty", "status")
 CORE_STATUSES = {"candidate", "draft", "accepted", "published"}
-HAND_WRITTEN_TERMS = ["context/status.yaml"]
-GATES = "eval/gates.yaml"  # hand-written status concepts whose broader chain reaches the core lifecycle  # vocabulary files outside the generated */classes|properties|instances.yaml
 EVIDENCE, CLAIM = "context.chthonios.org/evidence", "context.chthonios.org/claim"
 REF_KEYS = {"namespace", "apiVersion", "kind", "name"}
 TOP = {"rdfs:Resource", "owl:Thing"}
@@ -73,7 +78,6 @@ PARSERS = {
 }
 
 
-@functools.lru_cache(maxsize=None)
 def docs(path):
     with open(path) as f:
         return [d for d in yaml.load_all(f, Loader=LOADER) if d]
@@ -125,28 +129,30 @@ def classes_in(v):
     return []
 
 
-def term_files(*names):
-    return [p for n in names for p in sorted(glob.glob(f"*/{n}"))] + \
-        [p for p in HAND_WRITTEN_TERMS if os.path.exists(p) and "instances.yaml" in names]
-
-
-def build_validators():
-    schemas, crds = [], {}
-    for p in ["default/ResourceSchema/index.yaml", "rdfs/schemas.yaml"] + term_files("ref-schemas.yaml"):
-        schemas += [d["spec"]["schema"] for d in docs(p) if d.get("kind") == "ResourceSchema" and "schema" in d["spec"]]
-    for p in term_files("CustomResourceDefinitions.yaml") + ["default/CustomResourceDefinitions/Statement.yaml"]:
-        for d in docs(p):
-            crds[(d["spec"]["apiVersion"], d["spec"]["kind"])] = d["spec"]["schema"]["schema"]
-    reg = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in schemas + list(crds.values())])
-    return {k: Draft202012Validator(s, registry=reg) for k, s in crds.items()}
+def build_validators(cat):
+    """A validator per kind, from the service's CustomResourceDefinitions and value schemas (ResourceSchemas)."""
+    schemas = [d["spec"]["schema"] for d in cat["schemas"] if "schema" in (d.get("spec") or {})]
+    crds = {(d["spec"]["apiVersion"], d["spec"]["kind"]): d["spec"]["schema"]["schema"]
+            for d in cat["crds"] if ((d.get("spec") or {}).get("schema") or {}).get("schema")}
+    reg = Registry().with_resources([(x["$id"], Resource.from_contents(x, default_specification=DRAFT202012)) for x in schemas + list(crds.values()) if "$id" in x])
+    return {k: Draft202012Validator(x, registry=reg) for k, x in crds.items()}
 
 
 class Ontology:
     """Just enough RDFS to check a Statement's predicate against its subject's and object's classes."""
 
-    def __init__(self, extra_docs, statements):
+    def __init__(self, terms, extra_docs, statements):
         self.supers, self.props, self.types, self.datatypes = defaultdict(set), {}, defaultdict(set), set()
-        for d in [d for p in term_files("classes.yaml", "properties.yaml", "instances.yaml") for d in docs(p)] + extra_docs:
+        for t in terms:  # the service's terms (chthonios_api.build_terms): CURIE lists already
+            c, kind = t["curie"], t["ref"]["kind"]
+            if kind in ("Class", "Datatype"):
+                self.supers[c] |= set(t["subClassOf"])
+                if kind == "Datatype":
+                    self.datatypes.add(c)
+            if "Property" in kind:
+                self.props[c.lower()] = {"domain": t["domain"], "range": t["range"], "super": t["subPropertyOf"]}
+            self.types[c.lower()] |= set(t["types"])
+        for d in extra_docs:
             m, spec = d.get("metadata") or {}, d.get("spec") or {}
             if "name" not in m:
                 continue
@@ -253,25 +259,23 @@ def on_server(base, r):
         return False
 
 
-def main():
-    if not os.path.isdir("rdfs") or not os.path.isdir("default"):
-        sys.exit("run from the chthonios-context repository root")
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+")
     ap.add_argument("--source", action="append", default=[], help="the corpus text the evidence must quote")
     ap.add_argument("--claims", help="the claims directory, to cross-check claim ids and Statement lists")
-    ap.add_argument("--base", default="http://localhost:8080/iac")
-    ap.add_argument("--offline", action="store_true", help="don't look up unresolved references on the server")
-    a = ap.parse_args()
+    ap.add_argument("--base", default=None, help="the iac API (default $CHTHONIOS_BASE or http://localhost:8080/iac)")
+    ap.add_argument("--offline", action="store_true", help="use only the cached catalogue; don't look up unresolved references")
+    ap.add_argument("--refresh", action="store_true", help="rebuild the cached catalogue")
+    a = ap.parse_args(argv)
+    a.base = base_url(a.base)
+    if a.offline and not (cache_dir(a.base) / "catalogue.json").exists():
+        sys.exit(f"--offline needs a cached catalogue for {a.base}: run once without --offline")
+    cat = load_catalogue(a.base, a.refresh)
 
     errors, warnings = [], []
     mine = [(p, d) for p in a.files for d in docs(p)]
-    known = {}
-    for p in term_files("classes.yaml", "properties.yaml", "instances.yaml", "statements.yaml"):
-        for d in docs(p):
-            m = d.get("metadata") or {}
-            if "name" in m:
-                known[key(m.get("namespace"), d["kind"], m["name"])] = d["apiVersion"]
+    known = {key(t["ref"]["namespace"], t["ref"]["kind"], t["ref"]["name"]): t["ref"]["apiVersion"] for t in cat["terms"]}
     seen_names = {}
     for p, d in mine:
         m = d.get("metadata") or {}
@@ -287,7 +291,7 @@ def main():
     source = norm(" ".join(open(s).read() for s in a.source)) if a.source else None
 
     # 1. schemas
-    validators = build_validators()
+    validators = build_validators(cat)
     for p, d in mine:
         v = validators.get((d["apiVersion"], d["kind"]))
         name = f"{d['kind']} {d['metadata'].get('namespace')}/{d['metadata']['name']}"
@@ -321,14 +325,15 @@ def main():
 
     # 3. statement rules
     stmts = {d["metadata"]["name"].lower(): d for _, d in mine if d["apiVersion"] == CTX and d["kind"] == "Statement"}
-    onto = Ontology([d for _, d in mine], list(stmts.values()))
+    onto = Ontology(cat["terms"], [d for _, d in mine], list(stmts.values()))
 
     concepts = {curie_of({"namespace": d["metadata"].get("namespace"), "kind": "Concept", "name": d["metadata"]["name"]}).lower(): d
                 for _, d in mine if d["kind"] == "Concept"}
-    if os.path.exists(GATES):  # eval's gates: statuses with a broader chain to the core lifecycle
-        for d in yaml.safe_load_all(open(GATES)):
-            if d and d.get("kind") == "Concept":
-                concepts.setdefault(curie_of({"namespace": d["metadata"].get("namespace"), "kind": "Concept", "name": d["metadata"]["name"]}).lower(), d)
+    # the service's concepts (such as eval's gates): statuses whose broader chain may reach the core lifecycle
+    for t in cat["terms"]:
+        if t["ref"]["kind"] == "Concept" and t["broader"]:
+            ns_ = lambda c: {"namespace": c.split(":", 1)[0], "kind": "Concept", "name": c.split(":", 1)[1]}
+            concepts.setdefault(t["curie"].lower(), {"spec": {"skos": {"broader": [ns_(b) for b in t["broader"]]}}})
 
     def is_core_status(c, depth=0):
         if c.get("namespace") == "context" and c["name"] in CORE_STATUSES:
