@@ -49,7 +49,7 @@ view "$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1&w=predicate = rd
 |---|---|
 | `--title` (required) | The view's `dcterms:title`, the page heading |
 | `--out` (required) | The HTML file |
-| `--namespace` | The namespace the view belongs to. Default: the most common namespace among the Statements. Prefer the namespace of the work the view documents (a corpus namespace). The reference namespaces' views are made by `tools/views.py` (see below) |
+| `--namespace` | The namespace the view belongs to. Default: the most common namespace among the Statements. Prefer the namespace of the work the view documents (a corpus namespace). The reference namespaces' views are made by the context pack (`chthonios-context`, `tools/views.py`) |
 | `--name` | The view's resource name. Default `view-<title slug>-<yyyymmdd>-<hhmm>`, a new view each time. Give a stable name (`index-html`) for a view that stands for the current state: Statements of an earlier rendering with that name found in the input, and Statements about them, are dropped, so a rerun replaces them |
 | `--subject PREFIX:NAME` | What the view is about (`dcterms:subject`), repeatable. It must be a resource in the set. Default: the subjects of `rdf:type owl:Ontology` in the set. This is also what links the view's node to the rest of the graph |
 | `--description` | `dcterms:description`, also shown on the page |

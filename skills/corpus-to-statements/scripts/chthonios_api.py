@@ -2,7 +2,9 @@
 A small client for the chthonios iac API, shared by terms.py and check.py. Everything about the vocabularies comes
 from the service, never from files: terms from the reference namespaces' Statements (the way the MCP server builds
 its catalogue), kinds from the CustomResourceDefinitions, value schemas from the ResourceSchemas. It's cached per
-server under $XDG_CACHE_HOME/chthonios-context-agents/ (default ~/.cache); --refresh rebuilds it.
+server and set of reference namespaces under $XDG_CACHE_HOME/chthonios-context-agents/ (default ~/.cache), rebuilt
+when older than $CHTHONIOS_CACHE_TTL_HOURS (default 24); --refresh rebuilds it now. A server with no context pack (or
+a wrong base URL) is an error, never an empty catalogue.
 
 The server: --base, then $CHTHONIOS_BASE, then http://localhost:8080/iac. The reference namespaces:
 $CHTHONIOS_REFERENCE_NAMESPACES (comma-separated), or REFERENCE_NAMESPACES.
@@ -10,6 +12,8 @@ $CHTHONIOS_REFERENCE_NAMESPACES (comma-separated), or REFERENCE_NAMESPACES.
 import hashlib
 import json
 import os
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,7 +33,8 @@ LIST_FIELDS = {"rdf:type": "types", "rdfs:domain": "domain", "rdfs:range": "rang
                "rdfs:subPropertyOf": "subPropertyOf", "skos:broader": "broader", "skos:inScheme": "inScheme"}
 TEXT_FIELDS = {"rdfs:label": "label", "skos:prefLabel": "label", "rdfs:comment": "comment",
                "skos:definition": "definition"}
-CATALOGUE_VERSION = 1
+CATALOGUE_VERSION = 2
+DEFAULT_TTL_HOURS = 24
 
 
 def base_url(arg=None):
@@ -66,7 +71,8 @@ def list_all(base, path, params=None):
 
 def cache_dir(base):
     root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return root / "chthonios-context-agents" / hashlib.sha256(base.encode()).hexdigest()[:16]
+    key = base + "\n" + ",".join(sorted(reference_namespaces()))
+    return root / "chthonios-context-agents" / hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def is_ref(v):
@@ -110,16 +116,23 @@ def build_terms(statements):
 def load_catalogue(base, refresh=False):
     """{"terms": [...], "crds": [...], "schemas": [...]} for the server, from the cache when it's there."""
     f = cache_dir(base) / "catalogue.json"
+    ttl = float(os.environ.get("CHTHONIOS_CACHE_TTL_HOURS") or DEFAULT_TTL_HOURS) * 3600
     if not refresh and f.exists():
-        cat = json.loads(f.read_text())
-        if cat.get("version") == CATALOGUE_VERSION:
+        try:
+            cat = json.loads(f.read_text())
+        except ValueError:
+            cat = {}
+        if cat.get("version") == CATALOGUE_VERSION and time.time() - cat.get("builtAt", 0) < ttl:
             return cat
     statements = []
     for ns in reference_namespaces():
         statements += list_all(base, f"/namespaces/{urllib.parse.quote(ns)}/Statement", {"apiVersion": CTX})
-    cat = {"version": CATALOGUE_VERSION, "base": base, "terms": build_terms(statements),
+    cat = {"version": CATALOGUE_VERSION, "base": base, "builtAt": time.time(), "terms": build_terms(statements),
            "crds": list_all(base, "/kinds/CustomResourceDefinition", {"apiVersion": IAC}),
            "schemas": list_all(base, "/kinds/ResourceSchema", {"apiVersion": IAC})}
+    if not cat["terms"] or not cat["crds"]:
+        sys.exit(f"no context pack at {base}: {len(cat['terms'])} terms in the reference namespaces, {len(cat['crds'])} kinds. "
+                 "Check the base URL (it ends in /iac) and that the pack is loaded.")
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(cat))
