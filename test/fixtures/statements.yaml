@@ -1,0 +1,34 @@
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: onto-type
+  namespace: demo
+spec:
+  subject: {namespace: demo, apiVersion: owl.chthonios.org/v1, kind: Ontology, name: demo-onto}
+  predicate: {namespace: rdf, apiVersion: rdf.chthonios.org/v1, kind: Property, name: type}
+  object: {namespace: owl, apiVersion: rdfs.chthonios.org/v1, kind: Class, name: Ontology}
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: alice-knows-bob
+  namespace: demo
+  annotations:
+    context.chthonios.org/status: draft
+    other.example/ignored: x
+spec:
+  subject: {namespace: demo, apiVersion: foaf.chthonios.org/v1, kind: Person, name: alice}
+  predicate: {namespace: foaf, apiVersion: owl.chthonios.org/v1, kind: ObjectProperty, name: knows}
+  object: {namespace: demo, apiVersion: foaf.chthonios.org/v1, kind: Person, name: bob}
+  context: {namespace: demo, apiVersion: bibo.chthonios.org/v1, kind: Document, name: report}
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: alice-label
+  namespace: demo
+spec:
+  subject: {namespace: demo, apiVersion: foaf.chthonios.org/v1, kind: Person, name: alice}
+  predicate: {namespace: rdfs, apiVersion: owl.chthonios.org/v1, kind: AnnotationProperty, name: label}
+  object: {value: "Alice Müller </script>", language: en}
