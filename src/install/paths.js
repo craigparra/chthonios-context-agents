@@ -59,8 +59,8 @@ export function mcpConfigFiles(harness, scope, env) {
     case 'claude': return project ? ['.mcp.json'] : [];
     case 'codex': return project ? ['.codex/config.toml'] : [g(env.codexHome, 'config.toml')];
     case 'opencode': return project
-      ? ['opencode.json', 'opencode.jsonc', '.opencode/opencode.json', '.opencode/opencode.jsonc']
-      : [g(env.xdgConfig, 'opencode', 'opencode.json'), g(env.xdgConfig, 'opencode', 'opencode.jsonc')];
+      ? ['opencode.jsonc', 'opencode.json', '.opencode/opencode.jsonc', '.opencode/opencode.json']
+      : [g(env.xdgConfig, 'opencode', 'opencode.jsonc'), g(env.xdgConfig, 'opencode', 'opencode.json')];
     default: throw new Error(`unknown harness: ${harness}`);
   }
 }
