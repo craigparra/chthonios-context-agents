@@ -132,3 +132,66 @@ test('detect: codex on PATH or codex home exists; project install carries the tr
   assert.equal(a.note, TRUST_NOTE);
   assert.equal(codex.mcpActions('global', env, { command: 'npx', args: ['x'] })[0].note, undefined);
 });
+
+const server = { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] };
+
+test('uninstall removes our block from a file that is not valid TOML', async () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file));
+  const original = 'model = "x"\na = [\n';
+  fs.writeFileSync(file, `${original}\n${BLOCK('0.1.0')}`);
+  const entry = { type: 'mcp-entry', harness: 'codex', file: '.codex/config.toml', key: KEY };
+  const [a] = codex.mcpActions('project', env, null, entry);
+  await apply([a]);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+
+test('exists and inspect see our block without parsing, and say when the file is not valid TOML', () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, `a = [\n\n${BLOCK('0.1.0')}`);
+  const [a] = codex.mcpActions('project', env, server);
+  assert.equal(a.exists(), true);
+  const r = codex.inspect('project', env);
+  assert.equal(r.ours.length, 1);
+  assert.ok(r.foreign.some((f) => f.startsWith('.codex/config.toml: not valid TOML (')));
+});
+
+test('CRLF round trip is byte-identical and the block uses CRLF', async () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file));
+  const original = 'model = "x"\r\n\r\n[mcp_servers.other]\r\ncommand = "y"\r\n';
+  fs.writeFileSync(file, original);
+  const { actions } = await install(env, 'project');
+  await apply(actions);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(!/[^\r]\n/.test(text), 'no bare LF');
+  const manifest = manifestFrom({ version: '0.1.0', scope: 'project', harnesses: ['codex'], actions });
+  await apply((await planUninstall({ manifest, env, adapters, yes: true })).actions);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+
+test('a block in the middle of the file is removed cleanly', () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, 'c.toml');
+  fs.writeFileSync(file, `model = "x"\n\n${BLOCK('0.1.0')}\n[other]\nk = 1\n`);
+  editTomlBlock(file, KEY, undefined);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'model = "x"\n\n[other]\nk = 1\n');
+});
+
+test('an opening marker without a closing one is reported, never duplicated', () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file));
+  const broken = '# >>> chthonios-context (managed by @chthonios/context-agents; edits are overwritten)\n[mcp_servers.chthonios-context]\ncommand = "npx"\n';
+  fs.writeFileSync(file, broken);
+  assert.throws(() => editTomlBlock(file, KEY, 'x = 1'), /without "# <<< chthonios-context"/);
+  assert.throws(() => editTomlBlock(file, KEY, undefined), /without/);
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  const r = codex.inspect('project', env);
+  assert.ok(r.foreign.some((f) => f.includes('without its closing')));
+  assert.equal(codex.mcpActions('project', env, server)[0].exists(), true);
+});

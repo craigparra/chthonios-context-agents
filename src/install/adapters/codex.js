@@ -36,18 +36,20 @@ const readText = (file) => {
   }
 };
 
-// The mcp_servers tables of a file, split into ours (inside the markers) and everything else.
+// What a file holds: our block (found by its markers, so without parsing), the other mcp_servers
+// tables, and why the file could not be parsed, if so.
 function servers(file) {
   const text = readText(file);
   if (text === null) return { ours: false, others: {}, hasKey: false };
-  const { text: outside, found } = removeTomlBlock(text, KEY);
+  const { text: outside, found, unclosed } = removeTomlBlock(text, KEY);
   let others = {};
-  let all = {};
+  let error = unclosed ? `has "# >>> ${KEY}" without its closing "# <<< ${KEY}"` : null;
   try {
     others = parseToml(outside).mcp_servers ?? {};
-    all = found ? (parseToml(text).mcp_servers ?? {}) : others;
-  } catch { /* not valid TOML: nothing to report */ }
-  return { ours: found && KEY in all, others, hasKey: KEY in all };
+  } catch (err) {
+    error ??= err.message.split('\n')[0];
+  }
+  return { ours: found, others, hasKey: found || unclosed || KEY in others, error };
 }
 
 export const codex = {
@@ -76,10 +78,10 @@ export const codex = {
   inspect(scope, env) {
     const root = scopeRoot(scope, env);
     const [rel] = mcpConfigFiles('codex', scope, env);
-    const { ours, others } = servers(fromRoot(root, rel));
+    const { ours, others, error } = servers(fromRoot(root, rel));
     return {
       ours: ours ? [{ type: 'mcp-entry', harness: 'codex', file: rel, key: KEY }] : [],
-      foreign: Object.keys(others),
+      foreign: [...Object.keys(others), ...(error ? [`${rel}: not valid TOML (${error})`] : [])],
     };
   },
 };

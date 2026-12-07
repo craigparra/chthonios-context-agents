@@ -133,28 +133,39 @@ export function jsoncCleanup(text, jsonPath, created = {}) {
 const open = (key) => `# >>> ${key} (managed by @chthonios/context-agents; edits are overwritten)`;
 const close = (key) => `# <<< ${key}`;
 
-// Text with our marked block taken out, with the blank line added before it: { text, found, block }.
+// Text with our marked block taken out, with the blank line added before it: { text, found, block, unclosed }.
 // A block we appended to a file without a final newline has no newline of its own; then the two newlines
 // that were added before it go too, so the file is byte-identical to what it was.
+// An opening marker without its closing marker is reported as `unclosed`, and nothing is removed.
 export function removeTomlBlock(text, key) {
   const start = text.indexOf(open(key));
   if (start === -1 || (start > 0 && text[start - 1] !== '\n')) return { text, found: false };
   const closer = close(key);
   const c = text.indexOf(closer, start);
-  if (c === -1) return { text, found: false };
+  if (c === -1) return { text, found: false, unclosed: true };
   let end = c + closer.length;
   const atEof = end === text.length;
   if (text[end] === '\r' && text[end + 1] === '\n') end += 2;
   else if (text[end] === '\n') end += 1;
   let from = start;
-  if (atEof && text.slice(0, start).endsWith('\n\n')) from -= 2;
-  else if (text.slice(0, start).endsWith('\n\n')) from -= 1;
+  const blank = /(\r?\n)(\r?\n)$/.exec(text.slice(0, start));
+  if (blank) from -= atEof ? blank[0].length : blank[2].length;
   return { text: text.slice(0, from) + text.slice(end), found: true, block: text.slice(start, end) };
 }
 
+const tomlError = (text) => {
+  try {
+    parseToml(text);
+    return null;
+  } catch (err) {
+    return err.message.split('\n')[0];
+  }
+};
+
 // Writes (or, with undefined, removes) our marked block in a TOML file: the markers, then `body`, at the end
 // of the file after one blank line. Everything else stays byte for byte. The result must parse as TOML,
-// else the file is left unchanged and this throws.
+// else the file is left unchanged and this throws. A removal always takes our block out, even from a file
+// that was not valid TOML to begin with; it fails only if the file parsed before and no longer does.
 export function editTomlBlock(file, key, body) {
   let before = null;
   try {
@@ -163,17 +174,19 @@ export function editTomlBlock(file, key, body) {
     if (err.code !== 'ENOENT') throw err;
   }
   if (before === null && body === undefined) return { before, after: null, createdObjects: [] };
-  let after = removeTomlBlock(before ?? '', key).text;
+  const eol = before?.includes('\r\n') ? '\r\n' : '\n';
+  const removed = removeTomlBlock(before ?? '', key);
+  if (removed.unclosed) throw new Error(`${file}: has "${open(key)}" without "${close(key)}", left unchanged; fix or remove that line`);
+  let after = removed.text;
   if (body !== undefined) {
-    const block = `${open(key)}\n${body}\n${close(key)}`;
-    if (after === '') after = `${block}\n`;
-    else if (after.endsWith('\n')) after += `\n${block}\n`;
-    else after += `\n\n${block}`;
+    const block = `${open(key)}\n${body}\n${close(key)}`.replaceAll('\n', eol);
+    if (after === '') after = `${block}${eol}`;
+    else if (after.endsWith('\n')) after += `${eol}${block}${eol}`;
+    else after += `${eol}${eol}${block}`;
   }
-  try {
-    parseToml(after);
-  } catch (err) {
-    throw new Error(`${file}: the edit would make it invalid TOML, left unchanged (${err.message.split('\n')[0]})`);
+  const problem = tomlError(after);
+  if (problem && (body !== undefined || before === null || tomlError(before) === null)) {
+    throw new Error(`${file}: the edit would make it invalid TOML, left unchanged (${problem})`);
   }
   if (after !== before) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
