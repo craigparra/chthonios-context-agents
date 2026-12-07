@@ -22,13 +22,13 @@ function onPath(cmd, pathVar = process.env.PATH ?? '') {
 }
 
 // The candidates are in lookup order; the first that exists wins, else the .json at the project root
-// (or in the OpenCode config folder) is created. In the lists, that file is the second for global and project.
+// (or in the OpenCode config folder) is created, chosen by name so the list's order cannot change it.
 function pickFile(scope, env) {
   const files = mcpConfigFiles('opencode', scope, env);
   const root = scopeRoot(scope, env);
   const found = files.find((f) => fs.existsSync(fromRoot(root, f)));
   if (found) return found;
-  return scope === 'project' ? 'opencode.json' : files[1];
+  return files.find((f) => path.basename(f) === 'opencode.json' && (scope === 'project' ? !f.includes('/') : true));
 }
 
 const servers = (file) => {
