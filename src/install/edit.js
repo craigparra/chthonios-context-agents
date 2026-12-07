@@ -15,9 +15,9 @@ function style(text) {
   let comma = null;
   const scanner = createScanner(text, false);
   for (let t = scanner.scan(); t !== 17 && (colon === null || comma === null); t = scanner.scan()) { // 17: EOF
-    const spaced = text[scanner.getTokenOffset() + 1] === ' ';
-    if (t === 6 && colon === null) colon = spaced ? ': ' : ':'; // 6: colon
-    if (t === 5 && comma === null) comma = spaced ? ', ' : ','; // 5: comma
+    const next = text[scanner.getTokenOffset() + 1];
+    if (t === 6 && colon === null) colon = next === ' ' ? ': ' : ':'; // 6: colon
+    if (t === 5 && comma === null && next !== '\n' && next !== '\r') comma = next === ' ' ? ', ' : ','; // 5: comma, not at a line end
   }
   colon ??= ': ';
   comma ??= colon === ':' ? ',' : ', ';
@@ -64,7 +64,8 @@ function setEdit(text, jsonPath, value, fresh) {
   const val = rest.reduceRight((acc, k) => ({ [k]: acc }), value);
   const children = obj.children ?? [];
   const last = children.at(-1);
-  if (!fresh && oneLine(text, obj)) {
+  // Compact into an object on one line, unless it is an empty {} in a file of several lines.
+  if (!fresh && oneLine(text, obj) && (children.length || !/[\r\n]/.test(text.trim()))) {
     const prop = `${JSON.stringify(key)}${s.colon}${compact(val, s)}`;
     return last ? { offset: last.offset + last.length, length: 0, content: `${s.comma}${prop}` }
       : { offset: obj.offset + 1, length: 0, content: prop };
