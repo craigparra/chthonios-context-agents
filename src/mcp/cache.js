@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCatalogue } from './catalogue.js';
+import { ChthoniosError } from './client.js';
 
 export const TERM_KINDS = [
   ['owl.chthonios.org/v1', ['Class', 'ObjectProperty', 'DatatypeProperty', 'AnnotationProperty']],
@@ -69,6 +70,31 @@ export class CatalogueCache {
     return c;
   }
 
+  // For one-shot CLIs: the catalogue, rebuilt synchronously (awaited) when missing or stale.
+  async getFresh() {
+    const c = this.#read();
+    if (c && this.now() - c.builtAt <= this.ttlMs) return c;
+    return this.refresh();
+  }
+
+  // The CRDs and ResourceSchemas of the service, cached as schemas.json under the same TTL.
+  async schemas() {
+    const file = path.join(this.dir(), 'schemas.json');
+    try {
+      const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (c && Array.isArray(c.crds) && Array.isArray(c.schemas) && typeof c.builtAt === 'number' && this.now() - c.builtAt <= this.ttlMs) {
+        return { crds: c.crds, schemas: c.schemas };
+      }
+    } catch { /* missing or corrupt: fetch */ }
+    const params = { apiVersion: 'iac.chthonios.org/v1' };
+    const crds = (await this.client.listAll('/kinds/CustomResourceDefinition', params)).items;
+    const schemas = (await this.client.listAll('/kinds/ResourceSchema', params)).items;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ builtAt: this.now(), crds, schemas }));
+    fs.renameSync(`${file}.tmp`, file);
+    return { crds, schemas };
+  }
+
   refresh() {
     if (!this.inflight) {
       this.inflight = this.#build().finally(() => { this.inflight = null; });
@@ -105,6 +131,10 @@ export class CatalogueCache {
       }
     }
     const cat = { ...buildCatalogue(statements, { baseUrl: this.profile.baseUrl, builtAt: this.now(), resources }), serverCounts, missingNamespaces };
+    const n = Object.keys(cat.terms).length;
+    if (n === 0) {
+      throw new ChthoniosError(`no context pack at ${this.profile.baseUrl}: ${n} terms in the reference namespaces. Check the base URL (it ends in /iac) and that the pack is loaded.`);
+    }
     const dir = this.dir();
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'catalogue.json');
@@ -112,6 +142,7 @@ export class CatalogueCache {
     fs.renameSync(`${file}.tmp`, file);
     this.memo = cat;
     fs.rmSync(path.join(dir, 'kinds'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, 'schemas.json'), { force: true });
     return cat;
   }
 

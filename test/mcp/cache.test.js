@@ -182,3 +182,50 @@ test('after a failed background rebuild, no new rebuild starts for 5 minutes', a
     console.error = orig;
   }
 });
+
+test('empty catalogue is refused and not cached', async (t) => {
+  const fake = await startFake({});
+  t.after(() => fake.close());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chcache-'));
+  const profile = { name: 'p', baseUrl: fake.baseUrl, headers: {}, referenceNamespaces: ['foaf'] };
+  const c = new CatalogueCache(new Client(profile), profile, { cacheDir: dir });
+  await assert.rejects(c.getFresh(), /no context pack at .*: 0 terms in the reference namespaces\. Check the base URL \(it ends in \/iac\)/);
+  await assert.rejects(c.refresh(), /no context pack/);
+  assert.equal(fs.existsSync(path.join(c.dir(), 'catalogue.json')), false);
+});
+
+test('stale catalogue is rebuilt by getFresh, synchronously', async (t) => {
+  let clock = 1_000_000;
+  const { fake, mk } = await setup(t);
+  const c = mk({ now: () => clock });
+  await c.getFresh();
+  const file = path.join(c.dir(), 'catalogue.json');
+  const cat = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cat.builtAt = clock - (3600_000 + 3600_000);
+  fs.writeFileSync(file, JSON.stringify(cat));
+  const c2 = mk({ now: () => clock });
+  const n0 = fake.requests.length;
+  const fresh = await c2.getFresh();
+  assert.ok(fake.requests.length > n0, 'rebuilt');
+  assert.equal(fresh.builtAt, clock);
+  const n1 = fake.requests.length;
+  await c2.getFresh();
+  assert.equal(fake.requests.length, n1, 'fresh now: no further requests');
+});
+
+test('schemas lists CRDs and ResourceSchemas, caches them under the TTL, refresh deletes them', async (t) => {
+  const { fake, mk } = await setup(t);
+  const c = mk();
+  const s = await c.schemas();
+  assert.deepEqual(Object.keys(s).sort(), ['crds', 'schemas']);
+  assert.equal(s.crds.length, 1);
+  assert.ok(fake.requests.some((r) => r.url.startsWith('/kinds/ResourceSchema?apiVersion=iac.chthonios.org%2Fv1')));
+  assert.ok(fake.requests.some((r) => r.url.startsWith('/kinds/CustomResourceDefinition?apiVersion=iac.chthonios.org%2Fv1')));
+  const file = path.join(c.dir(), 'schemas.json');
+  assert.ok(fs.existsSync(file));
+  const n = fake.requests.length;
+  await mk().schemas();
+  assert.equal(fake.requests.length, n, 'served from the file');
+  await c.refresh();
+  assert.ok(!fs.existsSync(file), 'refresh deletes schemas.json');
+});
