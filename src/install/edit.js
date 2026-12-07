@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import jsonc from 'jsonc-parser';
+import { parse as parseToml } from 'smol-toml';
 
 const { modify, applyEdits, format, parse, parseTree, findNodeAtLocation, stripComments, createScanner } = jsonc;
 
@@ -127,4 +128,56 @@ export function jsoncCleanup(text, jsonPath, created = {}) {
   const deleteFile = !!created.file && !hasComments(text)
     && tree.children.every((p) => keys.includes(p.children[0].value) || (removeAt === 1 && p.children[0].value === jsonPath[0]));
   return { removeObjects, deleteFile };
+}
+
+const open = (key) => `# >>> ${key} (managed by @chthonios/context-agents; edits are overwritten)`;
+const close = (key) => `# <<< ${key}`;
+
+// Text with our marked block taken out, with the blank line added before it: { text, found, block }.
+// A block we appended to a file without a final newline has no newline of its own; then the two newlines
+// that were added before it go too, so the file is byte-identical to what it was.
+export function removeTomlBlock(text, key) {
+  const start = text.indexOf(open(key));
+  if (start === -1 || (start > 0 && text[start - 1] !== '\n')) return { text, found: false };
+  const closer = close(key);
+  const c = text.indexOf(closer, start);
+  if (c === -1) return { text, found: false };
+  let end = c + closer.length;
+  const atEof = end === text.length;
+  if (text[end] === '\r' && text[end + 1] === '\n') end += 2;
+  else if (text[end] === '\n') end += 1;
+  let from = start;
+  if (atEof && text.slice(0, start).endsWith('\n\n')) from -= 2;
+  else if (text.slice(0, start).endsWith('\n\n')) from -= 1;
+  return { text: text.slice(0, from) + text.slice(end), found: true, block: text.slice(start, end) };
+}
+
+// Writes (or, with undefined, removes) our marked block in a TOML file: the markers, then `body`, at the end
+// of the file after one blank line. Everything else stays byte for byte. The result must parse as TOML,
+// else the file is left unchanged and this throws.
+export function editTomlBlock(file, key, body) {
+  let before = null;
+  try {
+    before = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (before === null && body === undefined) return { before, after: null, createdObjects: [] };
+  let after = removeTomlBlock(before ?? '', key).text;
+  if (body !== undefined) {
+    const block = `${open(key)}\n${body}\n${close(key)}`;
+    if (after === '') after = `${block}\n`;
+    else if (after.endsWith('\n')) after += `\n${block}\n`;
+    else after += `\n\n${block}`;
+  }
+  try {
+    parseToml(after);
+  } catch (err) {
+    throw new Error(`${file}: the edit would make it invalid TOML, left unchanged (${err.message.split('\n')[0]})`);
+  }
+  if (after !== before) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, after);
+  }
+  return { before, after, createdObjects: [] };
 }
