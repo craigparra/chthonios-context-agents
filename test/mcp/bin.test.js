@@ -80,3 +80,14 @@ test('a set header variable never appears in tool results or stderr', async (t) 
   for (const x of texts) assert.ok(!x.includes('s3cr3t-value'), x);
   assert.ok(!err.includes('s3cr3t-value'), err);
 });
+
+test('bin exits 0 with a clean stderr when stdin closes', async (t) => {
+  const file = tmpConfig(t, { profiles: { local: { baseUrl: 'http://localhost:1/iac', headers: {} } } });
+  const child = spawn(process.execPath, [BIN, 'mcp'], { env: { ...process.env, CHTHONIOS_MCP_CONFIG: file }, stdio: ['pipe', 'pipe', 'pipe'] });
+  let err = '';
+  child.stderr.on('data', (d) => { err += d; });
+  child.stdin.end();
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  assert.equal(code, 0);
+  assert.doesNotMatch(err, /unsettled/);
+});
