@@ -21,15 +21,14 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
 
 - Work in the corpus's own workspace: a directory holding the corpus and what you make from it, nothing else. Paths below are relative to it.
 - The service, with the context pack loaded: `--base`, then `$CHTHONIOS_BASE`, then `http://localhost:8080/iac`. Below, `$BASE` is that URL. The vocabularies, kinds and schemas come only from it; the scripts cache them per server (`--refresh` rebuilds the cache).
-- A Python 3 with `jsonschema referencing pyyaml` (`python3 -m venv .venv && .venv/bin/pip install jsonschema referencing pyyaml`).
-- `terms` and `check` below are shell functions. `$SKILL` is this skill's directory, where it's installed. Define them in each shell (a string variable doesn't split into words in zsh):
+- `terms` and `check` below are shell functions. Define them in each shell (a string variable doesn't split into words in zsh):
   ```sh
-  terms() { .venv/bin/python -I "$SKILL/scripts/terms.py" --base "$BASE" "$@"; }
-  check() { .venv/bin/python -I "$SKILL/scripts/check.py" --base "$BASE" "$@"; }
+  terms() { {{CLI}} terms --base "$BASE" "$@"; }
+  check() { {{CLI}} check --base "$BASE" "$@"; }
   ```
-- If the `chthonios` MCP server is connected, use its tools; the scripts are the fallback. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check.py` has no tool: run it as a script.
+- If the `chthonios-context` MCP server is connected, use its tools; the shell functions are the fallback. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check` has no tool: run it as a command.
 
-  | Script or curl | MCP tool |
+  | Shell function or curl | MCP tool |
   |---|---|
   | `terms search` (`--with <resources.yaml>`) | `search_terms` (`includeNamespaces: ["<ns>"]`) |
   | `terms get` | `get_term` |
@@ -107,9 +106,9 @@ digraph process {
   seg [label="2. Segment\ntopics -> named graphs"];
   claims [label="3. Extract claims\nper segment, verbatim evidence"];
   ent [label="4. Resolve entities"];
-  terms [label="5. Choose terms\nterms.py; propose new ones"];
+  terms [label="5. Choose terms\nterms; propose new ones"];
   model [label="6. Model and generate\npatterns.md"];
-  check [label="7. check.py\n0 errors"];
+  check [label="7. check\n0 errors"];
   review [label="8. Review round\nwith the ontologist"];
   apply [label="9. Apply\naccepted -> status flip\nrejected -> delete"];
   done [label="10. Close\ncoverage + competency queries"];
@@ -231,7 +230,7 @@ For each claim, pick its pattern from patterns.md by its `shape` and `modality`,
 - Each Statement gets `spec.context` (its graph), the `evidence` and `claim` annotations, and a `-status` Statement with `context:candidate`, all in `statements.yaml`.
 - Write the Statement names back into the claim's `statements` list.
 
-Generate the YAML with a short Python script over the claim and term files, rather than by hand, when there are more than about 20 Statements. Hand-typed references drift.
+Generate the YAML with a short script over the claim and term files, rather than by hand, when there are more than about 20 Statements. Hand-typed references drift.
 
 ### Phase 7. Check
 

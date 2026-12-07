@@ -1,6 +1,6 @@
 # chthonios-context-agents: agent guide
 
-The agent toolkit for chthonios context graphs: skills and the `chthonios` MCP server that **use** a chthonios service with the context pack loaded. They read a corpus and write curated, scored Statements, or read the graph back. Building the pack (vocabularies, kinds, the eval deployment) is the separate repository `chthonios-context`; corpora and benchmarks are `chthonios-context-bench`.
+The agent toolkit for chthonios context graphs: skills and the `chthonios-context` MCP server that **use** a chthonios service with the context pack loaded. They read a corpus and write curated, scored Statements, or read the graph back. Building the pack (vocabularies, kinds, the eval deployment) is the separate repository `chthonios-context`; corpora and benchmarks are `chthonios-context-bench`.
 
 ## Working rules
 
@@ -12,11 +12,11 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios` MCP s
 
 ## Skills
 
-In `skills/` (also `.claude/skills/`, a link, for Claude Code while developing here):
+In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (names prefixed `chth-ctx-`) into `.claude/skills/` (gitignored) for Claude Code while developing here:
 
 | Skill | Use it when |
 |---|---|
-| `corpus-to-statements` | Turning a document or other text into curated Statements in a namespace of its own: claims with verbatim evidence, entities, vocabulary terms (`scripts/terms.py search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `scripts/check.py` checks the result against the service's schemas |
+| `corpus-to-statements` | Turning a document or other text into curated Statements in a namespace of its own: claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
 | `graph-view` | Making a navigable, self-contained HTML page of any set of Statements (files, a namespace, a query). The page describes itself with Statements, so it can be uploaded and applied as part of the graph |
 | `neo4j-export` | Loading Statements (all, a namespace, a corpus, a query) into Neo4j to query them with Cypher: closures, paths, provenance, patterns across namespaces. A read-only projection, reloaded on demand |
 
@@ -26,10 +26,10 @@ In `skills/` (also `.claude/skills/`, a link, for Claude Code while developing h
 
 ## Tests
 
-Python: `python3 -m venv .venv && .venv/bin/pip install pyyaml jsonschema referencing 'neo4j>=5,<6'`.
+Node 20; no Python.
 
 ```zsh
 npm test
-.venv/bin/python -I -m unittest discover -s skills/corpus-to-statements/tests
-.venv/bin/python -I -m unittest discover -s skills/neo4j-export/scripts -p 'test_mapping.py'   # test_load.py needs NEO4J_TEST_URI
 ```
+
+The Neo4j loader tests (`test/tools/neo4j-load.test.js`) run only with `NEO4J_TEST_URI` and `NEO4J_TEST_PASSWORD` set, and write only to `zz-test-*` namespaces.

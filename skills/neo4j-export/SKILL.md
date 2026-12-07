@@ -18,13 +18,12 @@ Every Statement is loaded twice over:
 
 ## Requirements
 
-- Run from your own workspace, with a Python 3 that has `jsonschema referencing pyyaml 'neo4j>=5,<6'` (`python3 -m venv .venv && .venv/bin/pip install ...`). `$SKILL` is this skill's directory, where it's installed.
+- Run from your own workspace.
 - A reachable Neo4j 5 (Community is enough), such as the `neo4j` service in the chthonios compose file.
-- Tests: `scripts/test_mapping.py` (no Neo4j needed), and `scripts/test_load.py`, which needs `NEO4J_TEST_URI` and `NEO4J_TEST_PASSWORD` and writes only to `zz-test-*` namespaces.
 - Environment variables: `NEO4J_PASSWORD` (required, never a flag), `NEO4J_URI` (default `bolt://localhost:7687`) and `NEO4J_USER` (default `neo4j`).
 
 ```sh
-neo() { .venv/bin/python -I "$SKILL/scripts/load.py" "$@"; }
+neo() { {{CLI}} neo4j "$@"; }
 ```
 
 ## Loading
@@ -50,7 +49,7 @@ The whole context base (about 9,300 Statements) loads in seconds.
 | `--base` | The chthonios API. Default `http://localhost:8080/iac` |
 | `--uri`, `--user`, `--database` | The Neo4j connection. Defaults `$NEO4J_URI` or `bolt://localhost:7687`, `$NEO4J_USER` or `neo4j`, and `neo4j` |
 | `--replace` | Make Neo4j match the input for the namespaces it covers. Statements of those namespaces that aren't in the input are deleted, with their relationships. It refuses a `w=` query, which would cover a namespace only in part: load the whole namespace |
-| `--wipe` | Delete everything in the database first. It asks unless `--yes` is given |
+| `--wipe` | Delete everything in the database first. It asks on a terminal only (piping `y` doesn't confirm): give `--yes` for a non-interactive wipe |
 | `--batch` | Rows per transaction. Default 1000 |
 | `--dry-run` | Parse and count without connecting |
 

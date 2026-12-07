@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { startFake } from '../mcp/fake-server.js';
 import { runRender } from '../../src/tools/render.js';
@@ -89,22 +88,4 @@ test('no statements is an error; a missing required option is a usage error', as
   assert.equal(r.code, 1);
   assert.match(r.err, /no context\.chthonios\.org\/v1 Statements found in the inputs/);
   assert.equal((await render([FIXTURE])).code, 2);
-});
-
-const PY = path.join(ROOT, '.venv/bin/python');
-test('parity with render.py', { skip: !fs.existsSync(PY) }, async () => {
-  const d = tmp();
-  fs.mkdirSync(path.join(d, 'scripts'));
-  fs.copyFileSync(path.join(ROOT, 'skills/graph-view/scripts/render.py'), path.join(d, 'scripts/render.py'));
-  fs.cpSync(path.join(ROOT, 'assets/graph-view'), path.join(d, 'assets'), { recursive: true });
-  fs.mkdirSync(path.join(d, 'py')); fs.mkdirSync(path.join(d, 'js'));
-  const common = [FIXTURE, '--title', 'Parity Ünï', '--created', CREATED, '--name', 'pv', '--description', 'desc', '--home', 'index.md'];
-  const py = spawnSync(PY, ['-I', path.join(d, 'scripts/render.py'), ...common, '--out', path.join(d, 'py/view.html'), '--emit', path.join(d, 'py/e.yaml')], { encoding: 'utf8' });
-  assert.equal(py.status, 0, py.stderr);
-  const r = await render([...common, '--out', path.join(d, 'js/view.html'), '--emit', path.join(d, 'js/e.yaml')]);
-  assert.equal(r.code, 0, r.err);
-  assert.equal(fs.readFileSync(path.join(d, 'js/e.yaml'), 'utf8'), fs.readFileSync(path.join(d, 'py/e.yaml'), 'utf8'));
-  const a = fs.readFileSync(path.join(d, 'js/view.html'), 'utf8');
-  const b = fs.readFileSync(path.join(d, 'py/view.html'), 'utf8');
-  assert.equal(a, b);
 });

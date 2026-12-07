@@ -6,7 +6,7 @@ import { LABEL, REL_TYPE, STATEMENT_GROUP, buildRows, curie, dedupe, isRef, lite
 import { readYamlDocs } from '../../src/tools/yaml.js';
 import { statementsIn } from '../../src/tools/load.js';
 
-// Port of skills/neo4j-export/scripts/test_mapping.py.
+// Ported from the Python mapping tests.
 const FIXTURES = path.resolve(import.meta.dirname, '../fixtures/neo4j'); // three vocabularies' generated Statements (vann, dcam, bcp14)
 const SG = 'context.chthonios.org/v1';
 const NOW = '2026-12-04T00:00:00Z';
@@ -188,7 +188,7 @@ test('real files parse', () => {
   assert.deepEqual(rows.skipped, []);
 });
 
-test('numbers: integer-valued floats have no .0 (documented deviation from load.py); null is None', () => {
+test('numbers: integer-valued floats have no .0 (documented deviation from the Python loader); null is None', () => {
   assert.equal(literalText(1.0), '1');
   assert.equal(literalText(2.5), '2.5');
   assert.equal(literalText(null), 'None');

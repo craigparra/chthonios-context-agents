@@ -13,12 +13,11 @@ Render a set of `context.chthonios.org/v1` Statements as **one static HTML file*
 
 ## Requirements
 
-- Run from your own workspace. `$SKILL` is this skill's directory, where it's installed.
-- A Python 3 with `pyyaml` (`python3 -m venv .venv && .venv/bin/pip install pyyaml`).
+- Run from your own workspace.
 - The service, for API inputs and the page's "On the server" links. Default `http://localhost:8080/iac`.
 
 ```sh
-view() { .venv/bin/python -I "$SKILL/scripts/render.py" "$@"; }
+view() { {{CLI}} render "$@"; }
 ```
 
 ## Inputs
@@ -34,7 +33,7 @@ Any mix of the following, de-duplicated by Statement namespace and name:
 
 Quote URLs. Spaces in `w=` are fine: the script encodes them.
 
-With the `chthonios` MCP server: `save_statements` runs a Statement query (all pages) and writes a `ResourceList` JSON file; render that file with `render.py <file>`. This works against servers that need auth headers, which the script's own URL fetching can't send.
+With the `chthonios-context` MCP server: `save_statements` runs a Statement query (all pages) and writes a `ResourceList` JSON file; render that file with `view <file>`. This works against servers that need auth headers, which the script's own URL fetching can't send.
 
 ## Making a view
 
@@ -77,7 +76,7 @@ view "$BASE/kinds/Statement?apiVersion=context.chthonios.org/v1&w=predicate = rd
 | `dcterms:references` | Every named graph (`spec.context` reference) in the set |
 | `dcterms:description` | If given |
 
-These are metadata the process creates, like a corpus's document and graph resources, so they carry no evidence or status. `check.py` from corpus-to-statements reports only those convention errors on them. Their schemas and references pass.
+These are metadata the process creates, like a corpus's document and graph resources, so they carry no evidence or status. `check` from corpus-to-statements reports only those convention errors on them. Their schemas and references pass.
 
 ## Publishing
 
@@ -112,6 +111,6 @@ Tested from 250 Statements up to the whole context base (9,084 Statements, 1,073
 
 ## Changing the page
 
-The page is `assets/template.html`. `render.py` replaces `__VIEW_TITLE__`, `/*__VENDOR__*/` and `/*__DATA__*/null`. The data is `{view: {ref, title, created, description, sources, documentPath, base, self}, statements: [{n, ns, s, p, o, c?, a?}], glossary?: {<id>: {label, desc}}}`, where `a` keeps only `context.chthonios.org/*` and `rdf.chthonios.org/*` annotations. Vendored library versions are in `assets/vendor/VERSIONS.md`.
+The page is a template, `assets/graph-view/template.html` in the `@chthonios/context-agents` package (not in the installed skill folder). `view` replaces `__VIEW_TITLE__`, `/*__VENDOR__*/` and `/*__DATA__*/null`. The data is `{view: {ref, title, created, description, sources, documentPath, base, self}, statements: [{n, ns, s, p, o, c?, a?}], glossary?: {<id>: {label, desc}}}`, where `a` keeps only `context.chthonios.org/*` and `rdf.chthonios.org/*` annotations. Vendored library versions are in `assets/graph-view/vendor/VERSIONS.md` in the package.
 
 After a change, regenerate a small view and a large one, open both, and check the console for errors. Check the inspector, search, the neighbours focus with literals as nodes, and the dark theme.
