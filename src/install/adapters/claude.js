@@ -72,6 +72,12 @@ function globalActions(env, server, entry) {
     entry: newEntry,
     target: `claude mcp ${KEY}`,
     exists: () => cliHas(env),
+    // An entry exactly like ours (the command we print when the CLI is missing, run by hand) is not a
+    // conflict: it is taken as ours and recorded, so uninstall removes it.
+    same: () => {
+      const out = cliGet(env);
+      return out !== null && !!server && sameServer(parseGet(out), server);
+    },
     async do() {
       const out = cliGet(env);
       const current = out === null ? null : (parseGet(out) ?? entry?.server ?? null);

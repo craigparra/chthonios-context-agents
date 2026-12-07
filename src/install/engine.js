@@ -24,7 +24,8 @@ import { PACKAGE } from '../version.js';
 //                                       // A do() that fails must undo its own partial work first.
 //     entry?: Entry,                    // what the manifest records once this action has succeeded (installs only)
 //     target?: string,                  // how a conflict on this action is named (default: the entry's path or file#key)
-//     exists?(): boolean }              // whether our item is already there (used by conflicts())
+//     exists?(): boolean,               // whether our item is already there (used by conflicts())
+//     same?(): boolean }                // whether what is there is exactly what this action writes: then it is no conflict
 //
 // Entries (see manifest.js) may carry created: { dirs?: string[], file?: boolean, objects?: string[][], keys?: string[] }:
 // the folders the install made, whether it made the config file, the parent JSON objects it made, and other top-level
@@ -463,10 +464,10 @@ export async function apply(actions) {
   return { warnings };
 }
 
-// Items the plan would write that already exist but a manifest of the same scope doesn't list.
+// Items the plan would write that already exist, differ from what it writes, and a manifest of the same scope doesn't list.
 export function conflicts(actions, manifest) {
   return actions
-    .filter((a) => a.entry && a.exists?.())
+    .filter((a) => a.entry && a.exists?.() && !a.same?.())
     .filter((a) => !(manifest && manifest.scope === a.scope && (manifest.entries ?? []).some((e) => entryKey(e) === entryKey(a.entry))))
     .map((a) => a.target ?? entryLabel(a.entry));
 }

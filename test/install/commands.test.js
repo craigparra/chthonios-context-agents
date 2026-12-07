@@ -407,3 +407,44 @@ test('update moves the OpenCode entry when a preferred config file appears, and 
   assert.equal(fs.readFileSync(json, 'utf8'), original);
   assert.equal(fs.readFileSync(jsonc, 'utf8'), '{\n  // mine\n}\n');
 });
+
+test('a claude mcp add run by hand, exactly as printed, is taken as ours by the next update and removed by uninstall', async () => {
+  const ctx = setup();
+  const [claudeBin, ...others] = ctx.bins;
+  const noClaude = { ...ctx, bins: others };
+  const r = await run(noClaude, runInstall, ['--harness', 'claude', '--scope', 'global', '--yes']);
+  assert.equal(r.code, 0, r.err);
+  const printed = r.out.match(/>>> claude CLI not found; run this yourself: (claude .*)\n/)[1];
+  assert.equal(readJson(path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json')).entries.some((e) => e.harness === 'claude'), false);
+  // The user runs the printed command (the fake claude keeps the registration in its state file).
+  const { execFileSync } = await import('node:child_process');
+  await withPath([claudeBin], async () => execFileSync('claude', printed.split(' ').slice(1)));
+  const up = await run(ctx, runUpdate, ['--scope', 'global', '--yes']);
+  assert.equal(up.code, 0, up.err);
+  assert.doesNotMatch(up.err, /already exist/);
+  const entry = readJson(path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json')).entries.find((e) => e.harness === 'claude');
+  assert.deepEqual(entry, { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY, server: { command: 'npx', args: ['-y', `${PACKAGE}@${VERSION}`, 'mcp'] } });
+  const un = await run(ctx, runUninstall, ['--scope', 'global', '--yes']);
+  assert.equal(un.code, 0, un.err);
+  const log = fs.readFileSync(path.join(claudeBin, 'claude.log'), 'utf8');
+  assert.match(log, /mcp remove --scope user chthonios-context/);
+  assert.equal(fs.existsSync(path.join(claudeBin, 'claude.state')), false);
+});
+
+test('a hand-registered claude entry that differs from ours is still a conflict', async () => {
+  const ctx = setup();
+  const { execFileSync } = await import('node:child_process');
+  await withPath(ctx.bins, async () => execFileSync('claude', ['mcp', 'add', '--scope', 'user', KEY, '--', 'npx', '-y', `${PACKAGE}@0.0.1`, 'mcp']));
+  const r = await run(ctx, runInstall, ['--harness', 'claude', '--scope', 'global', '--yes']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /claude mcp chthonios-context/);
+});
+
+test('a second global claude install is up to date', async () => {
+  const ctx = setup();
+  const argv = ['--harness', 'claude', '--scope', 'global', '--yes'];
+  assert.equal((await run(ctx, runInstall, argv)).code, 0);
+  const r = await run(ctx, runInstall, argv);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /up to date/);
+});
