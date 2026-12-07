@@ -271,7 +271,7 @@ async function main(argv, io, { env, driverFactory }) {
   if (parsed.help) { io.out(HELP); return 0; }
   const { values: v, inputs } = parsed;
   const started = process.hrtime.bigint();
-  const target = openTarget({ base: v.base, profile: v.profile, env });
+  const target = openTarget({ base: v.base, profile: v.profile, env, warn: io.err });
   if (v.all) inputs.push(`${target.profile.baseUrl.replace(/\/+$/, '')}/kinds/Statement?apiVersion=${STATEMENT_GROUP}`);
   const statements = dedupe(await loadInputs(inputs, { client: target.client }));
   const namespaces = namespacesOf(statements);

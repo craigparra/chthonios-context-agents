@@ -191,7 +191,7 @@ function parse(argv) {
 }
 
 async function render(v, inputs, io, env) {
-  const target = openTarget({ base: v.base, profile: v.profile, env });
+  const target = openTarget({ base: v.base, profile: v.profile, env, warn: io.err });
   const base = target.profile.baseUrl;
   const sources = [];
   const rows = [];

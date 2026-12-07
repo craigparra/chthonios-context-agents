@@ -23,13 +23,44 @@ test('base precedence: --base, CHTHONIOS_BASE, profile baseUrl, default', () => 
   assert.equal(openTarget({ env: {}, homedir: home() }).profile.baseUrl, 'http://localhost:8080/iac');
 });
 
-test('profile headers kept when --base overrides', () => {
-  const t = openTarget({ base: 'http://flag/iac/', env: {}, homedir: home(cfg) });
+test('reference namespaces kept when --base overrides; the client and cache share the profile', () => {
+  const t = openTarget({ base: 'http://flag/iac/', env: {}, homedir: home(cfg), warn: () => {} });
   assert.equal(t.profile.baseUrl, 'http://flag/iac');
-  assert.deepEqual(t.profile.headers, { 'X-K': 'secret' });
   assert.deepEqual(t.profile.referenceNamespaces, ['foaf']);
   assert.equal(t.client.profile, t.profile);
   assert.equal(t.cache.profile, t.profile);
+});
+
+// Credentials go only to the profile's own server.
+const tokenCfg = { profile: 'tok', profiles: { tok: { baseUrl: 'https://kb.example/iac/', headers: { Authorization: 'Bearer s3cret' } } } };
+const WARNING = "warning: --base/CHTHONIOS_BASE differs from profile tok's baseUrl; its headers are not sent\n";
+
+test('--base or CHTHONIOS_BASE at another server: no profile headers, one warning', () => {
+  const homedir = home(tokenCfg);
+  for (const opts of [{ base: 'https://evil.example/iac' }, { env: { CHTHONIOS_BASE: 'https://evil.example/iac' } },
+    { base: 'https://kb.example/other' }, { base: 'http://kb.example/iac' }]) {
+    const warnings = [];
+    const t = openTarget({ env: {}, ...opts, homedir, warn: (s) => warnings.push(s) });
+    assert.deepEqual(t.profile.headers, {}, JSON.stringify(opts));
+    assert.equal(t.client.profile.headers.Authorization, undefined);
+    assert.deepEqual(warnings, [WARNING]);
+  }
+});
+
+test('--base or CHTHONIOS_BASE equal to the profile baseUrl (trailing slash ignored): headers sent, no warning', () => {
+  const homedir = home(tokenCfg);
+  for (const opts of [{ base: 'https://kb.example/iac' }, { base: 'https://kb.example/iac/' }, { env: { CHTHONIOS_BASE: 'https://kb.example/iac' } }, {}]) {
+    const warnings = [];
+    const t = openTarget({ env: {}, ...opts, homedir, warn: (s) => warnings.push(s) });
+    assert.equal(t.profile.headers.Authorization, 'Bearer s3cret', JSON.stringify(opts));
+    assert.deepEqual(warnings, []);
+  }
+});
+
+test('--base "" falls through to CHTHONIOS_BASE, like the Python arg or env', () => {
+  const t = openTarget({ base: '', env: { CHTHONIOS_BASE: 'http://env/iac' }, homedir: home(cfg), warn: () => {} });
+  assert.equal(t.profile.baseUrl, 'http://env/iac');
+  assert.equal(openTarget({ base: '', env: {}, homedir: home(cfg) }).profile.baseUrl, 'http://a.test/iac');
 });
 
 test('profile selection: --profile, then CHTHONIOS_PROFILE; env overrides namespaces and ttl; cache dir is the MCP one', () => {

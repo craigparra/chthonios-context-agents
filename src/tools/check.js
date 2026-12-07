@@ -335,7 +335,7 @@ const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
 const countsRepr = (m) => (m.size ? pyRepr(m) : '-');
 
 async function check(values, files, io) {
-  const { cache, client, profile } = openTarget({ base: values.base, profile: values.profile });
+  const { cache, client, profile } = openTarget({ base: values.base, profile: values.profile, warn: io.err });
   let cat;
   let schemaSet;
   if (values.offline) {

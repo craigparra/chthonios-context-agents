@@ -158,7 +158,7 @@ export async function runTerms(argv, io) {
     return 2;
   }
   try {
-    const { cache } = openTarget({ base: values.base, profile: values.profile });
+    const { cache } = openTarget({ base: values.base, profile: values.profile, warn: io.err });
     if (values.refresh) await cache.refresh();
     await COMMANDS[cmd](cache, values, pos, io);
     return 0;
