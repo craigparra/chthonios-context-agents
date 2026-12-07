@@ -39,10 +39,15 @@ function readJson(file) {
   }
 }
 
+// The profile config file: --config, then $CHTHONIOS_MCP_CONFIG, then configPath, then
+// ~/.config/chthonios-mcp/config.json. `explicit` is the first two, which must exist. The installer uses it too.
+export function configFile({ configPath, env = process.env, argv = [], homedir = os.homedir() } = {}) {
+  const explicit = argValue(argv, '--config') ?? env.CHTHONIOS_MCP_CONFIG;
+  return { file: explicit ?? configPath ?? path.join(homedir, '.config', 'chthonios-mcp', 'config.json'), explicit };
+}
+
 export function loadConfig({ configPath, env = process.env, argv = process.argv.slice(2), homedir = os.homedir() } = {}) {
-  const argConfig = argValue(argv, '--config');
-  const explicit = argConfig ?? env.CHTHONIOS_MCP_CONFIG;
-  const file = explicit ?? configPath ?? path.join(homedir, '.config', 'chthonios-mcp', 'config.json');
+  const { file, explicit } = configFile({ configPath, env, argv, homedir });
   const raw = readJson(file);
   if (raw === undefined && explicit) throw new Error(`config file not found: ${explicit}`);
   const data = raw ?? {};

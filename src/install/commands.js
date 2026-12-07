@@ -339,7 +339,7 @@ export function runInstall(argv, deps = {}) {
     const code = await carryOut(ctx, { verb: 'install', scope, harnesses, profile, prior, plan, f, prompting });
     if (code !== null) return code;
     // 8-9.
-    await ensureProfileConfig({ env: ctx.env, interactive: prompting, prompts: ctx.prompts, out: ctx.out });
+    await ensureProfileConfig({ env: ctx.env, processEnv: ctx.processEnv, interactive: prompting, prompts: ctx.prompts, out: ctx.out });
     warnOtherScope(ctx, scope);
     return 0;
   });

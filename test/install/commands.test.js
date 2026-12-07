@@ -448,3 +448,23 @@ test('a second global claude install is up to date', async () => {
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /up to date/);
 });
+
+test('the profile config path honours CHTHONIOS_MCP_CONFIG, as the MCP server does', async () => {
+  const ctx = setup();
+  const custom = path.join(ctx.root, 'elsewhere', 'mcp.json');
+  const r = await run(ctx, runInstall, ALL, { processEnv: { CHTHONIOS_MCP_CONFIG: custom } });
+  assert.equal(r.code, 0, r.err);
+  assert.ok(r.out.includes(`no MCP profile config at ${custom}`), r.out);
+  fs.mkdirSync(path.dirname(custom), { recursive: true });
+  fs.writeFileSync(custom, '{}\n');
+  const ctx2 = setup();
+  const r2 = await run(ctx2, runInstall, ALL, { processEnv: { CHTHONIOS_MCP_CONFIG: custom } });
+  assert.doesNotMatch(r2.out, /no MCP profile config/);
+  const prompts = { ask: async () => ({ scope: 'project', harnesses: ['codex'] }), confirm: async () => true, text: async ({ defaultValue }) => defaultValue };
+  const ctx3 = setup();
+  const custom3 = path.join(ctx3.root, 'cfg', 'c.json');
+  const r3 = await run(ctx3, runInstall, [], { interactive: true, prompts, processEnv: { CHTHONIOS_MCP_CONFIG: custom3 } });
+  assert.equal(r3.code, 0, r3.err);
+  assert.equal(readJson(custom3).profile, 'local');
+  assert.equal(fs.existsSync(path.join(ctx3.home, '.config/chthonios-mcp/config.json')), false);
+});
