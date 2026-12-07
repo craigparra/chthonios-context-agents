@@ -1,5 +1,4 @@
 import os from 'node:os';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, getProfile } from '../mcp/config.js';
 import { Client } from '../mcp/client.js';
@@ -21,7 +20,7 @@ export function openTarget({ base, profile: profileName, env = process.env, conf
   if (ns) profile.referenceNamespaces = ns.split(',').map((s) => s.trim()).filter(Boolean);
   const client = new Client(profile, { timeoutMs: config.timeoutMs, applyBatch: config.applyBatch });
   const cache = new CatalogueCache(client, profile, {
-    cacheDir: path.join(env.XDG_CACHE_HOME || path.join(homedir, '.cache'), 'chthonios-context-agents'),
+    cacheDir: config.cacheDir,
     cacheTtlHours: ttl ? Number(ttl) : config.cacheTtlHours,
   });
   return { profile, client, cache };

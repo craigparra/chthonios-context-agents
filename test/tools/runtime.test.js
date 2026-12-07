@@ -32,7 +32,7 @@ test('profile headers kept when --base overrides', () => {
   assert.equal(t.cache.profile, t.profile);
 });
 
-test('profile selection: --profile, then CHTHONIOS_PROFILE; env overrides namespaces and ttl; cache dir under XDG', () => {
+test('profile selection: --profile, then CHTHONIOS_PROFILE; env overrides namespaces and ttl; cache dir is the MCP one', () => {
   const two = { profile: 'a', profiles: { ...cfg.profiles, b: { baseUrl: 'http://b.test/iac' } }, cacheTtlHours: 5 };
   const homedir = home(two);
   assert.equal(openTarget({ profile: 'b', env: { CHTHONIOS_PROFILE: 'a' }, homedir }).profile.name, 'b');
@@ -41,7 +41,9 @@ test('profile selection: --profile, then CHTHONIOS_PROFILE; env overrides namesp
   assert.deepEqual(t.profile.referenceNamespaces, ['x', 'y']);
   assert.equal(t.cache.ttlMs, 2 * 3600 * 1000);
   assert.equal(openTarget({ env: {}, homedir }).cache.ttlMs, 5 * 3600 * 1000);
-  assert.equal(openTarget({ env: { XDG_CACHE_HOME: '/x/c' }, homedir }).cache.cacheDir, '/x/c/chthonios-context-agents');
+  const h2 = home();
+  assert.equal(openTarget({ env: {}, homedir: h2 }).cache.cacheDir, path.join(h2, '.cache', 'chthonios-mcp'));
+  assert.equal(openTarget({ env: {}, homedir: home({ ...cfg, cacheDir: '/custom/dir' }) }).cache.cacheDir, '/custom/dir');
 });
 
 test('parseToolArgs adds --base, --profile and --refresh', () => {
