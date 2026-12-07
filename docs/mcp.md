@@ -1,28 +1,16 @@
-# chthonios-mcp
+# chthonios-context MCP server
 
-An MCP server (stdio, plain JavaScript) that lets an agent work with a chthonios knowledge-graph service: find vocabulary terms, query and describe Statements, and apply, set status on, delete and upload. It is one of three parts of the working set: the skills (`corpus-to-statements`, `graph-view`) say how to work, this server gives the agent the tools, and the service holds the data. It adds no write guard of its own; the server's RBAC decides what's allowed.
-
-## Install
-
-```sh
-cd mcp && npm install
-```
-
-Node 20 or later.
+An MCP server (stdio) that lets an agent work with a chthonios knowledge-graph service: find vocabulary terms, query and describe Statements, and apply, set status on, delete and upload. It is one of three parts of the working set: the skills (`chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`) say how to work, this server gives the agent the tools, and the service holds the data. It adds no write guard of its own; the server's RBAC decides what's allowed.
 
 ## Register
 
-In this repo the checked-in `.mcp.json` already does it:
+`npx @chthonios/context-agents install` registers it for you (see the README). By hand, register the command `npx -y @chthonios/context-agents@<version> mcp` under the server key `chthonios-context`. In a project's `.mcp.json`:
 
 ```json
-{"mcpServers": {"chthonios": {"command": "node", "args": ["mcp/bin/chthonios-mcp.js"]}}}
+{"mcpServers": {"chthonios-context": {"command": "npx", "args": ["-y", "@chthonios/context-agents@0.1.0", "mcp"]}}}
 ```
 
-In another repo, add the same entry to its `.mcp.json` with an absolute path:
-
-```json
-{"mcpServers": {"chthonios": {"command": "node", "args": ["/path/to/chthonios-context-agents/mcp/bin/chthonios-mcp.js"]}}}
-```
+Add `"--profile", "<name>"` to `args` to pin a profile. Node 20 or later. In this repository, the checked-in `.mcp.json` runs `node bin/cli.js mcp`.
 
 ## Config
 
@@ -66,7 +54,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `get_resource` | One resource of any kind, by `apiVersion`, `kind`, `namespace`, `name` |
 | `list_resources` | Resources of a kind in a namespace, with `w=` filters; `limit` at most 200 |
 | `get_document` | A served document, `/documents/<ns>/<file>`, as text |
-| `save_statements` | Runs a Statement query, all pages, and writes a `ResourceList` JSON file (for `render.py`) |
+| `save_statements` | Runs a Statement query, all pages, and writes a `ResourceList` JSON file (for `render`) |
 | `apply` | Applies YAML text or files in batches, re-applies what's missing, reports RBAC denials with the server's message |
 | `set_status` | Writes or replaces a Statement's `-status` Statement |
 | `delete` | Deletes a resource; for a context Statement it also deletes `<name>-status` by default |
@@ -81,10 +69,12 @@ There is also a `query-guide` prompt and the resource `chthonios://context/index
 
 One directory per server under `cacheDir` (default `~/.cache/chthonios-mcp/<host>_<port><path>_<hash>/`, where `<hash>` is 8 hex characters of the profile's sorted reference namespaces, so profiles on one server with different `referenceNamespaces` don't share a catalogue). It holds `catalogue.json` (every reference-namespace term: reference, CURIE, types, label, comment, domain, range, super-terms; with `builtAt` and `baseUrl`) and the kind schemas fetched on demand. It builds on first use (about 9,100 Statements) and is rebuilt in the background when older than `cacheTtlHours` (default 168). Call `refresh_cache` after loading new vocabularies. Writes are atomic; a corrupt file is rebuilt.
 
+The commands `terms`, `check`, `render` and `neo4j` use the same `cacheDir`, so the tools and the server share one catalogue per server.
+
 ## Testing
 
 ```sh
-cd mcp && npm test
+npm test
 ```
 
 `node --test` against an in-process fake server; no running service needed.

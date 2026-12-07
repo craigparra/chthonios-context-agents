@@ -4,11 +4,20 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 ## Working rules
 
-- **The service is the only source of vocabulary.** No script reads the pack's files. Terms, kinds and schemas come from the service's API, directly or through the MCP server, and are cached per server (`$XDG_CACHE_HOME/chthonios-context-agents/`).
+- **The service is the only source of vocabulary.** No script reads the pack's files. Terms, kinds and schemas come from the service's API, directly or through the MCP server, and are cached per server in one directory shared by the tools and the MCP server (the MCP config's `cacheDir`, default `~/.cache/chthonios-mcp`).
 - **The server:** `--base`, then the environment variable `CHTHONIOS_BASE`, then `http://localhost:8080/iac`. The MCP server reads its profiles (servers, auth headers) from `~/.config/chthonios-mcp/config.json` (`docs/mcp.md`).
 - **Run from anywhere.** A corpus run happens in its own workspace holding only the corpus; the skills are installed, not run from this repository.
 - **Eval only through chthonios.** Evidence is scored by the site's eval service, which agents never call directly: the Statement verbs `similar` and `rescore` (`POST <base>/namespaces/<ns>/Statement/<name>/similar?apiVersion=context.chthonios.org/v1`), or the MCP tools `similar_evidence` and `rescore`.
 - **Always give `apiVersion`**: kind names collide across groups (`Statement`, `Resource`, `Class`).
+
+## Layout
+
+- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `terms`, `check`, `render`, `neo4j`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
+- `src/mcp/`: the MCP server. `src/tools/`: the commands the skills call (`terms`, `check`, `render`, `neo4j`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
+- `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time. `assets/graph-view/`: the page template.
+- `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
+
+macOS and Linux only (Windows users: WSL); no Windows code paths. A project install is committed whole: nothing goes into `.gitignore`.
 
 ## Skills
 
