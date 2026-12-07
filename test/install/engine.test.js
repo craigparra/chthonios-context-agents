@@ -493,3 +493,17 @@ test('editJsonc removal keeps a comment before the only property', () => {
   assert.deepEqual(jsoncParse(fs.readFileSync(file, 'utf8')), { a: {} });
   assert.match(fs.readFileSync(file, 'utf8'), /\/\/ c\n/);
 });
+
+test('editJsonc: removing the only property of an object with a trailing comma stays valid', () => {
+  const { root } = makeEnv();
+  const file = path.join(root, 'tc.json');
+  fs.writeFileSync(file, '{"mcpServers":{"chthonios-context":1,}}');
+  const r = editJsonc(file, ['mcpServers', KEY], undefined);
+  assert.equal(r.after, '{"mcpServers":{}}');
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"mcpServers":{}}');
+  const withComment = path.join(root, 'tc2.jsonc');
+  fs.writeFileSync(withComment, '{"mcpServers":{ /* keep */ "chthonios-context":1,}}');
+  const r2 = editJsonc(withComment, ['mcpServers', KEY], undefined);
+  assert.ok(r2.after.includes('/* keep */'));
+  assert.deepEqual(jsoncParse(r2.after), { mcpServers: {} });
+});

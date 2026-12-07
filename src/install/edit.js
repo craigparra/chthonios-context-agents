@@ -48,12 +48,30 @@ export function editJsonc(file, jsonPath, value) {
       after = applyEdits(after, format(after, { offset: start, length: end - start }, formatting(text)));
     }
   }
+  if (value === undefined && edit) after = dropStrayComma(after);
+  const problems = [];
+  parse(after, problems, { allowTrailingComma: true, disallowComments: false });
+  if (problems.length) throw new Error(`${file}: the edit would make it invalid JSON, left unchanged`);
   if (before === null) after += '\n';
   if (after !== before) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, after);
   }
   return { before, after, createdObjects };
+}
+
+// Removing the only property of an object that had a trailing comma leaves `{,}`: drop a comma
+// that directly follows an opening brace or bracket (comments and whitespace between are kept).
+function dropStrayComma(text) {
+  const scanner = createScanner(text, false);
+  let prev = null;
+  for (let t = scanner.scan(); t !== 17; t = scanner.scan()) { // 17: EOF
+    if (t === 5 && (prev === 1 || prev === 3)) { // 5: comma, 1: {, 3: [
+      return text.slice(0, scanner.getTokenOffset()) + text.slice(scanner.getTokenOffset() + 1);
+    }
+    if (t !== 12 && t !== 13 && t !== 14 && t !== 15) prev = t; // skip trivia
+  }
+  return text;
 }
 
 const hasComments = (text) => stripComments(text) !== text;
