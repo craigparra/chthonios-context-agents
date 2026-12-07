@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from './fake-server.js';
-import { createServer } from '../src/server.js';
+import { createServer } from '../../src/mcp/server.js';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');

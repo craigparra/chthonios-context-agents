@@ -1,8 +1,1 @@
-{
-  "mcpServers": {
-    "chthonios": {
-      "command": "node",
-      "args": ["mcp/bin/chthonios-mcp.js"]
-    }
-  }
-}
+{"mcpServers":{"chthonios-context":{"command":"node","args":["bin/cli.js","mcp"]}}}

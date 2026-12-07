@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isRef, refToKey, keyToRef, refCurie, parseCurie, literalKey, indexValue, compactTerm } from '../src/refs.js';
+import { isRef, refToKey, keyToRef, refCurie, parseCurie, literalKey, indexValue, compactTerm } from '../../src/mcp/refs.js';
 
 const ref = { namespace: 'org', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: 'headOf' };
 const key = 'owl.chthonios.org/v1/org/ObjectProperty/headOf';

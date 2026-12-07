@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { startFake } from './fake-server.js';
 
-const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'chthonios-mcp.js');
+const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 
 function tmpConfig(t, config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chth-bin-'));
@@ -24,7 +24,7 @@ test('bin starts and answers tools/list over stdio', async (t) => {
   t.after(() => fake.close());
   const file = tmpConfig(t, { profiles: { local: { baseUrl: fake.baseUrl, headers: {} } } });
   const transport = new StdioClientTransport({
-    command: process.execPath, args: [BIN],
+    command: process.execPath, args: [BIN, 'mcp'],
     env: { ...process.env, CHTHONIOS_MCP_CONFIG: file }, stderr: 'pipe',
   });
   const client = new Client({ name: 'test', version: '0' });
@@ -40,7 +40,7 @@ test('bin exits 1 naming an unset variable, without printing header values', asy
   const file = tmpConfig(t, { profiles: { p: { baseUrl: 'http://localhost:1/iac', headers: { Authorization: 'Bearer ${CHTH_TEST_UNSET_TOKEN}' } } } });
   const env = { ...process.env, CHTHONIOS_MCP_CONFIG: file };
   delete env.CHTH_TEST_UNSET_TOKEN;
-  const child = spawn(process.execPath, [BIN], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [BIN, 'mcp'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   let err = '';
   child.stderr.on('data', (d) => { err += d; });
   const code = await new Promise((resolve) => child.on('close', resolve));
@@ -49,7 +49,7 @@ test('bin exits 1 naming an unset variable, without printing header values', asy
 });
 
 test('bin exits 1 on a missing explicit config file', async () => {
-  const child = spawn(process.execPath, [BIN, '--config', '/nonexistent/chth.json'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [BIN, 'mcp', '--config', '/nonexistent/chth.json'], { stdio: ['pipe', 'pipe', 'pipe'] });
   let err = '';
   child.stderr.on('data', (d) => { err += d; });
   const code = await new Promise((resolve) => child.on('close', resolve));
@@ -62,7 +62,7 @@ test('a set header variable never appears in tool results or stderr', async (t) 
   t.after(() => fake.close());
   const file = tmpConfig(t, { profiles: { p: { baseUrl: fake.baseUrl, headers: { Authorization: 'Bearer ${CHTHONIOS_TOKEN}' } } } });
   const transport = new StdioClientTransport({
-    command: process.execPath, args: [BIN],
+    command: process.execPath, args: [BIN, 'mcp'],
     env: { ...process.env, CHTHONIOS_MCP_CONFIG: file, CHTHONIOS_TOKEN: 's3cr3t-value' }, stderr: 'pipe',
   });
   let err = '';

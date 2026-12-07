@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+import { VERSION } from '../src/version.js';
+
+const COMMANDS = ['mcp', 'terms', 'check', 'render', 'neo4j', 'install', 'update', 'uninstall', 'status'];
+
+const USAGE = `usage: chthonios-context-agents [command] [options]
+
+commands: ${COMMANDS.join(', ')}
+With no command, runs install.
+`;
+
+const [first, ...rest] = process.argv.slice(2);
+
+if (first === '--version') {
+  process.stdout.write(`${VERSION}\n`);
+  process.exit(0);
+}
+if (first === '--help') {
+  process.stdout.write(USAGE);
+  process.exit(0);
+}
+
+let name = first;
+let args = rest;
+if (first === undefined || first.startsWith('-')) {
+  name = 'install';
+  args = process.argv.slice(2);
+}
+
+if (!COMMANDS.includes(name)) {
+  process.stderr.write(`unknown command: ${name}\n${USAGE}`);
+  process.exit(2);
+}
+
+let mod;
+try {
+  mod = await import(`../src/commands/${name}.js`);
+} catch (e) {
+  if (e.code === 'ERR_MODULE_NOT_FOUND' && e.message.includes(`commands/${name}.js`)) {
+    process.stderr.write(`unknown command: ${name} (not implemented yet)\n`);
+    process.exit(2);
+  }
+  throw e;
+}
+process.exit(await mod.run(args));

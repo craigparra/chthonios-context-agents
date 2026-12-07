@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Client, ChthoniosError } from '../src/client.js';
+import { Client, ChthoniosError } from '../../src/mcp/client.js';
 import { startFake } from './fake-server.js';
 
 const ref = (ns, kind, name) => ({ namespace: ns, apiVersion: 'owl.chthonios.org/v1', kind, name });

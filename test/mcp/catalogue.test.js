@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildCatalogue, category, searchTerms, getTerm, subTerms } from '../src/catalogue.js';
+import { buildCatalogue, category, searchTerms, getTerm, subTerms } from '../../src/mcp/catalogue.js';
 
 const statements = JSON.parse(fs.readFileSync(new URL('./fixtures/statements.json', import.meta.url), 'utf8'));
 const ctxRes = JSON.parse(fs.readFileSync(new URL('./fixtures/context-status.json', import.meta.url), 'utf8'));

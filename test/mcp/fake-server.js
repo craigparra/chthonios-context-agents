@@ -14,7 +14,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import YAML from 'yaml';
-import { indexValue, isRef } from '../src/refs.js';
+import { indexValue, isRef } from '../../src/mcp/refs.js';
 
 const lc = (s) => String(s ?? '').toLowerCase();
 const skey = (ns, api, kind, name) => [lc(ns), lc(api), lc(kind), lc(name)].join('|');

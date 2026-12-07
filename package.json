@@ -1,16 +1,27 @@
 {
-  "name": "chthonios-mcp",
+  "name": "@chthonios/context-agents",
   "version": "0.1.0",
   "description": "MCP server for talking to a chthonios knowledge-graph service",
   "type": "module",
   "bin": {
-    "chthonios-mcp": "bin/chthonios-mcp.js"
+    "chthonios-context-agents": "bin/cli.js",
+    "chth-ctx": "bin/cli.js"
   },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "assets",
+    "README.md"
+  ],
   "scripts": {
     "test": "node --test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startFake } from './fake-server.js';
-import { Client } from '../src/client.js';
-import { CatalogueCache } from '../src/cache.js';
+import { Client } from '../../src/mcp/client.js';
+import { CatalogueCache } from '../../src/mcp/cache.js';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 const statements = read('statements.json');

@@ -1,3 +1,4 @@
+import { VERSION } from '../version.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { getProfile } from './config.js';
 import { Client } from './client.js';
@@ -9,7 +10,7 @@ import * as statements from './tools/statements.js';
 import * as resources from './tools/resources.js';
 import * as write from './tools/write.js';
 
-export const VERSION = '0.1.0';
+export { VERSION };
 const CONTEXT_INDEX_URI = 'chthonios://context/index.md';
 
 // ctxFor(profileName?) -> {profile, client, cache, resolver}, built once per profile.
@@ -31,7 +32,7 @@ export function makeCtxFor(config) {
 export const TOOL_GROUPS = [terms, statements, resources, write];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
-  const server = new McpServer({ name: 'chthonios-mcp', version: VERSION });
+  const server = new McpServer({ name: 'chthonios-context', version: VERSION });
   for (const group of TOOL_GROUPS) group.register(server, ctxFor);
   registerPrompts(server);
   server.registerResource('context-index', CONTEXT_INDEX_URI, {

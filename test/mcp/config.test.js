@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, getProfile, redact } from '../src/config.js';
+import { loadConfig, getProfile, redact } from '../../src/mcp/config.js';
 
 function tmpFile(obj, name = 'config.json') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-'));

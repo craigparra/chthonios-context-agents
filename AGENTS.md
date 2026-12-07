@@ -5,7 +5,7 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios` MCP s
 ## Working rules
 
 - **The service is the only source of vocabulary.** No script reads the pack's files. Terms, kinds and schemas come from the service's API, directly or through the MCP server, and are cached per server (`$XDG_CACHE_HOME/chthonios-context-agents/`).
-- **The server:** `--base`, then the environment variable `CHTHONIOS_BASE`, then `http://localhost:8080/iac`. The MCP server reads its profiles (servers, auth headers) from `~/.config/chthonios-mcp/config.json` (`mcp/README.md`).
+- **The server:** `--base`, then the environment variable `CHTHONIOS_BASE`, then `http://localhost:8080/iac`. The MCP server reads its profiles (servers, auth headers) from `~/.config/chthonios-mcp/config.json` (`docs/mcp.md`).
 - **Run from anywhere.** A corpus run happens in its own workspace holding only the corpus; the skills are installed, not run from this repository.
 - **Eval only through chthonios.** Evidence is scored by the site's eval service, which agents never call directly: the Statement verbs `similar` and `rescore` (`POST <base>/namespaces/<ns>/Statement/<name>/similar?apiVersion=context.chthonios.org/v1`), or the MCP tools `similar_evidence` and `rescore`.
 - **Always give `apiVersion`**: kind names collide across groups (`Statement`, `Resource`, `Class`).
@@ -22,14 +22,14 @@ In `skills/` (also `.claude/skills/`, a link, for Claude Code while developing h
 
 ## MCP server
 
-`mcp/` (Node 20: `cd mcp && npm install && npm test`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository.
+`src/mcp/` (Node 20: `npm install && npm test`; entry `bin/cli.js mcp`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository.
 
 ## Tests
 
 Python: `python3 -m venv .venv && .venv/bin/pip install pyyaml jsonschema referencing 'neo4j>=5,<6'`.
 
 ```zsh
-(cd mcp && npm test)
+npm test
 .venv/bin/python -I -m unittest discover -s skills/corpus-to-statements/tests
 .venv/bin/python -I -m unittest discover -s skills/neo4j-export/scripts -p 'test_mapping.py'   # test_load.py needs NEO4J_TEST_URI
 ```
