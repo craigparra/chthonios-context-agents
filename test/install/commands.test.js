@@ -1,0 +1,280 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runInstall, runUpdate, runUninstall, runStatus } from '../../src/install/commands.js';
+import { fakeBin, withPath } from './fake-bin.js';
+import { VERSION, PACKAGE } from '../../src/version.js';
+import { SKILLS, PREFIX } from '../../src/install/skills.js';
+import { TRUST_NOTE } from '../../src/install/adapters/codex.js';
+
+const KEY = 'chthonios-context';
+const MANIFEST = '.chthonios-context.json';
+
+// A temp home, a project holding .git/, and fake claude/codex/opencode on PATH.
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chth-ctx-cmd-'));
+  const home = path.join(root, 'home');
+  const cwd = path.join(root, 'project');
+  fs.mkdirSync(home);
+  fs.mkdirSync(path.join(cwd, '.git'), { recursive: true });
+  const env = { home, cwd, xdgConfig: path.join(home, '.config'), codexHome: path.join(home, '.codex') };
+  const bins = [fakeBin('claude', { stateful: true }), fakeBin('codex'), fakeBin('opencode')];
+  return { root, home, cwd, env, bins: bins.map((b) => b.dir) };
+}
+
+// Runs a command function in-process with captured output, non-interactive unless prompts are given.
+async function run(ctx, fn, argv, deps = {}) {
+  let out = '';
+  let err = '';
+  const code = await withPath(ctx.bins, () => fn(argv, {
+    out: (s) => { out += s; },
+    err: (s) => { err += s; },
+    env: ctx.env,
+    interactive: false,
+    processEnv: {},
+    exec: async () => { throw new Error('exec must not be called'); },
+    ...deps,
+  }));
+  return { code, out, err };
+}
+
+const ALL = ['--harness', 'claude,codex,opencode', '--scope', 'project', '--yes'];
+const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+
+function ourFolders(cwd) {
+  const out = [];
+  for (const d of ['.claude/skills', '.agents/skills', '.opencode/skills']) {
+    const abs = path.join(cwd, d);
+    if (fs.existsSync(abs)) out.push(...fs.readdirSync(abs).filter((n) => n.startsWith(PREFIX)).map((n) => `${d}/${n}`));
+  }
+  return out.sort();
+}
+
+function mtimes(dir) {
+  const out = {};
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.name === '.git') continue;
+      if (e.isDirectory()) walk(p);
+      else out[p] = fs.statSync(p).mtimeMs;
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+test('install all three in project scope writes the expected files and manifest', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runInstall, ALL);
+  assert.equal(r.code, 0, r.err + r.out);
+  const expected = ['.claude/skills', '.agents/skills'].flatMap((d) => SKILLS.map((s) => `${d}/${PREFIX}${s}`)).sort();
+  assert.deepEqual(ourFolders(ctx.cwd), expected);
+  assert.ok(KEY in readJson(path.join(ctx.cwd, '.mcp.json')).mcpServers);
+  assert.match(fs.readFileSync(path.join(ctx.cwd, '.codex/config.toml'), 'utf8'), /\[mcp_servers\.chthonios-context\]/);
+  assert.ok(KEY in readJson(path.join(ctx.cwd, 'opencode.json')).mcp.servers);
+  const m = readJson(path.join(ctx.cwd, MANIFEST));
+  assert.equal(m.version, VERSION);
+  assert.equal(m.scope, 'project');
+  assert.deepEqual(m.harnesses, ['claude', 'codex', 'opencode']);
+  assert.equal(m.entries.filter((e) => e.type === 'skill-dir').length, 6);
+  assert.deepEqual(m.entries.filter((e) => e.type === 'mcp-entry').map((e) => e.harness).sort(), ['claude', 'codex', 'opencode']);
+  assert.ok(r.out.includes(TRUST_NOTE), 'prints the Codex trust note');
+  assert.match(r.out + r.err, /OpenCode may list each skill twice/);
+  assert.match(r.out, /write \.claude\/skills\/chth-ctx-graph-view/, 'prints every action');
+});
+
+test('second install prints up to date and writes nothing', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const before = mtimes(ctx.cwd);
+  await new Promise((r) => setTimeout(r, 20));
+  const r = await run(ctx, runInstall, ALL);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /up to date/);
+  assert.deepEqual(mtimes(ctx.cwd), before);
+});
+
+test('update rewrites the version', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const mf = path.join(ctx.cwd, MANIFEST);
+  const m = readJson(mf);
+  m.version = '0.0.9';
+  fs.writeFileSync(mf, JSON.stringify(m));
+  const old = `${PACKAGE}@0.0.9`;
+  const mcp = path.join(ctx.cwd, '.mcp.json');
+  fs.writeFileSync(mcp, fs.readFileSync(mcp, 'utf8').replaceAll(`${PACKAGE}@${VERSION}`, old));
+  const r = await run(ctx, runUpdate, ['--yes'], { processEnv: { CHTH_CTX_NO_REEXEC: '1' } });
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.equal(readJson(mf).version, VERSION);
+  assert.deepEqual(readJson(mcp).mcpServers[KEY].args, ['-y', `${PACKAGE}@${VERSION}`, 'mcp']);
+});
+
+test('update without a manifest exits 1', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runUpdate, ['--scope', 'project', '--yes']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /nothing installed in project scope/);
+});
+
+test('uninstall leaves nothing of ours', async () => {
+  const ctx = setup();
+  const files = {
+    '.mcp.json': '{\n  "mcpServers": {\n    "other": { "command": "x" }\n  }\n}\n',
+    '.codex/config.toml': '# mine\n[mcp_servers.other]\ncommand = "x"\n',
+    'opencode.json': '{\n  // keep\n  "theme": "dark"\n}\n',
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(ctx.cwd, rel)), { recursive: true });
+    fs.writeFileSync(path.join(ctx.cwd, rel), text);
+  }
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const r = await run(ctx, runUninstall, ['--scope', 'project', '--yes']);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.deepEqual(ourFolders(ctx.cwd), []);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+  for (const [rel, text] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(ctx.cwd, rel), 'utf8'), text, rel);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, '.claude')), false);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, '.agents')), false);
+  assert.ok(!r.out.includes(TRUST_NOTE), 'the trust note is for installs only');
+});
+
+test('uninstall keeps a modified folder and rewrites the manifest to list it', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const rel = `.claude/skills/${PREFIX}graph-view`;
+  fs.appendFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), '\nmine\n');
+  const r = await run(ctx, runUninstall, ['--scope', 'project', '--yes']);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(ourFolders(ctx.cwd), [rel]);
+  assert.ok(r.out.includes(rel));
+  const m = readJson(path.join(ctx.cwd, MANIFEST));
+  assert.deepEqual(m.entries.map((e) => e.path), [rel]);
+});
+
+test('install with differing manifest version re-execs', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const mf = path.join(ctx.cwd, MANIFEST);
+  const m = readJson(mf);
+  m.version = '0.0.9';
+  fs.writeFileSync(mf, JSON.stringify(m));
+  const calls = [];
+  const r = await run(ctx, runInstall, ALL, {
+    exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return 7; },
+  });
+  assert.equal(r.code, 7);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, 'npx');
+  assert.deepEqual(calls[0].args, ['-y', `${PACKAGE}@0.0.9`, 'install', ...ALL]);
+  assert.equal(calls[0].opts.env.CHTH_CTX_NO_REEXEC, '1');
+});
+
+test('non-interactive without flags exits 2', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runInstall, []);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /--harness and --scope are required when not running interactively/);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+});
+
+test('status reports modified', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  fs.appendFileSync(path.join(ctx.cwd, `.agents/skills/${PREFIX}neo4j-export/SKILL.md`), '\nedit\n');
+  fs.rmSync(path.join(ctx.cwd, `.claude/skills/${PREFIX}graph-view`), { recursive: true });
+  const r = await run(ctx, runStatus, []);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /modified\s+\.agents\/skills\/chth-ctx-neo4j-export/);
+  assert.match(r.out, /missing\s+\.claude\/skills\/chth-ctx-graph-view/);
+  assert.match(r.out, /ok\s+\.claude\/skills\/chth-ctx-corpus-to-statements/);
+  assert.match(r.out, new RegExp(`ok\\s+\\.mcp\\.json#${KEY}`));
+  assert.ok(r.out.includes(VERSION));
+  assert.match(r.out, /OpenCode may list each skill twice/);
+});
+
+test('conflicts abort without --adopt and are adopted with it', async () => {
+  const ctx = setup();
+  const rel = `.claude/skills/${PREFIX}graph-view`;
+  fs.mkdirSync(path.join(ctx.cwd, rel), { recursive: true });
+  fs.writeFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), 'not ours\n');
+  const r = await run(ctx, runInstall, ALL);
+  assert.equal(r.code, 1);
+  assert.ok(r.err.includes(rel));
+  assert.match(r.err, /--adopt/);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+  const r2 = await run(ctx, runInstall, [...ALL, '--adopt']);
+  assert.equal(r2.code, 0, r2.err);
+  assert.notEqual(fs.readFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), 'utf8'), 'not ours\n');
+});
+
+test('dry run prints the plan and writes nothing', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runInstall, [...ALL, '--dry-run']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /add chthonios-context to \.mcp\.json/);
+  assert.deepEqual(ourFolders(ctx.cwd), []);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+});
+
+test('install warns when the other scope is installed too', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ['--harness', 'codex', '--scope', 'global', '--yes'])).code, 0);
+  const r = await run(ctx, runInstall, ['--harness', 'codex', '--scope', 'project', '--yes']);
+  assert.equal(r.code, 0, r.err);
+  const g = path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json');
+  assert.ok((r.out + r.err).includes(`also installed globally (${g}): harnesses will see each skill twice`));
+});
+
+test('claude global without its CLI prints the command to run', async () => {
+  const ctx = setup();
+  ctx.bins = [];
+  const r = await run(ctx, runInstall, ['--harness', 'claude', '--scope', 'global', '--yes']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /claude CLI not found; run this yourself: claude mcp add --scope user chthonios-context -- npx/);
+});
+
+test('--yes without a profile config prints a hint and writes none', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runInstall, ALL);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /chthonios-mcp\/config\.json/);
+  assert.equal(fs.existsSync(path.join(ctx.home, '.config/chthonios-mcp/config.json')), false);
+});
+
+test('interactive install asks, then creates the profile config on consent', async () => {
+  const ctx = setup();
+  const asked = [];
+  const prompts = {
+    ask: async (o) => { asked.push(o); return { scope: 'project', harnesses: ['codex'] }; },
+    confirm: async () => true,
+    text: async ({ defaultValue }) => defaultValue,
+  };
+  const r = await run(ctx, runInstall, [], { interactive: true, prompts });
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.equal(asked[0].defaultScope, 'project');
+  assert.deepEqual(asked[0].detected, ['claude', 'codex', 'opencode']);
+  assert.deepEqual(readJson(path.join(ctx.home, '.config/chthonios-mcp/config.json')), {
+    profile: 'local', profiles: { local: { baseUrl: 'http://localhost:8080/iac', headers: {} } },
+  });
+  assert.deepEqual(readJson(path.join(ctx.cwd, MANIFEST)).harnesses, ['codex']);
+});
+
+test('interactive install that is declined writes nothing', async () => {
+  const ctx = setup();
+  const prompts = { ask: async () => ({ scope: 'project', harnesses: ['codex'] }), confirm: async () => false, text: async () => null };
+  const r = await run(ctx, runInstall, [], { interactive: true, prompts });
+  assert.equal(r.code, 1);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, '.agents')), false);
+});
+
+test('status with nothing installed', async () => {
+  const ctx = setup();
+  const r = await run(ctx, runStatus, []);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /nothing installed/);
+});
