@@ -1,0 +1,752 @@
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-a-owl-Ontology
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: Ontology
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-title
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: title
+  object: { value: "VANN: A vocabulary for annotating vocabulary descriptions", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-date
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: date
+  object: "2010-06-07"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-description
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: description
+  object: { value: "This document describes a vocabulary for annotating descriptions of vocabularies with examples and usage notes.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-identifier
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: identifier
+  object: "http://purl.org/vocab/vann/vann-vocab-20050401"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-isVersionOf-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isVersionOf
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-replaces-vann-vann-vocab-20040305
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: replaces
+  object: vann:vann-vocab-20040305
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-creator
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: creator
+  object: "http://iandavis.com/id/me"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-dcterms-rights
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: dcterms
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: rights
+  object: "Copyright © 2005 Ian Davis"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-vann-preferredNamespaceUri
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespaceUri
+  object: "http://purl.org/vocab/vann/"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: vann-vann-preferredNamespacePrefix
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+  predicate:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespacePrefix
+  object: "vann"
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: changes-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: changes
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: changes-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: changes
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Changes", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: changes-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: changes
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "A reference to a resource that describes changes between this version of a vocabulary and the previous.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: changes-rdfs-subPropertyOf-rdfs-seeAlso
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: changes
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: subPropertyOf
+  object:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: seeAlso
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: changes-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: changes
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: usageNote-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: usageNote
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: usageNote-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: usageNote
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Usage Note", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: usageNote-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: usageNote
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "A reference to a resource that provides information on how this resource is to be used.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: usageNote-rdfs-subPropertyOf-rdfs-seeAlso
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: usageNote
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: subPropertyOf
+  object:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: seeAlso
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: usageNote-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: usageNote
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: example-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: example
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: example-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: example
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Example", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: example-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: example
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "A reference to a resource that provides an example of how this resource can be used.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: example-rdfs-subPropertyOf-rdfs-seeAlso
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: example
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: subPropertyOf
+  object:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: seeAlso
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: example-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: example
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespaceUri-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespaceUri
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespaceUri-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespaceUri
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Preferred Namespace Uri", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespaceUri-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespaceUri
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "The preferred namespace URI to use when using terms from this vocabulary in an XML document.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespaceUri-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespaceUri
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespacePrefix-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespacePrefix
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespacePrefix-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespacePrefix
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Preferred Namespace Prefix", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespacePrefix-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespacePrefix
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "The preferred namespace prefix to use when using terms from this vocabulary in an XML document.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: preferredNamespacePrefix-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: preferredNamespacePrefix
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: termGroup-a-owl-AnnotationProperty
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: termGroup
+  predicate:
+    namespace: rdf
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: type
+  object:
+    namespace: owl
+    apiVersion: rdfs.chthonios.org/v1
+    kind: Class
+    name: AnnotationProperty
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: termGroup-rdfs-label
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: termGroup
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: label
+  object: { value: "Term Group", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: termGroup-rdfs-comment
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: termGroup
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: comment
+  object: { value: "A group of related terms in a vocabulary.", language: en }
+---
+apiVersion: context.chthonios.org/v1
+kind: Statement
+metadata:
+  name: termGroup-rdfs-isDefinedBy-vann-vann
+  namespace: vann
+spec:
+  subject:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: AnnotationProperty
+    name: termGroup
+  predicate:
+    namespace: rdfs
+    apiVersion: rdf.chthonios.org/v1
+    kind: Property
+    name: isDefinedBy
+  object:
+    namespace: vann
+    apiVersion: owl.chthonios.org/v1
+    kind: Ontology
+    name: vann
