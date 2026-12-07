@@ -200,6 +200,6 @@ Contents: `version`, `scope`, `harnesses`, and `entries`. Each entry records the
 - Whether `neo4j-driver` is a regular or an optional dependency. If optional, the `neo4j` tool must give a clear error when the driver is missing.
 - The order of the work. Suggested: port the tools and their tests; merge the package; build the installer core and manifest; then the Claude, Codex and OpenCode adapters; then the README and AGENTS.md.
 
-## Open items for the user
+## Publishing
 
-- The npm scope `@chthonios` must exist and be publishable. CI publishing is out of scope for this design.
+The user owns the npm scope `@chthonios`, and can publish to it. Publishing from CI is out of scope for this design.
