@@ -290,6 +290,16 @@ function checkCreated(created, under, env, harness) {
   return null;
 }
 
+// The server definition a CLI entry records: exactly what mcpServer() writes.
+function serverProblem(server) {
+  const a = server?.args;
+  const ok = server && typeof server === 'object' && server.command === 'npx' && Array.isArray(a)
+    && (a.length === 3 || (a.length === 5 && a[3] === '--profile' && typeof a[4] === 'string' && a[4] !== ''))
+    && a[0] === '-y' && a[2] === 'mcp'
+    && typeof a[1] === 'string' && a[1].startsWith(`${PACKAGE}@`) && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(a[1].slice(PACKAGE.length + 1));
+  return ok ? null : `server is not npx -y ${PACKAGE}@<version> mcp [--profile <name>]`;
+}
+
 function entryProblem(e, scope, env) {
   if (!e || typeof e !== 'object') return 'not an object';
   if (e.type === 'skill-dir') {
@@ -309,7 +319,10 @@ function entryProblem(e, scope, env) {
       if (!files.includes(e.file)) return `file is not a ${e.harness} ${scope} config file (${files.join(', ') || 'none'})`;
       return checkCreated(e.created, e.file, env, e.harness);
     }
-    if (e.via === 'cli' && mcpViaCli(e.harness, scope)) return e.created === undefined ? null : 'created given for a CLI entry';
+    if (e.via === 'cli' && mcpViaCli(e.harness, scope)) {
+      if (e.created !== undefined) return 'created given for a CLI entry';
+      return e.server === undefined ? null : serverProblem(e.server);
+    }
     return `no file, and ${e.harness} ${scope} is not installed through the CLI`;
   }
   return `unknown type: ${e.type}`;

@@ -34,18 +34,31 @@ function runClaude(env, args) {
   });
 }
 
-function cliHas(env) {
-  if (!onPath('claude')) return false;
-  const r = spawnSync('claude', ['mcp', 'get', KEY], { cwd: env.home, env: childEnv(env), stdio: 'ignore' });
-  return r.status === 0;
+function cliGet(env) {
+  if (!onPath('claude')) return null;
+  const r = spawnSync('claude', ['mcp', 'get', KEY], { cwd: env.home, env: childEnv(env), encoding: 'utf8' });
+  return r.status === 0 ? r.stdout : null;
 }
 
-function globalActions(env, server) {
-  const args = server
-    ? ['mcp', 'add', '--scope', 'user', KEY, '--', server.command, ...server.args]
-    : ['mcp', 'remove', '--scope', 'user', KEY];
+const cliHas = (env) => cliGet(env) !== null;
+
+// The definition `claude mcp get` shows (it has no JSON output): "Command: x" and "Args: a b c".
+// Our own args never contain spaces, so splitting on them is exact for what we write.
+export function parseGet(text) {
+  const command = text.match(/^\s*Command:\s*(.+?)\s*$/m)?.[1];
+  if (!command) return null;
+  const args = text.match(/^\s*Args:\s*(.*?)\s*$/m)?.[1] ?? '';
+  return { command, args: args ? args.split(/\s+/) : [] };
+}
+
+const addArgs = (server) => ['mcp', 'add', '--scope', 'user', KEY, '--', server.command, ...server.args];
+const removeArgs = ['mcp', 'remove', '--scope', 'user', KEY];
+const sameServer = (a, b) => a && b && a.command === b.command && a.args.length === b.args.length && a.args.every((x, i) => x === b.args[i]);
+
+function globalActions(env, server, entry) {
+  const args = server ? addArgs(server) : removeArgs;
   const cmd = `claude ${args.map(quote).join(' ')}`;
-  const entry = server ? { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY } : undefined;
+  const newEntry = server ? { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY, server: { command: server.command, args: [...server.args] } } : undefined;
   if (!onPath('claude')) {
     return [{
       kind: 'skip',
@@ -56,12 +69,30 @@ function globalActions(env, server) {
   return [{
     kind: 'run',
     describe: cmd,
-    entry,
+    entry: newEntry,
     target: `claude mcp ${KEY}`,
     exists: () => cliHas(env),
     async do() {
-      await runClaude(env, args);
-      return server ? () => runClaude(env, ['mcp', 'remove', '--scope', 'user', KEY]).catch(() => {}) : () => {};
+      const out = cliGet(env);
+      const current = out === null ? null : (parseGet(out) ?? entry?.server ?? null);
+      if (!server) {
+        if (out === null) return () => {}; // already gone
+        const previous = entry?.server ?? current;
+        await runClaude(env, removeArgs);
+        return () => (previous ? runClaude(env, addArgs(previous)) : undefined);
+      }
+      if (out !== null && sameServer(current, server)) return () => {};
+      if (out !== null) await runClaude(env, removeArgs);
+      try {
+        await runClaude(env, args);
+      } catch (err) {
+        if (out !== null && current) await runClaude(env, addArgs(current)).catch(() => {});
+        throw err;
+      }
+      return async () => {
+        await runClaude(env, removeArgs);
+        if (out !== null && current) await runClaude(env, addArgs(current));
+      };
     },
   }];
 }
@@ -93,7 +124,7 @@ export const claude = {
   id: 'claude',
   detect: (env) => onPath('claude') || fs.existsSync(path.join(env.home, '.claude')),
   mcpActions(scope, env, server, entry) {
-    return mcpViaCli('claude', scope) ? globalActions(env, server) : projectActions(env, server, entry);
+    return mcpViaCli('claude', scope) ? globalActions(env, server, entry) : projectActions(env, server, entry);
   },
   inspect(scope, env) {
     if (mcpViaCli('claude', scope)) {

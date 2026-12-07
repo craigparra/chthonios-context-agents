@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { planInstall, planUninstall, apply, manifestFrom } from '../../src/install/engine.js';
+import { execFileSync } from 'node:child_process';
+import { planInstall, planUpdate, planUninstall, apply, manifestFrom, validateManifest } from '../../src/install/engine.js';
 import { claude } from '../../src/install/adapters/claude.js';
 import { fakeBin, withPath } from './fake-bin.js';
 
@@ -54,19 +55,20 @@ test('project .mcp.json created when missing, and removed again on uninstall', a
 
 test('global uses claude mcp add with pinned npx args', async () => {
   const env = makeEnv();
-  const bin = fakeBin('claude');
+  const bin = fakeBin('claude', { stateful: true });
   await withPath([bin.dir], async () => {
     const { actions } = await install(env, 'global');
     const mcp = actions.filter((a) => a.entry?.type === 'mcp-entry');
     assert.equal(mcp.length, 1);
-    assert.deepEqual(mcp[0].entry, { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY });
+    assert.deepEqual(mcp[0].entry, { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY, server: { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] } });
     await apply(actions);
     assert.deepEqual(bin.log().filter((l) => l.startsWith('mcp add')), ['mcp add --scope user chthonios-context -- npx -y @chthonios/context-agents@0.1.0 mcp']);
     const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions });
     const un = await planUninstall({ manifest, env, adapters, yes: true });
     await apply(un.actions);
     assert.ok(bin.log().includes('mcp remove --scope user chthonios-context'));
-    assert.deepEqual(claude.inspect('global', env).ours.length, 1); // fake `get` exits 0
+    assert.equal(bin.state(), null);
+    assert.deepEqual(claude.inspect('global', env), { ours: [], foreign: [] });
   });
 });
 
@@ -97,18 +99,28 @@ test('inspect global: absent when claude mcp get fails', async () => {
   await withPath([bin.dir], async () => {
     assert.deepEqual(claude.inspect('global', env), { ours: [], foreign: [] });
   });
+  const present = fakeBin('claude', { stateful: true });
+  await withPath([present.dir], async () => {
+    const { actions } = await install(env, 'global');
+    await apply(actions);
+    assert.equal(claude.inspect('global', env).ours.length, 1);
+  });
 });
 
 test('profile appends --profile', async () => {
   const env = makeEnv();
-  const bin = fakeBin('claude');
+  const bin = fakeBin('claude', { stateful: true });
   await withPath([bin.dir], async () => {
     const { actions } = await install(env, 'global', { profile: 'work' });
     await apply(actions);
     assert.ok(bin.log().includes('mcp add --scope user chthonios-context -- npx -y @chthonios/context-agents@0.1.0 mcp --profile work'));
+    assert.deepEqual(bin.state(), { command: 'npx', args: '-y @chthonios/context-agents@0.1.0 mcp --profile work' });
   });
-  const { actions } = await install(makeEnv(), 'project', { profile: 'work' });
+  const penv = makeEnv();
+  const { actions } = await install(penv, 'project', { profile: 'work' });
   await apply(actions);
+  const written = JSON.parse(fs.readFileSync(path.join(penv.cwd, '.mcp.json'), 'utf8')).mcpServers[KEY];
+  assert.deepEqual(written.args, ['-y', '@chthonios/context-agents@0.1.0', 'mcp', '--profile', 'work']);
 });
 
 test('detect: claude on PATH, or ~/.claude', async () => {
@@ -119,4 +131,100 @@ test('detect: claude on PATH, or ~/.claude', async () => {
   const env2 = makeEnv();
   const bin = fakeBin('claude');
   await withPath([bin.dir], async () => assert.equal(claude.detect(env2), true));
+});
+
+const gInstall = async (env, version) => {
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'global', env, version, manifest: null, adapters });
+  return actions;
+};
+const mcpOnly = (actions) => actions.filter((a) => a.entry?.type === 'mcp-entry');
+
+test('global update from 0.1.0 to 0.2.0 replaces the entry', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true });
+  await withPath([bin.dir], async () => {
+    const first = await gInstall(env, '0.1.0');
+    await apply(first);
+    const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions: first });
+    const { actions } = await planUpdate({ manifest, env, version: '0.2.0', adapters });
+    await apply(actions);
+    assert.deepEqual(bin.state(), { command: 'npx', args: '-y @chthonios/context-agents@0.2.0 mcp' });
+    const next = manifestFrom({ version: '0.2.0', scope: 'global', harnesses: ['claude'], actions });
+    assert.deepEqual(next.entries.find((e) => e.type === 'mcp-entry').server.args[1], '@chthonios/context-agents@0.2.0');
+  });
+});
+
+test('a rolled-back update restores the previous definition', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true });
+  await withPath([bin.dir], async () => {
+    await apply(await gInstall(env, '0.1.0'));
+    const actions = [...mcpOnly(await gInstall(env, '0.2.0')), { kind: 'run', describe: 'later', do: async () => { throw new Error('boom'); } }];
+    await assert.rejects(apply(actions), /boom/);
+    assert.deepEqual(bin.state(), { command: 'npx', args: '-y @chthonios/context-agents@0.1.0 mcp' });
+  });
+});
+
+test('re-install with an identical entry makes no add call', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true });
+  await withPath([bin.dir], async () => {
+    await apply(await gInstall(env, '0.1.0'));
+    const before = bin.log().filter((l) => l.startsWith('mcp add') || l.startsWith('mcp remove')).length;
+    await apply(await gInstall(env, '0.1.0'));
+    assert.equal(bin.log().filter((l) => l.startsWith('mcp add') || l.startsWith('mcp remove')).length, before);
+  });
+});
+
+test('a later failure during a global uninstall re-adds the entry with its original args', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true });
+  await withPath([bin.dir], async () => {
+    const first = await gInstall(env, '0.1.0');
+    await apply(first);
+    const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions: first });
+    const un = await planUninstall({ manifest, env, adapters, yes: true });
+    const actions = [...un.actions, { kind: 'run', describe: 'later', do: async () => { throw new Error('boom'); } }];
+    await assert.rejects(apply(actions), /boom/);
+    assert.deepEqual(bin.state(), { command: 'npx', args: '-y @chthonios/context-agents@0.1.0 mcp' });
+  });
+});
+
+test('uninstall with the entry already gone succeeds', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true });
+  await withPath([bin.dir], async () => {
+    const first = await gInstall(env, '0.1.0');
+    await apply(first);
+    const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions: first });
+    execFileSync('claude', ['mcp', 'remove', '--scope', 'user', KEY]);
+    const un = await planUninstall({ manifest, env, adapters, yes: true });
+    await apply(un.actions);
+    assert.equal(bin.state(), null);
+  });
+});
+
+test('a failed add leaves no manifest entry and no registration', async () => {
+  const env = makeEnv();
+  const bin = fakeBin('claude', { stateful: true, exits: { 'mcp add': 3 } });
+  await withPath([bin.dir], async () => {
+    const actions = await gInstall(env, '0.1.0');
+    await assert.rejects(apply(actions), /exited 3/);
+    assert.equal(bin.state(), null);
+  });
+});
+
+test('validateManifest holds a CLI entry to the server we write', () => {
+  const env = makeEnv();
+  const m = (server) => ({ version: '1', scope: 'global', harnesses: ['claude'], entries: [{ type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY, server }] });
+  const good = { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp', '--profile', 'work'] };
+  validateManifest(m(good), env);
+  validateManifest(m({ command: 'npx', args: ['-y', '@chthonios/context-agents@1.2.3-rc.1', 'mcp'] }), env);
+  for (const bad of [
+    { command: 'sh', args: good.args },
+    { command: 'npx', args: ['-y', '@other/pkg@0.1.0', 'mcp'] },
+    { command: 'npx', args: ['-y', '@chthonios/context-agents@latest', 'mcp'] },
+    { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp', '--profile'] },
+    { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp', 'x'] },
+  ]) assert.throws(() => validateManifest(m(bad), env), /server is not npx/);
 });

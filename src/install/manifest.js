@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // Manifest: { version, scope, harnesses: string[], profile?: string, entries: Entry[] }
 // Entry: { type: 'skill-dir', path, harnesses, hash }
-//      | { type: 'mcp-entry', harness, file?: string, via?: 'cli', key: 'chthonios-context' }
+//      | { type: 'mcp-entry', harness, file?: string, via?: 'cli', server?: { command, args }, key: 'chthonios-context' }
 
 export function readManifest(file) {
   let text;
