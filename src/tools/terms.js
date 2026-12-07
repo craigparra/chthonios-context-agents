@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import YAML from 'yaml';
+import { readYamlDocs } from './yaml.js';
 import { openTarget, parseToolArgs } from './runtime.js';
 import { keyToRef } from '../mcp/refs.js';
 import { category } from '../mcp/catalogue.js';
@@ -61,8 +61,8 @@ function fromFile(d, file) {
 function fileTerms(files) {
   const out = [];
   for (const f of files) {
-    for (const d of YAML.parseAllDocuments(fs.readFileSync(f, 'utf8')).map((x) => x.toJS())) {
-      if (d && d.metadata && !SKIP_KINDS.includes(d.kind)) out.push(fromFile(d, f));
+    for (const d of readYamlDocs(f)) {
+      if (d.metadata && !SKIP_KINDS.includes(d.kind)) out.push(fromFile(d, f));
     }
   }
   return out;

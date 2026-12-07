@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
-import YAML from 'yaml';
+import { readYamlDocs } from './yaml.js';
 import { openTarget, parseToolArgs } from './runtime.js';
 import { fromCatalogue } from './terms.js';
 
@@ -239,10 +239,17 @@ export class Ontology {
 function schemaMessage(e) {
   const p = e.params ?? {};
   switch (e.keyword) {
-    case 'additionalProperties': return `Additional properties are not allowed (${pyRepr(p.additionalProperty)} was unexpected)`;
+    case 'additionalProperties': return `Additional properties are not allowed (${p.additionalProperty.map(pyRepr).join(', ')} ${p.additionalProperty.length > 1 ? 'were' : 'was'} unexpected)`;
     case 'required': return `${pyRepr(p.missingProperty)} is a required property`;
     case 'const': return `${pyRepr(p.allowedValue)} was expected`;
     case 'enum': return `${pyRepr(e.data)} is not one of ${pyRepr(p.allowedValues)}`;
+    case 'maxLength': case 'maxItems': return `${pyRepr(e.data)} is too long`;
+    case 'minLength': case 'minItems': return `${pyRepr(e.data)} is too short`;
+    case 'pattern': return `${pyRepr(e.data)} does not match ${pyRepr(p.pattern)}`;
+    case 'minimum': return `${pyRepr(e.data)} is less than the minimum of ${p.limit}`;
+    case 'maximum': return `${pyRepr(e.data)} is greater than the maximum of ${p.limit}`;
+    case 'anyOf': return `${pyRepr(e.data)} is not valid under any of the given schemas`;
+    case 'oneOf': return p.passingSchemas ? (e.message ?? 'oneOf') : `${pyRepr(e.data)} is not valid under any of the given schemas`;
     case 'type': return `${pyRepr(e.data)} is not of type ${(Array.isArray(p.type) ? p.type : String(p.type).split(',')).map(pyRepr).join(', ')}`;
     default: return e.message ?? e.keyword;
   }
@@ -287,7 +294,21 @@ function buildValidators({ crds, schemas }) {
 
 function schemaErrors(validate, d) {
   if (validate(d)) return [];
-  const errs = [...validate.errors].map((e) => ({ e, path: segments(e) }));
+  let list = [...validate.errors];
+  // an anyOf/oneOf is one error: the per-branch errors under it go
+  const combinators = list.filter((e) => e.keyword === 'anyOf' || e.keyword === 'oneOf').map((e) => e.schemaPath);
+  list = list.filter((e) => !combinators.some((c) => e.schemaPath.startsWith(`${c}/`)));
+  // several additionalProperties at one place are one error
+  const extras = new Map();
+  list = list.filter((e) => {
+    if (e.keyword !== 'additionalProperties') return true;
+    const k = `${e.instancePath}\0${e.schemaPath}`;
+    if (extras.has(k)) { extras.get(k).params.additionalProperty.push(e.params.additionalProperty); return false; }
+    e.params = { additionalProperty: [e.params.additionalProperty] };
+    extras.set(k, e);
+    return true;
+  });
+  const errs = list.map((e) => ({ e, path: segments(e) }));
   errs.sort((a, b) => cmpPath(a.path, b.path));
   return errs.slice(0, 2).map(({ e, path: p }) => `schema: ${schemaMessage(e).slice(0, 160)} at ${p.join('/')}`);
 }
@@ -295,7 +316,7 @@ function schemaErrors(validate, d) {
 // ---- the files ----
 
 function docs(file) {
-  return YAML.parseAllDocuments(fs.readFileSync(file, 'utf8')).map((x) => x.toJS()).filter((d) => d);
+  return readYamlDocs(file);
 }
 
 async function onServer(client, r) {

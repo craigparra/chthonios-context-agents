@@ -134,3 +134,10 @@ test('no pack files are read', async () => {
     assert.ok((await runTerms('search', 'title')).out.includes('dcterms:title'));
   } finally { fs.readFileSync = real; }
 });
+
+test('a malformed --with file fails naming the file', async () => {
+  fs.writeFileSync('bad-with.yaml', 'a: 1\nb: [1,\nc: 2\n');
+  const r = await runTerms('search', 'known', '--with', 'bad-with.yaml');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^bad-with\.yaml:\d+: /);
+});

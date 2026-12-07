@@ -37,7 +37,7 @@ const personCrd = {
       apiVersion: { const: FOAF }, kind: { const: 'Person' }, metadata: { type: 'object' },
       spec: { type: 'object', additionalProperties: false, properties: {
         foaf: { type: 'object', additionalProperties: false, properties: { name: { type: 'string' }, knows: { type: 'object' } } },
-        dcterms: { type: 'object', additionalProperties: false, properties: { title: { $ref: 'https://iac.chthonios.org/json-schemas/short-title' } } },
+        dcterms: { type: 'object', additionalProperties: false, properties: { title: { $ref: 'https://iac.chthonios.org/json-schemas/short-title' }, alt: { anyOf: [{ type: 'string' }, { type: 'integer' }] } } },
       } },
     },
   } } },
@@ -215,4 +215,23 @@ test('usage errors exit 2', async () => {
   let err = '';
   assert.equal(await runCheck([], { out() {}, err: (s) => { err += s; } }), 2);
   assert.match(err, /usage: check/);
+});
+
+test('schema messages are worded as jsonschema words them', async () => {
+  const long = await runCheckOn([person('alice', { dcterms: { title: 'far too long' } })]);
+  assert.ok(long.errors.some((e) => e.endsWith("schema: 'far too long' is too long at spec/dcterms/title")), long.out);
+  const any = await runCheckOn([person('alice', { dcterms: { alt: 1.5 } })]);
+  const hits = any.errors.filter((e) => e.includes('schema:'));
+  assert.deepEqual(hits.map((e) => e.replace(/^.*schema: /, '')), ['1.5 is not valid under any of the given schemas at spec/dcterms/alt']);
+  const extra = await runCheckOn([person('alice', { foaf: { a: 1, b: 2 } })]);
+  assert.ok(extra.errors.some((e) => e.includes("Additional properties are not allowed ('a', 'b' were unexpected) at spec/foaf")), extra.out);
+  assert.equal(extra.errors.filter((e) => e.includes('schema:')).length, 1, extra.out);
+});
+
+test('malformed YAML exits 1 and names the file', async () => {
+  fs.writeFileSync('bad.yaml', 'a: 1\nb: [1,\nc: 2\n');
+  let err = '';
+  const code = await runCheck(['bad.yaml', '--base', fake.baseUrl], { out() {}, err: (s) => { err += s; } });
+  assert.equal(code, 1);
+  assert.match(err, /^bad\.yaml:\d+: /);
 });
