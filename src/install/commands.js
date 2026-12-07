@@ -106,6 +106,26 @@ function printPlan(ctx, scope, actions, kept) {
   for (const k of kept) ctx.out(`  - keep ${k} (changed since it was installed)\n`);
 }
 
+// What the harnesses' configs hold that isn't ours (other servers, or why a file can't be read),
+// as "<harness>: <entry>" lines. An adapter that fails to inspect is reported the same way.
+function foreignLines(ctx, scope, harnesses) {
+  const lines = [];
+  for (const h of harnesses) {
+    try {
+      for (const f of ctx.adapters[h].inspect(scope, ctx.env).foreign) lines.push(`${h}: ${f}`);
+    } catch (e) {
+      lines.push(`${h}: could not inspect its config (${e.message})`);
+    }
+  }
+  return lines;
+}
+
+function printForeign(ctx, lines, indent = '') {
+  if (!lines.length) return;
+  ctx.out(`${indent}left as they are (not ours):\n`);
+  for (const l of lines) ctx.out(`${indent}  ${l}\n`);
+}
+
 // Whether the plan would change nothing: same version, harnesses and profile, no removals, and every
 // planned item already recorded in the manifest and present (skill folders with matching hashes).
 function upToDate(actions, manifest, { scope, harnesses, profile, root }) {
@@ -192,12 +212,25 @@ async function guarded(deps, fn) {
   }
 }
 
+// Writes the manifest after a successful apply; on failure says the files are in place but unrecorded.
+function saveManifest(ctx, file, manifest, verb) {
+  try {
+    writeManifest(file, manifest);
+    return true;
+  } catch (e) {
+    const did = { install: 'installed', update: 'updated', uninstall: 'uninstalled' }[verb];
+    ctx.err(`the files were ${did}, but the manifest could not be written to ${file}: ${e.message}\n`);
+    return false;
+  }
+}
+
 // The plan / conflicts / up-to-date / dry-run / confirm / apply / manifest sequence shared by
 // install and update. Returns the exit code, or null when it applied the plan.
 async function carryOut(ctx, { verb, scope, harnesses, profile, prior, plan, f, prompting }) {
   const root = scopeRoot(scope, ctx.env);
   const { actions, kept } = plan;
   if (!(await checkConflicts(ctx, actions, prior, { adopt: f.adopt, prompting }))) return 1;
+  printForeign(ctx, foreignLines(ctx, scope, harnesses));
   if (upToDate(actions, prior, { scope, harnesses, profile, root })) {
     ctx.out(`up to date (${PACKAGE}@${VERSION}, ${scope} scope)\n`);
     for (const a of actions.filter((x) => x.kind === 'skip')) ctx.out(`\n>>> ${a.describe}\n\n`);
@@ -211,7 +244,7 @@ async function carryOut(ctx, { verb, scope, harnesses, profile, prior, plan, f, 
   }
   if (!(await applyPlan(ctx, actions, verb))) return 1;
   const file = manifestPath(scope, ctx.env);
-  writeManifest(file, nextManifest({ scope, harnesses, profile, actions, prior, kept }));
+  if (!saveManifest(ctx, file, nextManifest({ scope, harnesses, profile, actions, prior, kept }), verb)) return 1;
   ctx.out(`${verb === 'update' ? 'updated' : 'installed'} ${PACKAGE}@${VERSION} ${where(scope)} for ${harnesses.join(', ')} (manifest: ${file})\n`);
   printAfter(ctx, actions, kept);
   return null;
@@ -228,25 +261,32 @@ export function runInstall(argv, deps = {}) {
     let { scope, harnesses } = f;
     const reexecArgs = [...argv];
 
-    if (!scope || !harnesses) {
-      if (prompting) {
-        const prompts = await loadPrompts(ctx);
-        const detected = HARNESSES.filter((h) => ctx.adapters[h].detect(ctx.env));
-        const answer = await prompts.ask({ detected, defaultScope: scope ?? defaultScope(ctx.env) });
-        if (!answer) {
-          ctx.err('cancelled\n');
-          return 1;
-        }
-        scope ??= answer.scope;
-        harnesses ??= HARNESSES.filter((h) => answer.harnesses.includes(h));
-        if (!harnesses.length) throw new UsageError('no harness selected');
+    // Without --harness, an existing manifest decides: --scope's, else the project's (the teammate
+    // flow), else, when interactive and global is the default, the global one. Its harnesses and
+    // profile are used and nothing is asked.
+    if (!harnesses) {
+      const candidates = scope ? [scope] : ['project', ...(prompting && defaultScope(ctx.env) === 'global' ? ['global'] : [])];
+      const found = candidates.find((s) => readManifest(manifestPath(s, ctx.env)));
+      if (found) {
+        scope = found;
+        harnesses = readManifest(manifestPath(found, ctx.env)).harnesses;
         if (!f.scope) reexecArgs.push('--scope', scope);
-        if (!f.harness) reexecArgs.push('--harness', harnesses.join(','));
-      } else if (scope && readManifest(manifestPath(scope, ctx.env))) {
-        harnesses = readManifest(manifestPath(scope, ctx.env)).harnesses;
-      } else {
-        throw new UsageError('--harness and --scope are required when not running interactively');
       }
+    }
+    if (!scope || !harnesses) {
+      if (!prompting) throw new UsageError('--harness and --scope are required when not running interactively');
+      const prompts = await loadPrompts(ctx);
+      const detected = HARNESSES.filter((h) => ctx.adapters[h].detect(ctx.env));
+      const answer = await prompts.ask({ detected, defaultScope: scope ?? defaultScope(ctx.env), scope, harnesses });
+      if (!answer) {
+        ctx.err('cancelled\n');
+        return 1;
+      }
+      scope ??= answer.scope;
+      harnesses ??= HARNESSES.filter((h) => answer.harnesses.includes(h));
+      if (!harnesses.length) throw new UsageError('no harness selected');
+      if (!f.scope) reexecArgs.push('--scope', scope);
+      if (!f.harness) reexecArgs.push('--harness', harnesses.join(','));
     }
     if (prompting) await loadPrompts(ctx);
 
@@ -340,7 +380,7 @@ export function runUninstall(argv, deps = {}) {
     if (!(await applyPlan(ctx, actions, 'uninstall'))) return 1;
     if (kept.length) {
       const entries = manifest.entries.filter((e) => e.type === 'skill-dir' && kept.includes(e.path));
-      writeManifest(file, { ...manifest, entries });
+      if (!saveManifest(ctx, file, { ...manifest, entries }, 'uninstall')) return 1;
       ctx.out(`uninstalled ${where(scope)}, except the folders below; ${file} now lists only them, so a later uninstall can remove them\n`);
     } else {
       fs.rmSync(file, { force: true });
@@ -356,15 +396,44 @@ export function runUninstall(argv, deps = {}) {
   });
 }
 
+// ok, modified or missing; unknown (<why>) when checking it failed.
 function entryState(ctx, scope, e, inspected) {
-  if (e.type === 'skill-dir') {
-    const abs = fromRoot(scopeRoot(scope, ctx.env), e.path);
-    if (!fs.existsSync(abs)) return 'missing';
-    return hashDir(abs) === e.hash ? 'ok' : 'modified';
+  try {
+    if (e.type === 'skill-dir') {
+      const abs = fromRoot(scopeRoot(scope, ctx.env), e.path);
+      if (!fs.existsSync(abs)) return 'missing';
+      return hashDir(abs) === e.hash ? 'ok' : 'modified';
+    }
+    inspected[e.harness] ??= ctx.adapters[e.harness].inspect(scope, ctx.env);
+    const found = inspected[e.harness].ours.some((o) => o.key === KEY && o.file === e.file && o.via === e.via);
+    return found ? 'ok' : 'missing';
+  } catch (err) {
+    return `unknown (${err.message})`;
   }
-  inspected[e.harness] ??= ctx.adapters[e.harness].inspect(scope, ctx.env);
-  const found = inspected[e.harness].ours.some((o) => o.key === KEY && o.file === e.file && o.via === e.via);
-  return found ? 'ok' : 'missing';
+}
+
+function printScopeStatus(ctx, scope) {
+  const file = manifestPath(scope, ctx.env);
+  ctx.out(`${scope} (${file})\n`);
+  let m;
+  try {
+    m = readManifest(file);
+  } catch (e) {
+    ctx.out(`  unreadable: ${e.message}\n`);
+    return;
+  }
+  const harnesses = Array.isArray(m?.harnesses) ? m.harnesses.filter((h) => HARNESSES.includes(h)) : [];
+  ctx.out(`  version   ${m?.version}\n  harnesses ${harnesses.join(', ')}\n  profile   ${m?.profile ?? '(the config default)'}\n`);
+  const inspected = {};
+  for (const e of Array.isArray(m?.entries) ? m.entries : []) {
+    if (!e || typeof e !== 'object') {
+      ctx.out(`  unknown (not an entry) ${JSON.stringify(e)}\n`);
+      continue;
+    }
+    ctx.out(`  ${entryState(ctx, scope, e, inspected).padEnd(9)} ${entryLabel(e)}\n`);
+  }
+  printForeign(ctx, foreignLines(ctx, scope, harnesses), '  ');
+  if (allThree(harnesses)) ctx.out(`  note: ${DUPLICATE_NOTE}\n`);
 }
 
 export function runStatus(argv, deps = {}) {
@@ -375,15 +444,7 @@ export function runStatus(argv, deps = {}) {
       ctx.out('nothing installed\n');
       return 0;
     }
-    for (const scope of scopes) {
-      const file = manifestPath(scope, ctx.env);
-      const m = readManifest(file);
-      ctx.out(`${scope} (${file})\n`);
-      ctx.out(`  version   ${m.version}\n  harnesses ${(m.harnesses ?? []).join(', ')}\n  profile   ${m.profile ?? '(the config default)'}\n`);
-      const inspected = {};
-      for (const e of m.entries ?? []) ctx.out(`  ${entryState(ctx, scope, e, inspected).padEnd(9)} ${entryLabel(e)}\n`);
-      if (allThree(m.harnesses ?? [])) ctx.out(`  note: ${DUPLICATE_NOTE}\n`);
-    }
+    for (const scope of scopes) printScopeStatus(ctx, scope);
     if (scopes.length > 1) ctx.out('warning: installed globally and in this project: harnesses will see each skill twice\n');
     return 0;
   });

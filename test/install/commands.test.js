@@ -8,6 +8,8 @@ import { fakeBin, withPath } from './fake-bin.js';
 import { VERSION, PACKAGE } from '../../src/version.js';
 import { SKILLS, PREFIX } from '../../src/install/skills.js';
 import { TRUST_NOTE } from '../../src/install/adapters/codex.js';
+import { ADAPTERS } from '../../src/install/commands.js';
+import { createPrompts } from '../../src/install/prompts.js';
 
 const KEY = 'chthonios-context';
 const MANIFEST = '.chthonios-context.json';
@@ -277,4 +279,95 @@ test('status with nothing installed', async () => {
   const r = await run(ctx, runStatus, []);
   assert.equal(r.code, 0);
   assert.match(r.out, /nothing installed/);
+});
+
+// Round 1 review fixes.
+
+test('foreign entries are listed with the plan and in status', async () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.cwd, '.mcp.json'), '{\n  "mcpServers": {\n    "someone-else": { "command": "x" }\n  }\n}\n');
+  const r = await run(ctx, runInstall, ALL);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /claude: someone-else/);
+  const s = await run(ctx, runStatus, []);
+  assert.match(s.out, /claude: someone-else/);
+});
+
+test('invalid TOML in the Codex config is reported as-is', async () => {
+  const ctx = setup();
+  fs.mkdirSync(path.join(ctx.cwd, '.codex'));
+  fs.writeFileSync(path.join(ctx.cwd, '.codex/config.toml'), '[[[ not toml\n');
+  const r = await run(ctx, runInstall, ['--harness', 'codex', '--scope', 'project', '--yes', '--dry-run']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /codex: \.codex\/config\.toml: not valid TOML \(/);
+});
+
+test('interactive install with a manifest keeps its harnesses without asking', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const adapters = { ...ADAPTERS, opencode: { ...ADAPTERS.opencode, detect: () => false } };
+  const prompts = { ask: async () => { throw new Error('must not ask'); }, confirm: async () => true, text: async () => null };
+  const r = await run(ctx, runInstall, [], { interactive: true, prompts, adapters });
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.deepEqual(readJson(path.join(ctx.cwd, MANIFEST)).harnesses, ['claude', 'codex', 'opencode']);
+  assert.ok(KEY in readJson(path.join(ctx.cwd, 'opencode.json')).mcp.servers);
+});
+
+test('interactive install with --scope asks only for the harnesses', async () => {
+  const ctx = setup();
+  const asked = [];
+  const prompts = {
+    ask: async (o) => { asked.push(o); return { scope: 'project', harnesses: ['codex'] }; },
+    confirm: async () => true,
+    text: async () => null,
+  };
+  const r = await run(ctx, runInstall, ['--scope', 'global'], { interactive: true, prompts });
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.equal(asked[0].scope, 'global');
+  assert.ok(fs.existsSync(path.join(ctx.env.xdgConfig, 'chthonios-context/manifest.json')));
+  assert.equal(fs.existsSync(path.join(ctx.cwd, MANIFEST)), false);
+});
+
+test('prompts.ask skips the scope prompt when the scope is given', async () => {
+  const calls = [];
+  const lib = {
+    isCancel: () => false,
+    select: async () => { calls.push('select'); return 'project'; },
+    multiselect: async (o) => { calls.push('multiselect'); return o.initialValues; },
+  };
+  const { ask } = createPrompts(lib);
+  assert.deepEqual(await ask({ detected: ['codex'], defaultScope: 'project', scope: 'global' }), { scope: 'global', harnesses: ['codex'] });
+  assert.deepEqual(calls, ['multiselect']);
+});
+
+test('non-interactive install with no flags uses the project manifest', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const r = await run(ctx, runInstall, []);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /up to date/);
+});
+
+test('a manifest that cannot be written is reported after a successful install', async () => {
+  const ctx = setup();
+  const dir = path.join(ctx.env.xdgConfig, 'chthonios-context');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.chmodSync(dir, 0o555);
+  try {
+    const r = await run(ctx, runInstall, ['--harness', 'codex', '--scope', 'global', '--yes']);
+    assert.equal(r.code, 1);
+    assert.ok(r.err.includes(`the manifest could not be written to ${path.join(dir, 'manifest.json')}`), r.err);
+    assert.match(r.err, /files were installed/);
+  } finally {
+    fs.chmodSync(dir, 0o755);
+  }
+});
+
+test('status reports unknown when an adapter throws, and exits 0', async () => {
+  const ctx = setup();
+  assert.equal((await run(ctx, runInstall, ALL)).code, 0);
+  const adapters = { ...ADAPTERS, codex: { ...ADAPTERS.codex, inspect: () => { throw new Error('boom'); } } };
+  const r = await run(ctx, runStatus, [], { adapters });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /unknown \(boom\)\s+\.codex\/config\.toml#chthonios-context/);
 });
