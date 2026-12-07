@@ -51,7 +51,7 @@ npx @chthonios/context-agents uninstall          # remove what the manifest list
 npx @chthonios/context-agents status             # per entry: ok, modified or missing
 ```
 
-`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`; `update` also takes `--adopt`. `status` takes no options and lists every installed scope. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
+`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`; `update` also takes `--adopt`. `status` takes no options (other than `--help`, as each of these commands does) and lists every installed scope. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
 
 ## The service and profiles
 

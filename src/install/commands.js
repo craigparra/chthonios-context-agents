@@ -59,10 +59,33 @@ const OPTIONS = {
   yes: { type: 'boolean', short: 'y' },
   adopt: { type: 'boolean' },
   'dry-run': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
 };
 
+const FLAG_HELP = {
+  harness: '--harness <list>   claude, codex and/or opencode, comma-separated',
+  scope: '--scope <scope>    project (this repository) or global (your home)',
+  profile: '--profile <name>   pin the MCP server and the skills\' commands to a profile of the profile config',
+  yes: '--yes, -y          no prompts',
+  adopt: '--adopt            overwrite items that exist but are not in the manifest, and record them',
+  'dry-run': '--dry-run          print the plan and change nothing',
+};
+
+const HELP = {
+  install: ['install [options]', 'Installs the skills and the chthonios-context MCP server.', ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']],
+  update: ['update [options]', 'Moves each install (or the one --scope names) to this version.', ['scope', 'yes', 'adopt', 'dry-run']],
+  uninstall: ['uninstall [options]', 'Removes what the manifest lists; folders you changed are kept unless you confirm.', ['scope', 'yes', 'dry-run']],
+  status: ['status', 'Lists every installed scope and the state of each entry. Takes no options.', []],
+};
+
+function help(command) {
+  const [usage, what, names] = HELP[command];
+  const lines = names.map((n) => `  ${FLAG_HELP[n]}`).concat('  --help, -h         show this help');
+  return `usage: chthonios-context-agents ${usage}\n\n${what}\n\noptions:\n${lines.join('\n')}\n`;
+}
+
 function flags(argv, allowed) {
-  const options = Object.fromEntries(allowed.map((k) => [k, OPTIONS[k]]));
+  const options = Object.fromEntries([...allowed, 'help'].map((k) => [k, OPTIONS[k]]));
   let values;
   try {
     ({ values } = parseArgs({ args: argv, options, strict: true, allowPositionals: false }));
@@ -256,6 +279,10 @@ const confirmRemoval = (ctx, prompting) => (prompting
 export function runInstall(argv, deps = {}) {
   return guarded(deps, async (ctx) => {
     const f = flags(argv, ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']);
+    if (f.help) {
+      ctx.out(help('install'));
+      return 0;
+    }
     const prompting = ctx.interactive && !f.yes;
     let { scope, harnesses } = f;
     const reexecArgs = [...argv];
@@ -326,6 +353,10 @@ function installedScopes(ctx, scope) {
 export function runUpdate(argv, deps = {}) {
   return guarded(deps, async (ctx) => {
     const f = flags(argv, ['scope', 'yes', 'adopt', 'dry-run']);
+    if (f.help) {
+      ctx.out(help('update'));
+      return 0;
+    }
     const prompting = ctx.interactive && !f.yes;
     if (prompting) await loadPrompts(ctx);
     const scopes = installedScopes(ctx, f.scope);
@@ -353,6 +384,10 @@ export function runUpdate(argv, deps = {}) {
 export function runUninstall(argv, deps = {}) {
   return guarded(deps, async (ctx) => {
     const f = flags(argv, ['scope', 'yes', 'dry-run']);
+    if (f.help) {
+      ctx.out(help('uninstall'));
+      return 0;
+    }
     const prompting = ctx.interactive && !f.yes;
     if (prompting) await loadPrompts(ctx);
     const scopes = installedScopes(ctx, f.scope);
@@ -437,7 +472,10 @@ function printScopeStatus(ctx, scope) {
 
 export function runStatus(argv, deps = {}) {
   return guarded(deps, async (ctx) => {
-    flags(argv, []);
+    if (flags(argv, []).help) {
+      ctx.out(help('status'));
+      return 0;
+    }
     const scopes = installedScopes(ctx);
     if (!scopes.length) {
       ctx.out('nothing installed\n');

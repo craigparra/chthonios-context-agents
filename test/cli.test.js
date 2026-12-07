@@ -20,3 +20,29 @@ test('cli unknown subcommand exits 2', () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /unknown command: frobnicate/);
 });
+
+test('cli --help lists each command with one line', () => {
+  const r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  for (const c of ['mcp', 'terms', 'check', 'render', 'neo4j', 'install', 'update', 'uninstall', 'status']) {
+    assert.match(r.stdout, new RegExp(`^  ${c} +\\S.*$`, 'm'), c);
+  }
+});
+
+test('install, update, uninstall and status --help print their flags and exit 0', () => {
+  const flags = {
+    install: ['--harness', '--scope', '--profile', '--yes', '--adopt', '--dry-run'],
+    update: ['--scope', '--yes', '--adopt', '--dry-run'],
+    uninstall: ['--scope', '--yes', '--dry-run'],
+    status: [],
+  };
+  for (const [cmd, names] of Object.entries(flags)) {
+    for (const h of ['--help', '-h']) {
+      const r = spawnSync(process.execPath, [CLI, cmd, h], { encoding: 'utf8', env: { ...process.env, HOME: '/nonexistent' } });
+      assert.equal(r.status, 0, `${cmd} ${h}: ${r.stderr}`);
+      assert.equal(r.stderr, '');
+      assert.match(r.stdout, new RegExp(`^usage: chthonios-context-agents ${cmd}`), cmd);
+      for (const n of names) assert.ok(r.stdout.includes(n), `${cmd} documents ${n}`);
+    }
+  }
+});

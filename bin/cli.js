@@ -1,12 +1,25 @@
 #!/usr/bin/env node
 import { VERSION } from '../src/version.js';
 
-const COMMANDS = ['mcp', 'terms', 'check', 'render', 'neo4j', 'install', 'update', 'uninstall', 'status'];
+const SUMMARY = {
+  install: 'install the skills and the MCP server for Claude Code, Codex and/or OpenCode (the default)',
+  update: 'move an install to this version, with its harnesses, scope and profile',
+  uninstall: 'remove what install wrote, as its manifest lists it',
+  status: 'show what is installed, in each scope, and whether it was changed',
+  mcp: 'run the chthonios MCP server on stdio',
+  terms: 'search and look up vocabulary terms on the service',
+  check: 'check Statement files against the service\'s schemas and vocabulary',
+  render: 'render Statements as one self-contained HTML page',
+  neo4j: 'load Statements into Neo4j',
+};
+const COMMANDS = Object.keys(SUMMARY);
 
 const USAGE = `usage: chthonios-context-agents [command] [options]
 
-commands: ${COMMANDS.join(', ')}
-With no command, runs install.
+commands:
+${COMMANDS.map((c) => `  ${c.padEnd(10)} ${SUMMARY[c]}`).join('\n')}
+
+With no command, runs install. install, update, uninstall, status, render and neo4j take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);
