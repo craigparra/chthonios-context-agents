@@ -3,6 +3,8 @@ import path from 'node:path';
 
 export const HARNESSES = ['claude', 'codex', 'opencode'];
 export const SCOPES = ['global', 'project'];
+// A profile name, as --profile and a manifest's profile must be: it is written into commands and skills.
+export const PROFILE = /^[A-Za-z0-9_.-]+$/;
 
 // The locations the installer works with. Anything not given comes from process.env and os.homedir().
 export function resolveEnv(given = {}) {

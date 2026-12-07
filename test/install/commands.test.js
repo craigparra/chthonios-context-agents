@@ -371,3 +371,19 @@ test('status reports unknown when an adapter throws, and exits 0', async () => {
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /unknown \(boom\)\s+\.codex\/config\.toml#chthonios-context/);
 });
+
+test('a manifest whose profile is not a profile name is rejected before anything is planned or rendered', async () => {
+  const ctx = setup();
+  const bad = 'x;id>/dev/null;echo';
+  const manifest = { version: VERSION, scope: 'project', harnesses: ['claude'], profile: bad, entries: [] };
+  fs.writeFileSync(path.join(ctx.cwd, MANIFEST), JSON.stringify(manifest));
+  const before = mtimes(ctx.cwd);
+  for (const [fn, argv] of [[runInstall, ['--yes']], [runUpdate, ['--yes']], [runInstall, ['--scope', 'project', '--harness', 'claude', '--yes']]]) {
+    const r = await run(ctx, fn, argv);
+    assert.equal(r.code, 1, r.err);
+    assert.match(r.err, /invalid manifest: profile is not a profile name/);
+    assert.doesNotMatch(r.out, /plan/);
+  }
+  assert.deepEqual(mtimes(ctx.cwd), before);
+  assert.deepEqual(ourFolders(ctx.cwd), []);
+});

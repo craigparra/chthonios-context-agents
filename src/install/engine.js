@@ -4,7 +4,7 @@ import { renderSkills, SKILLS, PREFIX } from './skills.js';
 import { hashDir, hashFiles } from './manifest.js';
 import { editJsonc, jsoncCleanup } from './edit.js';
 import {
-  HARNESSES, SCOPES, resolveEnv, scopeRoot, skillTargets, fromRoot, toRoot, knownSkillDirs, mcpConfigFiles, mcpViaCli,
+  HARNESSES, SCOPES, PROFILE, resolveEnv, scopeRoot, skillTargets, fromRoot, toRoot, knownSkillDirs, mcpConfigFiles, mcpViaCli,
   mcpJsonPath, mcpOwnKeys,
 } from './paths.js';
 import { PACKAGE } from '../version.js';
@@ -335,6 +335,9 @@ export function validateManifest(manifest, env) {
   if (!SCOPES.includes(manifest.scope)) throw new Error(`invalid manifest: unknown scope: ${manifest.scope}`);
   if (!isStrings(manifest.harnesses) || !manifest.harnesses.every((h) => HARNESSES.includes(h))) {
     throw new Error(`invalid manifest: unknown harnesses: ${JSON.stringify(manifest.harnesses)}`);
+  }
+  if (manifest.profile !== undefined && !(typeof manifest.profile === 'string' && PROFILE.test(manifest.profile))) {
+    throw new Error(`invalid manifest: profile is not a profile name (letters, digits, _ . -): ${JSON.stringify(manifest.profile)}`);
   }
   if (!Array.isArray(manifest.entries)) throw new Error('invalid manifest: entries is not a list');
   for (const e of manifest.entries) {

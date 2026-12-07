@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { planInstall, planUpdate, planUninstall, apply, conflicts, manifestFrom, InstallError, KEY } from './engine.js';
-import { HARNESSES, SCOPES, resolveEnv, manifestPath, scopeRoot, fromRoot } from './paths.js';
+import { HARNESSES, SCOPES, PROFILE, resolveEnv, manifestPath, scopeRoot, fromRoot } from './paths.js';
 import { readManifest, writeManifest, hashDir } from './manifest.js';
 import { claude } from './adapters/claude.js';
 import { codex } from './adapters/codex.js';
@@ -19,7 +19,6 @@ import { VERSION, PACKAGE } from '../version.js';
 export const ADAPTERS = { claude, codex, opencode };
 export const DUPLICATE_NOTE = 'OpenCode may list each skill twice (it reads both .claude/skills and .agents/skills)';
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-const PROFILE = /^[A-Za-z0-9_.-]+$/;
 
 class UsageError extends Error {}
 
