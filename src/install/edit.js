@@ -3,18 +3,108 @@ import path from 'node:path';
 import jsonc from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 
-const { modify, applyEdits, format, parse, parseTree, findNodeAtLocation, stripComments, createScanner } = jsonc;
+const { modify, applyEdits, parse, parseTree, findNodeAtLocation, stripComments, createScanner } = jsonc;
 
-function formatting(text) {
+// How the file is written: its line end, its indent unit, and (for one-line objects) whether it puts
+// a space after colons and commas.
+function style(text) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const m = text.match(/^([ \t]+)\S/m);
-  if (!m) return { insertSpaces: true, tabSize: 2, eol };
-  if (m[1][0] === '\t') return { insertSpaces: false, tabSize: 1, eol };
-  return { insertSpaces: true, tabSize: m[1].length, eol };
+  const unit = !m ? '  ' : m[1][0] === '\t' ? '\t' : m[1];
+  let colon = null;
+  let comma = null;
+  const scanner = createScanner(text, false);
+  for (let t = scanner.scan(); t !== 17 && (colon === null || comma === null); t = scanner.scan()) { // 17: EOF
+    const spaced = text[scanner.getTokenOffset() + 1] === ' ';
+    if (t === 6 && colon === null) colon = spaced ? ': ' : ':'; // 6: colon
+    if (t === 5 && comma === null) comma = spaced ? ', ' : ','; // 5: comma
+  }
+  colon ??= ': ';
+  comma ??= colon === ':' ? ',' : ', ';
+  return { eol, unit, colon, comma };
+}
+
+function compact(v, s) {
+  if (Array.isArray(v)) return `[${v.map((x) => compact(x, s)).join(s.comma)}]`;
+  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}${s.colon}${compact(x, s)}`).join(s.comma)}}`;
+  return JSON.stringify(v);
+}
+
+// JSON.stringify's layout, with the file's indent unit and line end, continuing at `indent`.
+const pretty = (v, s, indent) => JSON.stringify(v, null, s.unit).split('\n').join(s.eol + indent);
+
+const lineStart = (text, offset) => Math.max(text.lastIndexOf('\n', offset - 1), text.lastIndexOf('\r', offset - 1)) + 1;
+
+// The whitespace that starts the line `offset` is on.
+const lineIndent = (text, offset) => text.slice(lineStart(text, offset)).match(/^[ \t]*/)[0];
+
+const oneLine = (text, node) => !/[\r\n]/.test(text.slice(node.offset, node.offset + node.length));
+
+// The edit that sets jsonPath to value. Only text for our property is written: inserted after the last
+// property of the deepest object that exists (or inside it, if empty), compact when that object is on one
+// line, else indented like its neighbours; an existing value is replaced in place. Nothing else is touched.
+function setEdit(text, jsonPath, value, fresh) {
+  const s = style(text);
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  if (!tree || tree.type !== 'object') throw new Error('the top level is not an object');
+  let obj = tree;
+  let depth = 0;
+  for (; depth < jsonPath.length; depth++) {
+    const node = findNodeAtLocation(tree, jsonPath.slice(0, depth + 1));
+    if (!node) break;
+    if (depth === jsonPath.length - 1) {
+      const parent = node.parent.parent;
+      const content = !fresh && oneLine(text, parent) ? compact(value, s) : pretty(value, s, lineIndent(text, node.parent.offset));
+      return { offset: node.offset, length: node.length, content };
+    }
+    if (node.type !== 'object') throw new Error(`${jsonPath.slice(0, depth + 1).join('.')} is not an object`);
+    obj = node;
+  }
+  const [key, ...rest] = jsonPath.slice(depth);
+  const val = rest.reduceRight((acc, k) => ({ [k]: acc }), value);
+  const children = obj.children ?? [];
+  const last = children.at(-1);
+  if (!fresh && oneLine(text, obj)) {
+    const prop = `${JSON.stringify(key)}${s.colon}${compact(val, s)}`;
+    return last ? { offset: last.offset + last.length, length: 0, content: `${s.comma}${prop}` }
+      : { offset: obj.offset + 1, length: 0, content: prop };
+  }
+  if (last) {
+    const lead = lineIndent(text, last.offset);
+    const indent = text.slice(lineStart(text, last.offset), last.offset).trim() === '' ? lead : lead + s.unit;
+    return { offset: last.offset + last.length, length: 0, content: `,${s.eol}${indent}${JSON.stringify(key)}: ${pretty(val, s, indent)}` };
+  }
+  const outer = lineIndent(text, obj.offset);
+  const indent = outer + s.unit;
+  const at = obj.offset + 1;
+  const close = /[\r\n]/.test(text[at]) ? '' : `${s.eol}${outer}`;
+  return { offset: at, length: 0, content: `${s.eol}${indent}${JSON.stringify(key)}: ${pretty(val, s, indent)}${close}` };
+}
+
+// The edit that removes jsonPath. Removing the only property of a multi-line object takes the line
+// break and indent an insertion into `{}` added, so `{}` comes back as `{}`; otherwise jsonc-parser's
+// removal (the property and the comma before it), keeping comments that are not part of the property.
+function removeEdit(text, jsonPath) {
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const prop = tree && findNodeAtLocation(tree, jsonPath)?.parent;
+  if (!prop) return null;
+  const obj = prop.parent;
+  if (obj.children.length === 1) {
+    const s = style(text);
+    const head = text.slice(obj.offset + 1, prop.offset);
+    const tail = text.slice(prop.offset + prop.length, obj.offset + obj.length - 1);
+    if (/^\r?\n[ \t]*$/.test(head) && tail === s.eol + lineIndent(text, obj.offset)) {
+      return { offset: obj.offset + 1, length: obj.length - 2, content: '' };
+    }
+  }
+  let [edit] = modify(text, jsonPath, undefined, {});
+  if (edit) edit = keepComments(text, edit, jsonPath);
+  return edit ?? null;
 }
 
 // Sets (or, with undefined, removes) one value in a JSON/JSONC file. Only our property's text
-// changes: comments, trailing commas and the formatting of every neighbour are kept.
+// changes: comments, trailing commas, line ends and the formatting of every neighbour are kept, and
+// removing what an install added gives back the original bytes.
 // A missing file starts from {}; removing from a missing file writes nothing ({ before: null, after: null }).
 // createdObjects lists the parent objects (JSON paths) that setting the value created.
 export function editJsonc(file, jsonPath, value) {
@@ -37,18 +127,13 @@ export function editJsonc(file, jsonPath, value) {
       if (!tree || !findNodeAtLocation(tree, prefix)) createdObjects.push(prefix);
     }
   }
-  let after = text;
-  let [edit] = modify(text, jsonPath, value, {});
-  if (edit && value === undefined) edit = keepComments(text, edit, jsonPath);
-  if (edit) {
-    after = applyEdits(text, [edit]);
-    if (value !== undefined) {
-      // Format only the inserted text, plus the character on either side for the line breaks.
-      const start = Math.max(0, edit.offset - 1);
-      const end = Math.min(after.length, edit.offset + edit.content.length + 1);
-      after = applyEdits(after, format(after, { offset: start, length: end - start }, formatting(text)));
-    }
+  let edit;
+  try {
+    edit = value === undefined ? removeEdit(text, jsonPath) : setEdit(text, jsonPath, value, before === null);
+  } catch (err) {
+    throw new Error(`${file}: ${err.message}, left unchanged`);
   }
+  let after = edit ? applyEdits(text, [edit]) : text;
   if (value === undefined && edit) after = dropStrayComma(after);
   const problems = [];
   parse(after, problems, { allowTrailingComma: true, disallowComments: false });
