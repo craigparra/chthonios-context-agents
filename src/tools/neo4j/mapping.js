@@ -26,7 +26,10 @@ export function isRef(x) {
 
 // A Date stands for what a YAML reader makes of an unquoted date or timestamp: midnight UTC is a date, as
 // date.isoformat() writes it, anything else a date-time as datetime.isoformat() does (no zone, no zero milliseconds).
+// Unlike load.py, integer-valued floats render without ".0" (1.0 gives "1"): JS numbers carry no int/float distinction.
+// null renders as "None", as str(None) does.
 export function literalText(value) {
+  if (value === null || value === undefined) return 'None';
   if (value instanceof Date) {
     const iso = value.toISOString();
     if (iso.endsWith('T00:00:00.000Z')) return iso.slice(0, 10);
@@ -55,6 +58,7 @@ export function dedupe(statements) {
 }
 
 // json.dumps(obj, sort_keys=True, separators=(",", ":")): keys sorted, no spaces, non-ASCII as \uXXXX.
+// Unlike load.py, integer-valued floats render without ".0" (1.0 gives 1): JS numbers carry no int/float distinction.
 function pyJson(v) {
   if (v instanceof Date) return JSON.stringify(literalText(v));
   if (Array.isArray(v)) return `[${v.map(pyJson).join(',')}]`;

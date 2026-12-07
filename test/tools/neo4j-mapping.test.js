@@ -187,3 +187,13 @@ test('real files parse', () => {
   assert.equal(rows.statements.length, expected);
   assert.deepEqual(rows.skipped, []);
 });
+
+test('numbers: integer-valued floats have no .0 (documented deviation from load.py); null is None', () => {
+  assert.equal(literalText(1.0), '1');
+  assert.equal(literalText(2.5), '2.5');
+  assert.equal(literalText(null), 'None');
+  const lit = buildRows([st('a', FOAF_PERSON, RDFS_LABEL, { value: 1.0 })], NOW).statements[0];
+  assert.deepEqual([lit.object_kind, lit.value, lit.object_json], ['literal', '1', null]);
+  const blank = buildRows([st('b', FOAF_PERSON, RDF_TYPE, { a: 1.0, b: 2.5 })], NOW).statements[0];
+  assert.equal(blank.object_json, '{"a":1,"b":2.5}');
+});
