@@ -387,3 +387,23 @@ test('a manifest whose profile is not a profile name is rejected before anything
   assert.deepEqual(mtimes(ctx.cwd), before);
   assert.deepEqual(ourFolders(ctx.cwd), []);
 });
+
+test('update moves the OpenCode entry when a preferred config file appears, and restores the old file', async () => {
+  const ctx = setup();
+  const json = path.join(ctx.cwd, 'opencode.json');
+  const jsonc = path.join(ctx.cwd, 'opencode.jsonc');
+  const original = '{\n  "theme": "dark"\n}\n';
+  fs.writeFileSync(json, original);
+  assert.equal((await run(ctx, runInstall, ['--harness', 'opencode', '--scope', 'project', '--yes'])).code, 0);
+  assert.match(fs.readFileSync(json, 'utf8'), new RegExp(KEY));
+  fs.writeFileSync(jsonc, '{\n  // mine\n}\n');
+  const r = await run(ctx, runUpdate, ['--scope', 'project', '--yes']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(fs.readFileSync(json, 'utf8'), original);
+  assert.match(fs.readFileSync(jsonc, 'utf8'), new RegExp(KEY));
+  const entries = readJson(path.join(ctx.cwd, MANIFEST)).entries.filter((e) => e.type === 'mcp-entry');
+  assert.deepEqual(entries.map((e) => e.file), ['opencode.jsonc']);
+  assert.equal((await run(ctx, runUninstall, ['--scope', 'project', '--yes'])).code, 0);
+  assert.equal(fs.readFileSync(json, 'utf8'), original);
+  assert.equal(fs.readFileSync(jsonc, 'utf8'), '{\n  // mine\n}\n');
+});

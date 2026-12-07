@@ -392,10 +392,12 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
     }
   }
   const server = mcpServer(version, profile);
+  const moved = []; // prior MCP entries whose harness now writes to another file (e.g. a new opencode.jsonc)
   for (const h of harnesses) {
     for (const a of adapterFor(adapters, h).mcpActions(scope, env, server)) {
       const old = a.entry && before.get(entryKey(a.entry));
       if (old?.created && old.file === a.entry.file) setCreated(a.entry, structuredClone(old.created));
+      if (old && old.file !== a.entry.file) moved.push(old);
       actions.push(a);
     }
   }
@@ -403,7 +405,8 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
   let kept = [];
   if (prior) {
     const planned = new Set(actions.filter((a) => a.entry).map((a) => entryKey(a.entry)));
-    const stale = await removals(prior.entries.filter((e) => !planned.has(entryKey(e))), scope, env, adapters, { yes, confirm });
+    const gone = [...prior.entries.filter((e) => !planned.has(entryKey(e))), ...moved];
+    const stale = await removals(gone, scope, env, adapters, { yes, confirm });
     actions.push(...stale.actions);
     kept = stale.kept;
   }
