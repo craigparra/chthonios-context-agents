@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderSkills, SKILLS, PREFIX } from './skills.js';
 import { hashDir, hashFiles } from './manifest.js';
-import { onlyKeys, removeEmptyObject } from './edit.js';
+import { editJsonc, jsoncCleanup } from './edit.js';
 import {
   HARNESSES, SCOPES, resolveEnv, scopeRoot, skillTargets, fromRoot, toRoot, knownSkillDirs, mcpConfigFiles, mcpViaCli,
+  mcpJsonPath, mcpOwnKeys,
 } from './paths.js';
 import { PACKAGE } from '../version.js';
 
@@ -112,11 +113,12 @@ function writeFiles(dir, files) {
 //
 // Installing: pass `entry` and `root` (the scope root); entry.created then records the folders and the
 // file this action made, the objects edit() reports as createdObjects (editJsonc does), and `ownKeys`.
-// Removing: pass `cleanup` (the manifest entry's created). After edit(), parent objects it created that
-// are now empty are removed, and a file it created is deleted when only its own keys are left
-// (`onlyOurs(text, keys)`, by default: a JSON object with only those keys and no comments).
+// Removing: pass `cleanup` (the manifest entry's created) and `jsonPath` (paths.mcpJsonPath(harness)).
+// What to clean up is decided on the text before the edit (edit.jsoncCleanup): a created parent object
+// goes only if it held nothing but our chain and no comments; a created file goes only if it has no
+// comments and nothing but our keys. Non-JSON files pass `decide(text, created) → { removeObjects, deleteFile }`.
 // Folders are removed by the planner, after the backups are gone.
-export function editFileAction({ describe, file, edit, entry, target, exists, root, ownKeys, cleanup, onlyOurs = onlyKeys }) {
+export function editFileAction({ describe, file, edit, entry, target, exists, root, ownKeys, cleanup, jsonPath, decide }) {
   return {
     kind: 'edit-file',
     describe,
@@ -141,13 +143,11 @@ export function editFileAction({ describe, file, edit, entry, target, exists, ro
         before = fs.existsSync(file) ? fs.readFileSync(file) : null;
         if (before !== null) fs.copyFileSync(file, bak);
         created = fs.mkdirSync(path.dirname(file), { recursive: true });
+        const decider = decide ?? (jsonPath ? (text, created) => jsoncCleanup(text, jsonPath, created) : null);
+        const plan = cleanup && before !== null && decider ? decider(before.toString('utf8'), cleanup) : null;
         const result = await edit();
-        if (cleanup) {
-          for (const o of [...(cleanup.objects ?? [])].sort((x, y) => y.length - x.length)) removeEmptyObject(file, o);
-          if (cleanup.file && fs.existsSync(file) && onlyOurs(fs.readFileSync(file, 'utf8'), cleanup.keys ?? [])) {
-            fs.rmSync(file);
-          }
-        }
+        if (plan?.deleteFile) fs.rmSync(file, { force: true });
+        else for (const o of plan?.removeObjects ?? []) editJsonc(file, o, undefined);
         if (entry) {
           setCreated(entry, {
             dirs: root ? chain(path.dirname(file), created).map((d) => toRoot(root, d)) : [],
@@ -264,7 +264,7 @@ const isStrings = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string
 
 // created.dirs must be folders above the entry's own path, inside the scope root (or inside the
 // XDG config / Codex home when those are outside it).
-function checkCreated(created, under, env) {
+function checkCreated(created, under, env, harness) {
   if (created === undefined) return null;
   if (!created || typeof created !== 'object') return 'created is not an object';
   if (created.dirs !== undefined) {
@@ -277,10 +277,16 @@ function checkCreated(created, under, env) {
     if (bad !== undefined) return `created.dirs names a folder outside the entry's own: ${bad}`;
   }
   if (created.file !== undefined && typeof created.file !== 'boolean') return 'created.file is not a boolean';
-  if (created.objects !== undefined && !(Array.isArray(created.objects) && created.objects.every(isStrings))) {
-    return 'created.objects is not a list of JSON paths';
+  const json = harness ? mcpJsonPath(harness) ?? [] : [];
+  const prefixes = json.slice(1).map((_, i) => JSON.stringify(json.slice(0, i + 1)));
+  if (created.objects !== undefined && !(Array.isArray(created.objects) && created.objects.every((o) => isStrings(o) && prefixes.includes(JSON.stringify(o))))) {
+    return `created.objects may only name parents of our entry (${prefixes.join(', ') || 'none'})`;
   }
-  if (created.keys !== undefined && !isStrings(created.keys)) return 'created.keys is not a list of keys';
+  const own = harness ? mcpOwnKeys(harness) : [];
+  if (created.keys !== undefined && !(isStrings(created.keys) && created.keys.every((k) => own.includes(k)))) {
+    return `created.keys may only name ${own.join(', ') || 'nothing'}`;
+  }
+  if (!harness && created.file !== undefined) return 'created.file given for a skill folder';
   return null;
 }
 
@@ -301,7 +307,7 @@ function entryProblem(e, scope, env) {
     if (e.file !== undefined) {
       const files = mcpConfigFiles(e.harness, scope, env);
       if (!files.includes(e.file)) return `file is not a ${e.harness} ${scope} config file (${files.join(', ') || 'none'})`;
-      return checkCreated(e.created, e.file, env);
+      return checkCreated(e.created, e.file, env, e.harness);
     }
     if (e.via === 'cli' && mcpViaCli(e.harness, scope)) return e.created === undefined ? null : 'created given for a CLI entry';
     return `no file, and ${e.harness} ${scope} is not installed through the CLI`;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import jsonc from 'jsonc-parser';
 
-const { modify, applyEdits, format, parse, parseTree, findNodeAtLocation, stripComments } = jsonc;
+const { modify, applyEdits, format, parse, parseTree, findNodeAtLocation, stripComments, createScanner } = jsonc;
 
 function formatting(text) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -37,7 +37,8 @@ export function editJsonc(file, jsonPath, value) {
     }
   }
   let after = text;
-  const [edit] = modify(text, jsonPath, value, {});
+  let [edit] = modify(text, jsonPath, value, {});
+  if (edit && value === undefined) edit = keepComments(text, edit, jsonPath);
   if (edit) {
     after = applyEdits(text, [edit]);
     if (value !== undefined) {
@@ -55,21 +56,57 @@ export function editJsonc(file, jsonPath, value) {
   return { before, after, createdObjects };
 }
 
-// Removes the object at jsonPath if it is there and empty. Returns whether it did.
-export function removeEmptyObject(file, jsonPath) {
-  if (!fs.existsSync(file)) return false;
-  const tree = parseTree(fs.readFileSync(file, 'utf8'), [], { allowTrailingComma: true });
-  const node = tree && findNodeAtLocation(tree, jsonPath);
-  if (!node || node.type !== 'object' || node.children?.length) return false;
-  editJsonc(file, jsonPath, undefined);
-  return true;
+const hasComments = (text) => stripComments(text) !== text;
+
+// jsonc-parser's removal can take a comment next to the removed property with it (e.g. one before
+// the only property). Keep any comment outside the property itself, and drop the comma that went with it.
+function keepComments(text, edit, jsonPath) {
+  const removed = text.slice(edit.offset, edit.offset + edit.length);
+  if (!hasComments(removed)) return edit;
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const prop = findNodeAtLocation(tree, jsonPath)?.parent;
+  if (!prop) return edit;
+  const start = prop.offset - edit.offset;
+  const end = prop.offset + prop.length - edit.offset;
+  let rest = removed.slice(0, start) + removed.slice(end);
+  const scanner = createScanner(rest, false);
+  for (let t = scanner.scan(); t !== 17; t = scanner.scan()) { // 17: EOF
+    if (t === 5) { // 5: CommaToken
+      rest = rest.slice(0, scanner.getTokenOffset()) + rest.slice(scanner.getTokenOffset() + 1);
+      break;
+    }
+  }
+  rest = rest.replace(/[ \t]+$/, '');
+  if (/^[ \t]*\r?\n/.test(text.slice(edit.offset + edit.length))) rest = rest.replace(/\r?\n$/, '');
+  return { ...edit, content: rest };
 }
 
-// True when the text is an object holding only the given top-level keys, with no comments.
-export function onlyKeys(text, keys) {
-  const errors = [];
-  const value = parse(text, errors, { allowTrailingComma: true });
-  if (errors.length || stripComments(text) !== text) return false;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.keys(value).every((k) => keys.includes(k));
+// What a removal may clean up, decided on the text before it: the shallowest created parent object
+// (a strict prefix of jsonPath) that holds only our chain and no comments, and whether the file can
+// go (we created it, it has no comments, and its top-level keys are only `keys` and that object).
+export function jsoncCleanup(text, jsonPath, created = {}) {
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const none = { removeObjects: [], deleteFile: false };
+  if (!tree || tree.type !== 'object') return none;
+  const isCreated = (o) => (created.objects ?? []).some((c) => c.length === o.length && c.every((k, i) => k === o[i]));
+  const removable = (depth) => {
+    const o = jsonPath.slice(0, depth);
+    const node = findNodeAtLocation(tree, o);
+    if (!node || node.type !== 'object' || node.children?.length !== 1) return false;
+    if (node.children[0].children[0].value !== jsonPath[depth]) return false;
+    if (hasComments(text.slice(node.offset, node.offset + node.length))) return false;
+    return depth + 1 === jsonPath.length || (isCreated(jsonPath.slice(0, depth + 1)) && removable(depth + 1));
+  };
+  let removeAt = 0;
+  for (let depth = 1; depth < jsonPath.length; depth++) {
+    if (isCreated(jsonPath.slice(0, depth)) && removable(depth)) {
+      removeAt = depth;
+      break;
+    }
+  }
+  const removeObjects = removeAt ? [jsonPath.slice(0, removeAt)] : [];
+  const keys = created.keys ?? [];
+  const deleteFile = !!created.file && !hasComments(text)
+    && tree.children.every((p) => keys.includes(p.children[0].value) || (removeAt === 1 && p.children[0].value === jsonPath[0]));
+  return { removeObjects, deleteFile };
 }

@@ -65,6 +65,21 @@ export function mcpConfigFiles(harness, scope, env) {
   }
 }
 
+// Where our server sits inside a harness's JSON config (null: not JSON), and the other top-level keys
+// an install may add and own. Adapters use these; validateManifest holds manifests to them.
+const MCP_JSON_PATH = { claude: ['mcpServers', 'chthonios-context'], codex: null, opencode: ['mcp', 'servers', 'chthonios-context'] };
+const MCP_OWN_KEYS = { claude: [], codex: [], opencode: ['$schema'] };
+
+export function mcpJsonPath(harness) {
+  if (!(harness in MCP_JSON_PATH)) throw new Error(`unknown harness: ${harness}`);
+  return MCP_JSON_PATH[harness];
+}
+
+export function mcpOwnKeys(harness) {
+  if (!(harness in MCP_OWN_KEYS)) throw new Error(`unknown harness: ${harness}`);
+  return MCP_OWN_KEYS[harness];
+}
+
 export function mcpViaCli(harness, scope) {
   return harness === 'claude' && scope === 'global';
 }

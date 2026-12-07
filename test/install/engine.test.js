@@ -9,6 +9,9 @@ import {
 import { skillTargets, manifestPath } from '../../src/install/paths.js';
 import { editJsonc } from '../../src/install/edit.js';
 import { hashDir } from '../../src/install/manifest.js';
+import jsonc from 'jsonc-parser';
+
+const jsoncParse = (t) => jsonc.parse(t, [], { allowTrailingComma: true });
 import { SKILLS, PREFIX } from '../../src/install/skills.js';
 
 const KEY = 'chthonios-context';
@@ -32,6 +35,7 @@ function fakeClaude({ fail = false, ...extra } = {}) {
       const actions = [editFileAction({
         root: env.cwd,
         cleanup: server ? undefined : entry?.created,
+        jsonPath: ['mcpServers', KEY],
         describe: `${server ? 'add' : 'remove'} ${KEY} in .mcp.json`,
         file,
         edit: () => editJsonc(file, ['mcpServers', KEY], server ?? undefined),
@@ -44,6 +48,32 @@ function fakeClaude({ fail = false, ...extra } = {}) {
         actions.push({ kind: 'run', describe: 'claude mcp add', do: async () => { throw new Error('boom'); } });
       }
       return actions;
+    },
+    inspect: () => ({ ours: [], foreign: [] }),
+  };
+}
+
+// A fake OpenCode adapter: <cwd>/opencode.json, our server at mcp.servers.<key>, and a $schema it owns.
+function fakeOpencode() {
+  const jsonPath = ['mcp', 'servers', KEY];
+  return {
+    id: 'opencode',
+    detect: () => true,
+    mcpActions(scope, env, server, entry) {
+      const file = path.join(env.cwd, 'opencode.json');
+      return [editFileAction({
+        describe: `${server ? 'add' : 'remove'} ${KEY} in opencode.json`,
+        file,
+        root: env.cwd,
+        jsonPath,
+        cleanup: server ? undefined : entry?.created,
+        ownKeys: ['$schema'],
+        edit: () => {
+          if (server && !fs.existsSync(file)) editJsonc(file, ['$schema'], 'https://example.invalid/config.json');
+          return editJsonc(file, jsonPath, server ?? undefined);
+        },
+        entry: server ? { type: 'mcp-entry', harness: 'opencode', file: 'opencode.json', key: KEY } : undefined,
+      })];
     },
     inspect: () => ({ ours: [], foreign: [] }),
   };
@@ -286,20 +316,14 @@ test('a created file keeps living when someone else added to it', async () => {
 
 test('a created file holding only keys recorded as ours is deleted', async () => {
   const { env } = makeEnv();
-  const file = path.join(env.cwd, '.mcp.json');
-  const adapter = fakeClaude();
-  const plain = adapter.mcpActions;
-  adapter.mcpActions = (scope, e, server, entry) => plain(scope, e, server, entry).map((a) => (server ? {
-    ...editFileAction({
-      describe: a.describe, file, root: e.cwd, entry: a.entry, ownKeys: ['$schema'],
-      edit: () => { editJsonc(file, ['$schema'], 'https://example.invalid/schema.json'); return editJsonc(file, ['mcpServers', KEY], server); },
-    }),
-  } : a));
-  const adapters = { claude: adapter };
-  const manifest = await installInto(env, adapters);
-  assert.deepEqual(manifest.entries.find((x) => x.type === 'mcp-entry').created.keys, ['$schema']);
-  const { actions } = await planUninstall({ manifest, env, yes: true, adapters });
+  const adapters = { opencode: fakeOpencode() };
+  const { actions } = await planInstall({ harnesses: ['opencode'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
   await apply(actions);
+  const manifest = manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['opencode'], actions });
+  const created = manifest.entries.find((x) => x.type === 'mcp-entry').created;
+  assert.deepEqual(created, { file: true, objects: [['mcp'], ['mcp', 'servers']], keys: ['$schema'] });
+  const un = await planUninstall({ manifest, env, yes: true, adapters });
+  await apply(un.actions);
   assert.deepEqual(snapshot(env.cwd), []);
 });
 
@@ -400,4 +424,72 @@ test('conflicts are hidden only by a manifest of the same scope', async () => {
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest, adapters });
   assert.deepEqual(conflicts(actions, manifest), []);
   assert.equal(conflicts(actions, { ...manifest, scope: 'global' }).length, 4);
+});
+
+// --- fix round 2 ---
+
+async function withTheirMcp() {
+  const { env, root } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const file = path.join(env.cwd, '.mcp.json');
+  const theirs = '{\n  "mcpServers": {\n    "other": { "command": "x" }\n  },\n  "keepme": {}\n}\n';
+  fs.writeFileSync(file, theirs);
+  const manifest = await installInto(env, adapters);
+  return { env, root, adapters, file, theirs, manifest };
+}
+
+for (const [name, created] of [
+  ['created.keys naming the user\'s mcpServers', { file: true, keys: ['mcpServers'] }],
+  ['created.objects naming the user\'s keepme', { objects: [['keepme']] }],
+  ['created.keys $schema for Claude', { keys: ['$schema'] }],
+  ['created.objects naming our own entry', { objects: [['mcpServers', KEY]] }],
+]) {
+  test(`a manifest with ${name} is rejected and the user's file is untouched`, async () => {
+    const { env, root, adapters, file, theirs, manifest } = await withTheirMcp();
+    const entry = manifest.entries.find((e) => e.type === 'mcp-entry');
+    entry.created = created;
+    const before = snapshot(root);
+    await assert.rejects(planUninstall({ manifest, env, yes: true, adapters }), /invalid manifest entry .*\.mcp\.json.*created\.(keys|objects)/);
+    await assert.rejects(planUpdate({ manifest, env, version: '2.0.0', adapters, yes: true }), /invalid manifest entry/);
+    assert.deepEqual(snapshot(root), before);
+    // and a plain uninstall gives the user's file back byte for byte
+    delete entry.created;
+    const un = await planUninstall({ manifest, env, yes: true, adapters });
+    await apply(un.actions);
+    assert.equal(fs.readFileSync(file, 'utf8'), theirs);
+  });
+}
+
+for (const [where, addComment] of [
+  ['at the top of the file', (t) => `// my note\n${t}`],
+  ['inside mcpServers', (t) => t.replace('"mcpServers": {', '"mcpServers": {\n    // my note')],
+  ['after our entry inside mcpServers', (t) => t.replace(/\n  \}\n\}\n$/, '\n    // my note\n  }\n}\n')],
+]) {
+  test(`a created file with a comment ${where} is kept, comment and all`, async () => {
+    const { env } = makeEnv();
+    const adapters = { claude: fakeClaude() };
+    const manifest = await installInto(env, adapters);
+    const file = path.join(env.cwd, '.mcp.json');
+    const edited = addComment(fs.readFileSync(file, 'utf8'));
+    assert.ok(edited.includes('// my note'));
+    fs.writeFileSync(file, edited);
+    const un = await planUninstall({ manifest, env, yes: true, adapters });
+    await apply(un.actions);
+    const after = fs.readFileSync(file, 'utf8');
+    assert.ok(after.includes('// my note'), after);
+    assert.ok(!after.includes(KEY), after);
+    assert.ok(!fs.existsSync(path.join(env.cwd, '.claude')));
+  });
+}
+
+test('editJsonc removal keeps a comment before the only property', () => {
+  const { root } = makeEnv();
+  const file = path.join(root, 'c.json');
+  fs.writeFileSync(file, `{\n  "mcpServers": {\n    // my note\n    "${KEY}": {\n      "command": "npx"\n    }\n  }\n}\n`);
+  editJsonc(file, ['mcpServers', KEY], undefined);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{\n  "mcpServers": {\n    // my note\n  }\n}\n');
+  fs.writeFileSync(file, `{ "a": { // c\n "${KEY}": 1 } }`);
+  editJsonc(file, ['a', KEY], undefined);
+  assert.deepEqual(jsoncParse(fs.readFileSync(file, 'utf8')), { a: {} });
+  assert.match(fs.readFileSync(file, 'utf8'), /\/\/ c\n/);
 });
