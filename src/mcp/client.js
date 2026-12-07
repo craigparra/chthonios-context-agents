@@ -33,18 +33,39 @@ export class Client {
     return `${this.profile.baseUrl}${path_}${parts.length ? `?${parts.join('&')}` : ''}`;
   }
 
+  #inBase(target) {
+    const b = new URL(this.profile.baseUrl);
+    const t = new URL(target);
+    const bp = b.pathname.replace(/\/+$/, '');
+    return t.origin === b.origin && (t.pathname === bp || t.pathname.startsWith(`${bp}/`));
+  }
+
   async #request(method, url, { body, headers = {} } = {}) {
     let res;
     let text;
     try {
-      res = await fetch(url, {
-        method,
-        headers: { ...this.profile.headers, ...headers },
-        body,
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      // Redirects are followed here, not by fetch: custom auth headers must not leave the base.
+      for (let hops = 0; ; hops++) {
+        res = await fetch(url, {
+          method,
+          headers: { ...this.profile.headers, ...headers },
+          body,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        const loc = res.headers.get('location');
+        if (![301, 302, 303, 307, 308].includes(res.status) || !loc) break;
+        const target = new URL(loc, url).href;
+        if (!this.#inBase(target)) {
+          throw new ChthoniosError(`${method} ${url} -> ${res.status}: redirect to ${target} blocked (outside ${this.profile.baseUrl})`, { status: res.status, method, url });
+        }
+        if (hops >= 5) throw new ChthoniosError(`${method} ${url} -> too many redirects`, { status: res.status, method, url });
+        if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
+        url = target;
+      }
       text = await res.text();
     } catch (e) {
+      if (e instanceof ChthoniosError) throw e;
       throw new ChthoniosError(`${method} ${url} -> request failed: ${e.name === 'TimeoutError' ? `timed out after ${this.timeoutMs} ms` : e.message}`,
         { status: 0, method, url });
     }
