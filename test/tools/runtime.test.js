@@ -17,8 +17,9 @@ const cfg = { profile: 'a', profiles: { a: { baseUrl: 'http://a.test/iac/', head
 
 test('base precedence: --base, CHTHONIOS_BASE, profile baseUrl, default', () => {
   const homedir = home(cfg);
-  assert.equal(openTarget({ base: 'http://flag/iac', env: { CHTHONIOS_BASE: 'http://env/iac' }, homedir }).profile.baseUrl, 'http://flag/iac');
-  assert.equal(openTarget({ env: { CHTHONIOS_BASE: 'http://env/iac' }, homedir }).profile.baseUrl, 'http://env/iac');
+  const warn = () => {};
+  assert.equal(openTarget({ base: 'http://flag/iac', env: { CHTHONIOS_BASE: 'http://env/iac' }, homedir, warn }).profile.baseUrl, 'http://flag/iac');
+  assert.equal(openTarget({ env: { CHTHONIOS_BASE: 'http://env/iac' }, homedir, warn }).profile.baseUrl, 'http://env/iac');
   assert.equal(openTarget({ env: {}, homedir }).profile.baseUrl, 'http://a.test/iac');
   assert.equal(openTarget({ env: {}, homedir: home() }).profile.baseUrl, 'http://localhost:8080/iac');
 });
