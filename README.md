@@ -25,7 +25,7 @@ npx @chthonios/context-agents install --harness claude,codex --scope project --y
 | `--adopt` | Overwrite skill folders or entries that exist but are not in the manifest, and record them |
 | `--dry-run` | Print the plan and change nothing |
 
-Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/context-agents install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one.
+Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/context-agents install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one. A global install has no such pin: it installs the running version.
 
 ### Project scope
 

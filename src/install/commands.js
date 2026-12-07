@@ -316,9 +316,10 @@ export function runInstall(argv, deps = {}) {
     }
     if (prompting) await loadPrompts(ctx);
 
-    // 1-2. A manifest from another version: run that version instead.
+    // 1-2. A project manifest from another version (committed, so teammates get the same one): run that
+    // version instead. A global install just moves to this version.
     const prior = readManifest(manifestPath(scope, ctx.env));
-    if (prior && prior.version !== VERSION && !ctx.processEnv.CHTH_CTX_NO_REEXEC) {
+    if (scope === 'project' && prior && prior.version !== VERSION && !ctx.processEnv.CHTH_CTX_NO_REEXEC) {
       if (typeof prior.version !== 'string' || !SEMVER.test(prior.version)) {
         throw new Error(`${manifestPath(scope, ctx.env)}: invalid version: ${JSON.stringify(prior.version)}`);
       }

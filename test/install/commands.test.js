@@ -468,3 +468,17 @@ test('the profile config path honours CHTHONIOS_MCP_CONFIG, as the MCP server do
   assert.equal(readJson(custom3).profile, 'local');
   assert.equal(fs.existsSync(path.join(ctx3.home, '.config/chthonios-mcp/config.json')), false);
 });
+
+test('a global manifest at another version does not re-exec; install runs at this version', async () => {
+  const ctx = setup();
+  const argv = ['--harness', 'codex', '--scope', 'global', '--yes'];
+  assert.equal((await run(ctx, runInstall, argv)).code, 0);
+  const mf = path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json');
+  const m = readJson(mf);
+  m.version = '0.0.9';
+  fs.writeFileSync(mf, JSON.stringify(m));
+  const r = await run(ctx, runInstall, argv); // exec throws if called
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.err, /running that version/);
+  assert.equal(readJson(mf).version, VERSION);
+});
