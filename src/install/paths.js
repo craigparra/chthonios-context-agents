@@ -28,7 +28,7 @@ export function scopeRoot(scope, env) {
 // Relative to root when inside it, else absolute; fromRoot undoes it.
 export function toRoot(root, abs) {
   const rel = path.relative(root, abs);
-  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : abs;
+  return rel && rel !== '..' && !rel.startsWith('../') && !path.isAbsolute(rel) ? rel : abs;
 }
 
 export function fromRoot(root, p) {
@@ -42,21 +42,45 @@ export function manifestPath(scope, env) {
     : path.join(env.xdgConfig, 'chthonios-context', 'manifest.json');
 }
 
+// Every skills folder a harness can use in this scope, relative to the scope root where inside it.
+export function knownSkillDirs(scope, env) {
+  const root = scopeRoot(scope, env);
+  const opencode = scope === 'project' ? '.opencode/skills' : toRoot(root, path.join(env.xdgConfig, 'opencode', 'skills'));
+  return ['.claude/skills', '.agents/skills', opencode];
+}
+
+// The config files an adapter may hold our MCP entry in, relative to the scope root where inside it.
+// Claude's global entry has no file: it goes through `claude mcp add --scope user` (via: 'cli').
+export function mcpConfigFiles(harness, scope, env) {
+  const root = scopeRoot(scope, env);
+  const g = (...p) => toRoot(root, path.join(...p));
+  const project = scope === 'project';
+  switch (harness) {
+    case 'claude': return project ? ['.mcp.json'] : [];
+    case 'codex': return project ? ['.codex/config.toml'] : [g(env.codexHome, 'config.toml')];
+    case 'opencode': return project
+      ? ['opencode.json', 'opencode.jsonc', '.opencode/opencode.json', '.opencode/opencode.jsonc']
+      : [g(env.xdgConfig, 'opencode', 'opencode.json'), g(env.xdgConfig, 'opencode', 'opencode.jsonc')];
+    default: throw new Error(`unknown harness: ${harness}`);
+  }
+}
+
+export function mcpViaCli(harness, scope) {
+  return harness === 'claude' && scope === 'global';
+}
+
 // One target per skills folder: OpenCode reads .claude/skills and .agents/skills, so it joins
 // Claude's folder, else Codex's, and gets its own folder only when neither is selected.
 export function skillTargets(harnesses, scope, env) {
   for (const h of harnesses) if (!HARNESSES.includes(h)) throw new Error(`unknown harness: ${h}`);
-  const root = scopeRoot(scope, env);
+  checkScope(scope);
   const on = new Set(harnesses);
   const targets = [];
   if (on.has('claude')) targets.push({ dir: '.claude/skills', harnesses: ['claude'] });
   if (on.has('codex')) targets.push({ dir: '.agents/skills', harnesses: ['codex'] });
   if (on.has('opencode')) {
     if (targets.length) targets[0].harnesses.push('opencode');
-    else {
-      const dir = scope === 'project' ? '.opencode/skills' : toRoot(root, path.join(env.xdgConfig, 'opencode', 'skills'));
-      targets.push({ dir, harnesses: ['opencode'] });
-    }
+    else targets.push({ dir: knownSkillDirs(scope, env)[2], harnesses: ['opencode'] });
   }
   return targets;
 }

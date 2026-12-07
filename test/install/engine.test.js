@@ -23,19 +23,22 @@ function makeEnv() {
 }
 
 // A fake Claude adapter: edits <cwd>/.mcp.json, then optionally runs a step that fails.
-function fakeClaude({ fail = false } = {}) {
+function fakeClaude({ fail = false, ...extra } = {}) {
   return {
     id: 'claude',
     detect: () => true,
-    mcpActions(scope, env, server) {
+    mcpActions(scope, env, server, entry) {
       const file = path.join(env.cwd, '.mcp.json');
       const actions = [editFileAction({
+        root: env.cwd,
+        cleanup: server ? undefined : entry?.created,
         describe: `${server ? 'add' : 'remove'} ${KEY} in .mcp.json`,
         file,
         edit: () => editJsonc(file, ['mcpServers', KEY], server ?? undefined),
         entry: server ? { type: 'mcp-entry', harness: 'claude', file: '.mcp.json', key: KEY } : undefined,
         target: `.mcp.json#${KEY}`,
         exists: () => fs.existsSync(file) && KEY in (JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers ?? {}),
+        ...extra,
       })];
       if (fail) {
         actions.push({ kind: 'run', describe: 'claude mcp add', do: async () => { throw new Error('boom'); } });
@@ -82,7 +85,7 @@ test('manifestPath per scope', () => {
 test('install writes skills and the MCP entry; manifestFrom records them', async () => {
   const { env, root } = makeEnv();
   const adapters = { claude: fakeClaude() };
-  const actions = planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', profile: 'dev', manifest: null, adapters });
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', profile: 'dev', manifest: null, adapters });
   assert.deepEqual(conflicts(actions, null), []);
   await apply(actions);
   for (const d of skillDirs) {
@@ -107,7 +110,7 @@ test('rollback restores everything on failure', async () => {
   const mcpFile = path.join(env.cwd, '.mcp.json');
   const original = '{\n  // mine\n  "mcpServers": {\n    "other": { "command": "x" },\n  },\n}\n';
   fs.writeFileSync(mcpFile, original);
-  const actions = planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters: { claude: fakeClaude({ fail: true }) } });
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters: { claude: fakeClaude({ fail: true }) } });
   await assert.rejects(apply(actions), (err) => {
     assert.ok(err instanceof InstallError);
     assert.equal(err.step, 'claude mcp add');
@@ -125,7 +128,7 @@ test('rollback restores a skill folder that existed before the run', async () =>
   const dir = path.join(env.cwd, '.claude/skills/chth-ctx-graph-view');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), 'theirs\n');
-  const actions = planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters: { claude: fakeClaude({ fail: true }) } });
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters: { claude: fakeClaude({ fail: true }) } });
   await assert.rejects(apply(actions), InstallError);
   assert.deepEqual(fs.readdirSync(dir), ['SKILL.md']);
   assert.equal(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), 'theirs\n');
@@ -136,7 +139,7 @@ test('rollback restores a skill folder that existed before the run', async () =>
 async function installed() {
   const { env, root } = makeEnv();
   const adapters = { claude: fakeClaude() };
-  const actions = planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
   await apply(actions);
   const manifest = manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['claude'], actions });
   return { env, root, adapters, manifest };
@@ -152,8 +155,7 @@ test('modified skill kept under --yes', async () => {
   assert.ok(fs.existsSync(modified));
   assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-neo4j-export')));
   assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-corpus-to-statements')));
-  const mcp = JSON.parse(fs.readFileSync(path.join(env.cwd, '.mcp.json'), 'utf8'));
-  assert.ok(!(KEY in mcp.mcpServers));
+  assert.ok(!fs.existsSync(path.join(env.cwd, '.mcp.json')), 'the install created it and nothing else is in it');
   assert.deepEqual(walk(root).filter((p) => p.includes('.chth-ctx.bak')), []);
 });
 
@@ -170,11 +172,11 @@ test('uninstall without --yes asks about a modified folder', async () => {
   assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view')));
 });
 
-test('conflicts reported', () => {
+test('conflicts reported', async () => {
   const { env } = makeEnv();
   fs.mkdirSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view'), { recursive: true });
   const adapters = { claude: fakeClaude() };
-  const actions = planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
   assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-graph-view']);
   fs.writeFileSync(path.join(env.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { [KEY]: {} } }));
   assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-graph-view', `.mcp.json#${KEY}`]);
@@ -188,7 +190,7 @@ test('update re-plans at the running version and removes entries no longer plann
   fs.mkdirSync(stale, { recursive: true });
   fs.writeFileSync(path.join(stale, 'SKILL.md'), 'old\n');
   manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-graph-view', harnesses: ['codex'], hash: hashDir(stale) });
-  const actions = planUpdate({ manifest, env, version: '2.0.0', adapters });
+  const { actions } = await planUpdate({ manifest, env, version: '2.0.0', adapters });
   await apply(actions);
   assert.ok(!fs.existsSync(stale));
   const skill = fs.readFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view/SKILL.md'), 'utf8');
@@ -228,4 +230,174 @@ test('editJsonc keeps the file indentation, creates a missing file, rejects brok
   fs.writeFileSync(broken, '{ "a": ');
   assert.throws(() => editJsonc(broken, ['a'], 1), /broken\.json/);
   assert.equal(fs.readFileSync(broken, 'utf8'), '{ "a": ');
+});
+
+// --- fix round 1 ---
+
+function snapshot(dir) {
+  return walk(dir).sort().map((p) => {
+    const st = fs.statSync(p);
+    return [path.relative(dir, p), st.isDirectory() ? 'dir' : fs.readFileSync(p, 'utf8')];
+  });
+}
+
+async function installInto(env, adapters = { claude: fakeClaude() }) {
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
+  await apply(actions);
+  return manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['claude'], actions });
+}
+
+test('install then uninstall into an empty project leaves it exactly as it was', async () => {
+  const { env, root } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const manifest = await installInto(env, adapters);
+  assert.deepEqual(manifest.entries.find((e) => e.type === 'mcp-entry').created, { file: true, objects: [['mcpServers']] });
+  assert.deepEqual(manifest.entries.find((e) => e.created?.dirs)?.created.dirs, ['.claude/skills', '.claude']);
+  const { actions, kept } = await planUninstall({ manifest, env, yes: true, adapters });
+  assert.deepEqual(kept, []);
+  const { warnings } = await apply(actions);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(snapshot(env.cwd), []);
+  assert.deepEqual(walk(root).filter((p) => p.includes('.chth-ctx.bak')), []);
+});
+
+test('uninstall leaves a pre-existing .mcp.json and .claude/ byte-identical', async () => {
+  const { env } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  fs.writeFileSync(path.join(env.cwd, '.mcp.json'), '{\n  // theirs\n  "mcpServers": {\n    "other": { "command": "x" }\n  }\n}\n');
+  fs.mkdirSync(path.join(env.cwd, '.claude'));
+  fs.writeFileSync(path.join(env.cwd, '.claude', 'settings.json'), '{}\n');
+  const before = snapshot(env.cwd);
+  const manifest = await installInto(env, adapters);
+  const { actions } = await planUninstall({ manifest, env, yes: true, adapters });
+  await apply(actions);
+  assert.deepEqual(snapshot(env.cwd), before);
+});
+
+test('a created file keeps living when someone else added to it', async () => {
+  const { env } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const manifest = await installInto(env, adapters);
+  editJsonc(path.join(env.cwd, '.mcp.json'), ['mcpServers', 'theirs'], { command: 'y' });
+  const { actions } = await planUninstall({ manifest, env, yes: true, adapters });
+  await apply(actions);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(env.cwd, '.mcp.json'), 'utf8')), { mcpServers: { theirs: { command: 'y' } } });
+});
+
+test('a created file holding only keys recorded as ours is deleted', async () => {
+  const { env } = makeEnv();
+  const file = path.join(env.cwd, '.mcp.json');
+  const adapter = fakeClaude();
+  const plain = adapter.mcpActions;
+  adapter.mcpActions = (scope, e, server, entry) => plain(scope, e, server, entry).map((a) => (server ? {
+    ...editFileAction({
+      describe: a.describe, file, root: e.cwd, entry: a.entry, ownKeys: ['$schema'],
+      edit: () => { editJsonc(file, ['$schema'], 'https://example.invalid/schema.json'); return editJsonc(file, ['mcpServers', KEY], server); },
+    }),
+  } : a));
+  const adapters = { claude: adapter };
+  const manifest = await installInto(env, adapters);
+  assert.deepEqual(manifest.entries.find((x) => x.type === 'mcp-entry').created.keys, ['$schema']);
+  const { actions } = await planUninstall({ manifest, env, yes: true, adapters });
+  await apply(actions);
+  assert.deepEqual(snapshot(env.cwd), []);
+});
+
+test('reinstall keeps what the first install created', async () => {
+  const { env } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const first = await installInto(env, adapters);
+  const { actions } = await planUpdate({ manifest: first, env, version: '2.0.0', adapters });
+  await apply(actions);
+  const second = manifestFrom({ version: '2.0.0', scope: 'project', harnesses: ['claude'], actions });
+  assert.deepEqual(second.entries.map((e) => e.created), first.entries.map((e) => e.created));
+  const un = await planUninstall({ manifest: second, env, yes: true, adapters });
+  await apply(un.actions);
+  assert.deepEqual(snapshot(env.cwd), []);
+});
+
+test('manifest entries outside the known targets are rejected and nothing changes', async () => {
+  const { env, root } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const manifest = await installInto(env, adapters);
+  const victim = path.join(root, 'victim');
+  fs.mkdirSync(victim);
+  fs.writeFileSync(path.join(victim, 'keep.txt'), 'mine\n');
+  const outside = path.join(env.cwd, 'docs', 'chth-ctx-graph-view');
+  fs.mkdirSync(outside, { recursive: true });
+  const before = snapshot(root);
+  const bad = [
+    { type: 'skill-dir', path: '../victim', harnesses: ['claude'], hash: hashDir(victim) },
+    { type: 'skill-dir', path: victim, harnesses: ['claude'], hash: hashDir(victim) },
+    { type: 'skill-dir', path: '.claude/skills/graph-view', harnesses: ['claude'], hash: 'x' },
+    { type: 'skill-dir', path: '.claude/skills/../../../victim', harnesses: ['claude'], hash: 'x' },
+    { type: 'skill-dir', path: 'docs/chth-ctx-graph-view', harnesses: ['claude'], hash: hashDir(outside) },
+    { type: 'skill-dir', path: '.claude/skills/chth-ctx-graph-view', harnesses: ['claude'], hash: 'x', created: { dirs: ['..'] } },
+    { type: 'mcp-entry', harness: 'claude', file: '../victim/keep.txt', key: KEY },
+    { type: 'mcp-entry', harness: 'claude', file: '.mcp.json', key: 'other' },
+    { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY },
+    { type: 'mcp-entry', harness: 'claude', file: '.mcp.json', key: KEY, created: { dirs: ['..'] } },
+  ];
+  for (const entry of bad) {
+    const m = { ...manifest, entries: [...manifest.entries, entry] };
+    const where = new RegExp(`invalid manifest entry .*${JSON.stringify(entry.path ?? entry.file ?? entry.via).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`);
+    await assert.rejects(planUpdate({ manifest: m, env, version: '2.0.0', adapters, yes: true }), where);
+    await assert.rejects(planUninstall({ manifest: m, env, yes: true, adapters }), where);
+    await assert.rejects(planInstall({ harnesses: ['claude'], scope: 'project', env, version: '2.0.0', manifest: m, adapters, yes: true }), where);
+  }
+  assert.deepEqual(snapshot(root), before);
+});
+
+test('a modified skill folder in a dropped target is kept under --yes', async () => {
+  const { env } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const manifest = await installInto(env, adapters);
+  const stale = path.join(env.cwd, '.agents/skills/chth-ctx-graph-view');
+  fs.mkdirSync(stale, { recursive: true });
+  fs.writeFileSync(path.join(stale, 'SKILL.md'), 'old\n');
+  manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-graph-view', harnesses: ['codex'], hash: hashDir(stale), created: { dirs: ['.agents/skills', '.agents'] } });
+  fs.appendFileSync(path.join(stale, 'SKILL.md'), 'my edit\n');
+  const { actions, kept } = await planUpdate({ manifest, env, version: '2.0.0', adapters, yes: true });
+  assert.deepEqual(kept, ['.agents/skills/chth-ctx-graph-view']);
+  await apply(actions);
+  assert.equal(fs.readFileSync(path.join(stale, 'SKILL.md'), 'utf8'), 'old\nmy edit\n');
+  const asked = [];
+  const r = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '2.0.0', manifest, adapters, confirm: async (p) => { asked.push(p); return true; } });
+  assert.deepEqual([asked, r.kept], [['.agents/skills/chth-ctx-graph-view'], []]);
+  await apply(r.actions);
+  assert.ok(!fs.existsSync(path.join(env.cwd, '.agents')), 'the dropped target and the folders it created are gone');
+});
+
+test('apply reports a failed commit as a warning', async () => {
+  const actions = [
+    { kind: 'run', describe: 'one', do: async () => ({ commit: () => { throw new Error('cannot delete .bak'); } }) },
+    { kind: 'run', describe: 'two', do: async () => () => {} },
+  ];
+  assert.deepEqual(await apply(actions), { warnings: ['one: cannot delete .bak'] });
+});
+
+test('a failing mkdir in a later action restores the earlier edit and leaves no backup', async () => {
+  const { env, root } = makeEnv();
+  // The second action's parent folder is a file, so its mkdir fails; the first action is restored.
+  const mcpFile = path.join(env.cwd, '.mcp.json');
+  const original = '{ "mcpServers": { "a": {} } }\n';
+  fs.writeFileSync(mcpFile, original);
+  const blocked = path.join(env.cwd, 'blocked');
+  fs.writeFileSync(blocked, 'a file, not a folder\n');
+  const actions = [
+    editFileAction({ describe: 'edit .mcp.json', file: mcpFile, edit: () => editJsonc(mcpFile, ['mcpServers', KEY], { command: 'npx' }) }),
+    editFileAction({ describe: 'edit blocked/x.json', file: path.join(blocked, 'x.json'), edit: () => {} }),
+  ];
+  await assert.rejects(apply(actions), (err) => err instanceof InstallError && err.step === 'edit blocked/x.json');
+  assert.equal(fs.readFileSync(mcpFile, 'utf8'), original);
+  assert.deepEqual(walk(root).filter((p) => p.includes('.chth-ctx.bak')), []);
+});
+
+test('conflicts are hidden only by a manifest of the same scope', async () => {
+  const { env } = makeEnv();
+  const adapters = { claude: fakeClaude() };
+  const manifest = await installInto(env, adapters);
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest, adapters });
+  assert.deepEqual(conflicts(actions, manifest), []);
+  assert.equal(conflicts(actions, { ...manifest, scope: 'global' }).length, 4);
 });
