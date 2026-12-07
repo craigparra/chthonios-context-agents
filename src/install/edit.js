@@ -238,6 +238,44 @@ export function removeTomlBlock(text, key) {
   return { text: text.slice(0, from) + text.slice(end), found: true, block: text.slice(start, end) };
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// A hand-written (unmarked) [mcp_servers.<key>] table, with its sub-tables ([mcp_servers.<key>.env] ...),
+// replaced by `block`: the block takes the place of the table itself (else the first), the others go. A table runs
+// from its header to the next header not its own, less the blank and comment lines just before that header (they
+// belong to what follows). Returns null when there is no such table.
+function replaceUnmarked(text, key, block) {
+  const lines = text.split(/(?<=\n)/);
+  const ours = new RegExp(`^\\s*\\[\\s*mcp_servers\\s*\\.\\s*(${escapeRe(key)}|"${escapeRe(key)}"|'${escapeRe(key)}')\\s*(\\.[^\\]]*)?\\]\\s*(#.*)?\\r?\\n?$`);
+  const header = /^\s*\[/;
+  const ranges = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!ours.test(lines[i])) continue;
+    let end = i + 1;
+    while (end < lines.length && (!header.test(lines[end]) || ours.test(lines[end]))) end++; // our sub-tables right after belong to it
+    if (end < lines.length) while (end > i + 1 && /^\s*(#.*)?\r?\n?$/.test(lines[end - 1])) end--;
+    ranges.push([i, end]);
+    i = end - 1;
+  }
+  if (!ranges.length) return null;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const blank = (i) => i >= 0 && i < lines.length && /^\s*\r?\n?$/.test(lines[i]);
+  const main = Math.max(0, ranges.findIndex(([from]) => !/\.[^\]]*\.[^\]]*\]/.test(lines[from].replace(/"[^"]*"|'[^']*'/g, 'k'))));
+  const out = [];
+  let at = 0;
+  ranges.forEach(([from, to], n) => {
+    if (n !== main) { // a sub-table elsewhere: take a blank line with it, so no double blank is left
+      if (blank(to) && (from === 0 || blank(from - 1))) to++;
+      else if (to === lines.length && blank(from - 1)) from--;
+    }
+    out.push(...lines.slice(at, from));
+    if (n === main) out.push(to < lines.length || lines[to - 1].endsWith('\n') ? `${block}${eol}` : block);
+    at = to;
+  });
+  out.push(...lines.slice(at));
+  return out.join('');
+}
+
 const tomlError = (text) => {
   try {
     parseToml(text);
@@ -248,7 +286,7 @@ const tomlError = (text) => {
 };
 
 // Writes (or, with undefined, removes) our marked block in a TOML file: the markers, then `body`, at the end
-// of the file after one blank line. Everything else stays byte for byte. The result must parse as TOML,
+// of the file after one blank line, or in place of a hand-written [mcp_servers.<key>] table being adopted. Everything else stays byte for byte. The result must parse as TOML,
 // else the file is left unchanged and this throws. A removal always takes our block out, even from a file
 // that was not valid TOML to begin with; it fails only if the file parsed before and no longer does.
 export function editTomlBlock(file, key, body) {
@@ -265,7 +303,9 @@ export function editTomlBlock(file, key, body) {
   let after = removed.text;
   if (body !== undefined) {
     const block = `${open(key)}\n${body}\n${close(key)}`.replaceAll('\n', eol);
-    if (after === '') after = `${block}${eol}`;
+    const adopted = replaceUnmarked(after, key, block);
+    if (adopted !== null) after = adopted;
+    else if (after === '') after = `${block}${eol}`;
     else if (after.endsWith('\n')) after += `${eol}${block}${eol}`;
     else after += `${eol}${eol}${block}`;
   }

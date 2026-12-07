@@ -195,3 +195,50 @@ test('an opening marker without a closing one is reported, never duplicated', ()
   assert.ok(r.foreign.some((f) => f.includes('without its closing')));
   assert.equal(codex.mcpActions('project', env, server)[0].exists(), true);
 });
+
+// A hand-written, unmarked table for our key, with a sub-table, between other content.
+const HAND = '# mine\nmodel = "x"\n\n[mcp_servers.chthonios-context]\ncommand = "old"\nargs = ["a"]\n\n[mcp_servers.chthonios-context.env]\nTOKEN = "t"\n\n# the other one\n[mcp_servers.other]\ncommand = "y"\n';
+
+test('adopting a hand-written table replaces it (and its sub-tables) with our block; uninstall removes only our block', async () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, HAND);
+  const { actions } = await install(env, 'project');
+  const { warnings } = await apply(actions);
+  assert.deepEqual(warnings, []);
+  const text = fs.readFileSync(file, 'utf8');
+  const toml = parse(text);
+  assert.deepEqual({ ...toml.mcp_servers[KEY] }, { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] });
+  assert.deepEqual({ ...toml.mcp_servers.other }, { command: 'y' });
+  assert.equal(toml.model, 'x');
+  assert.equal(text, `# mine\nmodel = "x"\n\n${BLOCK('0.1.0')}\n# the other one\n[mcp_servers.other]\ncommand = "y"\n`);
+  assert.ok(!fs.existsSync(file + '.chth-ctx.bak'));
+  const manifest = manifestFrom({ version: '0.1.0', scope: 'project', harnesses: ['codex'], actions });
+  const un = await planUninstall({ manifest, env, adapters, yes: true });
+  await apply(un.actions);
+  const left = fs.readFileSync(file, 'utf8');
+  assert.equal(left, '# mine\nmodel = "x"\n\n# the other one\n[mcp_servers.other]\ncommand = "y"\n');
+  assert.equal(parse(left).mcp_servers[KEY], undefined);
+});
+
+test('a failed run after adopting a hand-written table restores it byte for byte', async () => {
+  const env = makeEnv();
+  const file = path.join(env.cwd, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, HAND);
+  const { actions } = await install(env, 'project');
+  await assert.rejects(apply([...actions, { kind: 'run', describe: 'boom', do: async () => { throw new Error('boom'); } }]), /boom/);
+  assert.equal(fs.readFileSync(file, 'utf8'), HAND);
+  assert.ok(!fs.existsSync(file + '.chth-ctx.bak'));
+});
+
+test('editTomlBlock adopts a table at the end of a file without a final newline, and drops a sub-table found elsewhere', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chth-ctx-codex-'));
+  const file = path.join(dir, 'config.toml');
+  fs.writeFileSync(file, `[mcp_servers."${KEY}".env]\nA = "1"\n\n[mcp_servers.other]\ncommand = "y"\n\n[mcp_servers.${KEY}]\ncommand = "old"`);
+  editTomlBlock(file, KEY, `[mcp_servers.${KEY}]\ncommand = "npx"`);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.equal(text, `[mcp_servers.other]\ncommand = "y"\n\n# >>> ${KEY} (managed by @chthonios/context-agents; edits are overwritten)\n[mcp_servers.${KEY}]\ncommand = "npx"\n# <<< ${KEY}`);
+  assert.deepEqual({ ...parse(text).mcp_servers[KEY] }, { command: 'npx' });
+});
