@@ -78,14 +78,16 @@ export class CatalogueCache {
   }
 
   // The CRDs and ResourceSchemas of the service, cached as schemas.json under the same TTL.
-  async schemas() {
+  // offline: read what is cached, whatever its age, and never fetch (null when nothing is cached).
+  async schemas({ offline = false } = {}) {
     const file = path.join(this.dir(), 'schemas.json');
     try {
       const c = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (c && Array.isArray(c.crds) && Array.isArray(c.schemas) && typeof c.builtAt === 'number' && this.now() - c.builtAt <= this.ttlMs) {
+      if (c && Array.isArray(c.crds) && Array.isArray(c.schemas) && typeof c.builtAt === 'number' && (offline || this.now() - c.builtAt <= this.ttlMs)) {
         return { crds: c.crds, schemas: c.schemas };
       }
     } catch { /* missing or corrupt: fetch */ }
+    if (offline) return null;
     const params = { apiVersion: 'iac.chthonios.org/v1' };
     const crds = (await this.client.listAll('/kinds/CustomResourceDefinition', params)).items;
     const schemas = (await this.client.listAll('/kinds/ResourceSchema', params)).items;

@@ -1,0 +1,218 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import YAML from 'yaml';
+import { startFake } from '../mcp/fake-server.js';
+import { runCheck } from '../../src/tools/check.js';
+
+const CTX = 'context.chthonios.org/v1';
+const FOAF = 'foaf.chthonios.org/v1';
+const ref = (namespace, apiVersion, kind, name) => ({ namespace, apiVersion, kind, name });
+const stmt = (name, ns, subject, predicate, object) => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: ns }, spec: { subject, predicate, object } });
+const RDF_TYPE = ref('rdf', 'rdf.chthonios.org/v1', 'Property', 'type');
+const LABEL = ref('rdfs', 'owl.chthonios.org/v1', 'AnnotationProperty', 'label');
+const DOMAIN = ref('rdfs', 'rdf.chthonios.org/v1', 'Property', 'domain');
+const RANGE = ref('rdfs', 'rdf.chthonios.org/v1', 'Property', 'range');
+const OWL_CLASS = ref('owl', 'rdfs.chthonios.org/v1', 'Class', 'Class');
+const OBJ_PROP = ref('owl', 'rdfs.chthonios.org/v1', 'Class', 'ObjectProperty');
+const AGENT = ref('foaf', 'owl.chthonios.org/v1', 'Class', 'Agent');
+const PERSON = ref('foaf', 'owl.chthonios.org/v1', 'Class', 'Person');
+const KNOWS = ref('foaf', 'owl.chthonios.org/v1', 'ObjectProperty', 'knows');
+const EN = (value) => ({ value, language: 'en' });
+
+const statements = [
+  stmt('a', 'foaf', AGENT, RDF_TYPE, OWL_CLASS), stmt('b', 'foaf', AGENT, LABEL, EN('Agent')),
+  stmt('c', 'foaf', PERSON, RDF_TYPE, OWL_CLASS), stmt('d', 'foaf', PERSON, LABEL, EN('Person')),
+  stmt('e', 'foaf', KNOWS, RDF_TYPE, OBJ_PROP), stmt('f', 'foaf', KNOWS, LABEL, EN('knows')),
+  stmt('h', 'foaf', KNOWS, DOMAIN, PERSON), stmt('i', 'foaf', KNOWS, RANGE, PERSON),
+];
+const personCrd = {
+  apiVersion: 'iac.chthonios.org/v1', kind: 'CustomResourceDefinition', metadata: { name: 'foaf-chthonios-org-v1-Person' },
+  spec: { apiVersion: FOAF, kind: 'Person', schema: { schema: {
+    $id: 'https://iac.chthonios.org/json-schemas/foaf-chthonios-org-v1-Person',
+    type: 'object', additionalProperties: false,
+    properties: {
+      apiVersion: { const: FOAF }, kind: { const: 'Person' }, metadata: { type: 'object' },
+      spec: { type: 'object', additionalProperties: false, properties: {
+        foaf: { type: 'object', additionalProperties: false, properties: { name: { type: 'string' }, knows: { type: 'object' } } },
+        dcterms: { type: 'object', additionalProperties: false, properties: { title: { $ref: 'https://iac.chthonios.org/json-schemas/short-title' } } },
+      } },
+    },
+  } } },
+};
+const statementCrd = {
+  apiVersion: 'iac.chthonios.org/v1', kind: 'CustomResourceDefinition', metadata: { name: 'context-chthonios-org-v1-Statement' },
+  spec: { apiVersion: CTX, kind: 'Statement', schema: { schema: {
+    $id: 'https://iac.chthonios.org/json-schemas/context-chthonios-org-v1-Statement',
+    type: 'object',
+    properties: {
+      apiVersion: { const: CTX }, kind: { const: 'Statement' }, metadata: { type: 'object' },
+      spec: { type: 'object', required: ['subject', 'predicate', 'object'], additionalProperties: false,
+        properties: { subject: { type: 'object' }, predicate: { type: 'object' }, object: {}, context: { type: 'object' } } },
+    },
+  } } },
+};
+const shortTitle = {
+  apiVersion: 'iac.chthonios.org/v1', kind: 'ResourceSchema', metadata: { name: 'short-title', namespace: 'iac' },
+  spec: { schema: { $id: 'https://iac.chthonios.org/json-schemas/short-title', type: 'string', maxLength: 5 } },
+};
+
+const person = (name, spec) => ({ apiVersion: FOAF, kind: 'Person', metadata: { name, namespace: 'acme' }, spec: spec ?? { foaf: { name: name.toUpperCase() } } });
+const knows = (obj) => stmt(`alice-knows-${obj.name}`, 'acme', ref('acme', FOAF, 'Person', 'alice'), KNOWS, obj);
+const bob = ref('acme', FOAF, 'Person', 'bob');
+
+let fake;
+let saved;
+let work;
+before(async () => {
+  fake = await startFake({ statements, resources: [shortTitle], crds: [personCrd, statementCrd] });
+  saved = { cwd: process.cwd(), HOME: process.env.HOME, XDG: process.env.XDG_CACHE_HOME, ns: process.env.CHTHONIOS_REFERENCE_NAMESPACES, base: process.env.CHTHONIOS_BASE };
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'check-home-'));
+  delete process.env.XDG_CACHE_HOME;
+  process.env.CHTHONIOS_REFERENCE_NAMESPACES = 'foaf';
+  delete process.env.CHTHONIOS_BASE;
+  work = fs.mkdtempSync(path.join(os.tmpdir(), 'check-cwd-'));
+  process.chdir(work);
+});
+after(async () => {
+  process.chdir(saved.cwd);
+  process.env.HOME = saved.HOME;
+  for (const [k, v] of [['XDG_CACHE_HOME', saved.XDG], ['CHTHONIOS_REFERENCE_NAMESPACES', saved.ns], ['CHTHONIOS_BASE', saved.base]]) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  await fake.close();
+});
+
+async function runCheckOn(docs, extra = [], files = {}) {
+  fs.writeFileSync('draft.yaml', docs.map((d) => YAML.stringify(d)).join('---\n'));
+  for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
+  let out = '';
+  let err = '';
+  const code = await runCheck(['draft.yaml', '--base', `${fake.baseUrl}`, ...extra], { out: (s) => { out += s; }, err: (s) => { err += s; } });
+  return { code, out, err, errors: out.split('\n').filter((l) => l.startsWith('ERROR')) };
+}
+
+const FRAGMENTS = ['schema', 'resolves', 'range', 'domain', 'no kind'];
+
+test('a valid statement passes', async () => {
+  const r = await runCheckOn([person('alice'), person('bob'), knows(bob)]);
+  assert.deepEqual(r.errors.filter((e) => FRAGMENTS.some((k) => e.includes(k))), []);
+});
+
+test('an unknown property fails the kind schema', async () => {
+  const r = await runCheckOn([person('alice', { foaf: { nmae: 'Alice' } })]);
+  assert.ok(r.errors.some((e) => e.includes('schema') && e.includes('nmae')), r.out);
+});
+
+test('a $ref to a ResourceSchema is resolved by its $id', async () => {
+  const bad = await runCheckOn([person('alice', { dcterms: { title: 'far too long' } })]);
+  assert.ok(bad.errors.some((e) => e.includes('schema')), bad.out);
+  const ok = await runCheckOn([person('alice', { dcterms: { title: 'ok' } })]);
+  assert.deepEqual(ok.errors.filter((e) => e.includes('schema')), []);
+});
+
+test('a dangling reference is reported', async () => {
+  const r = await runCheckOn([person('alice'), knows(ref('acme', FOAF, 'Person', 'carol'))]);
+  assert.ok(r.errors.some((e) => e.includes('resolves to nothing') && e.includes('carol')), r.out);
+  assert.ok(r.out.includes("{'namespace': 'acme', 'apiVersion': 'foaf.chthonios.org/v1', 'kind': 'Person', 'name': 'carol'}"), r.out);
+});
+
+test('the range is checked from the service', async () => {
+  const r = await runCheckOn([person('alice'), knows(AGENT)]);
+  assert.ok(r.errors.some((e) => e.includes('range: foaf:knows expects foaf:Person')), r.out);
+});
+
+test('the domain is checked from the service', async () => {
+  const s = stmt('x-knows-bob', 'acme', ref('acme', FOAF, 'Agent', 'x'), KNOWS, bob);
+  const r = await runCheckOn([{ apiVersion: FOAF, kind: 'Agent', metadata: { name: 'x', namespace: 'acme' }, spec: {} }, person('bob'), s]);
+  assert.ok(r.errors.some((e) => e.includes('domain: foaf:knows expects foaf:Person')), r.out);
+});
+
+test('a kind the service does not have is reported', async () => {
+  const r = await runCheckOn([{ apiVersion: FOAF, kind: 'Gadget', metadata: { name: 'g', namespace: 'acme' }, spec: {} }]);
+  assert.ok(r.errors.some((e) => e.includes('no kind Gadget in foaf.chthonios.org/v1')), r.out);
+});
+
+test('exit code is 1 when errors are found, 0 when clean', async () => {
+  const bad = await runCheckOn([person('alice', { foaf: { nmae: 'Alice' } })]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /1 error\(s\), 0 warning\(s\)/);
+  const clean = await runCheckOn([person('alice')]);
+  assert.equal(clean.code, 0, clean.out);
+  assert.match(clean.out, /1 documents, 0 Statements \(0 asserted, 0 status, 0 evidence links\)\nby status: - \| unbounded predicates: 0\nby graph: -\n0 error\(s\), 0 warning\(s\)\n$/);
+});
+
+test('names that differ only in case, and names over 128 characters, are errors', async () => {
+  const r = await runCheckOn([person('alice'), person('Alice'), person('a'.repeat(129))]);
+  assert.ok(r.errors.some((e) => e.includes('differs only in case from alice (the service merges them)')), r.out);
+  assert.ok(r.errors.some((e) => e.includes('name is 129 characters (max 128)')), r.out);
+});
+
+const GRAPH = ref('acme', CTX, 'Statement', 'g1');
+const STATUS = ref('context', CTX, 'ObjectProperty', 'status');
+const draftConcept = ref('context', 'skos.chthonios.org/v1', 'Concept', 'draft');
+function asserted(name, annotations, spec = {}) {
+  const s = knows(bob);
+  s.metadata = { name, namespace: 'acme', annotations };
+  s.spec = { ...s.spec, context: GRAPH, ...spec };
+  return s;
+}
+const statusOf = (name) => ({ ...stmt(`${name}-status`, 'acme', ref('acme', CTX, 'Statement', name), STATUS, draftConcept), spec: {
+  subject: ref('acme', CTX, 'Statement', name), predicate: STATUS, object: draftConcept, context: GRAPH } });
+const EV = 'context.chthonios.org/evidence';
+const CLAIM = 'context.chthonios.org/claim';
+
+test('evidence must be verbatim in the source; claims are cross-checked', async () => {
+  const docs = [person('alice'), person('bob'),
+    asserted('s1', { [EV]: 'Alice   KNOWS bob', [CLAIM]: 'c1' }), statusOf('s1'),
+    asserted('s2', { [EV]: 'Alice hates bob', [CLAIM]: 'c9' })];
+  const files = {
+    'source/doc.txt': 'Intro. alice knows\nbob. Outro.',
+    'claims/a.yaml': 'claims:\n  - {id: c1, status: draft, statements: [s1, ghost]}\n  - {id: c2, status: accepted}\n',
+  };
+  const r = await runCheckOn(docs, ['--source', 'source/doc.txt', '--claims', 'claims'], files);
+  assert.ok(r.errors.some((e) => e.includes("Statement acme/s2: evidence isn't verbatim in the source: 'Alice hates bob'")), r.out);
+  assert.ok(!r.errors.some((e) => e.includes('s1: evidence')), r.out);
+  assert.ok(r.errors.some((e) => e.includes('s2: 0 status Statements (needs exactly one, named s2-status)')), r.out);
+  assert.ok(r.errors.some((e) => e.includes("claim c9 (on s2) isn't in claims")), r.out);
+  assert.ok(r.errors.some((e) => e.includes("claim c1 lists Statement ghost, which doesn't exist")), r.out);
+  assert.match(r.out, /WARN {2}claim c2 is accepted but has no Statements/);
+  assert.match(r.out, /claims by status: \{'draft': 1, 'accepted': 1\}/);
+  assert.match(r.out, /by status: \{'draft': 1\} \| unbounded predicates: 0/);
+});
+
+test('literals that do not parse, and long ones, are reported', async () => {
+  const lit = (name, value, datatype) => asserted(name, { [EV]: 'x', [CLAIM]: 'c' }, { object: { value, datatype } });
+  const r = await runCheckOn([person('alice'), lit('l1', '2020-13-45', 'xsd:date'), lit('l2', 'abc', 'xsd:integer'),
+    lit('l3', '2020-02-29', 'xsd:date'), lit('l4', 'x'.repeat(161), 'xsd:string')]);
+  assert.ok(r.errors.some((e) => e.includes("literal '2020-13-45' isn't a valid xsd:date")), r.out);
+  assert.ok(r.errors.some((e) => e.includes("literal 'abc' isn't a valid xsd:integer")), r.out);
+  assert.ok(!r.errors.some((e) => e.includes('2020-02-29')), r.out);
+  assert.match(r.out, /WARN {2}Statement acme\/l4: 161-character literal object/);
+});
+
+test('--offline needs a cached catalogue and does not look references up', async () => {
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'check-cache-'));
+  const home = process.env.HOME;
+  process.env.HOME = fresh;
+  try {
+    const none = await runCheckOn([person('alice')], ['--offline']);
+    assert.equal(none.code, 1);
+    assert.match(none.err, /--offline needs a cached catalogue for http:\/\/127\.0\.0\.1:\d+: run once without --offline/);
+    await runCheckOn([person('alice')]);
+    const n = fake.requests.length;
+    const r = await runCheckOn([person('alice'), knows(ref('acme', FOAF, 'Person', 'carol'))], ['--offline']);
+    assert.ok(r.errors.some((e) => e.includes('unresolved (offline)')), r.out);
+    assert.equal(fake.requests.length, n);
+  } finally {
+    process.env.HOME = home;
+  }
+});
+
+test('usage errors exit 2', async () => {
+  let err = '';
+  assert.equal(await runCheck([], { out() {}, err: (s) => { err += s; } }), 2);
+  assert.match(err, /usage: check/);
+});

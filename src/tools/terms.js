@@ -33,7 +33,7 @@ function plain(v) {
   return r ? `${r.namespace}:${r.name}` : null;
 }
 
-function fromCatalogue(t) {
+export function fromCatalogue(t) {
   const out = {
     ref: t.ref, curie: t.curie, label: t.label ?? '', comment: t.comment ?? '', definition: t.definition ?? '',
     types: (t.types ?? []).map(plain).filter(Boolean),
