@@ -19,13 +19,13 @@ npx @chthonios/context-agents install --harness claude,codex --scope project --y
 | Flag | Meaning |
 |---|---|
 | `--harness a,b` | `claude`, `codex`, `opencode`, comma separated |
-| `--scope` | `project` or `global`. Default: `project` inside a git repository, else `global` |
+| `--scope` | `project` or `global`. Default: `project` when the current directory itself contains `.git`, else `global`. From a subfolder of a repository the default is `global`: run from the repository root or give `--scope project` |
 | `--profile <name>` | Pins the MCP server (and the skills' commands) to a profile of the profile config |
 | `--yes`, `-y` | No prompts |
 | `--adopt` | Overwrite skill folders or entries that exist but are not in the manifest, and record them |
 | `--dry-run` | Print the plan and change nothing |
 
-Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile, so a teammate who clones the repository runs `npx @chthonios/context-agents install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one.
+Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/context-agents install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one.
 
 ### Project scope
 
@@ -51,7 +51,7 @@ npx @chthonios/context-agents uninstall          # remove what the manifest list
 npx @chthonios/context-agents status             # per entry: ok, modified or missing
 ```
 
-All take `--scope`; `update` and `uninstall` also take `--yes` and `--dry-run`. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
+`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`; `update` also takes `--adopt`. `status` takes no options and lists every installed scope. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
 
 ## The service and profiles
 
