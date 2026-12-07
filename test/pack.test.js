@@ -14,3 +14,13 @@ test('the package ships its code, skill sources and assets, and no tests or docs
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
 });
+
+test('package.json describes the package and names its repository, with no license chosen for the owner', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.match(pkg.description, /skills/);
+  assert.match(pkg.description, /MCP server/);
+  assert.match(pkg.description, /install/i);
+  assert.deepEqual(pkg.repository, { type: 'git', url: 'git+https://github.com/craigparra/chthonios-context-agents.git' });
+  assert.equal(pkg.license, undefined);
+});
