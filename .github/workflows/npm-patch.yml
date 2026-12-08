@@ -1,0 +1,71 @@
+name: Publish npm patch
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: npm-patch
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - id: version
+        name: Assign patch for this push
+        run: |
+          base=$(node -p "require('./package.json').version")
+          echo "version=${base%.*}.$(( ${base##*.} + GITHUB_RUN_NUMBER ))" >> "$GITHUB_OUTPUT"
+      - name: Test and pack the release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm ci
+          npm version "$VERSION" --no-git-tag-version
+          npm test
+          npm pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-package
+          path: chthonios-context-agents-*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: npm-package
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish under next
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # A rerun keeps its patch number. Keep next moving forward.
+          tags=$(npm view @chthonios/context-agents@next dist-tags --json --prefer-online)
+          current=$(jq -r '.next // empty' <<< "$tags")
+          if [[ -n "$current" && $(printf '%s\n' "$VERSION" "$current" | sort -V | tail -1) == "$current" ]]; then
+            echo "Skipping $VERSION because next already points to $current"
+            exit 0
+          fi
+          npm publish "chthonios-context-agents-$VERSION.tgz" --access public --tag next
