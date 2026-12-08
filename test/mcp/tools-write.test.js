@@ -133,7 +133,7 @@ test('set_status on a missing Statement is an error and writes nothing', async (
   const r = await call('set_status', { statement: 'acme:nope', status: 'context:accepted' });
   assert.equal(r.isError, true);
   assert.match(r.text, /no Statement acme:nope/);
-  assert.ok(!fake.requests.some((x) => x.method === 'POST' && x.url.startsWith('/apply')));
+  assert.ok(!fake.requests.some((x) => x.method === 'POST' && x.url.startsWith('/resources')));
 });
 
 test('delete Statement also deletes -status', async (t) => {

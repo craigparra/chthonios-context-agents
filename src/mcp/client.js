@@ -127,7 +127,7 @@ export class Client {
   async #post(docs) {
     const body = docs.map((d) => YAML.stringify(d)).join('---\n');
     try {
-      const r = await this.#request('POST', this.url('/apply'), { body, headers: { 'content-type': 'application/yaml' } });
+      const r = await this.#request('POST', this.url('/resources'), { body, headers: { 'content-type': 'application/yaml' } });
       return { status: r.status };
     } catch (e) {
       if (e instanceof ChthoniosError) { // 504 and timeouts: verification decides what is missing

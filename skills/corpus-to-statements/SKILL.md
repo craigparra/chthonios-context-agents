@@ -34,7 +34,7 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   | `terms get` | `get_term` |
   | `terms props` | `kind_properties` |
   | curl queries of Statements | `query_statements`, `list_by_status` (`describe` for one resource and the Statements about it) |
-  | `curl --data-binary @<file> $BASE/apply` | `apply` (batches, then re-applies what's missing) |
+  | `curl -H 'Content-Type: application/yaml' --data-binary @<file> $BASE/resources` | `apply` (batches, then re-applies what's missing) |
   | flipping a status Statement | `set_status` |
   | `curl -X DELETE` | `delete` |
   | `curl -F document=@...` | `upload_document` |
@@ -270,7 +270,7 @@ After `check` passes with 0 errors and the ontologist has seen the round:
 With the MCP server, its `apply` tool (`files: ["resources.yaml", "statements.yaml"]`): it batches, then lists what's on the server and re-applies what's missing, and reports anything still missing. Without it:
 
 ```sh
-for f in resources.yaml statements.yaml; do curl -s -o /dev/null -w "$f %{http_code}\n" -H 'Content-Type: application/yaml' --data-binary @$f $BASE/apply; done
+for f in resources.yaml statements.yaml; do curl -s -o /dev/null -w "$f %{http_code}\n" -H 'Content-Type: application/yaml' --data-binary @$f $BASE/resources; done
 ```
 
 About 1,000 documents or more in one request outlast the service's 60-second reply (504, possibly partway): split larger files, and check the counts afterwards. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.

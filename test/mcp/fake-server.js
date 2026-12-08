@@ -5,9 +5,9 @@
 //   documents: {'<ns>/<file>': text}
 //   crds: array returned by GET /kinds/CustomResourceDefinition
 //   failAfter: N. While armed, the fake keeps only the first N documents received across all
-//     POST /apply requests and silently drops the rest (a simulated partial 504). It disarms itself
+//     POST /resources requests and silently drops the rest (a simulated partial 504). It disarms itself
 //     on the first list request after at least one document was dropped; later applies store everything.
-//   applyStatus: a status (e.g. 403) that every POST /apply answers with a JSON {message} body, storing nothing.
+//   applyStatus: a status (e.g. 403) that every POST /resources answers with a JSON {message} body, storing nothing.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
 //   maxPage: a server-side page size cap; a list returns at most this many items whatever limit asks.
 // Returns {baseUrl, requests: [{method, url, headers, body}], store, close()}.
@@ -110,7 +110,7 @@ export async function startFake({ statements = [], resources = [], documents = {
         const [status, body] = verbs(seg[4], seg[1], seg[2], seg[3], url.searchParams.get('apiVersion'));
         return send(res, status, body);
       }
-      if (req.method === 'POST' && seg[0] === 'apply') {
+      if (req.method === 'POST' && p === '/resources') {
         if (applyStatus) return send(res, applyStatus, { message: `${applyStatus === 403 ? 'forbidden' : 'error'}: apply denied by fake` });
         const parsed = YAML.parseAllDocuments(raw.toString('utf8')).map((d) => d.toJS()).filter((d) => d && d.kind);
         let kept = 0;

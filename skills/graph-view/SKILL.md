@@ -84,7 +84,7 @@ Only when the person asks to publish. Uploading and applying change the service.
 
 ```sh
 curl -s -w '%{http_code}\n' -F "document=@views/subclass-20261204.html;type=text/html" $BASE/documents/<namespace>
-curl -s -w '%{http_code}\n' -H 'Content-Type: application/yaml' --data-binary @views/subclass-20261204.yaml $BASE/apply
+curl -s -w '%{http_code}\n' -H 'Content-Type: application/yaml' --data-binary @views/subclass-20261204.yaml $BASE/resources
 ```
 
 With the MCP: `upload_document` for the page, then `apply` for its Statements.
