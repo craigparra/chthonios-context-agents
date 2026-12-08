@@ -12,7 +12,7 @@ It was merged on 2026-12-08.
 
 ## Before publishing
 
-- **License.** There is no LICENSE file and no `license` field in `package.json`. That is the owner's call.
+- **License.** The owner chose MIT. The package declares it and ships the LICENSE file.
 - **Publishing.** `npm publish --access public` for `@chthonios/context-agents` is the owner's step. Until the package is published, the MCP entries that installs write (`npx -y @chthonios/context-agents@0.1.0 mcp`) cannot start.
 
 ## Rulings

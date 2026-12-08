@@ -8,19 +8,19 @@ const root = path.resolve(import.meta.dirname, '..');
 test('the package ships its code, skill sources and assets, and no tests or docs', () => {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
-  for (const want of ['bin/cli.js', 'skills/corpus-to-statements/SKILL.md', 'assets/graph-view/template.html', 'src/install/engine.js', 'README.md']) {
+  for (const want of ['bin/cli.js', 'skills/corpus-to-statements/SKILL.md', 'assets/graph-view/template.html', 'src/install/engine.js', 'README.md', 'LICENSE']) {
     assert.ok(files.includes(want), `missing ${want}`);
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
 });
 
-test('package.json describes the package and names its repository, with no license chosen for the owner', async () => {
+test('package.json describes the package and names its repository, with an MIT license', async () => {
   const { readFileSync } = await import('node:fs');
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.match(pkg.description, /skills/);
   assert.match(pkg.description, /MCP server/);
   assert.match(pkg.description, /install/i);
   assert.deepEqual(pkg.repository, { type: 'git', url: 'git+https://github.com/craigparra/chthonios-context-agents.git' });
-  assert.equal(pkg.license, undefined);
+  assert.equal(pkg.license, 'MIT');
 });
