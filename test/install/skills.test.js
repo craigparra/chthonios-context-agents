@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderSkills, SKILLS, PREFIX } from '../../src/install/skills.js';
 
-const CLI = 'npx -y @chthonios/context-agents@1.2.3';
+const CLI = 'npx -y @chthonios/contex-agents@1.2.3';
 
 test('names are prefixed', () => {
   const out = renderSkills({ cli: CLI });
@@ -30,6 +30,6 @@ test('cross-references rewritten', () => {
 
 test('profile prefixes the CLI', () => {
   const text = renderSkills({ cli: CLI, profile: 'shared' }).get('chth-ctx-neo4j-export').get('SKILL.md');
-  assert.ok(text.includes('CHTHONIOS_PROFILE=shared npx -y @chthonios/context-agents@1.2.3 neo4j'));
+  assert.ok(text.includes('CHTHONIOS_PROFILE=shared npx -y @chthonios/contex-agents@1.2.3 neo4j'));
   assert.ok(!renderSkills({ cli: CLI }).get('chth-ctx-neo4j-export').get('SKILL.md').includes('CHTHONIOS_PROFILE'));
 });

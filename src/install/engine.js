@@ -294,10 +294,12 @@ function checkCreated(created, under, env, harness) {
 // The server definition a CLI entry records: exactly what mcpServer() writes.
 function serverProblem(server) {
   const a = server?.args;
+  const spec = typeof a?.[1] === 'string' ? a[1] : '';
+  const owner = [PACKAGE, '@chthonios/context-agents'].find((name) => spec.startsWith(name + '@'));
   const ok = server && typeof server === 'object' && server.command === 'npx' && Array.isArray(a)
     && (a.length === 3 || (a.length === 5 && a[3] === '--profile' && typeof a[4] === 'string' && a[4] !== ''))
     && a[0] === '-y' && a[2] === 'mcp'
-    && typeof a[1] === 'string' && a[1].startsWith(`${PACKAGE}@`) && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(a[1].slice(PACKAGE.length + 1));
+    && owner && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(spec.slice(owner.length + 1));
   return ok ? null : `server is not npx -y ${PACKAGE}@<version> mcp [--profile <name>]`;
 }
 

@@ -216,7 +216,7 @@ export function jsoncCleanup(text, jsonPath, created = {}) {
   return { removeObjects, deleteFile };
 }
 
-const open = (key) => `# >>> ${key} (managed by @chthonios/context-agents; edits are overwritten)`;
+const open = (key, owner = '@chthonios/contex-agents') => `# >>> ${key} (managed by ${owner}; edits are overwritten)`;
 const close = (key) => `# <<< ${key}`;
 
 // Text with our marked block taken out, with the blank line added before it: { text, found, block, unclosed }.
@@ -224,7 +224,8 @@ const close = (key) => `# <<< ${key}`;
 // that were added before it go too, so the file is byte-identical to what it was.
 // An opening marker without its closing marker is reported as `unclosed`, and nothing is removed.
 export function removeTomlBlock(text, key) {
-  const start = text.indexOf(open(key));
+  let start = text.indexOf(open(key));
+  if (start === -1) start = text.indexOf(open(key, '@chthonios/context-agents'));
   if (start === -1 || (start > 0 && text[start - 1] !== '\n')) return { text, found: false };
   const closer = close(key);
   const c = text.indexOf(closer, start);

@@ -1,4 +1,4 @@
-# @chthonios/context-agents
+# @chthonios/contex-agents
 
 Skills and an MCP server for agents that turn a corpus into curated, scored chthonios context Statements, or read a context graph back. They need a chthonios service with the context pack (`chthonios-context`) loaded, and for scoring, its eval deployment.
 
@@ -7,13 +7,13 @@ The package installs three skills (`chth-ctx-corpus-to-statements`, `chth-ctx-gr
 ## Install
 
 ```sh
-npx @chthonios/context-agents@next
+npx @chthonios/contex-agents@next
 ```
 
 It asks which harnesses (`claude`, `codex`, `opencode`) and which scope, shows the plan, and applies it after you confirm. The same without prompts:
 
 ```sh
-npx @chthonios/context-agents@next install --harness claude,codex --scope project --yes
+npx @chthonios/contex-agents@next install --harness claude,codex --scope project --yes
 ```
 
 | Flag | Meaning |
@@ -25,14 +25,14 @@ npx @chthonios/context-agents@next install --harness claude,codex --scope projec
 | `--adopt` | Overwrite skill folders or entries that exist but are not in the manifest, and record them |
 | `--dry-run` | Print the plan and change nothing |
 
-Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/context-agents@next install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one. A global install has no such pin: it installs the running version.
+Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/contex-agents@next install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/contex-agents@<version>`); use `update` to move to the current one. A global install has no such pin: it installs the running version.
 
 ### Project scope
 
 A project install writes, in the project, and you commit all of it:
 
 - `.claude/skills/chth-ctx-*` for Claude (also read by OpenCode), `.agents/skills/chth-ctx-*` for Codex (also read by OpenCode); OpenCode alone gets `.opencode/skills/`
-- `.mcp.json` (Claude), `.codex/config.toml` (Codex; a managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/context-agents@<version> mcp`, plus `--profile <name>` if given)
+- `.mcp.json` (Claude), `.codex/config.toml` (Codex; a managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/contex-agents@<version> mcp`, plus `--profile <name>` if given)
 - `.chthonios-context.json`, the manifest of what was installed, with a hash of each skill folder
 
 Nothing is added to `.gitignore`. Other entries in those config files are left as they are.
@@ -46,9 +46,9 @@ Skills go to the harnesses' user folders (`~/.claude/skills`, `~/.agents/skills`
 ## Update, uninstall, status
 
 ```sh
-npx @chthonios/context-agents@next update      # re-render the skills and entries at the running version
-npx @chthonios/context-agents@next uninstall          # remove what the manifest lists
-npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
+npx @chthonios/contex-agents@next update      # re-render the skills and entries at the running version
+npx @chthonios/contex-agents@next uninstall          # remove what the manifest lists
+npx @chthonios/contex-agents@next status             # per entry: ok, modified or missing
 ```
 
 `update` and `uninstall` take `--scope`, `--yes` and `--dry-run`; `update` also takes `--adopt`. `status` takes no options (other than `--help`, as each of these commands does) and lists every installed scope. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
@@ -63,6 +63,6 @@ The MCP server and the commands read their servers (base URL, auth headers) from
 
 ## Publishing patches
 
-Publish the initial version from an authenticated terminal with `npm publish --access public --tag next`. In the npm package settings for `@chthonios/context-agents`, add a GitHub Actions trusted publisher for owner `craigparra`, repository `chthonios-context-agents`, and workflow `npm-patch.yml`. Leave the environment blank and enable direct publishing. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+Publish the initial version from an authenticated terminal with `npm publish --access public --tag next`. In the npm package settings for `@chthonios/contex-agents`, add a GitHub Actions trusted publisher for owner `craigparra`, repository `chthonios-context-agents`, and workflow `npm-patch.yml`. Leave the environment blank and enable direct publishing. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 Each push to `main` queues a patch release under `next`. The workflow adds its run number to the patch in `package.json`, runs the tests, and publishes the resulting tarball. Rerunning an older release preserves a newer `next` tag.

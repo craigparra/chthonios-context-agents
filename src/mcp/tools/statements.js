@@ -216,7 +216,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'save_statements',
-    'Run a query_statements query over all pages and write the Statements, in full, as a ResourceList JSON file for the graph-view renderer (npx -y @chthonios/context-agents render <file> --title TITLE --out OUT.html, the graph-view skill\'s view command). Same filters as query_statements (at least one filter or a namespace). path is resolved against the MCP server\'s working directory; the absolute path is returned.',
+    'Run a query_statements query over all pages and write the Statements, in full, as a ResourceList JSON file for the graph-view renderer (npx -y @chthonios/contex-agents render <file> --title TITLE --out OUT.html, the graph-view skill\'s view command). Same filters as query_statements (at least one filter or a namespace). path is resolved against the MCP server\'s working directory; the absolute path is returned.',
     {
       ...filterShape,
       path: z.string().describe('File to write, e.g. acme-statements.json'),

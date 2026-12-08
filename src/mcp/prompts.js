@@ -23,7 +23,7 @@ You translate the user's questions into calls to the chthonios tools. Show the u
 
 ## Paging and size
 - query_statements returns count (the server total), one page of rows, truncated and the URL. Page with limit (at most 200) and offset, or narrow the filters. all: true returns the exact total with the first 200 rows. Don't page through thousands of rows to answer a question: count is usually enough.
-- To get every row, or to view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (npx -y @chthonios/context-agents render <file> --title TITLE --out OUT.html, the graph-view skill's view command).
+- To get every row, or to view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (npx -y @chthonios/contex-agents render <file> --title TITLE --out OUT.html, the graph-view skill's view command).
 - Term answers carry cache: {builtAt, baseUrl}. If terms seem missing or stale, refresh_cache. config_info shows which server and profile you are using.
 `;
 

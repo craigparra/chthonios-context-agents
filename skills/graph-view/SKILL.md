@@ -111,6 +111,6 @@ Tested from 250 Statements up to the whole context base (9,084 Statements, 1,073
 
 ## Changing the page
 
-The page is a template, `assets/graph-view/template.html` in the `@chthonios/context-agents` package (not in the installed skill folder). `view` replaces `__VIEW_TITLE__`, `/*__VENDOR__*/` and `/*__DATA__*/null`. The data is `{view: {ref, title, created, description, sources, documentPath, base, self}, statements: [{n, ns, s, p, o, c?, a?}], glossary?: {<id>: {label, desc}}}`, where `a` keeps only `context.chthonios.org/*` and `rdf.chthonios.org/*` annotations. Vendored library versions are in `assets/graph-view/vendor/VERSIONS.md` in the package.
+The page is a template, `assets/graph-view/template.html` in the `@chthonios/contex-agents` package (not in the installed skill folder). `view` replaces `__VIEW_TITLE__`, `/*__VENDOR__*/` and `/*__DATA__*/null`. The data is `{view: {ref, title, created, description, sources, documentPath, base, self}, statements: [{n, ns, s, p, o, c?, a?}], glossary?: {<id>: {label, desc}}}`, where `a` keeps only `context.chthonios.org/*` and `rdf.chthonios.org/*` annotations. Vendored library versions are in `assets/graph-view/vendor/VERSIONS.md` in the package.
 
 After a change, regenerate a small view and a large one, open both, and check the console for errors. Check the inspector, search, the neighbours focus with literals as nodes, and the dark theme.

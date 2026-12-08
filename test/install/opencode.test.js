@@ -20,7 +20,7 @@ function makeEnv() {
 
 const adapters = { opencode };
 const install = (env, scope) => planInstall({ harnesses: ['opencode'], scope, env, version: '0.1.0', manifest: null, adapters });
-const ENTRY = { type: 'local', command: ['npx', '-y', '@chthonios/context-agents@0.1.0', 'mcp'] };
+const ENTRY = { type: 'local', command: ['npx', '-y', '@chthonios/contex-agents@0.1.0', 'mcp'] };
 
 async function roundTrip(env, scope, file, original) {
   const { actions } = await install(env, scope);
