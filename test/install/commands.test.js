@@ -81,7 +81,7 @@ test('install all three in project scope writes the expected files and manifest'
   assert.equal(m.version, VERSION);
   assert.equal(m.scope, 'project');
   assert.deepEqual(m.harnesses, ['claude', 'codex', 'opencode']);
-  assert.equal(m.entries.filter((e) => e.type === 'skill-dir').length, 6);
+  assert.equal(m.entries.filter((e) => e.type === 'skill-dir').length, 2 * SKILLS.length);
   assert.deepEqual(m.entries.filter((e) => e.type === 'mcp-entry').map((e) => e.harness).sort(), ['claude', 'codex', 'opencode']);
   assert.ok(r.out.includes(TRUST_NOTE), 'prints the Codex trust note');
   assert.match(r.out + r.err, /OpenCode may list each skill twice/);

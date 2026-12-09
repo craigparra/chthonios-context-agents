@@ -7,6 +7,7 @@ const SUMMARY = {
   uninstall: 'remove what install wrote, as its manifest lists it',
   status: 'show what is installed, in each scope, and whether it was changed',
   mcp: 'run the chthonios MCP server on stdio',
+  extract: "inventory a local OpenAPI or WSDL contract and its schemas",
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
   render: 'render Statements as one self-contained HTML page',

@@ -423,7 +423,7 @@ test('conflicts are hidden only by a manifest of the same scope', async () => {
   const manifest = await installInto(env, adapters);
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest, adapters });
   assert.deepEqual(conflicts(actions, manifest), []);
-  assert.equal(conflicts(actions, { ...manifest, scope: 'global' }).length, 4);
+  assert.equal(conflicts(actions, { ...manifest, scope: 'global' }).length, SKILLS.length + 1);
 });
 
 // --- fix round 2 ---

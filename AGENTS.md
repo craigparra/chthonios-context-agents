@@ -12,7 +12,7 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 ## Layout
 
-- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `terms`, `check`, `render`, `neo4j`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
+- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `extract`, `terms`, `check`, `render`, `neo4j`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
 - `src/mcp/`: the MCP server. `src/tools/`: the commands the skills call (`terms`, `check`, `render`, `neo4j`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
 - `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time. `assets/graph-view/`: the page template.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
@@ -26,6 +26,7 @@ In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (na
 | Skill | Use it when |
 |---|---|
 | `corpus-to-statements` | Turning a document or other text into curated Statements in a namespace of its own: claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
+| `extract-contract` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate the supported integration claims with corpus-to-statements |
 | `graph-view` | Making a navigable, self-contained HTML page of any set of Statements (files, a namespace, a query). The page describes itself with Statements, so it can be uploaded and applied as part of the graph |
 | `neo4j-export` | Loading Statements (all, a namespace, a corpus, a query) into Neo4j to query them with Cypher: closures, paths, provenance, patterns across namespaces. A read-only projection, reloaded on demand |
 

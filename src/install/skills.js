@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SKILLS = ['corpus-to-statements', 'graph-view', 'neo4j-export'];
+export const SKILLS = ['corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract'];
 export const PREFIX = 'chth-ctx-';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const NAMES = /(?<![\w/.-])(corpus-to-statements|graph-view|neo4j-export)(?![\w-])/g;
+const NAMES = /(?<![\w/.-])(corpus-to-statements|graph-view|neo4j-export|extract-contract)(?![\w-])/g;
 
 function walk(dir, rel = '') {
   const out = [];
