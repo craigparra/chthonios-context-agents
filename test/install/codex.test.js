@@ -22,10 +22,10 @@ function makeEnv() {
 
 const adapters = { codex };
 const install = (env, scope, version = '0.1.0') => planInstall({ harnesses: ['codex'], scope, env, version, manifest: null, adapters });
-const BLOCK = (v) => `# >>> chthonios-context (managed by @chthonios/contex-agents; edits are overwritten)
+const BLOCK = (v) => `# >>> chthonios-context (managed by @chthonios/context-agents; edits are overwritten)
 [mcp_servers.chthonios-context]
 command = "npx"
-args = ["-y", "@chthonios/contex-agents@${v}", "mcp"]
+args = ["-y", "@chthonios/context-agents@${v}", "mcp"]
 # <<< chthonios-context
 `;
 
@@ -41,7 +41,7 @@ test('block round-trip keeps comments and other servers byte-identical', async (
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(text, `${original}\n${BLOCK('0.1.0')}`);
     const t = parse(text);
-    assert.deepEqual(JSON.parse(JSON.stringify(t.mcp_servers[KEY])), { command: 'npx', args: ['-y', '@chthonios/contex-agents@0.1.0', 'mcp'] });
+    assert.deepEqual(JSON.parse(JSON.stringify(t.mcp_servers[KEY])), { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] });
     const manifest = manifestFrom({ version: '0.1.0', scope, harnesses: ['codex'], actions });
     validateManifest(manifest, env);
     const un = await planUninstall({ manifest, env, adapters, yes: true });
@@ -133,7 +133,7 @@ test('detect: codex on PATH or codex home exists; project install carries the tr
   assert.equal(codex.mcpActions('global', env, { command: 'npx', args: ['x'] })[0].note, undefined);
 });
 
-const server = { command: 'npx', args: ['-y', '@chthonios/contex-agents@0.1.0', 'mcp'] };
+const server = { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] };
 
 test('uninstall removes our block from a file that is not valid TOML', async () => {
   const env = makeEnv();
@@ -186,7 +186,7 @@ test('an opening marker without a closing one is reported, never duplicated', ()
   const env = makeEnv();
   const file = path.join(env.cwd, '.codex', 'config.toml');
   fs.mkdirSync(path.dirname(file));
-  const broken = '# >>> chthonios-context (managed by @chthonios/contex-agents; edits are overwritten)\n[mcp_servers.chthonios-context]\ncommand = "npx"\n';
+  const broken = '# >>> chthonios-context (managed by @chthonios/context-agents; edits are overwritten)\n[mcp_servers.chthonios-context]\ncommand = "npx"\n';
   fs.writeFileSync(file, broken);
   assert.throws(() => editTomlBlock(file, KEY, 'x = 1'), /without "# <<< chthonios-context"/);
   assert.throws(() => editTomlBlock(file, KEY, undefined), /without/);
@@ -209,7 +209,7 @@ test('adopting a hand-written table replaces it (and its sub-tables) with our bl
   assert.deepEqual(warnings, []);
   const text = fs.readFileSync(file, 'utf8');
   const toml = parse(text);
-  assert.deepEqual({ ...toml.mcp_servers[KEY] }, { command: 'npx', args: ['-y', '@chthonios/contex-agents@0.1.0', 'mcp'] });
+  assert.deepEqual({ ...toml.mcp_servers[KEY] }, { command: 'npx', args: ['-y', '@chthonios/context-agents@0.1.0', 'mcp'] });
   assert.deepEqual({ ...toml.mcp_servers.other }, { command: 'y' });
   assert.equal(toml.model, 'x');
   assert.equal(text, `# mine\nmodel = "x"\n\n${BLOCK('0.1.0')}\n# the other one\n[mcp_servers.other]\ncommand = "y"\n`);
@@ -239,6 +239,6 @@ test('editTomlBlock adopts a table at the end of a file without a final newline,
   fs.writeFileSync(file, `[mcp_servers."${KEY}".env]\nA = "1"\n\n[mcp_servers.other]\ncommand = "y"\n\n[mcp_servers.${KEY}]\ncommand = "old"`);
   editTomlBlock(file, KEY, `[mcp_servers.${KEY}]\ncommand = "npx"`);
   const text = fs.readFileSync(file, 'utf8');
-  assert.equal(text, `[mcp_servers.other]\ncommand = "y"\n\n# >>> ${KEY} (managed by @chthonios/contex-agents; edits are overwritten)\n[mcp_servers.${KEY}]\ncommand = "npx"\n# <<< ${KEY}`);
+  assert.equal(text, `[mcp_servers.other]\ncommand = "y"\n\n# >>> ${KEY} (managed by @chthonios/context-agents; edits are overwritten)\n[mcp_servers.${KEY}]\ncommand = "npx"\n# <<< ${KEY}`);
   assert.deepEqual({ ...parse(text).mcp_servers[KEY] }, { command: 'npx' });
 });

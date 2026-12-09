@@ -295,7 +295,7 @@ function checkCreated(created, under, env, harness) {
 function serverProblem(server) {
   const a = server?.args;
   const spec = typeof a?.[1] === 'string' ? a[1] : '';
-  const owner = [PACKAGE, '@chthonios/context-agents'].find((name) => spec.startsWith(name + '@'));
+  const owner = [PACKAGE, '@chthonios/contex-agents'].find((name) => spec.startsWith(name + '@'));
   const ok = server && typeof server === 'object' && server.command === 'npx' && Array.isArray(a)
     && (a.length === 3 || (a.length === 5 && a[3] === '--profile' && typeof a[4] === 'string' && a[4] !== ''))
     && a[0] === '-y' && a[2] === 'mcp'

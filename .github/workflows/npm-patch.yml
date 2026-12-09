@@ -39,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: npm-package
-          path: chthonios-contex-agents-*.tgz
+          path: chthonios-context-agents-*.tgz
           if-no-files-found: error
           overwrite: true
 
@@ -62,10 +62,10 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           # A rerun keeps its patch number. Keep next moving forward.
-          tags=$(npm view @chthonios/contex-agents@next dist-tags --json --prefer-online)
+          tags=$(npm view @chthonios/context-agents@next dist-tags --json --prefer-online)
           current=$(jq -r '.next // empty' <<< "$tags")
           if [[ -n "$current" && $(printf '%s\n' "$VERSION" "$current" | sort -V | tail -1) == "$current" ]]; then
             echo "Skipping $VERSION because next already points to $current"
             exit 0
           fi
-          npm publish "chthonios-contex-agents-$VERSION.tgz" --access public --tag next
+          npm publish "chthonios-context-agents-$VERSION.tgz" --access public --tag next

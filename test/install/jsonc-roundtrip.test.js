@@ -110,12 +110,12 @@ test('an inserted entry follows the file: compact on one line, indented with its
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '0.1.0', manifest: null, adapters });
   await apply(actions.filter((a) => a.entry?.type === 'mcp-entry'));
   assert.equal(fs.readFileSync(file, 'utf8'),
-    `{"mcpServers":{"other":{"command":"x"},"${KEY}":{"command":"npx","args":["-y","@chthonios/contex-agents@0.1.0","mcp"]}}}`);
+    `{"mcpServers":{"other":{"command":"x"},"${KEY}":{"command":"npx","args":["-y","@chthonios/context-agents@0.1.0","mcp"]}}}`);
   fs.writeFileSync(file, '{\n\t"mcpServers": {\n\t\t"other": {}\n\t}\n}\n');
   const again = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '0.1.0', manifest: null, adapters });
   await apply(again.actions.filter((a) => a.entry?.type === 'mcp-entry'));
   assert.equal(fs.readFileSync(file, 'utf8'),
-    `{\n\t"mcpServers": {\n\t\t"other": {},\n\t\t"${KEY}": {\n\t\t\t"command": "npx",\n\t\t\t"args": [\n\t\t\t\t"-y",\n\t\t\t\t"@chthonios/contex-agents@0.1.0",\n\t\t\t\t"mcp"\n\t\t\t]\n\t\t}\n\t}\n}\n`);
+    `{\n\t"mcpServers": {\n\t\t"other": {},\n\t\t"${KEY}": {\n\t\t\t"command": "npx",\n\t\t\t"args": [\n\t\t\t\t"-y",\n\t\t\t\t"@chthonios/context-agents@0.1.0",\n\t\t\t\t"mcp"\n\t\t\t]\n\t\t}\n\t}\n}\n`);
 });
 
 test('an empty object in a multi-line file gets an indented entry; commas at line ends say nothing about inline spacing', async () => {
@@ -124,10 +124,10 @@ test('an empty object in a multi-line file gets an indented entry; commas at lin
   fs.writeFileSync(file, '{\n  "theme": "dark",\n  "mcp": {}\n}\n');
   const { actions } = await planInstall({ harnesses: ['opencode'], scope: 'project', env, version: '0.1.0', manifest: null, adapters: { opencode } });
   await apply(actions.filter((a) => a.entry?.type === 'mcp-entry'));
-  assert.equal(fs.readFileSync(file, 'utf8'), `{\n  "theme": "dark",\n  "mcp": {\n    "servers": {\n      "${KEY}": {\n        "type": "local",\n        "command": [\n          "npx",\n          "-y",\n          "@chthonios/contex-agents@0.1.0",\n          "mcp"\n        ]\n      }\n    }\n  }\n}\n`);
+  assert.equal(fs.readFileSync(file, 'utf8'), `{\n  "theme": "dark",\n  "mcp": {\n    "servers": {\n      "${KEY}": {\n        "type": "local",\n        "command": [\n          "npx",\n          "-y",\n          "@chthonios/context-agents@0.1.0",\n          "mcp"\n        ]\n      }\n    }\n  }\n}\n`);
   const mcp = path.join(env.cwd, '.mcp.json');
   fs.writeFileSync(mcp, '{\n  "a": 1,\n  "mcpServers": { "other": { "command": "x", "args": [] } }\n}\n');
   const c = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '0.1.0', manifest: null, adapters: { claude } });
   await apply(c.actions.filter((a) => a.entry?.type === 'mcp-entry'));
-  assert.equal(fs.readFileSync(mcp, 'utf8'), `{\n  "a": 1,\n  "mcpServers": { "other": { "command": "x", "args": [] }, "${KEY}": {"command": "npx", "args": ["-y", "@chthonios/contex-agents@0.1.0", "mcp"]} }\n}\n`);
+  assert.equal(fs.readFileSync(mcp, 'utf8'), `{\n  "a": 1,\n  "mcpServers": { "other": { "command": "x", "args": [] }, "${KEY}": {"command": "npx", "args": ["-y", "@chthonios/context-agents@0.1.0", "mcp"]} }\n}\n`);
 });

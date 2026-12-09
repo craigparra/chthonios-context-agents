@@ -123,7 +123,7 @@ test('install writes skills and the MCP entry; manifestFrom records them', async
     assert.match(skill, new RegExp(`name: ${d}`));
   }
   const mcp = JSON.parse(fs.readFileSync(path.join(env.cwd, '.mcp.json'), 'utf8'));
-  assert.deepEqual(mcp.mcpServers[KEY], { command: 'npx', args: ['-y', '@chthonios/contex-agents@1.2.3', 'mcp', '--profile', 'dev'] });
+  assert.deepEqual(mcp.mcpServers[KEY], { command: 'npx', args: ['-y', '@chthonios/context-agents@1.2.3', 'mcp', '--profile', 'dev'] });
   const m = manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['claude'], profile: 'dev', actions });
   assert.equal(m.version, '1.2.3');
   assert.equal(m.profile, 'dev');
@@ -224,9 +224,9 @@ test('update re-plans at the running version and removes entries no longer plann
   await apply(actions);
   assert.ok(!fs.existsSync(stale));
   const skill = fs.readFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view/SKILL.md'), 'utf8');
-  assert.match(skill, /@chthonios\/contex-agents@2\.0\.0/);
+  assert.match(skill, /@chthonios\/context-agents@2\.0\.0/);
   const mcp = JSON.parse(fs.readFileSync(path.join(env.cwd, '.mcp.json'), 'utf8'));
-  assert.equal(mcp.mcpServers[KEY].args[1], '@chthonios/contex-agents@2.0.0');
+  assert.equal(mcp.mcpServers[KEY].args[1], '@chthonios/context-agents@2.0.0');
   const next = manifestFrom({ version: '2.0.0', scope: manifest.scope, harnesses: manifest.harnesses, actions });
   assert.ok(!next.entries.some((e) => e.path?.startsWith('.agents')));
 });

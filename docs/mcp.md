@@ -4,10 +4,10 @@ An MCP server (stdio) that lets an agent work with a chthonios knowledge-graph s
 
 ## Register
 
-`npx @chthonios/contex-agents install` registers it for you (see the README). By hand, register the command `npx -y @chthonios/contex-agents@<version> mcp` under the server key `chthonios-context`. In a project's `.mcp.json`:
+`npx @chthonios/context-agents@next install` registers it for you (see the README). By hand, register the command `npx -y @chthonios/context-agents@<version> mcp` under the server key `chthonios-context`. In a project's `.mcp.json`:
 
 ```json
-{"mcpServers": {"chthonios-context": {"command": "npx", "args": ["-y", "@chthonios/contex-agents@0.1.0", "mcp"]}}}
+{"mcpServers": {"chthonios-context": {"command": "npx", "args": ["-y", "@chthonios/context-agents@0.1.2", "mcp"]}}}
 ```
 
 Add `"--profile", "<name>"` to `args` to pin a profile. Node 20 or later. In this repository, the checked-in `.mcp.json` runs `node bin/cli.js mcp`.
