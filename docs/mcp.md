@@ -36,7 +36,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 
 - `${VAR}` in `baseUrl` and header values is read from the environment. An unset variable stops the server at startup with a message naming it.
 - The active profile is `--profile`, then `$CHTHONIOS_PROFILE`, then `profile`. Every tool also takes an optional `profile` argument, so one session can compare servers.
-- `referenceNamespaces` defaults to `context` plus the 20 vocabularies this repo loads.
+- `referenceNamespaces` defaults to `context` plus the pack’s reference namespaces, including `sdlc`, `eai`, `togaf`, `babok` and `pmbok`.
 - Header values are never printed; `config_info` shows header names only. The server logs to stderr only.
 - Put secrets (tokens, API keys) in `headers`, never in `baseUrl`: the base URL is not redacted. It appears in every error message, in each result's `url`, and in `config_info`.
 
@@ -48,13 +48,13 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `search_terms` | Find classes, properties and individuals by words; `includeNamespaces` also reads a corpus namespace live |
 | `get_term` | One term in full: exact reference, types, label, comment, domain, range, super- and sub-terms |
 | `kind_properties` | The spec properties a kind accepts, with their value types |
-| `query_statements` | Query context Statements by subject, predicate, object, context (CURIEs, references, keys or literals). `limit` at most 200; `all: true` gives the exact count and the first 200 rows. Returns the URL queried |
+| `query_statements` | Query context Statements by subject, predicate, object, context (CURIEs, references, keys or literals). With `expand: "outgoing"` follow reference objects to matching subjects, or with `"incoming"` follow subjects to referencing objects. Optional `depth` is 0–3 (default 1 with expansion). Filters select seeds and namespace scopes every hop. Count and paging cover the distinct union including seeds. `limit` at most 200; `all: true` gives the exact count and the first 200 rows. Returns the URL queried |
 | `describe` | One resource: spec, Statements out and in, and the Statements about them (not for reference namespaces) |
 | `list_by_status` | The status Statements for a status in a namespace, and what they're about |
 | `get_resource` | One resource of any kind, by `apiVersion`, `kind`, `namespace`, `name` |
 | `list_resources` | Resources of a kind in a namespace, with `w=` filters; `limit` at most 200 |
 | `get_document` | A served document, `/documents/<ns>/<file>`, as text |
-| `save_statements` | Runs a Statement query, all pages, and writes a `ResourceList` JSON file (for `render`) |
+| `save_statements` | Runs a Statement query with the same filters, expansion and depth, across pages, and writes a `ResourceList` JSON file (for `render`) |
 | `apply` | Applies YAML text or files in batches, re-applies what's missing, reports RBAC denials with the server's message |
 | `set_status` | Writes or replaces a Statement's `-status` Statement |
 | `delete` | Deletes a resource; for a context Statement it also deletes `<name>-status` by default |

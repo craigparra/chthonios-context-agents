@@ -61,11 +61,9 @@ The MCP server and the commands read their servers (base URL, auth headers) from
 
 `npm install && npm test`; `npm run dev:skills` renders the skills into `.claude/skills/`. See [`AGENTS.md`](AGENTS.md).
 
-## Publishing patches
+## Publishing locally
 
-Publish the initial version from an authenticated terminal with `npm publish --access public --tag next`. In the npm package settings for `@chthonios/context-agents`, add a GitHub Actions trusted publisher for owner `craigparra`, repository `chthonios-context-agents`, and workflow `npm-patch.yml`. Leave the environment blank and enable direct publishing. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
-
-Each push to `main` queues a patch release under `next`. The workflow adds its run number to the patch in `package.json`, runs the tests, and publishes the resulting tarball. Rerunning an older release preserves a newer `next` tag.
+Set the next available package version with `npm version patch --no-git-tag-version`. Run `npm test` and `npm pack`, then publish the resulting tarball with `npm publish ./chthonios-context-agents-<version>.tgz --access public --tag next`.
 
 ### Integration contract extraction
 

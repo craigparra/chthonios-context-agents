@@ -5,7 +5,7 @@ import path from 'node:path';
 export const DEFAULT_REFERENCE_NAMESPACES = [
   'context', 'rdfs', 'rdf', 'dcam', 'dc', 'dcterms', 'dcmitype', 'xsd', 'owl', 'skos', 'skosxl',
   'foaf', 'vann', 'prov', 'time', 'vcard', 'org', 'dcat', 'rfc', 'bcp14', 'bibo', 'eval', 'oslc', 'oslc-rm', 'oslc-qm',
-  'oslc-cm', 'oslc-config', 'sdlc',
+  'oslc-cm', 'oslc-config', 'sdlc', 'eai', 'togaf', 'babok', 'pmbok',
 ];
 
 const IMPLICIT_PROFILE = { baseUrl: 'http://localhost:8080/iac', headers: {} };

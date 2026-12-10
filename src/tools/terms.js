@@ -35,7 +35,7 @@ function plain(v) {
 
 export function fromCatalogue(t) {
   const out = {
-    ref: t.ref, curie: t.curie, label: t.label ?? '', comment: t.comment ?? '', definition: t.definition ?? '',
+    ref: t.ref, curie: t.curie, label: t.label ?? '', altLabels: t.altLabels ?? [], comment: t.comment ?? '', definition: t.definition ?? '',
     types: (t.types ?? []).map(plain).filter(Boolean),
   };
   for (const k of LIST_KEYS) out[k] = (t[k] ?? []).map(plain).filter(Boolean);
@@ -53,7 +53,7 @@ function fromFile(d, file) {
     ref: { namespace: m.namespace, apiVersion: d.apiVersion, kind: d.kind, name: m.name },
     curie: `${m.namespace}:${m.name}`, label: text(rdfs.label) || text(skos.prefLabel),
     comment: text(rdfs.comment), definition: text(skos.definition),
-    types: lst(spec.rdf?.type), domain: lst(rdfs.domain), range: lst(rdfs.range), subClassOf: lst(rdfs.subClassOf),
+    altLabels: lst(skos.altLabel), types: lst(spec.rdf?.type), domain: lst(rdfs.domain), range: lst(rdfs.range), subClassOf: lst(rdfs.subClassOf),
     subPropertyOf: lst(rdfs.subPropertyOf), broader: lst(skos.broader), inScheme: lst(skos.inScheme), file,
   };
 }
@@ -97,15 +97,16 @@ async function cmdSearch(cache, v, pos, io) {
   if (v.type && !['class', 'property', 'individual'].includes(v.type)) throw new Fail(`invalid --type: ${v.type}`, 2);
   const limit = Number.parseInt(v.limit, 10);
   const words = pos.map((w) => w.toLowerCase());
+  const query = words.join(' ');
   const hits = [];
   for (const t of await loadTerms(cache, v.with)) {
     if (v.type && t.category !== v.type) continue;
-    const fields = [t.name.toLowerCase(), t.label.toLowerCase(), `${t.comment} ${t.definition}`.toLowerCase()];
+    const fields = [t.name.toLowerCase(), [t.label, ...t.altLabels].join(' ').toLowerCase(), `${t.comment} ${t.definition}`.toLowerCase()];
     if (!words.every((w) => fields.some((f) => f.includes(w)))) continue;
     const score = words.reduce((s, w) => s + (fields[0].includes(w) ? 3 : fields[1].includes(w) ? 2 : 1), 0);
-    hits.push({ score, t });
+    hits.push({ score, t, exactAlias: t.altLabels.some((a) => a.toLowerCase() === query) });
   }
-  hits.sort((a, b) => b.score - a.score || a.t.name.length - b.t.name.length || cmp(a.t.curie, b.t.curie));
+  hits.sort((a, b) => Number(b.exactAlias) - Number(a.exactAlias) || b.score - a.score || a.t.name.length - b.t.name.length || cmp(a.t.curie, b.t.curie));
   for (const h of hits.slice(0, limit)) show(h.t, false, io.out);
   io.err(`-- ${hits.length} match(es)${hits.length > limit ? `, showing ${limit}` : ''}\n`);
 }

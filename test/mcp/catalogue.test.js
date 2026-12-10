@@ -142,3 +142,13 @@ test('getTerm with a wrong-case index key resolves case-insensitively', () => {
   const k = getTerm(cat, 'org:headOf').term.key;
   assert.equal(getTerm(cat, k.toLowerCase()).term?.key, k);
 });
+
+test('alternative labels find the same concept through statements or a typed resource', () => {
+  const ref = { namespace: 'pmbok', apiVersion: 'pmbok.chthonios.org/v1', kind: 'ProjectManagementTerm', name: 'work-breakdown-structure' };
+  const alias = { value: 'WBS', language: 'en' };
+  const statement = { spec: { subject: ref, predicate: { namespace: 'skos', apiVersion: 'owl.chthonios.org/v1', kind: 'AnnotationProperty', name: 'altLabel' }, object: alias } };
+  const resource = { apiVersion: ref.apiVersion, kind: ref.kind, metadata: { namespace: ref.namespace, name: ref.name }, spec: { skos: { altLabel: [alias] } } };
+  for (const c of [buildCatalogue([statement]), buildCatalogue([], { resources: [resource] })]) {
+    assert.deepEqual(searchTerms(c, ['wbs']).map(t => t.curie), ['pmbok:work-breakdown-structure']);
+  }
+});

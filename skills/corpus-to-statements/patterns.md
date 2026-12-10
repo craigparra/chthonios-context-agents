@@ -70,6 +70,16 @@ acme:widget-manufacturing  skos:broader  acme:manufacturing
 
 ODP **Classification**: a thing is classified under a concept, not made an instance of it. Concepts are `skos.chthonios.org/v1 Concept` resources, gathered in a `ConceptScheme` for the corpus. Reuse a loaded scheme's concept when one fits (`dcmitype`, `bcp14`).
 
+For architecture descriptions, analyst workshops and project records, search the reference schemes by label or acronym, then use `terms get` to confirm the namespace and kind. Keep a framework concept as the topic of a passage and create a separate resource for the particular architecture, requirement or project item. For example:
+
+```text
+acme:future-state-section  dcterms:subject  togaf:target-architecture
+acme:cutover-needs         dcterms:subject  babok:transition-requirement
+acme:cutover-plan          dcterms:subject  pmbok:milestone
+```
+
+Use the claim's context when choosing between identically labelled concepts such as “stakeholder”. A reference to a planned cutover supports a milestone. A dated account of the completed cutover can support a separate activity. For delivery practices, distinguish `sdlc:continuous-delivery` (ready to release) from `sdlc:continuous-deployment` (automatic release to production). An isolated build is evidence for a run. A claim about a team's regular practice needs evidence of that practice.
+
 ## part-whole
 
 ```text

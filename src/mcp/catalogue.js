@@ -35,7 +35,7 @@ const RESOURCE_FIELDS = [
 function newTerm(ref, annotations) {
   const key = refToKey(ref);
   return {
-    key, ref, curie: refCurie(ref, annotations), category: category(ref.kind), types: [], label: '', comment: '', definition: '',
+    key, ref, curie: refCurie(ref, annotations), category: category(ref.kind), types: [], label: '', altLabels: [], comment: '', definition: '',
     domain: [], range: [], subClassOf: [], subPropertyOf: [], inverseOf: [], broader: [], inScheme: [], deprecated: false,
   };
 }
@@ -64,6 +64,9 @@ export function buildCatalogue(statements, { baseUrl, builtAt, resources = [] } 
     if (LIST_FIELDS[p]) {
       const v = termValue(spec.object);
       if (!t[LIST_FIELDS[p]].includes(v)) t[LIST_FIELDS[p]].push(v);
+    } else if (p === 'skos:altlabel') {
+      const label = textOf(spec.object)?.text;
+      if (label && !t.altLabels.includes(label)) t.altLabels.push(label);
     } else if (TEXT_FIELDS[p]) {
       const x = textOf(spec.object);
       if (!x) continue;
@@ -84,6 +87,10 @@ export function buildCatalogue(statements, { baseUrl, builtAt, resources = [] } 
     const t = terms[key] ??= newTerm(ref);
     const ann = m.annotations?.[CURIE_ANNOTATION];
     if (typeof ann === 'string' && ann) t.curie = ann;
+    const aliases = r.spec?.skos?.altLabel;
+    if (aliases && !t.altLabels.length) {
+      t.altLabels = [...new Set([aliases].flat().map(textOf).filter(Boolean).map((x) => x.text))];
+    }
     for (const [grp, prop, field] of RESOURCE_FIELDS) {
       const v = r.spec?.[grp]?.[prop];
       if (v === undefined || v === null) continue;
@@ -110,13 +117,14 @@ export function buildCatalogue(statements, { baseUrl, builtAt, resources = [] } 
 export function searchTerms(cat, words, { category: cat_, namespaces, limit = 20 } = {}) {
   const ws = words.map(lc).filter(Boolean);
   const ns = namespaces?.length ? new Set(namespaces.map(lc)) : null;
+  const query = ws.join(' ');
   const hits = [];
   for (const t of Object.values(cat.terms)) {
     if (cat_ && t.category !== cat_) continue;
     if (ns && !ns.has(lc(t.ref.namespace))) continue;
     const local = t.curie.includes(':') ? t.curie.slice(t.curie.indexOf(':') + 1) : t.curie;
     const name = lc(`${t.ref.name} ${local}`);
-    const label = lc(t.label);
+    const label = lc([t.label, ...(t.altLabels ?? [])].join(' '));
     const rest = lc(`${t.comment} ${t.definition}`);
     let score = 0;
     let ok = true;
@@ -125,9 +133,9 @@ export function searchTerms(cat, words, { category: cat_, namespaces, limit = 20
       if (!n && !l && !r) { ok = false; break; }
       score += (n ? 3 : 0) + (l ? 2 : 0) + (r ? 1 : 0);
     }
-    if (ok) hits.push({ score, t });
+    if (ok) hits.push({ score, t, exactAlias: (t.altLabels ?? []).some((a) => lc(a) === query) });
   }
-  hits.sort((a, b) => b.score - a.score || (a.t.curie < b.t.curie ? -1 : a.t.curie > b.t.curie ? 1 : 0));
+  hits.sort((a, b) => Number(b.exactAlias) - Number(a.exactAlias) || b.score - a.score || (a.t.curie < b.t.curie ? -1 : a.t.curie > b.t.curie ? 1 : 0));
   return hits.slice(0, limit).map((h) => h.t);
 }
 
