@@ -15,6 +15,8 @@ const lc = (s) => String(s ?? '').toLowerCase();
 const VALUE_HELP = 'a CURIE (org:headOf), a full reference {namespace, apiVersion, kind, name}, an index key (owl.chthonios.org/v1/org/ObjectProperty/headOf), plain text for a literal, or {literal: ...} for a literal that looks like a CURIE';
 
 const filterShape = {
+  expand: z.string().trim().min(1).optional().describe('Statement index policy relation. outgoing follows reference objects to Statements with that subject. incoming follows subjects to Statements referencing them as objects. Filters select seeds.'),
+  depth: z.number().int().min(0).max(3).optional().describe('Steps from the seed Statements when expand is supplied. Default 1. Zero returns the seeds. Count and paging cover all distinct reached Statements including seeds.'),
   subject: valueInput.optional().describe(`Subject: ${VALUE_HELP}`),
   predicate: valueInput.optional().describe(`Predicate: ${VALUE_HELP}`),
   object: valueInput.optional().describe(`Object: ${VALUE_HELP}`),
@@ -27,6 +29,7 @@ const filterShape = {
 };
 
 async function buildQuery({ resolver }, args) {
+  if (args.depth !== undefined && !args.expand) throw new Error('depth requires expand');
   const w = [];
   for (const col of ['subject', 'predicate', 'object', 'context']) {
     if (args[col] !== undefined && args[col] !== null) w.push(`${col} = ${await resolver.indexValue(args[col])}`);
@@ -38,7 +41,7 @@ async function buildQuery({ resolver }, args) {
     throw new Error('give at least one filter (subject, predicate, object, context, bounded, boundedPredicate, where) or a namespace; an unfiltered query would list every Statement on the server');
   }
   const p = args.namespace ? `/namespaces/${enc(args.namespace)}/Statement` : '/kinds/Statement';
-  return { path: p, w };
+  return { path: p, params: { apiVersion: CONTEXT_API, w, expand: args.expand, depth: args.depth } };
 }
 
 function truncNote(shown, offset, count) {
@@ -134,10 +137,10 @@ export function register(server, ctxFor) {
     },
     async (args) => {
       const ctx = ctxFor(args.profile);
-      const { path: p, w } = await buildQuery(ctx, args);
+      const { path: p, params } = await buildQuery(ctx, args);
       const offset = args.all ? 0 : args.offset ?? 0;
       const limit = args.all ? ROW_CAP : args.limit ?? 100;
-      const { items, count, url } = await ctx.client.list(p, { apiVersion: CONTEXT_API, w, limit, offset });
+      const { items, count, url } = await ctx.client.list(p, { ...params, limit, offset });
       const rows = cap(items.map(statementRow)).rows;
       const truncated = count > offset + items.length;
       return { url, count, offset, returned: rows.length, rows, truncated, ...(truncated ? { note: truncNote(rows.length, offset, count) } : {}) };
@@ -224,8 +227,8 @@ export function register(server, ctxFor) {
     },
     async (args) => {
       const ctx = ctxFor(args.profile);
-      const { path: p, w } = await buildQuery(ctx, args);
-      const { items, count, truncated, url } = await ctx.client.listAll(p, { apiVersion: CONTEXT_API, w }, args.maxItems ?? 50000);
+      const { path: p, params } = await buildQuery(ctx, args);
+      const { items, count, truncated, url } = await ctx.client.listAll(p, params, args.maxItems ?? 50000);
       const file = path.resolve(process.cwd(), args.path);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify({

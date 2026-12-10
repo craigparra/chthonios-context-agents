@@ -112,6 +112,20 @@ test('query_statements predicate org:headOf sends w=predicate = owl.chthonios.or
   assert.equal(row.claim, 'c1');
 });
 
+test('Statement queries forward expansion options and validate depth', async (t) => {
+  const { call } = await setup(t);
+  for (const depth of [undefined, 0, 3]) {
+    const r = await call('query_statements', { namespace: 'acme', expand: 'incoming', depth });
+    assert.equal(r.isError, false, r.text);
+    const params = new URL(r.json.url).searchParams;
+    assert.equal(params.get('expand'), 'incoming');
+    assert.equal(params.get('depth'), depth === undefined ? null : String(depth));
+  }
+  for (const args of [{ depth: 1 }, { expand: 'incoming', depth: 4 }, { expand: 'outgoing', depth: 1.5 }]) {
+    assert.equal((await call('query_statements', { namespace: 'acme', ...args })).isError, true);
+  }
+});
+
 test('query_statements unknown CURIE returns isError with candidates', async (t) => {
   const { call } = await setup(t);
   const r = await call('query_statements', { predicate: 'org:head' });
@@ -230,7 +244,9 @@ test('save_statements writes a ResourceList render can load', async (t) => {
   const { call } = await setup(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsave-'));
   const file = path.join(dir, 'acme.json');
-  const r = await call('save_statements', { namespace: 'acme', path: file });
+  const r = await call('save_statements', { namespace: 'acme', path: file, expand: 'outgoing', depth: 2 });
+  assert.equal(new URL(r.json.url).searchParams.get('expand'), 'outgoing');
+  assert.equal(new URL(r.json.url).searchParams.get('depth'), '2');
   assert.equal(r.isError, false, r.text);
   assert.equal(r.json.path, file);
   assert.equal(r.json.count, acme.length + bulk.length);

@@ -21,6 +21,11 @@ You translate the user's questions into calls to the chthonios tools. Show the u
 - Free-text predicates (gaps to model): query_statements with boundedPredicate = false and a namespace.
 - Who has a relation: query_statements with predicate = the property CURIE (e.g. org:headOf); add object or subject to narrow it.
 
+## Following Statement references
+- For “what do we know about the things skos:core points to?”, use query_statements with {"subject":"skos:core","expand":"outgoing","depth":1}. Literal objects end an outgoing branch. For “who points to skos:core, and who points to them?”, use the same seed subject with expand "incoming" and depth 2.
+- Depth counts steps from matching Statements (0–3, default 1 with expand). Predicate, context and other where clauses select only the seeds. Namespace limits every hop. Omit namespace to traverse readable Statements across namespaces.
+- Results include the seeds and each reached Statement once. Counts and pages cover the union. Verify the connecting triples and their predicates before reporting a path or a transitive relationship. To export the neighborhood, pass the same filters, expand and depth to save_statements.
+
 ## Paging and size
 - query_statements returns count (the server total), one page of rows, truncated and the URL. Page with limit (at most 200) and offset, or narrow the filters. all: true returns the exact total with the first 200 rows. Don't page through thousands of rows to answer a question: count is usually enough.
 - To get every row, or to view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (npx -y @chthonios/context-agents render <file> --title TITLE --out OUT.html, the graph-view skill's view command).
