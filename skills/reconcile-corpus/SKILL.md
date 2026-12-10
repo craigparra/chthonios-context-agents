@@ -7,6 +7,8 @@ description: Compare a changed corpus snapshot against a graph’s accepted inge
 
 Start with the service profile, full graph reference, and new source snapshot or retrievable revision. Read the baseline contract in the installed corpus-to-statements skill's `baseline.md`. Recover the accepted manifest from the service. If the caller specifies a baseline, verify it belongs to the graph and report if it has since been superseded. Use the caller's explicit historical comparison for reporting only unless they authorize a branch decision.
 
+Capture the agent or harness name, model identifier and configured reasoning level from the active host or run configuration. Pass the known values as `execution` (`agent`, `model`, `reasoningLevel`) to transcript saves and workflow outcomes. Omit unavailable fields. Use the actual settings for each checkpoint or outcome and retain them on retries. Include the same execution metadata in the comparison record so an independent reviewer can identify the run that produced it.
+
 ## Compare the same scope
 
 Verify each source digest. Identify each source by its logical identity across revisions. Record an explicit rename when known. Determine which sources the new snapshot covers and whether it is complete there. Derive the comparison ID with SHA-256 over a UTF-8 JSON array containing the full graph index key, baseline digest, coverage description, completeness flag and sorted pairs of logical source ID and new content digest. Preserve the input values and comparison ID across retries.

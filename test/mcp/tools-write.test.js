@@ -239,10 +239,14 @@ test('graph session writes linked children and reports occurrences in time order
   const actor = actorResult.json.card;
   assert.equal(get(fake, actor.name, actor.kind, actor.apiVersion).spec.vcard.fn, 'alice');
   const session = 'conversation-1';
-  const args = { graph, session, actor };
+  const execution = { agent: 'Codex', model: 'test-model', reasoningLevel: 'high' };
+  const args = { graph, session, actor, execution };
   const transcript = await call('save_session_transcript', { ...args, text: 'User: What changed?\nAssistant: Two claims.' });
   assert.equal(transcript.isError, false, transcript.text);
   const doc = transcript.json.document;
+  const retry = await call('save_session_transcript', { graph, session, text: 'User: What changed?\nAssistant: Two claims.' });
+  assert.equal(retry.isError, false, retry.text);
+  assert.deepEqual(JSON.parse(get(fake, doc.name, doc.kind, doc.apiVersion).metadata.annotations['context.chthonios.org/session-execution']), execution);
   assert.equal((await call('get_document', { namespace: doc.namespace, file: doc.name })).json.text, 'User: What changed?\nAssistant: Two claims.');
   assert.equal((await call('record_graph_event', { ...args, workflow: 'ingest', reason: 'StatementsApplied', note: 'batch', time: 500 })).isError, true);
   for (const [workflow, reason, time] of [['review-1', 'ReviewCompleted', 2000], ['ingest', 'IngestCompleted', 1000], ['review-1', 'ReviewCompleted', 2000]]) {
@@ -252,6 +256,7 @@ test('graph session writes linked children and reports occurrences in time order
   }
   const activity = await call('graph_activity', { graph, limit: 1 });
   assert.equal(activity.json.count, 2);
+  assert.deepEqual(activity.json.events[0].execution, execution);
   assert.equal(activity.json.events[0].time, 1000);
   assert.deepEqual(activity.json.events[0].actor, actor);
   assert.equal((await call('graph_activity', { graph: graph2 })).json.count, 0);

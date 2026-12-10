@@ -82,6 +82,8 @@ Pass this input to `graph_activity`. For a Statement inventory use `graph_childr
 
 Use one session ID per conversation. Record one completed or failed outcome for each graph-level ingest, review round or revision attempt. Assign the workflow a stable ID, record the outcome time in epoch milliseconds and summarize what changed in one note. For example, “Reviewed 38 claims from the annual report. Accepted 32, deferred 6 pending source confirmation.” Reuse the ID and time when retrying a partial write. A new workflow attempt gets its own ID. Routine questions and transcript checkpoints are silent. Save the accumulated transcript with the same session ID at each checkpoint. A session spanning multiple graphs should record the relevant turns against each graph.
 
+Both session write tools accept an optional `execution` object, for example `{"agent":"Codex","model":"example-model","reasoningLevel":"high"}`. Supply available settings from the host. The transcript Document carries the latest supplied snapshot as JSON in its `context.chthonios.org/session-execution` annotation, readable with `get_resource`. Workflow Events retain their own snapshot in `spec.context.execution`, which `graph_activity` returns. Changing settings at a checkpoint produces no extra Event.
+
 IAM identifies the credential holder. A per-user profile supports personal attribution. With shared automation credentials, identify the service account as such and omit personal attribution. If IAM cannot identify the session, continue without an actor and report the gap.
 
 ## Cache
