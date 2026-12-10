@@ -226,3 +226,44 @@ test('the verbs without an eval deployment are a legible error', async (t) => {
   assert.equal(r.isError, true);
   assert.match(r.text, /eval/);
 });
+
+test('graph session writes linked children and reports occurrences in time order across pages', async t => {
+  const resource = r => ({ kind: r.kind, apiVersion: r.apiVersion, metadata: { name: r.name, namespace: r.namespace }, spec: {} });
+  const property = name => resource(ref('dcterms', 'owl.chthonios.org/v1', 'ObjectProperty', name));
+  const vcard = { spec: { apiVersion: 'vcard.chthonios.org/v1', kind: 'Individual',
+    schema: { schema: { properties: { spec: { properties: { vcard: { properties: { fn: { type: 'string' } } } } } } } } },
+    metadata: { name: 'vcard-chthonios-org-v1-Individual' } };
+  const { call, fake } = await setup(t, { resources: [resource(graph), property('hasPart'), property('contributor')], subject: 'alice', crds: [vcard], maxPage: 1 });
+  const actorResult = await call('session_actor', { namespace: 'acme', orgGraph: graph });
+  assert.equal(actorResult.isError, false, actorResult.text);
+  const actor = actorResult.json.card;
+  assert.equal(get(fake, actor.name, actor.kind, actor.apiVersion).spec.vcard.fn, 'alice');
+  const session = 'conversation-1';
+  const args = { graph, session, actor };
+  const transcript = await call('save_session_transcript', { ...args, text: 'User: What changed?\nAssistant: Two claims.' });
+  assert.equal(transcript.isError, false, transcript.text);
+  const doc = transcript.json.document;
+  assert.equal((await call('get_document', { namespace: doc.namespace, file: doc.name })).json.text, 'User: What changed?\nAssistant: Two claims.');
+  assert.equal((await call('record_graph_event', { ...args, workflow: 'ingest', reason: 'StatementsApplied', note: 'batch', time: 500 })).isError, true);
+  for (const [workflow, reason, time] of [['review-1', 'ReviewCompleted', 2000], ['ingest', 'IngestCompleted', 1000], ['review-1', 'ReviewCompleted', 2000]]) {
+    const event = await call('record_graph_event', { ...args, workflow, reason, note: reason, time });
+    assert.equal(event.isError, false, event.text);
+    assert.deepEqual(get(fake, event.json.statement.name).spec.object, event.json.event);
+  }
+  const activity = await call('graph_activity', { graph, limit: 1 });
+  assert.equal(activity.json.count, 2);
+  assert.equal(activity.json.events[0].time, 1000);
+  assert.deepEqual(activity.json.events[0].actor, actor);
+  assert.equal((await call('graph_activity', { graph: graph2 })).json.count, 0);
+  assert.equal((await call('graph_children', { graph, apiVersion: CTX, kind: 'Statement' })).json.count, 4);
+});
+
+test('apply derives the parent only for graph-context Statements', async t => {
+  const { call, fake } = await setup(t);
+  const docs = [stmt('quad', { context: graph }), stmt('triple', {}), { ...stmt('term', { context: graph }), kind: 'Person', apiVersion: alice.apiVersion }];
+  const result = await call('apply', { yaml: docs.map(d => JSON.stringify(d)).join('\n---\n') });
+  assert.equal(result.isError, false, result.text);
+  assert.equal(get(fake, 'quad').metadata.annotations['iac.chthonios.org/parent-resource'], 'prov.chthonios.org/v1/acme/Entity/g1');
+  assert.equal(get(fake, 'triple').metadata.annotations, undefined);
+  assert.equal(get(fake, 'term', 'Person', alice.apiVersion).metadata.annotations, undefined);
+});

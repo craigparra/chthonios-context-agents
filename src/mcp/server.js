@@ -8,6 +8,7 @@ import { registerPrompts } from './prompts.js';
 import * as terms from './tools/terms.js';
 import * as statements from './tools/statements.js';
 import * as resources from './tools/resources.js';
+import * as sessions from './tools/sessions.js';
 import * as write from './tools/write.js';
 
 export { VERSION };
@@ -29,7 +30,7 @@ export function makeCtxFor(config) {
 }
 
 // Tool groups; each module exports register(server, ctxFor).
-export const TOOL_GROUPS = [terms, statements, resources, write];
+export const TOOL_GROUPS = [terms, statements, resources, write, sessions];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
   const server = new McpServer({ name: 'chthonios-context', version: VERSION });

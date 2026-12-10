@@ -58,7 +58,13 @@ One workspace per corpus (ask the ontologist where):
 
 ## Conventions
 
-**Named graph.** Each Statement's `spec.context` references a named graph: a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<topic>`, with `dcterms.title` and `dcterms.source` referencing the `bibo:DocumentPart`(s) it came from. One graph per topic (Graph per Aspect), and one corpus-wide graph `g-<corpus>` that the topic graphs are `dcterms.isPartOf` (Graph per Source).
+**Session record.** Choose one session ID for the run. Once the corpus graph exists, call `session_actor` with the corpus namespace using the user's authenticated profile. Supply an employee orgGraph only when the user designates it. Use the returned card for attribution. If authentication is unavailable or shared, omit personal attribution and explain why.
+
+Use record_graph_event once when the whole ingest, review round or revision finishes, against the graph that work concerned. Choose IngestCompleted, ReviewCompleted or RevisionCompleted after verification, or the matching Failed reason if the workflow stops in failure. Use a stable workflow ID for the attempt and the actual outcome time. Summarize the source scope, counts, decisions and outstanding questions in one note. Routine questions, source loads, batches, individual terms and Statements produce no workflow events. At checkpoints and close, call `save_session_transcript` with the same graph, session ID, actor and accumulated visible user and assistant turns as plain text. Exclude credentials and hidden instructions. If the host provides only part of the conversation, label the captured range. Preserve any user request for read-only work. Show the ontologist `graph_activity` in time order.
+
+**Revision tracking.** For a corpus tracked over time, record the accepted graph and its retrievable sources using [the baseline contract](baseline.md) after review and verified apply. For subsequent snapshots, use reconcile-corpus.
+
+**Named graph.** Each Statement's `spec.context` references a named graph: a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<topic>`, with `dcterms.title` and `dcterms.source` referencing the `bibo:DocumentPart`(s) it came from. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph. One graph per topic (Graph per Aspect), and one corpus-wide graph `g-<corpus>` that the topic graphs are `dcterms.isPartOf` (Graph per Source).
 
 **Status.** Every asserted Statement has exactly one status Statement, named `<statement>-status`, in the same graph. Its predicate is `context:status` and its object is a status concept (`context/status.yaml`):
 

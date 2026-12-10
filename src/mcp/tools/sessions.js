@@ -1,0 +1,112 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { ChthoniosError } from '../client.js';
+import { CORE, PARENT } from '../graph.js';
+import { refToKey } from '../refs.js';
+import { CONTEXT_API, enc, segment, tool } from './util.js';
+
+const graphInput = z.object({ namespace: segment, name: segment, kind: segment, apiVersion: z.string().min(1) });
+const session = z.string().min(1).describe('Stable ID for this conversation or corpus run');
+const common = { graph: graphInput, session };
+const reasons = [
+  'IngestCompleted', 'IngestFailed',
+  'ReviewCompleted', 'ReviewFailed', 'RevisionCompleted', 'RevisionFailed',
+];
+const digest = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+const resourcePath = ref => `/namespaces/${enc(ref.namespace)}/${enc(ref.kind)}/${enc(ref.name)}`;
+const get = (client, ref) => client.get(resourcePath(ref), { apiVersion: ref.apiVersion });
+const document = (ref, spec, parent) => ({
+  apiVersion: ref.apiVersion, kind: ref.kind,
+  metadata: { namespace: ref.namespace, name: ref.name, ...(parent && { annotations: { [PARENT]: refToKey(parent) } }) },
+  spec,
+});
+
+async function link(ctx, graph, object, predicate) {
+  const ref = { namespace: graph.namespace, apiVersion: CONTEXT_API, kind: 'Statement', name: object.name + '-link' };
+  await ctx.client.post('/resources', {}, document(ref, { subject: graph, predicate, object, context: graph }, graph));
+  return ref;
+}
+
+export function register(server, ctxFor) {
+  tool(server, 'session_actor', 'Identify the profile subject through IAM and create or reuse their vCard Individual. Supply orgGraph only when the user designates their employee graph.', {
+    namespace: segment.describe('Namespace for the card unless orgGraph is supplied'), orgGraph: graphInput.optional(),
+  }, async ({ profile, namespace, orgGraph }) => {
+    const { client, cache } = ctxFor(profile);
+    const subject = await client.sessionSubject();
+    const card = { namespace: orgGraph?.namespace ?? namespace, apiVersion: 'vcard.chthonios.org/v1', kind: 'Individual', name: 'actor-' + digest(subject) };
+    if (orgGraph) await get(client, orgGraph);
+    let existing;
+    try { existing = await get(client, card); } catch (e) {
+      if (!(e instanceof ChthoniosError && e.status === 404)) throw e;
+    }
+    if (!existing) {
+      const schema = await cache.kindSchema(card.apiVersion, card.kind);
+      if (!schema?.groups.vcard?.fn) throw new Error('The service needs vcard:Individual with vcard:fn');
+      await client.post('/resources', {}, document(card, { vcard: { fn: subject } }, orgGraph));
+    } else if (orgGraph && existing.metadata.annotations?.[PARENT] !== refToKey(orgGraph)) {
+      await client.post(resourcePath(card) + '/-/annotations', { apiVersion: card.apiVersion }, { [PARENT]: refToKey(orgGraph) });
+    }
+    return { subject, card };
+  });
+
+  tool(server, 'save_session_transcript', 'Save the visible session turns as a text/plain Document under its graph and link it with a graph-context Statement. Reuse session to update a transcript.', {
+    ...common, text: z.string().min(1), actor: graphInput.optional().describe('Card returned by session_actor'),
+  }, async ({ profile, graph, session, text, actor }) => {
+    const ctx = ctxFor(profile);
+    await get(ctx.client, graph);
+    const predicate = await ctx.resolver.ref('dcterms:hasPart');
+    const contributor = actor && await ctx.resolver.ref('dcterms:contributor');
+    const name = 'session-' + digest(refToKey(graph), session) + '.txt';
+    const ref = { namespace: graph.namespace, kind: 'Document', apiVersion: CORE, name };
+    const { url } = await ctx.client.uploadBytes(graph.namespace, name, text, 'text/plain');
+    // The parent-upload route infers the parent's API group from kind alone.
+    await ctx.client.post(resourcePath(ref) + '/-/annotations', { apiVersion: CORE }, { [PARENT]: refToKey(graph) });
+    const saved = await get(ctx.client, ref);
+    if (saved.metadata?.annotations?.[PARENT] !== refToKey(graph)) throw new Error('Uploaded transcript has an unexpected parent');
+    const statement = await link(ctx, graph, ref, predicate);
+    if (actor) {
+      const attribution = { ...statement, name: name + '-actor-' + digest(refToKey(actor)) };
+      await ctx.client.post('/resources', {}, document(attribution, { subject: ref, predicate: contributor, object: actor, context: graph }, graph));
+    }
+    return { document: ref, url, statement };
+  });
+
+  tool(server, 'record_graph_event', 'Record one outcome per graph-level ingest, review round or revision. Summarize changes, decisions and outstanding work in the note. Reuse the workflow ID and timestamp if recording is retried.', {
+    ...common, workflow: z.string().min(1).describe('Stable ID for the whole workflow attempt or review round'), reason: z.enum(reasons), note: z.string().min(1),
+    time: z.number().int().nonnegative().describe('Occurrence time in epoch milliseconds'),
+    actor: graphInput.optional().describe('Card returned by session_actor'),
+  }, async ({ profile, graph, session, workflow, reason, note, time, actor }) => {
+    const ctx = ctxFor(profile);
+    await get(ctx.client, graph);
+    const predicate = await ctx.resolver.ref('dcterms:hasPart');
+    const ref = { namespace: graph.namespace, apiVersion: CORE, kind: 'Event', name: 'activity-' + digest(refToKey(graph), session, workflow) };
+    const spec = { type: reason.endsWith('Failed') ? 'Error' : 'Normal', reason, note, time,
+      action: reason.startsWith('Review') ? 'review' : reason.startsWith('Revision') ? 'revise' : 'ingest',
+      reporter: 'chthonios-context-agents', context: { session, workflow, ...(actor && { actor }) } };
+    await ctx.client.post('/resources', {}, document(ref, spec, graph));
+    return { event: ref, statement: await link(ctx, graph, ref, predicate) };
+  });
+
+  tool(server, 'graph_children', 'List direct children by their fully qualified kind and parent, including Statements stored in other namespaces.', {
+    graph: graphInput, kind: segment, apiVersion: z.string(), offset: z.number().int().nonnegative().default(0),
+    limit: z.number().int().positive().max(200).default(100),
+  }, async ({ profile, graph, kind, apiVersion, offset, limit }) => {
+    const { items, count, url } = await ctxFor(profile).client.list('/kinds/' + enc(kind), {
+      apiVersion, w: 'parent = ' + refToKey(graph), offset, limit,
+    });
+    return { items, count, url, truncated: offset + items.length < count };
+  });
+
+  tool(server, 'graph_activity', 'Read a chronological page of session events for an ontologist, earliest first.', {
+    graph: graphInput, offset: z.number().int().nonnegative().default(0), limit: z.number().int().positive().max(200).default(100),
+  }, async ({ profile, graph, offset, limit }) => {
+    const { items } = await ctxFor(profile).client.listAll('/namespaces/' + enc(graph.namespace) + '/Event', {
+      apiVersion: CORE, w: 'parent = ' + refToKey(graph),
+    });
+    const events = items.filter(e => e.spec?.reporter === 'chthonios-context-agents')
+      .sort((a, b) => a.spec.time - b.spec.time || a.metadata.name.localeCompare(b.metadata.name));
+    return { count: events.length, events: events.slice(offset, offset + limit).map(({ spec, metadata }) => ({
+      name: metadata.name, time: spec.time, reason: spec.reason, note: spec.note, ...spec.context,
+    })), truncated: offset + limit < events.length };
+  });
+}

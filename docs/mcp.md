@@ -56,6 +56,11 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `get_document` | A served document, `/documents/<ns>/<file>`, as text |
 | `save_statements` | Runs a Statement query with the same filters, expansion and depth, across pages, and writes a `ResourceList` JSON file (for `render`) |
 | `apply` | Applies YAML text or files in batches, re-applies what's missing, reports RBAC denials with the server's message |
+| `graph_children` | Lists direct children of a full graph reference. Supply the child's kind and apiVersion, and page with offset and limit. |
+| `session_actor` | Resolves the selected profile through the sibling IAM service and creates or reuses a vCard Individual. An explicit orgGraph stores the card under that graph. |
+| `save_session_transcript` | Uploads visible turns as a text/plain Document child and writes a graph-context hasPart Statement. Passing the actor card also records the contributor. |
+| `record_graph_event` | Writes a native Event child and a graph-context hasPart Statement for one ingest, review round or revision outcome. |
+| `graph_activity` | Returns chronological event summaries with time, session, reason, note and actor when recorded. |
 | `set_status` | Writes or replaces a Statement's `-status` Statement |
 | `delete` | Deletes a resource; for a context Statement it also deletes `<name>-status` by default |
 | `upload_document` | Uploads a document to a namespace and confirms it with a GET |
@@ -64,6 +69,20 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `rescore` | Rescores a namespace's Statements with evidence: the Statement verb `rescore`, through chthonios |
 
 There is also a `query-guide` prompt and the resource `chthonios://context/index.md`.
+
+## Graph sessions
+
+Use the full graph reference throughout a session. For example, to read its history:
+
+```json
+{"graph":{"namespace":"acme","apiVersion":"prov.chthonios.org/v1","kind":"Entity","name":"g-annual-report"},"limit":20}
+```
+
+Pass this input to `graph_activity`. For a Statement inventory use `graph_children` with the same graph plus `kind: "Statement"` and `apiVersion: "context.chthonios.org/v1"`. The apply and set_status tools derive the service parent annotation from each Statement's reference-valued context. To include pre-existing unparented Statements, query by context.
+
+Use one session ID per conversation. Record one completed or failed outcome for each graph-level ingest, review round or revision attempt. Assign the workflow a stable ID, record the outcome time in epoch milliseconds and summarize what changed in one note. For example, “Reviewed 38 claims from the annual report. Accepted 32, deferred 6 pending source confirmation.” Reuse the ID and time when retrying a partial write. A new workflow attempt gets its own ID. Routine questions and transcript checkpoints are silent. Save the accumulated transcript with the same session ID at each checkpoint. A session spanning multiple graphs should record the relevant turns against each graph.
+
+IAM identifies the credential holder. A per-user profile supports personal attribution. With shared automation credentials, identify the service account as such and omit personal attribution. If IAM cannot identify the session, continue without an actor and report the gap.
 
 ## Cache
 

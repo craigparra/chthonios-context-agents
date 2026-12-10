@@ -2,7 +2,7 @@
 
 Skills and an MCP server for agents that turn a corpus into curated, scored chthonios context Statements, or read a context graph back. They need a chthonios service with the context pack (`chthonios-context`) loaded, and for scoring, its eval deployment.
 
-The package installs four skills (`chth-ctx-extract-contract`, `chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`, `chth-ctx-neo4j-export`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`, `render`, `neo4j`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
+The package installs five skills (`chth-ctx-reconcile-corpus`, `chth-ctx-extract-contract`, `chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`, `chth-ctx-neo4j-export`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`, `render`, `neo4j`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
 
 ## Install
 
@@ -66,5 +66,7 @@ The MCP server and the commands read their servers (base URL, auth headers) from
 Set the next available package version with `npm version patch --no-git-tag-version`. Run `npm test` and `npm pack`, then publish the resulting tarball with `npm publish ./chthonios-context-agents-<version>.tgz --access public --tag next`.
 
 ### Integration contract extraction
+
+For a corpus tracked across revisions, record a baseline during initial ingestion. Run `chth-ctx-reconcile-corpus` with the graph reference and a later snapshot to review requirements drift against that baseline.
 
 Use the installed `chth-ctx-extract-contract` skill for OpenAPI 3.0/3.1 and WSDL 1.1 contracts. From the corpus root, `chth-ctx extract source/orders.wsdl` prints a JSON inventory with source locations and local schema dependencies. The skill uses the existing MCP vocabulary and curation tools to turn the inventory and integration evidence into Statements.

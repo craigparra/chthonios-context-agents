@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { attachStatements, PARENT } from './graph.js';
 import YAML from 'yaml';
 
 export class ChthoniosError extends Error {
@@ -162,13 +163,18 @@ export class Client {
     for (const group of groups.values()) {
       const { metadata: { namespace }, apiVersion, kind } = group[0];
       const { items } = await this.listAll(`/namespaces/${encodeURIComponent(namespace)}/${encodeURIComponent(kind)}`, { apiVersion });
-      const have = new Set(items.map((i) => lc(i.metadata?.name)));
-      for (const d of group) if (!have.has(lc(d.metadata.name))) missing.push(d);
+      const have = new Map(items.map(i => [lc(i.metadata?.name), i]));
+      for (const d of group) {
+        const saved = have.get(lc(d.metadata.name));
+        const parent = d.metadata.annotations?.[PARENT];
+        if (!saved || (parent && saved.metadata.annotations?.[PARENT] !== parent)) missing.push(d);
+      }
     }
     return missing;
   }
 
   async applyYaml(docs) {
+    docs = attachStatements(docs);
     const batches = await this.#postBatches(docs);
     let missingDocs = await this.#findMissing(docs);
     let reapplied = 0;
@@ -182,11 +188,33 @@ export class Client {
     return { applied: docs.length - missing.length, batches, reapplyBatches, missing, reapplied };
   }
 
+  async sessionSubject() {
+    const url = new URL('../iam/auth/details', this.profile.baseUrl + '/');
+    let details;
+    try {
+      const headers = new Headers(this.profile.headers);
+      const bearer = /^Bearer (.+)$/i.exec(headers.get('authorization') ?? '');
+      if (bearer && !headers.has('x-chth-iam-token')) headers.set('x-chth-iam-token', bearer[1]);
+      const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      if (!response.ok) throw new Error(String(response.status));
+      details = await response.json();
+    } catch {
+      throw new Error('IAM could not identify the authenticated profile');
+    }
+    if (typeof details?.subject !== 'string' || !details.subject.trim()) throw new Error('IAM returned no subject');
+    return details.subject;
+  }
+
   async upload(namespace, filePath, contentType) {
     const name = path.basename(filePath);
+    return this.uploadBytes(namespace, name, fs.readFileSync(filePath), contentType);
+  }
+
+  async uploadBytes(namespace, name, bytes, contentType) {
     const form = new FormData();
-    form.append('document', new Blob([fs.readFileSync(filePath)], { type: contentType }), name);
-    const { status } = await this.#request('POST', this.url(`/documents/${encodeURIComponent(namespace)}`), { body: form });
+    form.append('document', new Blob([bytes], { type: contentType }), name);
+    const collection = '/documents/' + encodeURIComponent(namespace);
+    const { status } = await this.#request('POST', this.url(collection), { body: form });
     const url = this.url(`/documents/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
     await this.#request('GET', url);
     return { status, url };

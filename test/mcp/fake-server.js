@@ -22,6 +22,7 @@ const skey = (ns, api, kind, name) => [lc(ns), lc(api), lc(kind), lc(name)].join
 function column(doc, col) {
   const spec = doc.spec ?? {};
   switch (col) {
+    case 'parent': return doc.metadata?.annotations?.['iac.chthonios.org/parent-resource'];
     case 'name': return doc.metadata?.name ?? '';
     case 'subject': case 'predicate': case 'object': case 'context':
       return spec[col] === undefined ? '' : indexValue(spec[col]);
@@ -43,7 +44,7 @@ function matcher(expr) {
 
 //   verbs: (verb, namespace, kind, name, apiVersion) => [status, body] answers POST /namespaces/<ns>/<Kind>/<name>/<verb>
 //     (an extended verb, such as the Statement kind's similar and rescore); without it, those get a 404.
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage, verbs } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage, verbs, subject } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -83,6 +84,7 @@ export async function startFake({ statements = [], resources = [], documents = {
     const seg = p.split('/').filter(Boolean).map(decodeURIComponent);
     const api = url.searchParams.get('apiVersion');
     try {
+      if (p === '/iam/auth/details') return send(res, subject ? 200 : 401, { subject });
       if (req.method === 'GET' && seg[0] === 'kinds' && seg[1] === 'CustomResourceDefinition') {
         if (armed && dropped) armed = false;
         return listResponse(res, url, crds);
@@ -105,6 +107,12 @@ export async function startFake({ statements = [], resources = [], documents = {
         if (req.method === 'GET') return send(res, 200, store.get(k));
         store.delete(k);
         return send(res, 200, { message: 'deleted' });
+      }
+      if (req.method === 'POST' && seg[0] === 'namespaces' && seg[4] === '-' && seg[5] === 'annotations') {
+        const resource = store.get(skey(seg[1], api, seg[2], seg[3]));
+        if (!resource) return send(res, 404, { message: 'missing resource' });
+        resource.metadata.annotations = { ...resource.metadata.annotations, ...JSON.parse(raw.toString()) };
+        return send(res, 200, resource);
       }
       if (req.method === 'POST' && seg[0] === 'namespaces' && seg.length === 5 && verbs) {
         const [status, body] = verbs(seg[4], seg[1], seg[2], seg[3], url.searchParams.get('apiVersion'));
@@ -136,6 +144,10 @@ export async function startFake({ statements = [], resources = [], documents = {
         const filename = /filename="([^"]+)"/.exec(head)?.[1];
         const partType = /content-type:\s*([^\r\n]+)/i.exec(head)?.[1] ?? 'application/octet-stream';
         const body = part.slice(headEnd + 4).replace(/\r\n$/, '');
+        put({
+          apiVersion: 'iac.chthonios.org/v1', kind: 'Document',
+          metadata: { name: filename, namespace: seg[1] }, spec: { contentType: partType },
+        });
         docs.set(`${seg[1]}/${path.basename(filename)}`, { contentType: partType, body: Buffer.from(body, 'latin1') });
         return send(res, 200, { message: 'stored' });
       }

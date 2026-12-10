@@ -11,7 +11,7 @@ const lc = (s) => String(s ?? '').toLowerCase();
 const STATUS_PREDICATE = { namespace: 'context', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: 'status' };
 
 const CONTENT_TYPES = {
-  '.md': 'text/markdown', '.ttl': 'text/turtle', '.html': 'text/html', '.json': 'application/json',
+  '.txt': 'text/plain', '.md': 'text/markdown', '.ttl': 'text/turtle', '.html': 'text/html', '.json': 'application/json',
   '.yaml': 'application/yaml', '.yml': 'application/yaml',
 };
 
@@ -65,7 +65,7 @@ function incomplete(out) {
 
 export function register(server, ctxFor) {
   tool(server, 'apply',
-    'Apply resources and Statements (YAML) to the server: POST /resources in batches, then list what is on the server and re-apply what is missing (a large apply can time out with 504 part-way). Give exactly one of yaml (YAML text, several documents separated by ---) or files (paths, read in order; relative paths resolve against the server process\'s working directory). Resources go before the Statements that reference them: apply them in that order, in separate calls or in file order. Returns applied, perKind counts, missing (as CURIEs with kind), reapplied and the batch outcomes; a denial such as 403 forbidden is returned as an error that quotes the server\'s message. The server\'s RBAC decides what is allowed.',
+    'Apply resources and Statements (YAML) to the server: POST /resources in batches, then list what is on the server and re-apply what is missing (a large apply can time out with 504 part-way). Give exactly one of yaml (YAML text, several documents separated by ---) or files (paths, read in order; relative paths resolve against the server process\'s working directory). A contextual Statement is stored as a child of its spec.context graph. Resources go before the Statements that reference them: apply them in that order, in separate calls or in file order. Returns applied, perKind counts, missing (as CURIEs with kind), reapplied and the batch outcomes; a denial such as 403 forbidden is returned as an error that quotes the server\'s message. The server\'s RBAC decides what is allowed.',
     {
       yaml: z.string().optional().describe('YAML text, one or more documents'),
       files: z.array(z.string()).optional().describe('YAML file paths, concatenated in order'),
