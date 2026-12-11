@@ -8,7 +8,7 @@ const root = path.resolve(import.meta.dirname, '..');
 test('the package ships its code, skill sources and assets, and no tests or docs', () => {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
-  for (const want of ['bin/cli.js', 'skills/corpus-to-statements/SKILL.md', 'assets/graph-view/template.html', 'src/install/engine.js', 'skills/extract-contract/SKILL.md', 'skills/reconcile-corpus/SKILL.md', 'skills/corpus-to-statements/baseline.md', 'src/commands/extract.js', 'README.md', 'LICENSE']) {
+  for (const want of ['bin/cli.js', 'skills/corpus-to-statements/SKILL.md', 'assets/graph-view/template.html', 'src/install/engine.js', 'skills/extract-contract/SKILL.md', 'skills/reconcile-corpus/SKILL.md', 'skills/research-graph/SKILL.md', 'skills/research-graph/navigation.md', 'skills/corpus-to-statements/baseline.md', 'src/commands/extract.js', 'README.md', 'LICENSE']) {
     assert.ok(files.includes(want), `missing ${want}`);
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));

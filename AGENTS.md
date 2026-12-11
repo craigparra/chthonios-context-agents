@@ -27,6 +27,7 @@ In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (na
 |---|---|
 | `corpus-to-statements` | Turning a document or other text into curated Statements in a namespace of its own: claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
 | `reconcile-corpus` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
+| `research-graph` | Answering questions from a graph (read only): finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
 | `extract-contract` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate the supported integration claims with corpus-to-statements |
 | `graph-view` | Making a navigable, self-contained HTML page of any set of Statements (files, a namespace, a query). The page describes itself with Statements, so it can be uploaded and applied as part of the graph |
 | `neo4j-export` | Loading Statements (all, a namespace, a corpus, a query) into Neo4j to query them with Cypher: closures, paths, provenance, patterns across namespaces. A read-only projection, reloaded on demand |

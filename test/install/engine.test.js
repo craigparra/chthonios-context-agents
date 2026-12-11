@@ -231,6 +231,20 @@ test('update re-plans at the running version and removes entries no longer plann
   assert.ok(!next.entries.some((e) => e.path?.startsWith('.agents')));
 });
 
+test('update adds a skill the package gained since the install, without a conflict', async () => {
+  const { env, adapters, manifest } = await installed();
+  const added = path.join(env.cwd, '.claude/skills/chth-ctx-research-graph');
+  fs.rmSync(added, { recursive: true });
+  manifest.entries = manifest.entries.filter((e) => e.path !== '.claude/skills/chth-ctx-research-graph');
+  const { actions } = await planUpdate({ manifest, env, version: '2.0.0', adapters });
+  assert.deepEqual(conflicts(actions, manifest), []);
+  await apply(actions);
+  assert.match(fs.readFileSync(path.join(added, 'SKILL.md'), 'utf8'), /^name: chth-ctx-research-graph$/m);
+  assert.ok(fs.existsSync(path.join(added, 'navigation.md')));
+  const next = manifestFrom({ version: '2.0.0', scope: manifest.scope, harnesses: manifest.harnesses, actions });
+  assert.ok(next.entries.some((e) => e.path === '.claude/skills/chth-ctx-research-graph'));
+});
+
 test('editJsonc preserves comments', () => {
   const { root } = makeEnv();
   const file = path.join(root, 'opencode.jsonc');

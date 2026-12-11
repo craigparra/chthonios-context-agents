@@ -68,7 +68,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `similar_evidence` | Existing evidence that may bear on a Statement: the Statement verb `similar`, answered by the site's eval service through chthonios |
 | `rescore` | Rescores a namespace's Statements with evidence: the Statement verb `rescore`, through chthonios |
 
-There is also a `query-guide` prompt and the resource `chthonios://context/index.md`.
+The server sends short navigation instructions to every client when it connects. There is also a `query-guide` prompt, the full guide, read from `skills/research-graph/navigation.md` so the skill and the prompt stay the same, and the resource `chthonios://context/index.md`.
 
 ## Graph sessions
 

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SKILLS = ['corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus'];
+export const SKILLS = ['corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus', 'research-graph'];
 export const PREFIX = 'chth-ctx-';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const NAMES = /(?<![\w/.-])(corpus-to-statements|graph-view|neo4j-export|extract-contract|reconcile-corpus)(?![\w-])/g;
+const NAMES = /(?<![\w/.-])(corpus-to-statements|graph-view|neo4j-export|extract-contract|reconcile-corpus|research-graph)(?![\w-])/g;
 
 function walk(dir, rel = '') {
   const out = [];
@@ -16,6 +16,9 @@ function walk(dir, rel = '') {
   }
   return out;
 }
+
+// Rewrites bare skill names to their installed (prefixed) names.
+export const prefixSkillNames = (text) => text.replace(NAMES, (n) => PREFIX + n);
 
 // Pure: reads skills/ from the package, writes nothing.
 export function renderSkills({ cli, profile }) {
@@ -28,7 +31,7 @@ export function renderSkills({ cli, profile }) {
       let text = fs.readFileSync(path.join(dir, rel), 'utf8');
       if (rel.endsWith('.md')) {
         if (rel === 'SKILL.md') text = text.replace(/^name: (.+)$/m, (_, n) => `name: ${PREFIX}${n.trim()}`);
-        text = text.replace(NAMES, (n) => PREFIX + n);
+        text = prefixSkillNames(text);
       }
       files.set(rel, text.replaceAll('{{CLI}}', () => command));
     }

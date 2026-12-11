@@ -33,3 +33,13 @@ test('profile prefixes the CLI', () => {
   assert.ok(text.includes('CHTHONIOS_PROFILE=shared npx -y @chthonios/context-agents@1.2.3 neo4j'));
   assert.ok(!renderSkills({ cli: CLI }).get('chth-ctx-neo4j-export').get('SKILL.md').includes('CHTHONIOS_PROFILE'));
 });
+
+test('research-graph ships the shared navigation guide and its cross-references are prefixed', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-research-graph');
+  assert.ok(files.has('navigation.md'));
+  const skill = files.get('SKILL.md');
+  assert.match(skill, /\(navigation\.md\)/);
+  for (const other of ['corpus-to-statements', 'reconcile-corpus', 'neo4j-export', 'graph-view']) {
+    assert.match(skill, new RegExp(`chth-ctx-${other}`));
+  }
+});

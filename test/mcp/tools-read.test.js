@@ -278,6 +278,26 @@ test('get_prompt query-guide mentions apiVersion and search_terms', async (t) =>
   assert.match(text, /search_terms/);
 });
 
+test('the server sends navigation instructions, and the prompt serves the research-graph guide', async (t) => {
+  const { client } = await setup(t);
+  const text = client.getInstructions();
+  assert.match(text, /search_terms/);
+  assert.match(text, /apiVersion/);
+  assert.match(text, /context:status/);
+  const { renderSkills } = await import('../../src/install/skills.js');
+  const installed = renderSkills({ cli: 'x' }).get('chth-ctx-research-graph').get('navigation.md');
+  const p = await client.getPrompt({ name: 'query-guide' });
+  assert.equal(p.messages[0].content.text, installed);
+  assert.match(installed, /chth-ctx-graph-view/);
+});
+
+test('a missing guide file degrades the prompt, not the server', async () => {
+  const { queryGuide, SERVER_INSTRUCTIONS } = await import('../../src/mcp/prompts.js');
+  const text = queryGuide('/nonexistent/navigation.md');
+  assert.match(text, /missing from this install \(ENOENT\)/);
+  assert.ok(text.endsWith(SERVER_INSTRUCTIONS));
+});
+
 test('resource chthonios://context/index.md reads the served overview', async (t) => {
   const { client } = await setup(t);
   const r = await client.readResource({ uri: 'chthonios://context/index.md' });

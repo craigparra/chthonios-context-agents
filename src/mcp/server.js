@@ -4,7 +4,7 @@ import { getProfile } from './config.js';
 import { Client } from './client.js';
 import { CatalogueCache } from './cache.js';
 import { Resolver } from './resolve.js';
-import { registerPrompts } from './prompts.js';
+import { registerPrompts, SERVER_INSTRUCTIONS } from './prompts.js';
 import * as terms from './tools/terms.js';
 import * as statements from './tools/statements.js';
 import * as resources from './tools/resources.js';
@@ -33,7 +33,7 @@ export function makeCtxFor(config) {
 export const TOOL_GROUPS = [terms, statements, resources, write, sessions];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
-  const server = new McpServer({ name: 'chthonios-context', version: VERSION });
+  const server = new McpServer({ name: 'chthonios-context', version: VERSION }, { instructions: SERVER_INSTRUCTIONS });
   for (const group of TOOL_GROUPS) group.register(server, ctxFor);
   registerPrompts(server);
   server.registerResource('context-index', CONTEXT_INDEX_URI, {

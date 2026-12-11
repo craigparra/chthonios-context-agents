@@ -2,7 +2,7 @@
 
 Skills and an MCP server for agents that turn a corpus into curated, scored chthonios context Statements, or read a context graph back. They need a chthonios service with the context pack (`chthonios-context`) loaded, and for scoring, its eval deployment.
 
-The package installs five skills (`chth-ctx-reconcile-corpus`, `chth-ctx-extract-contract`, `chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`, `chth-ctx-neo4j-export`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`, `render`, `neo4j`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
+The package installs six skills (`chth-ctx-research-graph`, `chth-ctx-reconcile-corpus`, `chth-ctx-extract-contract`, `chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`, `chth-ctx-neo4j-export`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`, `render`, `neo4j`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
 
 ## Install
 
