@@ -172,12 +172,25 @@ test('placeFiles refuses unsafe paths and leaves nothing behind', () => {
   assert.deepEqual(fs.readdirSync(parent), []);
 });
 
-test('placeFiles leaves no temporary folder when a write fails', () => {
+test('placeFiles leaves no temporary folder when a write fails', (t) => {
+  const real = fs.writeFileSync;
+  let calls = 0;
+  t.mock.method(fs, 'writeFileSync', (...args) => {
+    if (++calls === 2) throw new Error('disk full');
+    return real(...args);
+  });
   const parent = tmp();
   const dir = path.join(parent, 'v');
-  // a file whose bytes are not bytes fails inside the write
-  assert.throws(() => placeFiles(dir, [{ path: 'a.md', bytes: 12 }]));
+  assert.throws(() => placeFiles(dir, files), /disk full/);
+  assert.equal(calls, 2); // the failure came after the temporary folder was made and one file written
   assert.deepEqual(fs.readdirSync(parent), []);
+
+  put(dir, 'other.md', 'mine'); // an existing folder with other content stays as it was
+  calls = 0;
+  assert.throws(() => placeFiles(dir, files), /disk full/);
+  assert.deepEqual(fs.readdirSync(parent), ['v']);
+  assert.deepEqual(listAll(dir), ['other.md']);
+  assert.equal(fs.readFileSync(path.join(dir, 'other.md'), 'utf8'), 'mine');
 });
 
 for (const [label, wrong] of [['an empty place', false], ['a wrong folder', true]]) {
