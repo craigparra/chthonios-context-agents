@@ -134,6 +134,7 @@ export class Client {
     // Stop on the server's count, not the page size: the server may cap pages below `limit`.
     for (let offset = 0; ;) {
       const page = await this.list(path_, { ...params, offset, limit });
+      if (this.strictLists && offset && count !== page.count) throw new Error('resource count changed during pagination');
       first ??= page.url;
       count = page.count;
       items.push(...page.items);

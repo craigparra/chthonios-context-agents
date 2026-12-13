@@ -28,7 +28,7 @@ function checkKit(name, kit) {
   }
 }
 
-const IMPLICIT_PROFILE = { baseUrl: 'http://localhost:8080/iac', headers: {} };
+const DEFAULT_BASE_URL = 'http://localhost:8080/iac';
 
 function argValue(argv, flag) {
   const i = argv.indexOf(flag);
@@ -73,7 +73,7 @@ export function loadConfig({ configPath, env = process.env, argv = process.argv.
   const data = raw ?? {};
   const profiles = data.profiles && Object.keys(data.profiles).length
     ? data.profiles
-    : { default: IMPLICIT_PROFILE };
+    : { default: {} }; // Leave the URL absent until resolution so a fallback never conveys trust.
   // what the CLI picks with no flag or variable
   const defaultProfile = data.profile ?? Object.keys(profiles)[0];
   const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? defaultProfile;
@@ -105,10 +105,11 @@ export function getProfile(config, name) {
   const headers = {};
   for (const [k, v] of Object.entries(p.headers ?? {})) headers[k] = interpolate(v, env, `profile ${key} header ${k}`);
   checkKit(key, p.kit);
-  const baseUrl = interpolate(p.baseUrl ?? IMPLICIT_PROFILE.baseUrl, env, `profile ${key} baseUrl`).replace(/\/+$/, '');
+  const baseUrl = interpolate(p.baseUrl ?? DEFAULT_BASE_URL, env, `profile ${key} baseUrl`).replace(/\/+$/, '');
   return {
     name: key,
     baseUrl,
+    fallbackBase: typeof p.baseUrl !== 'string',
     headers,
     kit: p.kit ?? defaultKit(baseUrl),
     // A project or an environment expansion must not opt a server into running unprotected code.

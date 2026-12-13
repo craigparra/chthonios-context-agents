@@ -7,11 +7,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from '../mcp/fake-server.js';
 import { buildVersion, sha256 } from '../../src/kit/version.js';
 import { buildRelease } from '../../src/kit/release.js';
 import { loadConfig } from '../../src/mcp/config.js';
-import { makeCtxFor } from '../../src/mcp/server.js';
+import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { hookPolicy, startHooks } from '../../src/hooks/start.js';
 
 const local = { kit: 'full', baseUrl: 'http://localhost:8080/iac' };
@@ -226,3 +228,61 @@ test('startup request and byte budgets cover multiple reads without affecting or
   await assert.rejects(bytes.getBytes(file), /response budget/);
   assert.equal((await new Client(profile).getBytes(file)).toString(), 'abc');
 });
+
+for (const mode of ['missing config', 'omitted baseUrl']) {
+  test(`${mode} permits discovery but never trusts a protected fallback in startup or config_info`, async (t) => {
+    const { fake, home } = await setup(t, { protectedServer: true });
+    const file = path.join(home, '.config', 'chthonios-mcp', 'config.json');
+    if (mode === 'missing config') fs.unlinkSync(file);
+    else fs.writeFileSync(file, JSON.stringify({ profiles: { local: { kit: 'full', allowUnprotectedHooks: true } } }));
+    const config = loadConfig({ homedir: home, env: {}, argv: [] });
+    const ctxFor = makeCtxFor(config);
+    const ctx = ctxFor();
+    assert.equal(ctx.profile.baseUrl, 'http://localhost:8080/iac');
+    // Route all calls to the temporary service without touching the real fallback.
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', (url, options) => fetch(fake.baseUrl + url.slice(ctx.profile.baseUrl.length), options));
+    const snapshot = await startHooks(ctx);
+    assert.equal(snapshot.skills.length, 2);
+    assert.equal(snapshot.reason, 'fallback');
+    assert.deepEqual(snapshot.handlers, []);
+    assert.ok(!fake.requests.some(r => r.url.startsWith('/documents/')));
+
+    const server = createServer({ config, ctxFor });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const client = new McpClient({ name: 'test', version: '0' });
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    t.after(() => client.close());
+    const info = await client.callTool({ name: 'config_info', arguments: {} });
+    const { kit } = JSON.parse(info.content[0].text);
+    assert.equal(kit.releaseProtected, true);
+    assert.equal(kit.rolesProtected, true);
+    assert.deepEqual(kit.hooks, { enabled: false, reason: 'fallback' });
+  });
+}
+
+for (const mode of ['repeated binding', 'repeated role', 'changing total', 'complete']) {
+  test(`development access check with paged rules and ${mode}`, async (t) => {
+    const { ctx, fake } = await setup(t, { protectedServer: true });
+    const row = protection[mode === 'repeated role' ? 0 : 1];
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', (url, options) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname !== '/kinds/' + row.kind) return fetch(url, options);
+      const first = searchParams.get('offset') === '0';
+      const item = first || mode.startsWith('repeated') ? row : { ...row, metadata: { ...row.metadata, name: 'another' } };
+      const count = first && mode === 'changing total' ? 3 : 2;
+      return Response.json({ metadata: { count }, spec: { items: [item] } });
+    });
+    const snapshot = await startHooks(ctx('dev'));
+    assert.equal(snapshot.skills.length, 2);
+    if (mode === 'complete') {
+      assert.equal(snapshot.reason, 'protected');
+      assert.equal(snapshot.handlers.length, 1);
+    } else {
+      assert.equal(snapshot.reason, 'unknown');
+      assert.deepEqual(snapshot.handlers, []);
+      assert.ok(!fake.requests.some(r => r.url.startsWith('/documents/')));
+    }
+  });
+}

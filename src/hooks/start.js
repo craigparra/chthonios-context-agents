@@ -19,6 +19,7 @@ function localDevelopment(profile) {
 
 export function hookPolicy(profile, protection) {
   if (profile.kit !== 'full') return { enabled: false, reason: profile.kit === 'text' ? 'text' : 'off' };
+  if (profile.fallbackBase || !profile.baseUrl) return { enabled: false, reason: 'fallback' };
   if (typeof protection?.protected !== 'boolean' || typeof protection.rolesProtected !== 'boolean') {
     return { enabled: false, reason: 'unknown' };
   }
@@ -64,7 +65,15 @@ export function checkHookProtection(profile, ms = PROTECTION_MS) {
       try {
         const page = await client.listAll(route, params);
         const kind = route.split('/').at(-1);
-        if (!page.items.every(r => validAccessRule(r, kind, params.apiVersion))) throw new Error();
+        // A repeated page can hide a grant to unauthenticated users even when the total matches.
+        const seen = new Set();
+        for (const r of page.items) {
+          if (!validAccessRule(r, kind, params.apiVersion)) throw new Error();
+          const namespace = (r.metadata.namespace || 'default').toLowerCase();
+          const key = JSON.stringify([namespace, r.metadata.name.toLowerCase()]);
+          if (seen.has(key)) throw new Error();
+          seen.add(key);
+        }
         return page;
       } catch (e) {
         throw new Error(e.status ? 'HTTP ' + e.status : 'request failed');
