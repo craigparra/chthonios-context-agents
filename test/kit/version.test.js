@@ -84,6 +84,9 @@ test('checkPaths refuses each bad path', () => {
 test('checkPaths refuses paths that collide', () => {
   refuses(() => checkPaths(['A.md', 'a.md']), 'a.md');
   refuses(() => checkPaths(['a/b.md', 'a--b.md']), 'a--b.md');
+  refuses(() => checkPaths(['a/b.md', 'A--B.md']), 'A--B.md');
+  refuses(() => checkPaths(['A/b.md', 'a--B.md']), 'a--B.md');
+  checkPaths(['a/b.md', 'a-b.md']);
   refuses(() => checkPaths(['a', 'a/b']), 'a/b');
   refuses(() => checkPaths(['a', 'a']), 'a');
 });

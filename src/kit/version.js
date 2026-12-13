@@ -62,7 +62,7 @@ export function checkPaths(paths) {
     const key = p.toLowerCase();
     if (seen.has(key)) throw new Error(`file path ${show(p)} collides with ${show(seen.get(key))}, ignoring case: rename one`);
     seen.set(key, p);
-    const doc = documentName('', p);
+    const doc = documentName('', p).toLowerCase(); // the server compares names ignoring case
     if (docs.has(doc)) throw new Error(`file path ${show(p)} gives the same document name as ${show(docs.get(doc))}: rename one`);
     docs.set(doc, p);
   }
