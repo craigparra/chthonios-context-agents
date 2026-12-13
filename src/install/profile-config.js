@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import jsonc from 'jsonc-parser';
 import { configFile, getProfile, loadConfig } from '../mcp/config.js';
 import { editJsonc } from './edit.js';
 
@@ -23,6 +24,18 @@ async function chooseKit(name, baseUrl, env, prompts, out) {
   return prompts.kit(name, host);
 }
 
+// JSON.parse selects the last duplicate property, but editJsonc edits the first.
+function duplicateProfilePath(text, name) {
+  let node = jsonc.parseTree(text);
+  for (const key of ['profiles', name]) {
+    if (node?.type !== 'object') return false;
+    const matches = node.children.filter((p) => p.children[0].value === key);
+    if (matches.length > 1) return true;
+    node = matches[0]?.children[1];
+  }
+  return false;
+}
+
 export async function ensureProfileConfig({ env, processEnv = process.env, profile, interactive, prompts, out }) {
   const file = profileConfigPath(env, processEnv);
   if (fs.existsSync(file)) {
@@ -37,6 +50,11 @@ export async function ensureProfileConfig({ env, processEnv = process.env, profi
       return;
     }
     const name = profile ?? config.profile;
+    if (duplicateProfilePath(before, name)) {
+      out(`duplicate profile keys in ${file}, skipping kit setup\n`);
+      return;
+    }
+    if (!Object.hasOwn(config.profiles, name)) return;
     const entry = config.profiles[name];
     if (!entry || entry.kit !== undefined) return;
     const kit = await chooseKit(name, entry.baseUrl, processEnv, prompts, out);

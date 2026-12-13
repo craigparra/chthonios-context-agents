@@ -205,7 +205,7 @@ function writeDirAction({ root, rel, files, harnesses, created }) {
   };
 }
 
-function removeDirAction({ root, rel }) {
+function removeDirAction({ root, rel, plannedHash }) {
   const abs = fromRoot(root, rel);
   return {
     kind: 'remove-dir',
@@ -215,7 +215,14 @@ function removeDirAction({ root, rel }) {
       const bak = abs + BAK;
       fs.rmSync(bak, { recursive: true, force: true });
       fs.renameSync(abs, bak);
-      return { undo: () => fs.renameSync(bak, abs), commit: () => fs.rmSync(bak, { recursive: true, force: true }) };
+      const undo = () => fs.renameSync(bak, abs);
+      try {
+        if (hashDir(bak) !== plannedHash) throw new Error('skill folder changed since planning, please retry');
+      } catch (err) {
+        undo();
+        throw err;
+      }
+      return { undo, commit: () => fs.rmSync(bak, { recursive: true, force: true }) };
     },
   };
 }
@@ -361,11 +368,12 @@ async function removals(entries, scope, env, adapters, { yes, confirm }) {
     if (e.type === 'skill-dir') {
       const abs = fromRoot(root, e.path);
       if (fs.lstatSync(abs, { throwIfNoEntry: false })) {
-        if (hashDir(abs) !== e.hash && (yes || !confirm || !(await confirm(e.path)))) {
+        const plannedHash = hashDir(abs);
+        if (plannedHash !== e.hash && (yes || !confirm || !(await confirm(e.path)))) {
           kept.push(e.path);
           continue;
         }
-        actions.push(removeDirAction({ root, rel: e.path }));
+        actions.push(removeDirAction({ root, rel: e.path, plannedHash }));
       }
     } else if (e.type === 'mcp-entry' && !harnesses.has(e.harness)) {
       harnesses.add(e.harness);

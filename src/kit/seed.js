@@ -34,8 +34,8 @@ async function seedOne(store, row, copy, packageVersion, dryRun) {
   const { name, version } = row;
   if (copy.version.item !== name) throw new Error(`${version} does not belong to ${name}`);
   const release = await store.release(name);
-  row.before = release?.version ?? null;
   checkRelease(name, release);
+  row.before = release?.version ?? null;
   let parent;
   if (release) {
     const current = await store.version(release.version);
@@ -71,6 +71,7 @@ async function seedOne(store, row, copy, packageVersion, dryRun) {
     return;
   }
   const saved = await store.release(name);
+  checkRelease(name, saved);
   if (saved?.version !== version || saved.retired || saved.reason !== marker || saved.previous !== release?.version) {
     throw new Error(`Could not verify Release ${name} after publication`);
   }

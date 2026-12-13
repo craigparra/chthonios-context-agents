@@ -32,7 +32,10 @@ export function makeCtxFor(config) {
       const profile = getProfile(config, key);
       const client = new Client(profile, { timeoutMs: config.timeoutMs, applyBatch: config.applyBatch });
       const cache = new CatalogueCache(client, profile, { cacheDir: config.cacheDir, cacheTtlHours: config.cacheTtlHours });
-      const command = cliCommand({ root: ROOT, profile: key, defaultProfile: config.defaultProfile ?? config.profile });
+      // The rendered CLI may run with the server's environment or with the file defaults alone.
+      const fromFile = config.defaultProfile ?? config.profile;
+      const inherited = config.env?.CHTHONIOS_PROFILE ?? fromFile;
+      const command = cliCommand({ root: ROOT, profile: key, defaultProfile: inherited === fromFile ? fromFile : undefined });
       const kitStore = new KitStore(client, { cacheDir: config.cacheDir, command: cliCommand({ root: ROOT }) });
       const kit = new Kit({ store: kitStore, profile, dir: path.join(cache.dir(), 'kit'), command });
       memo.set(key, { profile, client, cache, resolver: new Resolver(cache, client), command, kitStore, kit, kitCheckMs: config.kitCheckMs });

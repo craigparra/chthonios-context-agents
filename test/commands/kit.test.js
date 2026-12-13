@@ -138,3 +138,51 @@ test('rejects a credential-bearing target without printing it', async (t) => {
   assert.doesNotMatch(bad.stdout + bad.stderr, /secret/);
   assert.equal(fake.requests.length, 0);
 });
+
+test('bare query and fragment delimiters are rejected before preview or publish', async (t) => {
+  const { run, fake } = await setup(t);
+  for (const suffix of ['?', '#']) {
+    for (const flags of [[], ['--dry-run']]) {
+      const bad = await run(['publish', ...flags, '--base', fake.baseUrl + suffix]);
+      assert.equal(bad.code, 2);
+      assert.match(bad.stderr, /query or fragment/);
+      assert.equal(fake.requests.length, 0);
+    }
+  }
+});
+
+test('short header values do not obscure the target or version names', async (t) => {
+  const { run, fake, config } = await setup(t);
+  const data = JSON.parse(fs.readFileSync(config));
+  data.profiles.main.headers['X-Tenant'] = '1';
+  fs.writeFileSync(config, JSON.stringify(data));
+  assert.equal((await run(['publish'])).code, 0);
+  const { stdout, stderr, code } = await run(['publish', '--dry-run']);
+  assert.equal(code, 0, stderr);
+  assert.ok(stdout.includes(fake.baseUrl), stdout);
+  for (const { version } of packagedKit().values()) {
+    assert.ok(stdout.includes(`current=${version.name}  proposed=${version.name}`), stdout);
+  }
+  assert.doesNotMatch(stdout + stderr, /secret/);
+});
+
+test('a missing profile with a prototype name cannot publish to a base override', async (t) => {
+  const { run, fake } = await setup(t);
+  const bad = await run(['publish', '--profile', 'constructor', '--base', fake.baseUrl]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.stderr, /unknown profile/);
+  assert.equal(fake.requests.length, 0);
+});
+
+test('a cross-item reference cannot reflect header values as the current version', async (t) => {
+  const { run, fake, config } = await setup(t);
+  const data = JSON.parse(fs.readFileSync(config));
+  data.profiles.main.headers['X-Token'] = 'writer-secret';
+  fs.writeFileSync(config, JSON.stringify(data));
+  assert.equal((await run(['publish'])).code, 0);
+  const release = [...fake.store.values()].find((d) => d.kind === 'Release');
+  release.spec.kit.releases.name = 'writer-secret-0123456789ab';
+  const { stdout, stderr, code } = await run(['publish', '--dry-run']);
+  assert.equal(code, 1);
+  assert.doesNotMatch(stdout + stderr, /writer-secret/);
+});

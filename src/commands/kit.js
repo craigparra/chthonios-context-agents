@@ -41,9 +41,9 @@ function redact(text, headers) {
 function report({ name, action, before, version, detail }, headers) {
   const current = before ?? (action === 'failed' ? 'unknown' : 'none');
   let line = `${name} ${action}  current=${current}  proposed=${version}`;
-  if (detail) line += '  ' + (action === 'failed' ? failure(detail) : detail);
+  if (detail) line += '  ' + redact(action === 'failed' ? failure(detail) : detail, headers);
   if (action === 'diverged') line += '  Review and merge the candidate before using release_skill.';
-  process.stdout.write(redact(line, headers) + '\n');
+  process.stdout.write(line + '\n');
 }
 
 export async function run(argv) {
@@ -79,13 +79,13 @@ export async function run(argv) {
   }
   const { profile, client, cache } = target;
   const url = URL.canParse(profile.baseUrl) && new URL(profile.baseUrl);
-  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#\r\n]/.test(profile.baseUrl)) {
     process.stderr.write('Use an HTTP(S) base URL without credentials, query or fragment.\n');
     return values.base ? 2 : 1;
   }
 
   const dryRun = values['dry-run'] ?? false;
-  process.stdout.write(`${dryRun ? 'Dry run' : 'Publishing'} ${redact(profile.baseUrl, profile.headers)}\n`);
+  process.stdout.write(`${dryRun ? 'Dry run' : 'Publishing'} ${profile.baseUrl}\n`);
   const store = new KitStore(client, { cacheDir: cache.cacheDir, command: cliCommand({ root: ROOT }) });
   let rows;
   try {

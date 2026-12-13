@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ChthoniosError } from '../../src/mcp/client.js';
 import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
+import { loadConfig } from '../../src/mcp/config.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kit-tools-'));
 
@@ -796,4 +797,23 @@ test('packaged pins survive recovery and explicit loads still verify server docu
   fake.docs.delete(`context-kit/${version}--SKILL.md`);
   failed(await call('load_skill', { name, version }), /SKILL\.md.*missing/);
   assert.equal((await call('load_skill', { name })).json.version, first.version);
+});
+
+test('loaded commands keep the selected profile with or without the server environment', async (t) => {
+  const home = tmp();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const configPath = path.join(home, 'config.json');
+  const p = { kit: 'off' };
+  fs.writeFileSync(configPath, JSON.stringify({ profile: 'team', profiles: { team: p, 'my other': p } }));
+  for (const [selected, inherited] of [['team', 'my other'], ['my other', 'team']]) {
+    const config = loadConfig({ configPath, homedir: home, argv: ['--profile', selected], env: { CHTHONIOS_PROFILE: inherited } });
+    const ctxFor = makeCtxFor(config);
+    const selectedSkill = await ctxFor().kit.load({ name: 'research' });
+    const overrideSkill = await ctxFor(inherited).kit.load({ name: 'research' });
+    const team = selected === 'team' ? selectedSkill : overrideSkill;
+    const other = selected === 'team' ? overrideSkill : selectedSkill;
+    if (inherited === 'team') assert.doesNotMatch(team.text, /CHTHONIOS_PROFILE=/);
+    else assert.match(team.text, /CHTHONIOS_PROFILE=team node /);
+    assert.match(other.text, /CHTHONIOS_PROFILE='my other' node /);
+  }
 });

@@ -228,3 +228,55 @@ test('multiple kinds with the same name leave the release and versions untouched
   assert.equal((await upgrade()).action, 'failed');
   assert.equal(posts().length, n);
 });
+
+test('a successful null or false response is not a missing Release', async (t) => {
+  for (const value of [null, false]) {
+    const resource = { apiVersion: 'kit.chthonios.org/v1', kind: 'Release', metadata: { namespace: 'context-kit', name }, toJSON: () => value };
+    const { seed, posts } = await setup(t, { resources: [resource] });
+    assert.equal((await seed()).action, 'failed');
+    assert.equal(posts().length, 0);
+  }
+});
+
+test('a bad Release envelope or ambiguous retirement fails before publication', async (t) => {
+  const { seed, resource, posts, upgrade } = await setup(t);
+  await seed();
+  const release = resource('Release');
+  const valid = { ...release };
+  const n = posts().length;
+  for (const patch of [
+    { kind: 'Skill' }, { apiVersion: 'other/v1' },
+    { metadata: { ...release.metadata, namespace: 'other' } },
+    { metadata: { ...release.metadata, name: 'other' } },
+    { spec: { ...release.spec, owl: [{ deprecated: true }] } },
+    ...[[true, false], [], null, 'maybe', 0, { value: 'unknown' }].map((deprecated) => ({ spec: { ...release.spec, owl: { deprecated } } })),
+  ]) {
+    release.toJSON = () => ({ ...valid, ...patch });
+    assert.equal((await upgrade()).action, 'failed', JSON.stringify(patch));
+    assert.equal(posts().length, n);
+  }
+});
+
+test('seeding checks every Release read through the pre-write guard', async (t) => {
+  for (const badRead of [2, 3]) {
+    const { seed, resource, posts, upgrade } = await setup(t);
+    await seed();
+    const release = resource('Release');
+    const valid = { ...release };
+    const invalid = { ...valid, spec: { ...valid.spec, owl: { deprecated: [true, false] } } };
+    let reads = 0;
+    release.toJSON = () => ++reads === badRead ? invalid : valid;
+    const n = posts().length;
+    assert.equal((await upgrade()).action, 'failed');
+    assert.ok(!posts().slice(n).some((q) => q.url === '/resources' && JSON.parse(q.body).kind === 'Release'));
+  }
+});
+
+test('single retirement flags still distinguish retired and active seeds', async (t) => {
+  const { seed, resource, upgrade } = await setup(t);
+  await seed();
+  for (const [deprecated, action] of [[[true], 'retired'], [{ value: 'true' }, 'retired'], [[{ value: 'false' }], 'advance'], [false, 'advance']]) {
+    resource('Release').spec.owl = { deprecated };
+    assert.equal((await upgrade(true)).action, action);
+  }
+});

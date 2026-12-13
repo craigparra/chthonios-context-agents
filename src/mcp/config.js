@@ -98,7 +98,7 @@ function interpolate(value, env, where) {
 
 export function getProfile(config, name) {
   const key = name ?? config.profile;
-  const p = config.profiles[key];
+  const p = Object.hasOwn(config.profiles, key) && config.profiles[key];
   if (!p) throw new Error(`unknown profile "${key}"; known profiles: ${Object.keys(config.profiles).join(', ')}`);
   const env = config.env ?? process.env;
   const headers = {};

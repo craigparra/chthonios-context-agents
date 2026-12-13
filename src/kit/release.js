@@ -9,8 +9,6 @@ function plain(v) {
   return x !== null && typeof x === 'object' && !Array.isArray(x) && 'value' in x ? x.value : x;
 }
 
-const isTrue = (v) => plain(v) === true || plain(v) === 'true';
-
 function versionOf(ref, what) {
   const r = plain(ref);
   if (!isRef(r) || r.namespace !== KIT_NAMESPACE || r.apiVersion !== KIT_API || r.kind !== 'Version') {
@@ -23,10 +21,21 @@ function versionOf(ref, what) {
 // A Release that cannot be read comes back with version: null and a problem, so that it cannot hide the others.
 export function readRelease(resource) {
   const name = resource?.metadata?.name;
-  const retired = isTrue(resource?.spec?.owl?.deprecated);
+  const owl = resource?.spec?.owl;
+  const deprecated = plain(owl?.deprecated);
+  const retired = deprecated === true || deprecated === 'true';
   try {
     if (typeof name !== 'string') throw new Error('a Release has no name');
     if (!isItemName(name)) throw new Error(`Release ${show(name)} needs a plain item name without the "chth-ctx-" prefix`);
+    if (resource.kind !== 'Release' || resource.apiVersion !== KIT_API || resource.metadata.namespace !== KIT_NAMESPACE) {
+      throw new Error(`Expected Release ${name} in ${KIT_NAMESPACE} (${KIT_API})`);
+    }
+    if (owl !== undefined && (!owl || typeof owl !== 'object' || Array.isArray(owl))) {
+      throw new Error(`Release ${name} has invalid owl properties`);
+    }
+    if (!retired && deprecated !== undefined && deprecated !== false && deprecated !== 'false') {
+      throw new Error(`Release ${name} has an invalid owl.deprecated flag`);
+    }
     const k = resource.spec?.kit ?? {};
     if (k.releases === undefined) throw new Error(`Release ${name} has no releases: release a version of ${name} to replace it`);
     const out = { name, version: versionOf(k.releases, `Release ${name}: releases`) };

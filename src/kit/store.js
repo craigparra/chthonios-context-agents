@@ -34,8 +34,9 @@ export class KitStore {
     this.command = command;
   }
 
-  #get(kind, name) {
-    return orNull(this.client.get(`/namespaces/${KIT_NAMESPACE}/${kind}/${enc(name)}`, { apiVersion: KIT_API }));
+  #get(kind, name, decode) {
+    // Decode successful bodies (even JSON null) before turning a 404 into absence.
+    return orNull(this.client.get(`/namespaces/${KIT_NAMESPACE}/${kind}/${enc(name)}`, { apiVersion: KIT_API }).then(decode));
   }
 
   #remember(resource) {
@@ -103,8 +104,7 @@ export class KitStore {
   // Never cached: a release changes what every agent loads, so each read asks the server.
   async release(name) {
     const bare = itemName(name);
-    const resource = await this.#get('Release', bare);
-    return resource && readRelease(resource);
+    return this.#get('Release', bare, readRelease);
   }
 
   async releases() {
@@ -141,8 +141,9 @@ export class KitStore {
     for (const p of plan) {
       const { name } = p;
       // Seeding depends on the Release as originally read. Check again after document verification.
-      const current = guard ? await this.release(name) : p.current;
-      if (guard && !guard(current)) {
+      const matches = !guard || guard(p.current);
+      const current = guard && matches ? await this.release(name) : p.current;
+      if (!matches || (guard && !guard(current))) {
         results.push({ name, before: current?.version ?? null, conflict: true });
         continue;
       }

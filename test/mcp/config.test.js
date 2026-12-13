@@ -116,3 +116,12 @@ test('a bad kit stops getProfile for that profile only', () => {
   assert.throws(() => getProfile(c, 'odd'), /profile "odd".*"on".*full, text, off/);
   assert.equal(getProfile(c).kit, 'text');
 });
+
+test('prototype names are only selectable when explicitly configured', () => {
+  for (const key of ['constructor', 'toString', '__proto__']) {
+    const config = loadConfig({ configPath: tmpFile({ profiles: { team: {} } }), env: {}, argv: ['--profile', key] });
+    assert.throws(() => getProfile(config), /unknown profile/);
+    const configPath = tmpFile({ profiles: { [key]: { baseUrl: 'https://team' } } });
+    assert.equal(getProfile(loadConfig({ configPath, env: {}, argv: [] })).baseUrl, 'https://team');
+  }
+});

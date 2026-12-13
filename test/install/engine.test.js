@@ -519,3 +519,24 @@ test('editJsonc: removing the only property of an object with a trailing comma s
   assert.ok(r2.after.includes('/* keep */'));
   assert.deepEqual(jsoncParse(r2.after), { mcpServers: {} });
 });
+
+test('an edit after migration planning or during approval survives and rolls back the update', async () => {
+  for (const duringApproval of [false, true]) {
+    const { env, adapters, manifest } = await installed();
+    const entry = manifest.entries.find((e) => e.type === 'skill-dir');
+    const original = path.join(env.cwd, entry.path);
+    entry.path = '.claude/skills/chth-ctx-research';
+    fs.renameSync(original, path.join(env.cwd, entry.path));
+    const file = path.join(env.cwd, entry.path, 'SKILL.md');
+    if (duringApproval) fs.appendFileSync(file, 'earlier edit');
+    const confirm = async () => {
+      fs.appendFileSync(file, 'during approval');
+      return true;
+    };
+    const { actions } = await planUpdate({ manifest, env, version: '2.0.0', adapters, confirm });
+    if (!duringApproval) fs.appendFileSync(file, 'after planning');
+    const before = snapshot(env.cwd);
+    await assert.rejects(apply(actions), /chth-ctx-research.*changed/);
+    assert.deepEqual(snapshot(env.cwd), before);
+  }
+});

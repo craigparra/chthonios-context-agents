@@ -98,3 +98,30 @@ test('an unresolved URL or malformed config leaves credentials and file contents
   assert.equal(read(), malformed);
   assert.doesNotMatch(output.join(''), /test-secret/);
 });
+
+test('duplicate profile paths are reported and skipped before asking about trust', async (t) => {
+  const explicit = JSON.stringify({ ...remote, kit: 'off' });
+  const selected = JSON.stringify(remote);
+  for (const before of [
+    `{ "profiles": {"remote":${explicit}}, "profiles": {"remote":${selected}} }\n`,
+    `{ "profiles": {"remote":${explicit}, "remot\\u0065":${selected}} }\n`,
+    `{ "profiles": {"remote":${selected}, "remote":${explicit}} }\n`,
+  ]) {
+    const { file, run, output, read } = setup(t, {});
+    fs.writeFileSync(file, before);
+    await run(() => assert.fail('ambiguous profile'));
+    assert.equal(read(), before);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.match(output.join(''), /duplicate|ambiguous/i);
+    assert.doesNotMatch(output.join(''), /TOKEN|test-secret/);
+  }
+});
+
+test('a prototype name only receives a trust choice when explicitly configured', async (t) => {
+  const { run, read } = setup(t, { profiles: { constructor: remote } });
+  const before = read();
+  await run(() => assert.fail('missing profile'), { profile: 'toString' });
+  assert.equal(read(), before);
+  await run(async () => 'text', { profile: 'constructor' });
+  assert.deepEqual(JSON.parse(read()).profiles.constructor, { ...remote, kit: 'text' });
+});
