@@ -59,6 +59,17 @@ npx @chthonios/context-agents@next status             # per entry: ok, modified 
 
 The MCP server and the commands read their servers (base URL, auth headers) from the profile config `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`), described in [`docs/mcp.md`](docs/mcp.md). Install never overwrites it; interactively it offers to create one with a `local` profile. Without one, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`; a profile's headers are sent only when that base is the profile's own `baseUrl`, so credentials never go to another server.
 
+## Publish the packaged skills
+
+To seed a server or upgrade it after a package change, preview the four skills and check the target URL. Then run the second command with permission to publish and release in `context-kit`.
+
+```sh
+npx @chthonios/context-agents@next kit publish --profile shared --dry-run
+npx @chthonios/context-agents@next kit publish --profile shared
+```
+
+Only an explicit `kit publish` seeds the server. Run it again after a partial failure to reuse verified uploads. A newer package advances earlier seeds and leaves independent releases and retirements in place. Avoid simultaneous release writers. See [Seeding and upgrading the kit](docs/mcp.md#seeding-and-upgrading-the-kit) for permissions and how to handle divergence.
+
 ## Developing here
 
 `npm install && npm test`; `npm run dev:skills` renders the skills into `.claude/skills/`. See [`AGENTS.md`](AGENTS.md).

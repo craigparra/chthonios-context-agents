@@ -131,6 +131,24 @@ A retired item (`release_skill` with `retire: true`) stops loading by name at on
 
 Publishing uploads and reads back the documents, then writes the version. Content that already exists returns its version with `existing: true`. Two agents who revise one version at once get two versions, and neither overwrites the other. Hidden files, `node_modules` and links are never uploaded, and the result's `ignored` lists them. Everyone who can read the server can read the files, so publish no secrets.
 
+### Seeding and upgrading the kit
+
+A person runs `chth-ctx kit publish` to seed the four packaged skills. Installation, update and starting an MCP session never seed the service. With the kit vocabulary loaded, use a profile that can read the kit, contribute skills and documents, and create and update releases. If the namespace is missing, the first writer also needs permission to create it or an administrator must create it first. See [Kit access](#kit-access).
+
+```sh
+chth-ctx kit publish --profile shared --dry-run
+chth-ctx kit publish --profile shared
+```
+
+Check the target and the current and proposed versions in the preview. It reads the service without writing. The base URL comes from `--base URL`, then `CHTHONIOS_BASE`, then the selected profile. A different base withholds the profile's headers. Keep credentials in profile headers.
+
+- **seed** publishes and releases an item for the first time. **unchanged** keeps an identical release and its history.
+- **advance** upgrades a verified seed from a strictly earlier package. The release reason must match the package marker and the current version's full content hash. This marker records intent. The service enforces permissions.
+- **diverged** publishes the package as a candidate while preserving a manual release, rollback, unrelated draft or uncertain upgrade. Compare the versions with `load_skill`, merge any edits with `publish_skill` and have a person choose the release with `release_skill`. **retired** keeps the item retired.
+- **failed** leaves the other items free to finish. Fix the reported problem and repeat the command. Verified uploads and versions are reused, so a refused release can be retried without republishing the files.
+
+The exit code is 0 for a completed run including intentional skips, 1 for an operational failure and 2 for incorrect usage. Avoid simultaneous release writers. The command checks the release again after verifying the documents, but another writer can still change it between that check and the write. The service cannot make those two operations atomic.
+
 ### Packaged copies
 
 The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`) stand in for an item that the server doesn't have, one item at a time. They are used when the server can't be read, when it has no `Release` for that item, and when `kit` is `off`. A retired item has no stand-in. A packaged copy loads in full, and its result says `source: "packaged"` and why. The skills installed in a harness are still static copies of these. Loading from the server is for agents that ask for it.
@@ -306,7 +324,7 @@ spec:
 
 ### The namespace
 
-The first `publish_skill` creates the namespace `context-kit` when it is missing. That is a `create` on `Namespace` (group `iac.chthonios.org`). If `Namespace` is bound on your server, have an administrator create `context-kit` first, or the first publish fails.
+The first `publish_skill` or `kit publish` creates the namespace `context-kit` when it is missing. That is a `create` on `Namespace` (group `iac.chthonios.org`). If `Namespace` is bound on your server, have an administrator create `context-kit` first, or the first publish fails.
 
 ### What config_info says
 

@@ -7,6 +7,7 @@ const SUMMARY = {
   uninstall: 'remove what install wrote, as its manifest lists it',
   status: 'show what is installed, in each scope, and whether it was changed',
   mcp: 'run the chthonios MCP server on stdio',
+  kit: 'publish the packaged skills to the service with kit publish',
   extract: "inventory a local OpenAPI or WSDL contract and its schemas",
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
@@ -18,7 +19,7 @@ const USAGE = `usage: chthonios-context-agents [command] [options]
 commands:
 ${COMMANDS.map((c) => `  ${c.padEnd(10)} ${SUMMARY[c]}`).join('\n')}
 
-With no command, runs install. install, update, uninstall and status take --help.
+With no command, runs install. install, update, uninstall, status and kit take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);
