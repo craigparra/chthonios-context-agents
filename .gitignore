@@ -1,3 +1,7 @@
 node_modules/
 .claude/skills/
 .superpowers/
+.worktrees/
+.venv/
+.idea/
+*.tgz
