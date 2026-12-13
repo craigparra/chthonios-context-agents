@@ -1,0 +1,337 @@
+'use strict';
+
+// Installed as a single file. Keep the event path independent of the toolkit.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createHash, randomUUID } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { parseArgs } = require('node:util');
+
+const MAX_INPUT = 1024 * 1024;
+const MAX_CONTEXT = 8000;
+const WEEK = 7 * 86400 * 1000;
+const fields = {
+  SessionStart: [], UserPromptSubmit: ['prompt'], Stop: ['last_assistant_message'],
+  PreToolUse: ['tool_name', 'tool_input'], PostToolUse: ['tool_name', 'tool_input', 'tool_response'],
+};
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const text = s => typeof s === 'string' && s.isWellFormed() && !!s.trim();
+const item = s => text(s) && s.length <= 60 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && !s.startsWith('chth-ctx-');
+const validVersion = ({ name, version }) => item(name) && text(version)
+  && version.startsWith(name + '-') && /^[a-f0-9]{12}$/.test(version.slice(name.length + 1));
+
+function normalize({ hook_event_name: event, session_id, cwd, ...rest }) {
+  if (!text(event) || !Object.hasOwn(fields, event) || !text(session_id) || !text(cwd) || !path.isAbsolute(cwd)) return;
+  if (fields[event].includes('tool_name') && !text(rest.tool_name)) return;
+  const data = { hook_event_name: event, session_id, cwd };
+  for (const k of fields[event]) if (rest[k] !== undefined) data[k] = rest[k];
+  return data;
+}
+
+// Protect against redirection through symlinks, including ancestors. macOS aliases
+// /tmp and /var to /private. Still check ownership of the actual state/cache tree.
+function canonical(dir) {
+  return process.platform === 'darwin' && /^\/(tmp|var)(?:\/|$)/.test(dir) ? '/private' + dir : dir;
+}
+
+function directory(dir, privateOnly = false) {
+  const st = fs.lstatSync(dir);
+  if (!st.isDirectory() || st.uid !== process.getuid() || st.mode & (privateOnly ? 0o077 : 0o022)
+      || fs.realpathSync(dir) !== canonical(dir)) throw new Error();
+}
+
+function regular(file, privateOnly = false) {
+  const st = fs.lstatSync(file);
+  if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & (privateOnly ? 0o077 : 0o022)) throw new Error();
+  return st;
+}
+
+function stateDir(create, project) {
+  const base = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state');
+  if (!path.isAbsolute(base)) throw new Error();
+  const dir = path.join(base, 'chthonios-context/hooks');
+  if (project && canonical(project) !== canonical(os.homedir()) && canonical(dir).startsWith(canonical(project) + '/')) throw new Error();
+  if (create) {
+    let parent = dir;
+    while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent);
+    if (fs.realpathSync(parent) !== canonical(parent)) throw new Error();
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  directory(dir, true);
+  return dir;
+}
+
+function read(file) {
+  const st = regular(file, true);
+  if (st.size > MAX_INPUT || Date.now() - st.mtimeMs >= WEEK) throw new Error();
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function write(file, data) {
+  const tmp = file + '.' + randomUUID();
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function reap(dir) {
+  for (const name of fs.readdirSync(dir)) {
+    if (!/^[a-f0-9]{64}(?:\.[a-f0-9-]{36})?\.json$/.test(name)) continue;
+    const file = path.join(dir, name);
+    try {
+      const st = regular(file, true);
+      if (Date.now() - st.mtimeMs < WEEK || st.size > MAX_INPUT) continue;
+      const { key, generation } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (key === name.slice(0, 64) && (name === key + '.json' || name === key + '.' + generation + '.json')) fs.unlinkSync(file);
+    } catch { /* foreign, unsafe or already gone */ }
+  }
+}
+
+function log(dir, event, error, since, name) {
+  try {
+    const file = path.join(dir, 'failures.log');
+    if (fs.lstatSync(file, { throwIfNoEntry: false }) && regular(file, true).size > MAX_INPUT) return;
+    const ms = Math.round(performance.now() - since);
+    const code = error?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? 'timeout' : typeof error === 'string' ? error : 'invalid';
+    fs.appendFileSync(file, JSON.stringify({ event, code, name, ms }) + '\n', { mode: 0o600 });
+  } catch { /* diagnostics are best effort */ }
+}
+
+// Use a process group so a grandchild holding stdout cannot outlive the deadline.
+function run(command, args, options, input, deadline, limit) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { ...options, detached: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'ignore'] });
+    const timer = setTimeout(() => fail('timeout'), deadline - performance.now());
+    let size = 0, done = false;
+    const chunks = [];
+    function fail(code) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (child.pid) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+      }
+      child.stdout.destroy();
+      child.stdin?.destroy();
+      child.unref();
+      reject(code);
+    }
+    child.on('error', () => fail('spawn'));
+    child.stdin?.on('error', () => {}).end(input);
+    child.stdout.on('error', () => fail('read')).on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) fail('overflow');
+      else chunks.push(chunk);
+    });
+    child.on('close', code => {
+      if (done) return;
+      if (performance.now() >= deadline) return fail('timeout');
+      if (code !== 0) return fail('exit');
+      try {
+        const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+        const value = JSON.parse(raw);
+        if (!value || Array.isArray(value) || typeof value !== 'object') return fail('invalid');
+        clearTimeout(timer);
+        done = true;
+        resolve({ raw, value });
+      } catch { fail('invalid'); }
+    });
+  });
+}
+
+function checkFiles({ name, version, dir, main, files }) {
+  if (!path.isAbsolute(dir) || path.normalize(dir) !== dir || path.basename(path.dirname(dir)) !== name
+      || path.basename(path.resolve(dir, '../..')) !== 'kit' || !/^[a-f0-9]{12}-[a-f0-9]{8}$/.test(path.basename(dir))
+      || path.basename(dir).slice(0, 12) !== version.slice(-12) || !/\.(?:[cm]?js|sh)$/.test(main)
+      || !Array.isArray(files) || files.length > 200) throw new Error();
+  for (let i = 0, p = dir; i < 5; i++, p = path.dirname(p)) directory(p);
+
+  // Account for every entry, including empty directories. Never follow a link.
+  const expected = new Map();
+  const folders = new Set(['']);
+  for (const file of files) {
+    if (!text(file.path) || file.path.length > 4096 || file.path.includes('\\') || file.path.split('/').some(s => !s || s === '.' || s === '..')
+        || expected.has(file.path)) throw new Error();
+    expected.set(file.path, file.sha256);
+    for (let p = path.dirname(file.path); p !== '.' && !folders.has(p); p = path.dirname(p)) folders.add(p);
+  }
+  if (!expected.has(main)) throw new Error();
+  let bytes = 0;
+  for (const folder of folders) {
+    const abs = path.join(dir, folder);
+    directory(abs);
+    for (const entry of fs.readdirSync(abs)) {
+      const rel = path.join(folder, entry);
+      if (folders.has(rel)) continue;
+      const file = path.join(dir, rel);
+      if (!expected.has(rel) || (bytes += regular(file).size) > 5 * MAX_INPUT
+          || sha(fs.readFileSync(file)) !== expected.get(rel)) throw new Error();
+      expected.delete(rel);
+    }
+  }
+  if (expected.size) throw new Error();
+  return path.join(dir, main);
+}
+
+function clip(s, length) {
+  const part = s.slice(0, length);
+  return part.isWellFormed() ? part : part.slice(0, -1);
+}
+
+function listing(skills, reason) {
+  const rows = [];
+  if (reason === 'development') rows.push('Warning: anyone able to release a handler on this open server can run code locally.');
+  const notice = 'Skill list truncated. Use find_skills for the full list.';
+  const names = skills.filter(s => s && validVersion(s) && text(s.description)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  if (names.length) rows.push('Released skills:');
+  let size = rows.join('\n').length;
+  for (const { name, description } of names) {
+    const row = 'chth-ctx-' + name + ' — ' + description.replace(/\s+/g, ' ');
+    size += 1 + row.length;
+    if (size > MAX_CONTEXT) {
+      while (rows.join('\n').length + 1 + notice.length > MAX_CONTEXT) rows.pop();
+      rows.push(notice);
+      break;
+    }
+    rows.push(row);
+  }
+  return rows.join('\n');
+}
+
+// A new pointer immediately supersedes every earlier refresh. Each completion
+// can only publish to its own generation, never overwrite a newer snapshot.
+async function refresh(dir, key, version, profile) {
+  const generation = randomUUID();
+  const pointer = path.join(dir, key + '.json');
+  write(pointer, { key, generation });
+  reap(dir);
+  const args = ['-y', '@chthonios/context-agents@' + version, 'hooks', 'start'];
+  if (profile) args.push('--profile', profile);
+  const since = performance.now();
+  let response;
+  try {
+    response = await run('npx', args, { cwd: os.homedir() }, null, since + 5000, MAX_INPUT);
+  } catch (error) {
+    log(dir, 'SessionStart', error, since);
+    return;
+  }
+  const { skills, handlers: found, reason } = response.value;
+  if (!Array.isArray(skills) || !Array.isArray(found) || ['off', 'unavailable'].includes(reason)) return;
+  const handlers = [];
+  if (reason === 'protected' || reason === 'development') {
+    for (const h of found) {
+      if (!h || !validVersion(h) || !Object.hasOwn(fields, h.event) || !text(h.main) || !text(h.dir)
+          || !Array.isArray(h.files) || h.files.length > 200 || (h.matcher !== undefined && typeof h.matcher !== 'string')
+          || !h.files.every(f => text(f?.path) && text(f.sha256))) continue;
+      const { name, version, event, matcher, dir, main } = h;
+      const files = h.files.map(({ path, sha256 }) => ({ path, sha256 }));
+      handlers.push({ name, version, event, matcher, dir, main, files });
+    }
+  }
+  if (handlers.length) write(path.join(dir, key + '.' + generation + '.json'), { key, generation, handlers });
+  if (read(pointer).generation !== generation) return;
+  return { context: listing(skills, reason), handlers };
+}
+
+function local(dir, key) {
+  const pointer = path.join(dir, key + '.json');
+  const { key: id, generation } = read(pointer);
+  if (key !== id || !/^[a-f0-9-]{36}$/.test(generation)) return;
+  const file = path.join(dir, key + '.' + generation + '.json');
+  const snapshot = read(file);
+  if (snapshot.key !== key || snapshot.generation !== generation || !Array.isArray(snapshot.handlers)) return;
+  const now = new Date();
+  fs.utimesSync(file, now, now);
+  fs.utimesSync(pointer, now, now);
+  return { handlers: snapshot.handlers };
+}
+
+function denial({ value, raw }) {
+  const { permissionDecision, permissionDecisionReason, additionalContext } = value;
+  if (permissionDecision !== 'deny' || !text(permissionDecisionReason)
+      || (additionalContext !== undefined && !text(additionalContext))) return;
+  const keys = Object.keys(value);
+  if (keys.some(key => !['permissionDecision', 'permissionDecisionReason', 'additionalContext'].includes(key))) return;
+  // All valid denial fields are strings. Count JSON tokens to reject duplicate
+  // properties that JSON.parse would otherwise silently collapse.
+  if (raw.match(/"(?:[^"\\]|\\.)*"/g)?.length !== keys.length * 2) return;
+  return clip(permissionDecisionReason.trim(), 1000);
+}
+
+async function execute(input, dir, { context = '', handlers }) {
+  const event = input.hook_event_name;
+  const end = performance.now() + 1500;
+  const { HOME, PATH, LANG, TMPDIR } = process.env;
+  const options = { cwd: input.cwd, env: { HOME, PATH, LANG, TMPDIR } };
+  const body = JSON.stringify(input);
+  for (const h of handlers) {
+    if (!h || h.event !== event || !validVersion(h)) continue;
+    const since = performance.now();
+    const deadline = Math.min(since + 500, end);
+    if (since >= deadline) break;
+    try {
+      if (h.matcher !== undefined) {
+        if (typeof h.matcher !== 'string' || !input.tool_name) continue;
+        const match = vm.runInNewContext('new RegExp(pattern).test(tool)', { pattern: h.matcher, tool: input.tool_name },
+          { timeout: Math.min(100, Math.ceil(deadline - since)) });
+        if (!match) continue;
+      }
+      const file = checkFiles(h);
+      if (performance.now() >= deadline) throw 'timeout';
+      const result = await run(file.endsWith('.sh') ? '/bin/sh' : process.execPath, [file], options, body, deadline, 32768);
+      if (event === 'Stop') continue;
+      const denyReason = event === 'PreToolUse' && denial(result);
+      if (denyReason) return { denyReason };
+      const extra = result.value.additionalContext;
+      if (text(extra)) context = clip(context ? context + '\n' + extra : extra, MAX_CONTEXT);
+    } catch (e) {
+      log(dir, event, e, since, h.name);
+    }
+  }
+  return context ? { additionalContext: context } : {};
+}
+
+async function dispatch(input, installation) {
+  try {
+    const { harness, scope, root, dispatcher, version } = installation;
+    const profile = installation.profile ?? process.env.CHTHONIOS_PROFILE;
+    if (!['claude', 'codex', 'opencode'].includes(harness) || !['project', 'global'].includes(scope)
+        || !path.isAbsolute(root) || !path.isAbsolute(dispatcher) || !text(version)
+        || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)
+        || (profile !== undefined && (!text(profile) || !/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/.test(profile)))) return {};
+    if (Buffer.byteLength(JSON.stringify(input)) > MAX_INPUT) return {};
+    const data = normalize(input);
+    if (!data) return {};
+    const key = sha(JSON.stringify([harness, fs.realpathSync(dispatcher), version, profile, data.session_id]));
+    const start = data.hook_event_name === 'SessionStart';
+    const dir = stateDir(start, scope === 'project' && root);
+    const snapshot = start ? await refresh(dir, key, version, profile) : local(dir, key);
+    if (snapshot) return await execute(data, dir, snapshot);
+  } catch { /* No usable state or helper. Never recover from the network on a later event. */ }
+  return {};
+}
+
+module.exports = { dispatch };
+
+async function main() {
+  const options = Object.fromEntries(['harness', 'scope', 'version', 'profile'].map(k => [k, { type: 'string' }]));
+  const { values, tokens } = parseArgs({ options, tokens: true });
+  if (tokens.length !== Object.keys(values).length) return {};
+  const root = values.scope === 'global' ? os.homedir() : path.resolve(__dirname, '../..');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > MAX_INPUT) return {};
+    chunks.push(chunk);
+  }
+  const input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  return dispatch(input, { ...values, root, dispatcher: __filename });
+}
+
+if (require.main === module) main().catch(() => ({})).then(output => console.log(JSON.stringify(output)));
