@@ -4,7 +4,7 @@ import { CORE } from '../mcp/graph.js';
 import { enc, mapLimit } from '../mcp/tools/util.js';
 import { define, diffFiles, readSource } from './publish.js';
 import { buildRelease, readRelease } from './release.js';
-import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256, versionItem } from './version.js';
+import { buildVersion, compareText, contentHash, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256, versionItem } from './version.js';
 
 // Only these service failures allow a packaged copy to stand in.
 export const isUnreadable = (e) => e instanceof ChthoniosError && ([0, 401, 403].includes(e.status) || e.status >= 500);
@@ -44,9 +44,10 @@ export class KitStore {
     return v;
   }
 
-  async item(name) {
+  async item(name, { unique = false } = {}) {
     const bare = itemName(name);
     const found = await Promise.all(ITEM_KINDS.map((kind) => this.#get(kind, bare)));
+    if (unique && found.filter(Boolean).length > 1) throw new Error(`${bare} exists under multiple item kinds`);
     const i = found.findIndex(Boolean);
     return i < 0 ? null : { kind: ITEM_KINDS[i], name: bare };
   }
@@ -112,7 +113,7 @@ export class KitStore {
   }
 
   // changes: [{name, version} | {name, retire: true}]. Checks all of them, then writes one Release at a time.
-  async setReleases(changes, reason, onApplied) {
+  async setReleases(changes, reason, onApplied, guard) {
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('reason is empty: say why this is released');
     if (!Array.isArray(changes) || !changes.length) throw new Error('give at least one release');
     const names = new Set();
@@ -138,7 +139,13 @@ export class KitStore {
     const results = [];
     const written = [];
     for (const p of plan) {
-      const { name, current } = p;
+      const { name } = p;
+      // Seeding depends on the Release as originally read. Check again after document verification.
+      const current = guard ? await this.release(name) : p.current;
+      if (guard && !guard(current)) {
+        results.push({ name, before: current?.version ?? null, conflict: true });
+        continue;
+      }
       const before = current?.version ?? null;
       const row = { name, before, after: p.retire ? before : p.version, retired: !!p.retire };
       if (p.retire ? current.retired : before === p.version && !current.retired) {
@@ -151,7 +158,9 @@ export class KitStore {
       try {
         await this.client.post('/resources', {}, buildRelease({ name, version: row.after, previous, reason, retired: p.retire }));
       } catch (e) {
-        if (e instanceof ChthoniosError) {
+        if (e instanceof ChthoniosError && guard) {
+          e.message += `. Candidate ${row.after} is published. Retry to check the Release.`;
+        } else if (e instanceof ChthoniosError) {
           const done = written.map((r) => `${r.name} (${r.retired ? 'retired' : 'released'})`).join(', ');
           e.message += written.length
             ? `. Written before this failed: ${done}. Nothing after it was written: fix this, then call again with the rest.`
@@ -193,14 +202,43 @@ export class KitStore {
       ...(isReleased === undefined ? {} : { released: isReleased }), ignored,
     });
     if (dryRun) return { ...result(same), dryRun: true, ...(await diffFiles(revised[0] ?? same, files, async (f) => (await this.#file(revised[0] ?? same, f)).bytes)) };
+    const { meanwhile, sent } = await this.#writeVersion({ kind, item, def, built, files, existing, same });
+    if (same) return { ...result(same), ...(sent.length ? { restored: sent } : {}) };
+    return result(meanwhile, meanwhile ? await this.#isReleased(item, built.name) : false);
+  }
+
+  // A package can start its own history alongside unrelated versions. It never inherits their metadata.
+  async publishPackaged({ version, files }, { parent, dryRun = false } = {}) {
+    const { kind, item, def, change } = version;
+    if (kind !== 'Skill' || itemName(item) !== item) throw new Error(`${item} is not a packaged Skill`);
+    if (parent && (parent.item !== item || parent.kind !== kind)) throw new Error(`${parent.name} is not a version of Skill ${item}`);
+    const built = buildVersion({ kind, item, def, change, sequence: parent ? parent.sequence + 1 : 1, revises: parent ? [parent.name] : [] });
+    const hashes = files.map(({ path, bytes }) => ({ path, sha256: sha256(bytes) }));
+    if (built.name !== version.name || built.hash !== version.hash || contentHash({ ...def, files: hashes }) !== built.hash) {
+      throw new Error(`${item}: packaged files or metadata do not match ${version.name}`);
+    }
+    const existing = await this.item(item, { unique: true });
+    if (existing && existing.kind !== kind) throw new Error(`${item} is already a ${existing.kind}`);
+    const same = await this.#published(built);
+    if ((same || parent) && !existing) throw new Error(`${item} has versions but no matching Skill`);
+    if (same) {
+      await this.files(same); // fail on damaged candidates, even in preview
+    } else if (!dryRun) {
+      await this.#writeVersion({ kind, item, def, built, files, existing });
+      if (!await this.#published(built)) throw new Error(`${built.name} was not stored: publish again`);
+    }
+    return { name: item, version: built.name, existing: !!same };
+  }
+
+  async #writeVersion({ kind, item, def, built, files, existing, same }) {
     try {
       if (!same) await this.#writeItem(kind, item, def, existing);
       const sent = await this.#writeFiles(built, files);
-      if (same) return { ...result(same), ...(sent.length ? { restored: sent } : {}) };
+      if (same) return { sent };
       // a version is written once: another agent may have published the same content meanwhile
       const meanwhile = await this.#published(built);
       if (!meanwhile) await this.client.post('/resources', {}, built.resource);
-      return result(meanwhile, meanwhile ? await this.#isReleased(item, built.name) : false);
+      return { meanwhile, sent };
     } catch (e) {
       if (e instanceof ChthoniosError) e.message += '. The publish did not finish: fix this, then publish again. Documents already uploaded are reused.';
       throw e;
@@ -223,6 +261,7 @@ export class KitStore {
 
   async #published(built) {
     const v = await this.version(built.name);
+    if (v && (v.name !== built.name || v.kind !== built.resource.spec.dcterms.isVersionOf.kind)) throw new Error(`${built.name} belongs to a different item or kind`);
     if (v && v.hash !== built.hash) throw new Error(`${built.name} exists with other content (the names share 12 characters of the hash): change the description or a file, then publish again`);
     return v;
   }

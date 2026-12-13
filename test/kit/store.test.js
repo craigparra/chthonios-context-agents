@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '../../src/mcp/client.js';
 import { KitStore } from '../../src/kit/store.js';
+import { packagedKit } from '../../src/kit/packaged.js';
 import { PACKAGE } from '../../src/version.js';
 import { startFake } from '../mcp/fake-server.js';
 
@@ -485,4 +486,37 @@ test('a refusal names only what was written, not unchanged entries', async (t) =
   await assert.rejects(s.store.setReleases([{ name: 'reconcile', version: a }, { name: 'other', version: o.version }], 'x'),
     (e) => e.status === 403 && /Nothing was written: /.test(e.message) && !/Written before/.test(e.message) && !/Released before/.test(e.message)
       && Array.isArray(e.report.released) && e.report.released.length === 0);
+});
+
+test('publishPackaged checks the supplied identity, bytes and item kind before writing', async (t) => {
+  const { store, posts, publish } = await setup(t);
+  const copy = packagedKit().get('reconcile');
+  const { version, files } = copy;
+  for (const invalid of [
+    { version: { ...version, name: 'reconcile-000000000000' }, files },
+    { version: { ...version, hash: '0'.repeat(64) }, files },
+    { version: { ...version, kind: 'PersonaProfile' }, files },
+    { version, files: files.slice(1) },
+    { version, files: [...files, files[0]] },
+    { version, files: files.map((f) => ({ ...f, bytes: Buffer.from('changed') })) },
+  ]) await assert.rejects(store.publishPackaged(invalid));
+  assert.equal(posts().length, 0);
+  await publish({ kind: 'PersonaProfile', dir: folder({ 'PERSONA.md': SKILL }) });
+  const n = posts().length;
+  await assert.rejects(store.publishPackaged(copy), /PersonaProfile/);
+  assert.equal(posts().length, n);
+});
+
+test('package revisions use only package metadata and unrelated parents are refused', async (t) => {
+  const { store, publish, posts } = await setup(t);
+  const copy = packagedKit().get('reconcile');
+  const other = await publish({ name: 'other', dir: skill() });
+  const a = await publish({ dir: skill(), runtime: ['custom'] });
+  const n = posts().length;
+  await assert.rejects(store.publishPackaged(copy, { parent: await store.version(other.version) }));
+  assert.equal(posts().length, n);
+  await store.publishPackaged(copy, { parent: await store.version(a.version) });
+  const saved = await store.version(copy.version.name);
+  assert.deepEqual(saved.def, copy.version.def);
+  assert.deepEqual(saved.revises, [a.version]);
 });
