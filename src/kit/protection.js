@@ -7,12 +7,16 @@ const lc = (s) => String(s ?? '').toLowerCase();
 const nsOf = (r) => (lc(r.metadata?.namespace) === 'default' ? '' : lc(r.metadata?.namespace));
 const list = (v) => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
-function covers(rule, verb) {
-  return list(rule?.apiGroups).some((g) => g === '*' || lc(g) === KIT_GROUP)
-    && list(rule.resources).some((r) => r === '*' || ['release', 'releases'].includes(lc(r)))
-    && list(rule.verbs).some((v) => v === '*' || lc(v) === verb)
-    && (list(rule.resourceNames).length === 0 || list(rule.resourceNames).includes('*'));
+// The server compares verbs, groups, resources and role names exactly, so a plural or another case doesn't match.
+// resourceNames limits a rule to those names; `any` ignores that, for who could write at all.
+function covers(rule, verb, any = false) {
+  return list(rule?.apiGroups).some((g) => g === '*' || g === KIT_GROUP)
+    && list(rule.resources).some((r) => r === '*' || r === 'Release')
+    && list(rule.verbs).some((v) => v === '*' || v === verb)
+    && (any || list(rule.resourceNames).length === 0 || list(rule.resourceNames).includes('*'));
 }
+
+const opensToAnyone = (b) => list(b.spec?.subjects).some((s) => lc(s?.kind) === 'group' && lc(s.name) === 'system:unauthenticated');
 
 // A verb on a kind is open to everyone until some rule covers it, so a release is protected only when
 // create and update are each covered by a binding that applies in context-kit (or globally).
@@ -27,9 +31,12 @@ export async function releaseProtection(client) {
       const ns = nsOf(b);
       if (ns !== lc(KIT_NAMESPACE) && ns !== '') continue;
       const ref = b.spec?.roleRef;
-      if (lc(ref?.kind) !== 'role') continue;
-      const found = roles.items.find((r) => nsOf(r) === ns && lc(r.metadata?.name) === lc(ref.name));
-      if (found) rules.push(...list(found.spec?.rules));
+      const found = roles.items.find((r) => nsOf(r) === ns && r.metadata?.name === ref?.name);
+      if (!found) continue;
+      const granted = list(found.spec?.rules);
+      // a grant to the unauthenticated lets anyone in, beside any strict binding
+      if (opensToAnyone(b) && granted.some((r) => ['create', 'update'].some((v) => covers(r, v, true)))) return { protected: false };
+      rules.push(...granted);
     }
     return { protected: ['create', 'update'].every((v) => rules.some((r) => covers(r, v))) };
   } catch (e) {

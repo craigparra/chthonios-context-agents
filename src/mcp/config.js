@@ -75,7 +75,6 @@ export function loadConfig({ configPath, env = process.env, argv = process.argv.
     ? data.profiles
     : { default: IMPLICIT_PROFILE };
   // what the CLI picks with no flag or variable
-  for (const [name, p] of Object.entries(profiles)) checkKit(name, p?.kit);
   const defaultProfile = data.profile ?? Object.keys(profiles)[0];
   const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? defaultProfile;
   return {

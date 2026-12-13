@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -384,4 +385,42 @@ test('config_info with kit off does not ask about protection', async (t) => {
   const r = await call('config_info');
   assert.deepEqual(r.json.kit, { setting: 'off' });
   assert.ok(!fake.requests.slice(n).some((q) => q.url.startsWith('/kinds/Role')));
+});
+
+// A config_info call against a base URL of its own, with the kit check's limit shortened.
+async function infoAt(t, baseUrl, kitCheckMs) {
+  const config = {
+    profile: 'p', profiles: { p: { baseUrl, headers: {}, referenceNamespaces: ['foaf'] } },
+    cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'chtools-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1, env: {}, kitCheckMs,
+  };
+  const server = createServer({ config });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  t.after(() => client.close());
+  const started = Date.now();
+  const r = await client.callTool({ name: 'config_info', arguments: {} });
+  return { r, json: JSON.parse(r.content[0].text), ms: Date.now() - started };
+}
+
+test('config_info still answers when the server is down', async (t) => {
+  const s = http.createServer();
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  const { port } = s.address();
+  await new Promise((ok) => s.close(ok));
+  const { r, json } = await infoAt(t, `http://127.0.0.1:${port}/iac`, 300);
+  assert.equal(r.isError, undefined);
+  assert.equal(json.kit.releaseProtected, null);
+  assert.ok(json.kit.note);
+  assert.equal(json.kit.warning, undefined);
+});
+
+test('config_info gives up on a slow server within the kit check limit', async (t) => {
+  const s = http.createServer(() => {}); // never answers
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  t.after(() => { s.closeAllConnections(); s.close(); });
+  const { json, ms } = await infoAt(t, `http://127.0.0.1:${s.address().port}/iac`, 200);
+  assert.equal(json.kit.releaseProtected, null);
+  assert.ok(json.kit.note);
+  assert.ok(ms < 1500, `took ${ms} ms`);
 });

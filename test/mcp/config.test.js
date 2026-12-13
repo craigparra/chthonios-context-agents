@@ -110,7 +110,9 @@ test('a profile\'s own kit wins, and redact keeps it', () => {
   assert.equal(redact(getProfile(c)).kit, 'text');
 });
 
-test('a bad kit stops loading the config, naming the profile and the values', () => {
+test('a bad kit stops getProfile for that profile only', () => {
   const f = tmpFile({ profile: 'a', profiles: { a: { baseUrl: 'http://x' }, odd: { baseUrl: 'http://y', kit: 'on' } } });
-  assert.throws(() => loadConfig({ configPath: f, env: {} }), /profile "odd".*"on".*full, text, off/);
+  const c = loadConfig({ configPath: f, env: {} });
+  assert.throws(() => getProfile(c, 'odd'), /profile "odd".*"on".*full, text, off/);
+  assert.equal(getProfile(c).kit, 'text');
 });

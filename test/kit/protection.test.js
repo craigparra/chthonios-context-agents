@@ -27,11 +27,47 @@ test('create and update on Release bound in context-kit: protected', async (t) =
   assert.deepEqual(r, { protected: true });
 });
 
-test('both verbs may come from different rules, and names compare ignoring case', async (t) => {
+test('create and update may be covered by different rules', async (t) => {
+  const r = await check(t, [role('context-kit', 'r', [rule(['create']), rule(['update'])]), binding('context-kit', 'b', 'r')]);
+  assert.equal(r.protected, true);
+});
+
+// the server compares these exactly, so a near miss leaves Release open
+for (const [what, rules, roleRefName] of [
+  ['verbs in capitals', [rule(['CREATE', 'UPDATE'])], 'r'],
+  ['the plural resource', [{ apiGroups: ['kit.chthonios.org'], resources: ['releases'], verbs: ['create', 'update'] }], 'r'],
+  ['the lower-case resource', [{ apiGroups: ['kit.chthonios.org'], resources: ['release'], verbs: ['create', 'update'] }], 'r'],
+  ['the group in capitals', [{ apiGroups: ['KIT.chthonios.org'], resources: ['Release'], verbs: ['create', 'update'] }], 'r'],
+  ['the role name in another case', [rule(['create', 'update'])], 'R'],
+]) {
+  test(`${what}: not protected`, async (t) => {
+    const r = await check(t, [role('context-kit', 'r', rules), binding('context-kit', 'b', roleRefName)]);
+    assert.equal(r.protected, false);
+  });
+}
+
+test('the role kind in roleRef is not checked', async (t) => {
+  const b = binding('context-kit', 'b', 'r');
+  b.spec.roleRef.kind = 'ClusterRole';
+  assert.equal((await check(t, [role('context-kit', 'r', [rule(['create', 'update'])]), b])).protected, true);
+});
+
+const groupBinding = (namespace, name, roleName, group) => {
+  const b = binding(namespace, name, roleName);
+  b.spec.subjects = [{ kind: 'Group', name: group }];
+  return b;
+};
+
+test('a binding for system:unauthenticated lets anyone in, beside a strict one', async (t) => {
   const r = await check(t, [
-    role('context-kit', 'Releasers', [{ apiGroups: ['KIT.chthonios.org'], resources: ['releases'], verbs: ['CREATE'] }, rule(['update'])]),
-    binding('context-kit', 'b', 'releasers'),
+    role('context-kit', 'strict', [rule(['create', 'update'])]), binding('context-kit', 'b1', 'strict'),
+    role('context-kit', 'open', [rule(['update'], { resourceNames: ['reconcile'] })]), groupBinding('context-kit', 'b2', 'open', 'System:Unauthenticated'),
   ]);
+  assert.equal(r.protected, false);
+});
+
+test('a binding for system:authenticated counts as protection', async (t) => {
+  const r = await check(t, [role('context-kit', 'r', [rule(['create', 'update'])]), groupBinding('context-kit', 'b', 'r', 'system:authenticated')]);
   assert.equal(r.protected, true);
 });
 

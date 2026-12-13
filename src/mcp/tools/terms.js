@@ -12,14 +12,14 @@ const LIVE_MAX = 20000;
 // config_info answers from one short look at the server: a down or slow one must not hold it for the full timeout
 const PROTECTION_MS = 5000;
 
-async function kitInfo(profile) {
+async function kitInfo(profile, ms = PROTECTION_MS) {
   if (profile.kit === 'off') return { setting: 'off' };
   let timer;
   const limit = new Promise((resolve) => {
-    timer = setTimeout(() => resolve({ protected: null, note: `the server did not answer within ${PROTECTION_MS / 1000} seconds` }), PROTECTION_MS);
+    timer = setTimeout(() => resolve({ protected: null, note: `the server did not answer within ${ms} ms` }), ms);
   });
   try {
-    const r = await Promise.race([releaseProtection(new Client(profile, { timeoutMs: PROTECTION_MS })), limit]);
+    const r = await Promise.race([releaseProtection(new Client(profile, { timeoutMs: ms })), limit]);
     return {
       setting: profile.kit,
       releaseProtected: r.protected,
@@ -70,13 +70,13 @@ export function register(server, ctxFor) {
     'Show the active chthonios profile: base URL, header NAMES (never values), reference namespaces, and the term cache status (built at, term count, namespaces). Use it to check which server you are talking to.',
     {},
     async ({ profile }) => {
-      const { profile: p, cache } = ctxFor(profile);
+      const { profile: p, cache, kitCheckMs } = ctxFor(profile);
       const cat = cache.peek();
       const namespaces = {};
       for (const t of Object.values(cat?.terms ?? {})) namespaces[t.ref.namespace] = (namespaces[t.ref.namespace] ?? 0) + 1;
       return {
         profile: redact(p),
-        kit: await kitInfo(p),
+        kit: await kitInfo(p, kitCheckMs),
         cache: cat
           ? { ...cacheInfo(cat), dir: cache.dir(), terms: Object.keys(cat.terms).length, namespaces, missingNamespaces: cat.missingNamespaces ?? [], serverCounts: cat.serverCounts ?? {} }
           : { built: false, dir: cache.dir(), note: 'built on first term lookup, or with refresh_cache' },

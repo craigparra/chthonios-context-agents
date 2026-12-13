@@ -96,4 +96,8 @@ test('--base at another server takes the kit setting from the server really used
   assert.equal(kit('http://localhost.example.org/iac'), 'text');
   const off = home({ profile: 'a', profiles: { a: { baseUrl: 'http://localhost:8080/iac', kit: 'off' } } });
   assert.equal(openTarget({ base: 'https://r.example.org/iac', env: {}, homedir: off, warn: () => {} }).profile.kit, 'off');
+  const text = home({ profile: 'a', profiles: { a: { baseUrl: 'http://localhost:8080/iac', kit: 'text' } } });
+  assert.equal(openTarget({ base: 'https://r.example.org/iac', env: {}, homedir: text, warn: () => {} }).profile.kit, 'text');
+  const full = home({ profile: 'a', profiles: { a: { baseUrl: 'http://localhost:8080/iac', kit: 'full' } } });
+  assert.equal(openTarget({ base: 'https://r.example.org/iac', env: {}, homedir: full, warn: () => {} }).profile.kit, 'text');
 });
