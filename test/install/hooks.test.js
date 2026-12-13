@@ -233,20 +233,28 @@ test('only a registered project wins at nested startup, with legacy hyphen profi
     });
   };
   for (const h of HARNESSES) {
+    const asset = h === 'opencode' ? plugin : '.' + h + '/hooks/chth-ctx.cjs';
+    fs.appendFileSync(path.join(cwd, asset), '\n// local note\n');
     start(h, 'global', nested);
     start(h, 'project', nested);
     start(h, 'global', home);
   }
   const calls = () => read(path.join(home, 'calls')).trim().split('\n').map(line => line.split(' ').at(-1));
   assert.deepEqual(calls(), HARNESSES.flatMap(() => ['--profile=-legacy', 'global']));
+  fs.appendFileSync(path.join(cwd, settings), ' '.repeat(1024 * 1024));
+  start('claude', 'global', nested);
+  start('claude', 'project', nested);
+  assert.deepEqual(calls().slice(6), ['--profile=-legacy']);
   start('claude', 'global', nested, '');
   fs.rmdirSync(path.join(cwd, '.git'));
   start('codex', 'global', nested);
-  assert.deepEqual(calls().slice(6), ['global', 'global']);
+  assert.deepEqual(calls().slice(7), ['global', 'global']);
+  fs.unlinkSync(path.join(cwd, settings));
+  start('claude', 'global', nested);
   put(path.join(cwd, settings), '{}');
   fs.unlinkSync(path.join(cwd, plugin));
   for (const h of ['claude', 'opencode']) start(h, 'global', nested);
-  assert.deepEqual(calls().slice(8), ['global', 'global']);
+  assert.deepEqual(calls().slice(9), ['global', 'global', 'global']);
 });
 
 test('helper accepts explicit leading hyphen names but rejects ambiguous flags', t => {
@@ -305,4 +313,64 @@ test('dropping a target transfers parent ownership to retained hook edits', asyn
   assert.match(await ok(runUpdate, []), /up to date/);
   await ok(runUninstall, [], { confirm: () => true });
   assert.deepEqual(snapshot(cwd), []);
+});
+
+test('oversized settings preview rejects both new and updated registrations without partial changes', async t => {
+  const { cwd, run, ok, install } = fixture(t);
+  const file = path.join(cwd, settings);
+  const args = ['--scope', 'project', '--harness', 'claude'];
+  // The file fits before the installer adds its groups. Measure UTF-8 bytes.
+  const existing = JSON.stringify({ text: 'é'.repeat(524200) });
+  put(file, existing);
+  const check = async (command, argv) => {
+    const before = snapshot(cwd);
+    const result = await run(command, argv);
+    assert.equal(result.code, 1);
+    assert.match(result.output, /settings\.json.*1 MiB/);
+    assert.deepEqual(snapshot(cwd), before);
+  };
+  await check(runInstall, args);
+  put(file, '{}');
+  await install('project', 'claude');
+  fs.appendFileSync(file, ' '.repeat(1024 * 1024));
+  await check(runUpdate, []);
+  await ok(runUninstall, []);
+  assert.deepEqual(JSON.parse(read(file)), {});
+});
+
+test('external config roots own only allowed parents but roll back all new directories', async t => {
+  const { env, root, install, manifest, ok } = fixture(t);
+  env.codexHome = path.join(root, 'newparent', 'codex');
+  env.xdgConfig = path.join(root, 'otherparent', 'config');
+  const before = snapshot(root);
+  const { actions } = await planInstall({
+    env, scope: 'global', harnesses: ['codex', 'opencode'], version: VERSION, adapters: ADAPTERS,
+  });
+  await assert.rejects(apply([...actions, { describe: 'late failure', do() { throw new Error('boom'); } }]), /late failure/);
+  assert.deepEqual(snapshot(root), before);
+  await install('global', 'codex,opencode');
+  validateManifest(manifest('global'), env);
+  assert.match(await ok(runUpdate, []), /up to date/);
+  await ok(runUninstall, []);
+  assert.deepEqual(fs.readdirSync(path.dirname(env.codexHome)), []);
+  assert.deepEqual(fs.readdirSync(path.dirname(env.xdgConfig)), []);
+});
+
+test('rollback reports concurrent edits to new and shared hook files and undoes all other actions', async t => {
+  for (const existing of [false, true]) {
+    const { env, cwd } = fixture(t);
+    const file = path.join(cwd, settings);
+    if (existing) put(file, original);
+    const { actions } = await planInstall({
+      env, scope: 'project', harnesses: ['claude'], version: VERSION, adapters: ADAPTERS,
+    });
+    const edited = '{"permissions":{"keep":true}}';
+    actions.push({ describe: 'late failure', do() { put(file, edited); throw new Error('boom'); } });
+    await assert.rejects(apply(actions), err => {
+      assert.match(err.message, /late failure/);
+      assert.match(err.rollbackErrors?.[0]?.message ?? '', /settings\.json.*changed/);
+      return true;
+    });
+    assert.deepEqual(snapshot(cwd), [['.claude', null], [settings, edited]]);
+  }
 });

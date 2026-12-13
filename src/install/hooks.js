@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { MAX_INPUT } from '../hooks/dispatcher.cjs';
 import { checkPath, fromRoot, toRoot } from './paths.js';
 import { editHookGroups, hookAssets } from './hook-config.js';
 
@@ -76,6 +77,8 @@ export function replaceAction({ root, file, describe, before, after, entry }) {
         throw error;
       }
       return () => {
+        const applied = content === null ? null : Buffer.from(content);
+        if (!isDeepStrictEqual(read(abs), applied)) throw new Error(`${file} changed after apply, cannot roll back`);
         replace(abs, before, mode);
         prune();
       };
@@ -110,6 +113,7 @@ export function installHook(root, harness, asset, previous) {
   if (asset.groups) {
     const preview = edit(before, previous, asset);
     content = preview.text;
+    if (Buffer.byteLength(content) > MAX_INPUT) throw new Error(`${file} would exceed the hook settings limit of 1 MiB`);
     entry.groups = preview.groups;
     entry.created = { ...entry.created, ...preview.created };
   } else {

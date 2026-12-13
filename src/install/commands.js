@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
+import { MAX_INPUT } from '../hooks/dispatcher.cjs';
 import { planInstall, planUpdate, planUninstall, apply, conflicts, manifestFrom, retainEntries, validateManifest, InstallError, KEY } from './engine.js';
 import { HARNESSES, SCOPES, PROFILE, resolveEnv, manifestPath, manifestParents, scopeRoot, fromRoot, checkPath } from './paths.js';
 import { hookState, replaceAction } from './hooks.js';
@@ -259,7 +260,10 @@ function manifestAction(ctx, scope, prior, next) {
       if (!next) return null;
       const manifest = next();
       if (scope === 'global') manifest.manifestDirs = owned;
-      return JSON.stringify(manifest, null, 2) + '\n';
+      validateManifest(manifest, ctx.env);
+      const content = JSON.stringify(manifest, null, 2) + '\n';
+      if (Buffer.byteLength(content) > MAX_INPUT) throw new Error(`${file} would exceed the hook manifest limit of 1 MiB`);
+      return content;
     },
   });
 }

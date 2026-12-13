@@ -23,7 +23,9 @@ const profileArgs = name => !name ? [] : name.startsWith('-') ? ['--profile=' + 
 function projectCommand(harness, version, profile) {
   const root = harness === 'claude' ? 'root="$CLAUDE_PROJECT_DIR"' : 'root="$(git rev-parse --show-toplevel 2>/dev/null)"';
   const args = ['--harness', harness, '--scope', 'project', '--version', version, ...profileArgs(profile)];
-  return `${root}; [ -n "$root" ] && node "$root/.${harness}/hooks/chth-ctx.cjs" ${args.join(' ')} 2>/dev/null || echo '{}'`;
+  // Consume the host's event even if we cannot resolve its project root.
+  return `${root}; if [ -z "$root" ]; then /bin/cat >/dev/null; echo '{}'; else `
+    + `node "$root/.${harness}/hooks/chth-ctx.cjs" ${args.join(' ')} 2>/dev/null || echo '{}'; fi`;
 }
 const text = s => typeof s === 'string' && s.isWellFormed() && !!s.trim();
 const item = s => text(s) && s.length <= 60 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && !s.startsWith('chth-ctx-');
@@ -334,13 +336,18 @@ async function execute(input, dir, { context = '', handlers }) {
   return context ? { additionalContext: context } : {};
 }
 
-// Read only fixed, bounded files. Do not import the project dispatcher or
-// plugin, or use a path from the manifest. A stale manifest is insufficient.
+// Only inspect fixed regular files. Never load project code. A local edit
+// changes a script's hash without unregistering the host's hook.
 function projectFile(root, relative) {
   const file = path.join(root, relative);
   const st = fs.lstatSync(file);
-  if (!st.isFile() || st.size > MAX_INPUT || fs.realpathSync(file) !== canonical(file)) throw new Error();
-  return fs.readFileSync(file, 'utf8');
+  if (!st.isFile() || fs.realpathSync(file) !== canonical(file)) throw new Error();
+  return { file, size: st.size };
+}
+
+function projectText(root, relative) {
+  const { file, size } = projectFile(root, relative);
+  return size > MAX_INPUT ? null : fs.readFileSync(file, 'utf8');
 }
 
 // The installed file has no JSONC dependency. Strip comments and trailing
@@ -363,17 +370,21 @@ function projectActive(harness, cwd) {
       if (depth >= 64 || root === '/') return false;
       root = path.dirname(root);
     }
-    const m = JSON.parse(projectFile(root, '.chthonios-context.json'));
+    const m = JSON.parse(projectText(root, '.chthonios-context.json'));
     if (m.scope !== 'project' || !Array.isArray(m.harnesses) || !m.harnesses.includes(harness) || !Array.isArray(m.entries)) return false;
     const dir = '.' + harness + '/';
     const entry = (type, file) => m.entries.find(e => e.harness === harness && e.type === type && e.file === dir + file);
-    const matches = file => entry('hook-file', file)?.hash === sha(projectFile(root, dir + file));
-    if (!matches('hooks/chth-ctx.cjs')) return false;
-    if (harness === 'opencode') return matches('plugins/chth-ctx.js');
+    const installed = file => !!entry('hook-file', file) && !!projectFile(root, dir + file);
+    if (!installed('hooks/chth-ctx.cjs')) return false;
+    if (harness === 'opencode') return installed('plugins/chth-ctx.js');
     const file = harness === 'claude' ? 'settings.json' : 'hooks.json';
     const group = { hooks: [{ type: 'command', command: projectCommand(harness, m.version, m.profile), timeout: 10 }] };
     if (!isDeepStrictEqual(entry('hook-groups', file)?.groups?.SessionStart, group)) return false;
-    const config = settings(projectFile(root, dir + file));
+    const raw = projectText(root, dir + file);
+    // A later edit may have enlarged the settings beyond our read limit.
+    // Prefer the recorded project registration over firing twice.
+    if (raw === null) return true;
+    const config = settings(raw);
     return !config.disableAllHooks && config.hooks.SessionStart.some(g => isDeepStrictEqual(g, group));
   } catch { return false; }
 }
@@ -401,7 +412,7 @@ async function dispatch(input, installation) {
   return {};
 }
 
-module.exports = { dispatch, projectCommand, profileArgs };
+module.exports = { dispatch, projectCommand, profileArgs, MAX_INPUT };
 
 // On overflow only a fully parsed top-level identity may invalidate a start.
 // Omit cwd so this cannot pass normalization or trigger discovery.

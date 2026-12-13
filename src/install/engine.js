@@ -275,15 +275,20 @@ const isStrings = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string
 
 // created.dirs must be folders above the entry's own path, inside the scope root (or inside the
 // XDG config / Codex home when those are outside it).
+function allowedParents(under, env) {
+  const allowed = new Set();
+  for (let d = path.posix.dirname(under); d !== '.' && d !== '/'; d = path.posix.dirname(d)) {
+    if (!path.isAbsolute(d) || [env.xdgConfig, env.codexHome].some(b => d === b || d.startsWith(b + '/'))) allowed.add(d);
+  }
+  return allowed;
+}
+
 function checkCreated(created, under, env, harness, hook) {
   if (created === undefined) return null;
   if (!created || typeof created !== 'object' || Array.isArray(created)) return 'created is not an object';
   if (created.dirs !== undefined) {
     if (!isStrings(created.dirs)) return 'created.dirs is not a list of paths';
-    const allowed = new Set();
-    for (let d = path.posix.dirname(under); d !== '.' && d !== '/' && d !== path.posix.dirname(d); d = path.posix.dirname(d)) {
-      if (!path.isAbsolute(d) || [env.xdgConfig, env.codexHome].some((b) => d === b || d.startsWith(b + '/'))) allowed.add(d);
-    }
+    const allowed = allowedParents(under, env);
     const bad = created.dirs.find((d) => !allowed.has(d));
     if (bad !== undefined) return `created.dirs names a folder outside the entry's own: ${bad}`;
   }
@@ -466,7 +471,11 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
       actions.push(installHook(root, harness, asset, previous));
     }
   }
-  for (const a of actions) a.scope = scope;
+  for (const a of actions) {
+    a.scope = scope;
+    const target = a.entry?.path ?? a.entry?.file;
+    if (target) a.allowedParents = allowedParents(target, env);
+  }
   let kept = [];
   if (prior) {
     const planned = new Set(actions.filter((a) => a.entry).map((a) => entryKey(a.entry)));
@@ -556,6 +565,15 @@ export function conflicts(actions, manifest) {
 // The manifest to write after a successful apply: the entries of the actions that installed something.
 export function manifestFrom({ version, scope, harnesses, profile, actions }) {
   const entries = new Map();
-  for (const a of actions) if (a.entry) entries.set(entryKey(a.entry), a.entry);
+  for (const { entry, allowedParents } of actions) {
+    if (!entry) continue;
+    // mkdir -p can create ancestors outside CODEX_HOME or XDG_CONFIG_HOME.
+    // Only this run's undo may remove those ancestors.
+    const record = structuredClone(entry);
+    if (allowedParents && record.created?.dirs) {
+      record.created.dirs = record.created.dirs.filter(d => allowedParents.has(d));
+    }
+    entries.set(entryKey(entry), record);
+  }
   return { version, scope, harnesses: [...harnesses], ...(profile ? { profile } : {}), entries: [...entries.values()] };
 }

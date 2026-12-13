@@ -35,7 +35,7 @@ for (const harness of ['claude', 'codex']) {
       if (scope === 'project') {
         assert.ok(!JSON.stringify(groups).includes(root));
         delete env.CLAUDE_PROJECT_DIR;
-        assert.deepEqual(send('SessionStart'), {});
+        assert.deepEqual(send('SessionStart', { ignored: 'x'.repeat(900 * 1024) }), {});
         assert.ok(!fs.existsSync(home + '/calls'));
         env.CLAUDE_PROJECT_DIR = root;
         execFileSync('git', ['init', '-q'], { cwd: root, env });
