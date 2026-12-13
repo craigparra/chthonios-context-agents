@@ -6,12 +6,15 @@ import { ChthoniosError } from '../mcp/client.js';
 import { frontMatter } from '../mcp/discovery.js';
 import { CORE } from '../mcp/graph.js';
 import { enc, mapLimit } from '../mcp/tools/util.js';
+import { PACKAGE } from '../version.js';
 import { readFolder } from './files.js';
 import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256 } from './version.js';
 
 const MAIN = { Skill: 'SKILL.md', PersonaProfile: 'PERSONA.md' };
 const VERSION_RE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{12}$/;
 const MAX_DIFF = 20000;
+// what {{CLI}} becomes in an npm install, of any version of the package
+const NPX_RE = new RegExp(`npx -y ${PACKAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@[0-9A-Za-z][0-9A-Za-z.+-]*`);
 
 const show = (v) => JSON.stringify(v);
 const english = (value) => ({ value, language: 'en' });
@@ -78,6 +81,7 @@ function requirement(r) {
 export class KitStore {
   #versions = new Map(); // name -> version; a version never changes
 
+  // command: what {{CLI}} becomes on this machine, without a profile, so that it is part of every profile's command
   constructor(client, { cacheDir, command }) {
     this.client = client;
     this.cacheDir = cacheDir;
@@ -173,9 +177,9 @@ export class KitStore {
       throw new Error(`${show(dir)} is in the cache of loaded versions, which holds rendered copies: get the original files with load_skill and editDir, and publish that folder`);
     }
     const source = readFolder(dir);
-    const rendered = source.files.find((f) => f.bytes.includes(this.command));
-    if (rendered) {
-      throw new Error(`${rendered.path} contains this machine's own command, ${show(this.command)}: write {{CLI}} in its place, so that it works for every agent`);
+    for (const f of source.files) {
+      const found = f.bytes.includes(this.command) ? this.command : NPX_RE.exec(f.bytes.toString('latin1'))?.[0];
+      if (found) throw new Error(`${f.path} contains a rendered command, ${show(found)}: write {{CLI}} in its place, so that it works for every agent`);
     }
     return source;
   }

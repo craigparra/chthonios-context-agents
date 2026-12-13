@@ -31,7 +31,7 @@ export function makeCtxFor(config) {
       const client = new Client(profile, { timeoutMs: config.timeoutMs, applyBatch: config.applyBatch });
       const cache = new CatalogueCache(client, profile, { cacheDir: config.cacheDir, cacheTtlHours: config.cacheTtlHours });
       const command = cliCommand({ root: ROOT, profile: key, defaultProfile: config.defaultProfile ?? config.profile });
-      const kitStore = new KitStore(client, { cacheDir: config.cacheDir, command });
+      const kitStore = new KitStore(client, { cacheDir: config.cacheDir, command: cliCommand({ root: ROOT }) });
       memo.set(key, { profile, client, cache, resolver: new Resolver(cache, client), command, kitStore });
     }
     return memo.get(key);

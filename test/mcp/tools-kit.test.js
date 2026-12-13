@@ -85,3 +85,12 @@ test('this server\'s own rendered command and cache folder are refused', async (
   fs.writeFileSync(path.join(config.cacheDir, 'SKILL.md'), SKILL);
   assert.match((await call('publish_skill', { name: 'x', dir: config.cacheDir, change: 'x' })).json.error, /editDir/);
 });
+
+test('a copy rendered for the default profile is refused through another profile', async (t) => {
+  const { fake, call, ctxFor } = await setup(t);
+  const copy = folder({ 'SKILL.md': `${SKILL}${ctxFor().command} check\n` });
+  const r = await call('publish_skill', { name: 'x', dir: copy, change: 'x', profile: 'my other' });
+  assert.equal(r.isError, true, r.text);
+  assert.match(r.json.error, /SKILL\.md.*\{\{CLI\}\}/);
+  assert.ok(!fake.requests.some((q) => q.method === 'POST'));
+});

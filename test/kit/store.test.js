@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '../../src/mcp/client.js';
 import { KitStore } from '../../src/kit/store.js';
+import { PACKAGE } from '../../src/version.js';
 import { startFake } from '../mcp/fake-server.js';
 
 const COMMAND = 'node /opt/kit/bin/cli.js';
@@ -297,4 +298,19 @@ test('a file holding the rendered command is refused', async (t) => {
   await assert.rejects(publish({ dir: skill({ 'ref/use.md': `Run \`${COMMAND} check\`` }) }),
     (e) => e.message.includes('ref/use.md') && e.message.includes('{{CLI}}'));
   assert.deepEqual(posts(), []);
+});
+
+test('a command rendered by an npm install is refused, whatever its version', async (t) => {
+  const { publish, posts } = await setup(t);
+  for (const v of ['0.1.2', '99.0.0-beta.1']) {
+    await assert.rejects(publish({ dir: skill({ 'ref/use.md': `Run npx -y ${PACKAGE}@${v} check x\n` }) }),
+      (e) => e.message.includes('ref/use.md') && e.message.includes('{{CLI}}') && e.message.includes(`npx -y ${PACKAGE}@${v}`));
+  }
+  assert.deepEqual(posts(), []);
+});
+
+test('a file that only mentions the package is accepted', async (t) => {
+  const { publish } = await setup(t);
+  const r = await publish({ dir: skill({ 'ref/use.md': `${PACKAGE} is the toolkit.\nnpm install ${PACKAGE}\n` }) });
+  assert.equal(r.existing, false);
 });
