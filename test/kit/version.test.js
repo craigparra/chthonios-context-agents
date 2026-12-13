@@ -65,7 +65,7 @@ test('kitRef', () => {
 test('itemName', () => {
   assert.equal(itemName('chth-ctx-ingest'), 'ingest');
   assert.equal(itemName('ingest-api'), 'ingest-api');
-  for (const bad of ['Ingest', 'a--b', 'a_b', '../x', 'a'.repeat(61)]) refuses(() => itemName(bad), bad);
+  for (const bad of ['chth-ctx-chth-ctx-demo', 'Ingest', 'a--b', 'a_b', '../x', 'a'.repeat(61)]) refuses(() => itemName(bad), bad);
   assert.throws(() => itemName(''), /item name/);
   assert.throws(() => itemName('chth-ctx-'), /item name/);
   assert.equal(itemName('a'.repeat(60)), 'a'.repeat(60));
@@ -96,7 +96,7 @@ test('contentHash refusals', () => {
   refuses(() => contentHash({ ...def, event: 'OnFire' }), 'OnFire');
   refuses(() => contentHash({ ...def, requires: ['Skill/a', 'Skill/a'] }), 'Skill/a');
   refuses(() => contentHash({ ...def, runtime: ['python3', 'python3'] }), 'python3');
-  for (const bad of ['a', 'Skill/', 'Tool/a', 'Skill/A', 'Skill/a/b']) refuses(() => contentHash({ ...def, requires: [bad] }), bad);
+  for (const bad of ['Skill/chth-ctx-demo', 'a', 'Skill/', 'Tool/a', 'Skill/A', 'Skill/a/b']) refuses(() => contentHash({ ...def, requires: [bad] }), bad);
   for (const bad of ['py thon', 'a/b', '']) assert.throws(() => contentHash({ ...def, runtime: [bad] }), /runtime/);
   assert.throws(() => contentHash({ ...def, description: 'x\uD800y' }), /surrogate/);
   assert.throws(() => contentHash({ ...def, matcher: 'x\uDC00' }), /surrogate/);
@@ -206,4 +206,13 @@ test('readVersion refuses an item name that is not a plain item name', () => {
 test('readVersion refuses a missing or empty change', () => {
   assert.throws(mutated((r) => { delete r.spec.kit.change; }), /change/);
   assert.throws(mutated((r) => { r.spec.kit.change = ''; }), /change/);
+});
+
+test('version references use canonical item names', () => {
+  const args = { kind: 'Skill', item: 'demo', def, sequence: 2, change: 'Revision.' };
+  const bad = 'chth-ctx-demo-0123456789ab';
+  refuses(() => buildVersion({ ...args, revises: [bad] }), bad);
+  const { resource } = buildVersion({ ...args, revises: ['demo-0123456789ab'] });
+  resource.spec.prov.wasRevisionOf.name = bad;
+  refuses(() => readVersion(resource), bad);
 });

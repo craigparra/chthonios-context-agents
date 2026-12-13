@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ChthoniosError } from '../../src/mcp/client.js';
 import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 
@@ -539,7 +540,7 @@ test('a pinned item loads from memory when the server is down, and is checked on
   assert.equal((await call('load_skill', { name: 'hello', version })).json.version, version);
 });
 
-test('a packaged copy stands in per item, and does not pin', async (t) => {
+test('a packaged copy pins per item, with explicit switches in either direction', async (t) => {
   const { call } = await released(t);
   const mine = await ship(call, 'reconcile', HELLO);
   assert.equal((await call('load_skill', { name: 'reconcile' })).json.version, mine);
@@ -548,12 +549,18 @@ test('a packaged copy stands in per item, and does not pin', async (t) => {
   const first = (await call('load_skill', { name: 'ingest' })).json;
   assert.equal((await call('load_skill', { name: 'ingest', version: first.version })).json.source, 'packaged');
   const b = await ship(call, 'ingest', HELLO);
-  assert.deepEqual((({ version, source, newer }) => [version, source, newer])((await call('load_skill', { name: 'ingest' })).json), [b, 'server', undefined]);
-  // the packaged version is still there by its name, and leaves the pin alone
+  const pinned = (await call('load_skill', { name: 'ingest' })).json;
+  assert.deepEqual([pinned.version, pinned.source, pinned.newer], [first.version, 'packaged', b]);
+  assert.match(pinned.note, /packaged.*released now/);
+  const edit = await call('load_skill', { name: 'ingest', version: b, editDir: tmp() });
+  assert.equal(edit.json.source, 'server');
+  assert.equal((await call('load_skill', { name: 'ingest' })).json.version, first.version);
+  await call('load_skill', { name: 'ingest', version: b });
+  assert.equal((await call('load_skill', { name: 'ingest' })).json.version, b);
   const old = (await call('load_skill', { name: 'ingest', version: first.version })).json;
   assert.deepEqual([old.source, old.newer], ['packaged', b]);
   assert.ok(old.note.includes(`${b} is the version released now`), old.note);
-  assert.equal((await call('load_skill', { name: 'ingest' })).json.version, b);
+  assert.equal((await call('load_skill', { name: 'ingest' })).json.version, first.version);
 });
 
 test('a name or version that fits nothing is refused with what to do', async (t) => {
@@ -661,4 +668,132 @@ test('the whole flow through the tools: improve a skill, release it, load it els
   const third = await (await session()).call('load_skill', { name: 'flow' });
   assert.equal(third.json.version, first, third.text);
   assert.doesNotMatch(third.json.text, /Second\./);
+});
+
+test('editDir preserves a user file added while the export is staged', async (t) => {
+  const { call } = await released(t);
+  const parent = tmp();
+  const editDir = path.join(parent, 'edit');
+  fs.mkdirSync(editDir);
+  const write = fs.writeFileSync;
+  t.mock.method(fs, 'writeFileSync', (file, ...args) => {
+    if (file.endsWith('/SKILL.md')) write(path.join(editDir, 'mine.txt'), 'keep me');
+    return write(file, ...args);
+  });
+  failed(await call('load_skill', { name: 'hello', editDir }), /editDir.*new or empty/);
+  assert.deepEqual(entries(parent).sort(), ['edit', 'edit/mine.txt']);
+  assert.equal(fs.readFileSync(path.join(editDir, 'mine.txt'), 'utf8'), 'keep me');
+});
+
+test('release_skill remembers retirements and reactivations before the next server read', async (t) => {
+  const { call, session, down, published: { version } } = await released(t);
+  await call('load_skill', { name: 'hello' });
+  const packaged = (await call('load_skill', { name: 'research' })).json;
+  const research = await ship(call, 'research', HELLO);
+  const other = await session();
+  const retire = [{ name: 'hello', retire: true }, { name: 'research', retire: true }];
+  await call('release_skill', { releases: retire, reason: 'Harmful.' });
+  const again = await other.call('release_skill', { releases: retire, reason: 'Already done.' });
+  assert.ok(again.json.releases.every((r) => r.unchanged));
+  down.status = 503;
+  for (const run of [call, other.call]) {
+    failed(await run('load_skill', { name: 'hello' }), /retired.*Harmful/);
+    failed(await run('load_skill', { name: 'research' }), /retired.*Harmful/);
+    assert.ok(!names(await run('find_skills')).includes('research'));
+  }
+  assert.match((await call('load_skill', { name: 'hello', version })).json.note, /Harmful/);
+  assert.match((await call('load_skill', { name: 'research', version: packaged.version })).json.note, /Harmful/);
+  down.status = undefined;
+  const releases = [{ name: 'hello', version }, { name: 'research', version: research }];
+  for (const run of [call, other.call]) {
+    assert.equal((await run('release_skill', { releases, reason: 'Fixed.' })).isError, false);
+  }
+  down.status = 503;
+  assert.equal((await call('load_skill', { name: 'hello' })).json.version, version);
+  for (const run of [call, other.call]) assert.ok(names(await run('find_skills')).includes('research'));
+});
+
+test('only successful retirements survive a partial release followed by an outage', async (t) => {
+  const { call, down } = await setup(t, { refuse: (m, p, d) => d.spec?.owl?.deprecated && d.metadata.name === 'research' });
+  for (const name of ['ingest', 'research']) await ship(call, name, HELLO);
+  const releases = ['ingest', 'research'].map((name) => ({ name, retire: true }));
+  assert.equal((await call('release_skill', { releases, reason: 'Unsafe.' })).json.status, 403);
+  down.status = 503;
+  failed(await call('load_skill', { name: 'ingest' }), /retired.*Unsafe/);
+  assert.deepEqual(names(await call('find_skills')), ['ingest-api', 'reconcile', 'research']);
+});
+
+test('document errors that forbid fallback win over outages in either order', async (t) => {
+  const { call, ctxFor } = await setup(t);
+  const name = 'research';
+  await ship(call, name, HELLO);
+  const { client, kit } = ctxFor();
+  const outage = () => { throw new ChthoniosError('down', { status: 503 }); };
+  for (const first of ['SKILL.md', 'hello.js']) {
+    for (const missing of [true, false]) {
+      client.getBytes = async (url) => {
+        if (!url.endsWith(first)) await new Promise((resolve) => setImmediate(resolve));
+        if (url.endsWith('SKILL.md')) outage();
+        if (missing) throw new ChthoniosError('gone', { status: 404 });
+        return Buffer.from('wrong');
+      };
+      failed(await call('load_skill', { name }), missing ? /hello\.js.*missing/ : /hello\.js.*differs/);
+      assert.deepEqual(entries(kit.dir), []);
+    }
+  }
+  client.getBytes = async () => outage();
+  const fallback = (await call('load_skill', { name })).json;
+  assert.equal(fallback.source, 'packaged');
+  assert.match(fallback.note, /down/);
+});
+
+test('publish accepts one convenience prefix and rejects repetitions before writing', async (t) => {
+  const { fake, call } = await setup(t);
+  const args = { name: 'chth-ctx-demo', dir, change: 'First.' };
+  const repeated = 'chth-ctx-chth-ctx-demo';
+  for (const bad of [{ name: repeated }, { requires: [repeated] }, { requires: ['Skill/' + repeated] }]) {
+    failed(await call('publish_skill', { ...args, ...bad }), /item name/);
+  }
+  assert.ok(!fake.requests.some((r) => r.method === 'POST'));
+  const result = await call('publish_skill', { ...args, requires: ['Skill/chth-ctx-ingest'] });
+  assert.equal(result.json.name, 'demo');
+  assert.ok(stored(fake, 'Skill', 'demo'));
+  const { spec } = stored(fake, 'Version', result.json.version);
+  assert.equal(spec.dcterms.isVersionOf.name, 'demo');
+  assert.equal(spec.kit.requires.name, 'ingest');
+});
+
+test('packaged edits can seed an empty server, then revisions use the server originals', async (t) => {
+  const { call, session } = await setup(t);
+  const off = await session('off');
+  const name = 'reconcile';
+  const packaged = (await off.call('load_skill', { name, editDir: tmp() })).json;
+  const args = { name, dir: packaged.dir, requires: packaged.requires, change: 'First version.' };
+  fs.appendFileSync(path.join(packaged.dir, packaged.main), '\nFirst change.\n');
+  failed(await off.call('publish_skill', { ...args, dryRun: true, revises: packaged.version }), /leave revises out/);
+  const first = await off.call('publish_skill', args);
+  assert.equal(first.json.sequence, 1, first.text);
+  await release(off.call, name, first.json.version);
+  fs.appendFileSync(path.join(packaged.dir, packaged.main), 'Second change.\n');
+  failed(await call('publish_skill', { ...args, dryRun: true }), /already has versions/);
+  const base = (await call('load_skill', { name, version: first.json.version, editDir: tmp() })).json;
+  assert.equal(base.source, 'server');
+  assert.deepEqual(base.requires, packaged.requires);
+  fs.appendFileSync(path.join(base.dir, base.main), 'Second change.\n');
+  const revised = await call('publish_skill', { name, dir: base.dir, change: 'Second change.', revises: base.version });
+  assert.equal(revised.json.sequence, 2, revised.text);
+});
+
+test('packaged pins survive recovery and explicit loads still verify server documents', async (t) => {
+  const { call, down, fake } = await setup(t);
+  const name = 'research';
+  down.status = 503;
+  const first = (await call('load_skill', { name })).json;
+  down.status = undefined;
+  const version = await ship(call, name, HELLO);
+  const pinned = (await call('load_skill', { name })).json;
+  assert.deepEqual([pinned.source, pinned.version, pinned.newer], ['packaged', first.version, version]);
+  fake.docs.delete(`context-kit/${version}--SKILL.md`);
+  failed(await call('load_skill', { name, version }), /SKILL\.md.*missing/);
+  assert.equal((await call('load_skill', { name })).json.version, first.version);
 });

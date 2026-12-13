@@ -1,22 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PREFIX } from '../install/skills.js';
-import { ChthoniosError } from '../mcp/client.js';
 import { mapLimit } from '../mcp/tools/util.js';
 import { isTextFile, missingRuntime, placeFiles, render } from './files.js';
 import { packagedKit } from './packaged.js';
 import { isInside } from './publish.js';
-import { VERSION_RE } from './store.js';
-import { compareText, itemName, sha256 } from './version.js';
+import { isUnreadable } from './store.js';
+import { compareText, itemName, sha256, versionItem } from './version.js';
 
 const OFF = 'The kit setting of this profile is off, so only the skills packaged with this install are used.';
 
-// The server can't be read, now or by this user. Any other error is a real one, never a reason for another copy.
-const isUnreadable = (e) => e instanceof ChthoniosError && ([0, 401, 403].includes(e.status) || e.status >= 500);
-
 const show = (v) => JSON.stringify(v);
 
-// A folder that is new or empty, because placing files replaces all that is in it
+// Reject unsuitable edit folders early. The final rename enforces emptiness even after this check.
 function editTarget(editDir, cacheDir) {
   let target = path.resolve(process.cwd(), editDir);
   if (isInside(target, cacheDir)) throw new Error(`editDir ${show(target)} is in the cache of loaded versions: give a folder elsewhere`);
@@ -34,9 +30,9 @@ function editTarget(editDir, cacheDir) {
 // What agents find and load: the server's released versions, with this package's skills standing in.
 export class Kit {
   #packaged;
-  #pins = new Map(); // item -> the version this session uses
+  #pins = new Map(); // item -> {name, source} of the version this session uses
   #loaded = new Map(); // version -> {version, files}, checked; lets a pinned item load with the server down
-  #retired = new Map(); // item -> its Release, as last read
+  #retired = new Map(); // item -> its Release, as last read or written
   #queue = new Map(); // item -> its last load
 
   // dir: this server's folder for loaded versions. command: what {{CLI}} becomes, with the profile.
@@ -79,11 +75,11 @@ export class Kit {
   async #list() {
     const row = (v, source) => ({ name: v.item, type: v.kind, description: v.def.description, version: v.name, source });
     const packaged = (taken = new Set()) => [...this.#standIns().values()].filter((p) => !taken.has(p.version.item)).map((p) => row(p.version, 'packaged'));
-    if (this.setting === 'off') return { found: packaged(), problems: [], note: OFF };
+    if (this.setting === 'off') return { found: packaged(this.#retired), problems: [], note: OFF };
     let releases;
     try { releases = await this.store.releases(); } catch (e) {
       if (!isUnreadable(e)) throw e;
-      return { found: packaged(new Set(this.#retired.keys())), problems: [], note: `The server can't be read (${e.message}), so these are the skills packaged with this install.` };
+      return { found: packaged(this.#retired), problems: [], note: `The server can't be read (${e.message}), so these are the skills packaged with this install.` };
     }
     for (const r of releases) this.#recordRetirement(r.name, r);
     const problems = [];
@@ -104,6 +100,11 @@ export class Kit {
     return { found: [...rows.filter(Boolean), ...packaged(taken)], problems };
   }
 
+  // Record each confirmed row immediately, even if a later write in this batch fails.
+  setReleases(changes, reason) {
+    return this.store.setReleases(changes, reason, (r) => this.#recordRetirement(r.name, r));
+  }
+
   // Kept for an outage, which must not bring a retired item back
   #recordRetirement(item, release) {
     if (release?.retired) this.#retired.set(item, release); else this.#retired.delete(item);
@@ -114,7 +115,7 @@ export class Kit {
     if (!name) throw new Error('give the item\'s name, such as "reconcile"; version may be given with it');
     const item = itemName(name);
     if (version !== undefined) {
-      const of = VERSION_RE.exec(version)?.[1];
+      const of = versionItem(version);
       if (!of) throw new Error(`${show(version)} is not a version name: give one such as "${item}-0123456789ab", or leave version out to load the released one`);
       if (of !== item) throw new Error(`${version} is a version of ${of}, not ${item}: give name ${show(of)} with it, or a version of ${item}`);
     }
@@ -127,8 +128,10 @@ export class Kit {
   async #load(item, wanted, editDir) {
     const standIn = this.#standIn(item, wanted);
     if (this.setting === 'off') {
+      const retired = this.#retired.get(item);
+      if (!wanted && retired) throw new Error(this.#retirement(retired));
       if (!standIn) throw new Error(`${wanted ?? item} is not packaged with this install. ${OFF} They are ${this.#packagedNames()}.`);
-      return this.#place(standIn, { source: 'packaged', editDir, notes: [OFF] });
+      return this.#place(standIn, { source: 'packaged', editDir, notes: [OFF, ...this.#releaseNotes(item, retired)] });
     }
     let release = null;
     let down; // why the Release can't be read
@@ -143,13 +146,13 @@ export class Kit {
     }
     if (!wanted && release?.retired) throw new Error(this.#retirement(release));
 
+    if (!wanted && release?.version === null) throw new Error(release.problem);
     const pin = this.#pins.get(item);
+    const pinnedPackage = !wanted && pin?.source === 'packaged';
     let copy = null;
-    if (wanted || pin || release) {
+    if (!pinnedPackage && (wanted || pin || release)) {
       try {
-        // checks the Release too, unless a version was asked for by name
-        if (!wanted && release?.version === null) throw new Error(release.problem);
-        copy = wanted || pin ? await this.#copy(item, wanted ?? pin) : await this.#fetch(await this.#released(release));
+        copy = wanted || pin ? await this.#copy(item, wanted ?? pin.name) : await this.#fetch(await this.#released(release));
       } catch (e) {
         if (!isUnreadable(e)) throw e;
         unread = e;
@@ -159,17 +162,17 @@ export class Kit {
     const current = release && !release.retired ? release.version : null;
     const newer = current && current !== name ? current : undefined;
     if (copy) {
-      const result = this.#place(copy, { source: 'server', editDir, newer, notes: this.#notes({ item, name, wanted, release, down, newer }) });
-      if (editDir === undefined) this.#pins.set(item, name);
-      return result;
+      return this.#place(copy, { source: 'server', editDir, newer, notes: this.#notes({ item, name, wanted, release, down, newer }) });
     }
     if (standIn) {
       const why = down ? `The server can't be read (${down.message})`
         : unread ? `${wanted ? `Version ${wanted}` : `The released version ${release.version}`} can't be read on the server (${unread.message})`
           : `The server has no ${wanted ? 'such version' : `Release of ${item}`}`;
-      // unasked for, the released version is the one just named as unreadable
-      const more = wanted ? this.#releaseNotes(item, release, newer) : [];
-      return this.#place(standIn, { source: 'packaged', editDir, newer, notes: [`${why}, so this is the copy packaged with this install.`, ...more] });
+      const note = pinnedPackage && current
+        ? `This session is pinned to the packaged copy of ${item}.`
+        : `${why}, so this is the copy packaged with this install.`;
+      const more = wanted || pinnedPackage ? this.#releaseNotes(item, release, newer) : [];
+      return this.#place(standIn, { source: 'packaged', editDir, newer, notes: [note, ...more] });
     }
     const error = down ?? unread;
     if (error) {
@@ -245,11 +248,12 @@ export class Kit {
     const key = sha256(JSON.stringify([this.command, setting])).slice(0, 8);
     const dir = editDir === undefined
       ? placeFiles(path.join(this.dir, item, `${version.hash.slice(0, 12)}-${key}`), rendered)
-      : placeFiles(editTarget(editDir, this.store.cacheDir), kept);
+      : placeFiles(editTarget(editDir, this.store.cacheDir), kept, { edit: true });
     const warnings = missingRuntime(def.runtime ?? []).map((n) => `${n} is not on the PATH of this machine: scripts that need it will fail until it is installed`);
     if (omitted.length) {
       warnings.push(`the kit setting of this profile is text, so the files in omitted were not written${editDir === undefined ? ': what the text says about them cannot be followed' : '. Do not publish this folder as a revision: the new version would lack them'}`);
     }
+    if (editDir === undefined) this.#pins.set(item, { name: version.name, source });
     return {
       name: item, type: version.kind, version: version.name, source, dir, main: def.main,
       text: rendered.find((f) => f.path === def.main).bytes.toString('utf8'),

@@ -277,7 +277,7 @@ test('execution.kit records the kit versions, and only version names', async t =
   assert.equal(transcript.isError, false, transcript.text);
   const doc = transcript.json.document;
   assert.deepEqual(JSON.parse(get(fake, doc.name, doc.kind, doc.apiVersion).metadata.annotations['context.chthonios.org/session-execution']), execution);
-  for (const bad of ['Not A Version', 'reconcile', 'reconcile-ACB7B910852D', 'reconcile-acb7b910852', 'reconcile-acb7b910852d0']) {
+  for (const bad of ['chth-ctx-demo-acb7b910852d', 'a'.repeat(61) + '-acb7b910852d', 'Not A Version', 'reconcile', 'reconcile-ACB7B910852D', 'reconcile-acb7b910852', 'reconcile-acb7b910852d0']) {
     const r = await call('record_graph_event', { ...args, execution: { kit: [bad] }, workflow: 'w2', reason: 'IngestCompleted', note: 'n', time: 2 });
     assert.equal(r.isError, true, bad);
   }

@@ -4,9 +4,11 @@ import { CORE } from '../mcp/graph.js';
 import { enc, mapLimit } from '../mcp/tools/util.js';
 import { define, diffFiles, readSource } from './publish.js';
 import { buildRelease, readRelease } from './release.js';
-import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256 } from './version.js';
+import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256, versionItem } from './version.js';
 
-export const VERSION_RE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{12}$/;
+// Only these service failures allow a packaged copy to stand in.
+export const isUnreadable = (e) => e instanceof ChthoniosError && ([0, 401, 403].includes(e.status) || e.status >= 500);
+
 const show = (v) => JSON.stringify(v);
 const english = (value) => ({ value, language: 'en' });
 const documentPath = (f) => `/documents/${KIT_NAMESPACE}/${enc(f.document)}`;
@@ -50,7 +52,7 @@ export class KitStore {
   }
 
   async version(name) {
-    if (!VERSION_RE.test(name)) return null;
+    if (!versionItem(name)) return null;
     if (this.#versions.has(name)) return this.#versions.get(name);
     const resource = await this.#get('Version', name);
     return resource && this.#remember(resource);
@@ -60,7 +62,7 @@ export class KitStore {
     const bare = itemName(item);
     const page = await orNull(this.client.listAll(`/namespaces/${KIT_NAMESPACE}/Version`, { apiVersion: KIT_API, w: `name like ${bare}-%` }));
     // the filter also matches longer item names: ingest-% finds ingest-api-…
-    const own = (page?.items ?? []).filter((r) => VERSION_RE.exec(r.metadata?.name)?.[1] === bare);
+    const own = (page?.items ?? []).filter((r) => versionItem(r.metadata?.name) === bare);
     const byName = new Map(own.map((r) => [r.metadata.name, r]));
     return [...byName.values()].map((r) => this.#versions.get(r.metadata.name) ?? this.#remember(r))
       .sort((a, b) => b.sequence - a.sequence || compareText(a.name, b.name));
@@ -74,8 +76,17 @@ export class KitStore {
     return { path: f.path, bytes };
   }
 
-  files(version) {
-    return mapLimit(version.files, 8, (f) => this.#file(version, f));
+  async files(version) {
+    // Defer outages until every document has had a chance to report an integrity error.
+    let outage;
+    const files = await mapLimit(version.files, 8, async (f) => {
+      try { return await this.#file(version, f); } catch (e) {
+        if (!isUnreadable(e)) throw e;
+        outage ??= e;
+      }
+    });
+    if (outage) throw outage;
+    return files;
   }
 
   async #isReleased(item, version) {
@@ -101,7 +112,7 @@ export class KitStore {
   }
 
   // changes: [{name, version} | {name, retire: true}]. Checks all of them, then writes one Release at a time.
-  async setReleases(changes, reason) {
+  async setReleases(changes, reason, onApplied) {
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('reason is empty: say why this is released');
     if (!Array.isArray(changes) || !changes.length) throw new Error('give at least one release');
     const names = new Set();
@@ -131,6 +142,7 @@ export class KitStore {
       const before = current?.version ?? null;
       const row = { name, before, after: p.retire ? before : p.version, retired: !!p.retire };
       if (p.retire ? current.retired : before === p.version && !current.retired) {
+        onApplied?.(current);
         results.push({ ...row, unchanged: true });
         continue;
       }
@@ -148,6 +160,7 @@ export class KitStore {
         e.report = { released: written };
         throw e;
       }
+      onApplied?.({ name, version: row.after, retired: row.retired, reason });
       results.push(row);
       written.push(row);
     }

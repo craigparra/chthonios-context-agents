@@ -30,10 +30,20 @@ function wellFormed(text, what) {
   return text;
 }
 
+export function isItemName(name) {
+  return typeof name === 'string' && name.length <= 60 && NAME_RE.test(name) && !name.startsWith(PREFIX);
+}
+
+// Stored version names must already be canonical, including the item part.
+export function versionItem(name) {
+  const item = typeof name === 'string' && /^(.+)-[0-9a-f]{12}$/.exec(name)?.[1];
+  return isItemName(item) ? item : undefined;
+}
+
 export function itemName(name) {
   const bare = typeof name === 'string' && name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name;
-  if (typeof bare !== 'string' || bare.length > 60 || !NAME_RE.test(bare)) {
-    throw new Error(`item name ${show(name)} is not allowed: use lower-case words joined by single hyphens, at most 60 characters, such as "ingest-api"`);
+  if (!isItemName(bare)) {
+    throw new Error(`item name ${show(name)} is not allowed: use lower-case words joined by single hyphens, at most 60 characters, such as "ingest-api", with at most one optional "chth-ctx-" prefix`);
   }
   return bare;
 }
@@ -87,7 +97,7 @@ function sortedUnique(list, what, check) {
 
 function checkRequire(v) {
   const [kind, name, ...rest] = v.split('/');
-  if (!ITEM_KINDS.includes(kind) || rest.length || !NAME_RE.test(name ?? '') || name.length > 60) {
+  if (!ITEM_KINDS.includes(kind) || rest.length || !isItemName(name)) {
     throw new Error(`requires entry ${show(v)} must be <kind>/<item name>, with a kind from ${ITEM_KINDS.join(', ')}, such as "Skill/ingest"`);
   }
 }
@@ -164,6 +174,9 @@ export function buildVersion({ kind, item, def, sequence, revises, change }) {
   const spec = {
     dcterms: { description: { value: def.description, language: 'en' }, isVersionOf: kitRef(kind, name) },
   };
+  for (const v of revises) {
+    if (!versionItem(v)) throw new Error(`revises: ${show(v)} is not a version name: use the name returned by load_skill`);
+  }
   if (revises.length) spec.prov = { wasRevisionOf: one(revises.map((v) => kitRef('Version', v))) };
   spec.kit = kit;
   return {
@@ -189,6 +202,7 @@ function itemRef(ref, kinds, what) {
   if (!isRef(ref) || ref.namespace !== KIT_NAMESPACE || ref.apiVersion !== KIT_API || !kinds.includes(ref.kind)) {
     throw new Error(`${what} ${show(ref)} must refer to a ${kinds.join(' or ')} in ${KIT_NAMESPACE} (${KIT_API})`);
   }
+  if (ref.kind === 'Version' && !versionItem(ref.name)) throw new Error(`${what}: ${show(ref.name)} is not a version name: republish with a valid revision`);
   return ref.name;
 }
 

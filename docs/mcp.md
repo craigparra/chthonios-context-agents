@@ -100,7 +100,9 @@ The server's `kit` setting, in each profile, says how far to trust it:
 |---|---|---|
 | `full` | Skills, scripts and handlers | A server on this machine |
 | `text` | Skills load without their scripts, and handlers are ignored | Any other server |
-| `off` | Packaged skills only, with no request to the server | |
+| `off` | Only packaged skills for `find_skills` and `load_skill`, with no server request | |
+
+`off` controls discovery and loading. Explicit `publish_skill` and `release_skill` calls still write to the server when the caller has permission.
 
 `text` writes only `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.ttl` and `.csv` files, and refuses a skill whose main file is a script. `config_info` shows the setting and, if no role binding protects `Release` or the roles that do, a warning (see "Kit access").
 
@@ -114,15 +116,17 @@ The server's `kit` setting, in each profile, says how far to trust it:
 
 ### Pins
 
-The server process remembers the version of each item it loaded first, and loads that one again for the rest of the session. A release made mid-session is reported as `newer`, and the pin stays. Giving that version as `version` moves the pin. Loading with `editDir` never moves it.
+For each profile, the MCP server keeps the first version it loads for each item, including a packaged copy loaded during an outage. If a different release appears, `newer` names it and `source` still identifies the pinned copy. Give an explicit `version` to switch. Loading with `editDir` never sets or moves a pin.
 
 A retired item (`release_skill` with `retire: true`) stops loading by name at once, pinned or not. It still loads when its version is given. Releasing a version brings it back.
 
 ### Improving a skill
 
-1. `load_skill` with `editDir`, a new or empty folder. It gets the original files, with `{{CLI}}` still in them.
-2. Edit the files there.
-3. `publish_skill` with that folder and `revises` set to the version you loaded. Add `dryRun: true` to see the differences first. Publishing refuses the cache folder, and any file that holds this machine's rendered command.
+1. Call `load_skill` with `editDir` pointing to a new or empty folder. The original files keep their `{{CLI}}` placeholders. If `omitted` lists any files, stop. Publishing this incomplete export would remove those files. For a trusted server, use a profile with `kit: "full"` to export a complete copy.
+2. Edit the originals. Call `publish_skill` with that folder, a change note and `dryRun: true` to check the differences. For a server version, set `revises` to the version you loaded.
+   - If the source is packaged, try the packaged version as `revises` in the dry run. If the server says the item has no versions, omit `revises` for the first publish and pass the returned `requires` list so dependencies carry over.
+   - If the packaged version is absent but the item has history, choose a real server version. The error names the newest. Give that `version` to `load_skill` with a fresh `editDir` and check that `source` is `server`. Reapply your edits to its originals and use that version as `revises`.
+3. Repeat the successful dry run without `dryRun` to publish. Publishing refuses the cache folder and files containing this machine's rendered command.
 4. A person releases it with `release_skill`. Until then other agents don't load it by default, and the result's `released` is false. Any agent can still load it by giving its version name.
 
 Publishing uploads and reads back the documents, then writes the version. Content that already exists returns its version with `existing: true`. Two agents who revise one version at once get two versions, and neither overwrites the other. Hidden files, `node_modules` and links are never uploaded, and the result's `ignored` lists them. Everyone who can read the server can read the files, so publish no secrets.
@@ -325,7 +329,7 @@ Use one session ID per conversation. Record one completed or failed outcome for 
 
 Both session write tools accept an optional `execution` object, for example `{"agent":"Codex","model":"example-model","reasoningLevel":"high"}`. Supply available settings from the host. The transcript Document carries the latest supplied snapshot as JSON in its `context.chthonios.org/session-execution` annotation, readable with `get_resource`. Workflow Events retain their own snapshot in `spec.context.execution`, which `graph_activity` returns. Changing settings at a checkpoint produces no extra Event.
 
-`execution` also takes `kit`, a list of the version names that `load_skill` returned, such as `["reconcile-acb7b910852d"]`. Pass the versions the run followed, so a graph's history shows which skill versions produced it. Each must be an item name, `-`, then 12 lower-case hex characters; anything else is refused.
+`execution` also takes `kit`, a list of the version names that `load_skill` returned, such as `["reconcile-acb7b910852d"]`. Pass the versions the run followed, so a graph's history shows which skill versions produced it. Each must be a plain item name of at most 60 characters followed by `-` and 12 lower-case hex characters. Tools accept one optional `chth-ctx-` prefix on item inputs. Leave it off version names.
 
 IAM identifies the credential holder. A per-user profile supports personal attribution. With shared automation credentials, identify the service account as such and omit personal attribution. If IAM cannot identify the session, continue without an actor and report the gap.
 

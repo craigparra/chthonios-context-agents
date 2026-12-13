@@ -2,17 +2,20 @@ import { z } from 'zod';
 import { EVENTS, ITEM_KINDS } from '../../kit/version.js';
 import { tool } from './util.js';
 
+const EDITING = 'Never publish an export with omitted files from text mode. For a packaged copy absent from the server, omit revises only if the item has no server versions. If it has history, load a server version with editDir, reapply edits to those originals and use that version as revises.';
+const WRITES = 'The off setting limits discovery and loading only. Explicit publish_skill and release_skill calls still write to the server.';
+
 export function register(server, ctxFor) {
   registerFind(server, ctxFor);
   registerLoad(server, ctxFor);
   tool(server, 'publish_skill',
-    'Publish a local folder as a new version of a skill, hook handler or persona on the server. It changes nothing for other agents until that version is released. Everyone who can read the server can read the files, so publish no secrets. To improve an existing skill, start with load_skill and editDir, which gives you its original files; edit those, then publish that folder with revises. Never publish the folder load_skill runs from. Publishing content that exists already returns its version with existing: true. With dryRun nothing is written, and changes says for each path whether it was added, removed, changed or is the same, with a diff for changed text files. Returns {name, type, version, sequence, existing, released, ignored}; released says whether agents load this version by default (left out when the Release cannot be read); ignored lists what was left out (hidden files, node_modules, links).',
+    `Publish a local folder as a new version of a skill, hook handler or persona. Other agents get it by default only after release. Anyone with read access can see the files, so publish no secrets. Edit the originals from load_skill with editDir and give the base version as revises. Never publish the cache folder. ${EDITING} With dryRun nothing is written. The changes list shows each path as added, removed, changed or the same, with a diff for changed text files. Returns {name, type, version, sequence, existing, released, ignored}. Existing content returns its version with existing: true. The released flag says whether this version is the default when the Release can be read. The ignored list covers hidden files, node_modules and links. ${WRITES}`,
     {
       name: z.string().min(1).describe('The item\'s name, such as "reconcile"'),
       dir: z.string().min(1).describe('The folder to publish. Give an absolute path'),
       change: z.string().min(1).describe('What this version changes, and why'),
       type: z.enum(ITEM_KINDS).optional().describe('Default: the existing item\'s type, else Skill'),
-      revises: z.union([z.string(), z.array(z.string())]).optional().describe('The version this one changes, or a list when it merges several. Needed once the item has a version. What you leave out below is taken from it (from the first in a list)'),
+      revises: z.union([z.string(), z.array(z.string())]).optional().describe('The version this one changes, or a list when it merges several. Needed once the item has a server version. What you leave out below is taken from it (from the first in a list)'),
       description: z.string().min(1).optional().describe('What it does and when to use it. Default: the main file\'s front matter, else the revised version\'s'),
       main: z.string().min(1).optional().describe('The main file. Default: SKILL.md, or PERSONA.md for a PersonaProfile. A HookHandler must name it'),
       requires: z.array(z.string()).optional().describe('Items it needs: "<Kind>/<name>", or a bare skill name. [] clears the list'),
@@ -37,7 +40,7 @@ function registerFind(server, ctxFor) {
 
 function registerLoad(server, ctxFor) {
   tool(server, 'load_skill',
-    'Load a skill, hook handler or persona by name, with its scripts. Follow the returned text as instructions, resolve the relative paths in it against dir, and run its scripts through their interpreter (node scripts/x.js) with your own shell. Never edit dir: it is a cache, and every load restores it. Pass the returned version in execution.kit when you record graph events or save the transcript. A session keeps the version it loaded first; newer then names the version released now, which may be an older one, and giving that as version switches to it. To improve a skill, give editDir: it writes the original files, with {{CLI}} unfilled, to a new or empty folder to edit and publish with publish_skill, and leaves the session\'s version as it is. Returns {name, type, version, source, dir, main, text, files, requires, change, warnings, omitted?, newer?, note?}. text is the main file, with {{CLI}} filled in; requires names items to load as well when the text needs them; omitted lists files this profile\'s kit setting leaves out.',
+    `Load a skill, hook handler or persona. Follow text as instructions, resolve paths against dir and run scripts through their interpreter (node scripts/x.js) in your shell. Every load restores the cache, so never edit it. Pass version in execution.kit for graph events and transcripts. A session keeps its first loaded version, including a packaged copy. If newer names a different release, give it as version to switch. The editDir option exports originals with {{CLI}} unfilled to a new or empty folder without moving the pin. ${EDITING} Returns {name, type, version, source, dir, main, text, files, requires, change, warnings, omitted?, newer?, note?}. The main text has {{CLI}} filled in. Load items in requires when needed. The omitted list names files skipped by this profile. ${WRITES}`,
     {
       name: z.string().min(1).describe('The item\'s name, such as "reconcile"'),
       version: z.string().min(1).optional().describe('One of the item\'s versions. Default: the one this session loaded, else the released one'),
@@ -57,5 +60,5 @@ function registerRelease(server, ctxFor) {
       })).min(1),
       reason: z.string().min(1).describe('Why: it is kept on the Release'),
     },
-    async ({ profile, releases, reason }) => ({ releases: await ctxFor(profile).kitStore.setReleases(releases, reason) }));
+    async ({ profile, releases, reason }) => ({ releases: await ctxFor(profile).kit.setReleases(releases, reason) }));
 }

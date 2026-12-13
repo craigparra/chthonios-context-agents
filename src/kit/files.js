@@ -107,11 +107,11 @@ function countFolders(dir) {
 
 // Makes dir hold exactly these files. Safe for several processes at once: files are
 // written to a temporary folder beside dir and renamed in whole, so nobody sees half.
-export function placeFiles(dir, files) {
+export function placeFiles(dir, files, { edit = false } = {}) {
   checkPaths(files.map((f) => f.path));
   const target = path.resolve(dir);
   const list = files.map((f) => ({ path: f.path, bytes: Buffer.from(f.bytes) }));
-  if (holds(target, list)) return target;
+  if (!edit && holds(target, list)) return target;
   const parent = path.dirname(target);
   fs.mkdirSync(parent, { recursive: true });
   const leftovers = [];
@@ -121,6 +121,17 @@ export function placeFiles(dir, files) {
     for (const f of list) {
       fs.mkdirSync(path.dirname(path.join(tmp, f.path)), { recursive: true });
       fs.writeFileSync(path.join(tmp, f.path), f.bytes);
+    }
+    if (edit) {
+      // POSIX rename checks emptiness atomically. Never move a user's folder aside for cache repair.
+      try {
+        fs.renameSync(tmp, target);
+      } catch (e) {
+        if (!['EEXIST', 'ENOTEMPTY', 'ENOTDIR', 'EISDIR'].includes(e.code)) throw e;
+        throw new Error(`editDir ${show(target)} must be a new or empty folder: give another path`);
+      }
+      leftovers.pop();
+      return target;
     }
     for (let attempt = 0; attempt < 10; attempt++) {
       if (holds(target, list)) return target;

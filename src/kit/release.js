@@ -1,5 +1,5 @@
 import { isRef } from '../mcp/refs.js';
-import { KIT_API, KIT_NAMESPACE, kitRef } from './version.js';
+import { isItemName, KIT_API, KIT_NAMESPACE, kitRef, versionItem } from './version.js';
 
 const show = (v) => JSON.stringify(v);
 
@@ -16,6 +16,7 @@ function versionOf(ref, what) {
   if (!isRef(r) || r.namespace !== KIT_NAMESPACE || r.apiVersion !== KIT_API || r.kind !== 'Version') {
     throw new Error(`${what} ${show(r)} must refer to a Version in ${KIT_NAMESPACE} (${KIT_API})`);
   }
+  if (!versionItem(r.name)) throw new Error(`${what}: ${show(r.name)} is not a valid version name: release a valid version to replace it`);
   return r.name;
 }
 
@@ -25,6 +26,7 @@ export function readRelease(resource) {
   const retired = isTrue(resource?.spec?.owl?.deprecated);
   try {
     if (typeof name !== 'string') throw new Error('a Release has no name');
+    if (!isItemName(name)) throw new Error(`Release ${show(name)} needs a plain item name without the "chth-ctx-" prefix`);
     const k = resource.spec?.kit ?? {};
     if (k.releases === undefined) throw new Error(`Release ${name} has no releases: release a version of ${name} to replace it`);
     const out = { name, version: versionOf(k.releases, `Release ${name}: releases`) };
