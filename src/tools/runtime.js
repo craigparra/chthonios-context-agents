@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { parseArgs } from 'node:util';
-import { loadConfig, getProfile } from '../mcp/config.js';
+import { loadConfig, getProfile, defaultKit } from '../mcp/config.js';
 import { Client } from '../mcp/client.js';
 import { CatalogueCache } from '../mcp/cache.js';
 
@@ -36,6 +36,8 @@ export function openTarget({
   if (override && !sameBase(override, sel.baseUrl)) {
     if (Object.keys(sel.headers ?? {}).length) warn(`warning: --base/CHTHONIOS_BASE differs from profile ${sel.name}'s baseUrl; its headers are not sent\n`);
     profile.headers = {};
+    // the setting was for the profile's server; trust the one really used, and keep only a stricter `off`
+    if (profile.kit !== 'off') profile.kit = defaultKit(profile.baseUrl);
   }
   const ns = env.CHTHONIOS_REFERENCE_NAMESPACES;
   if (ns) profile.referenceNamespaces = ns.split(',').map((s) => s.trim()).filter(Boolean);

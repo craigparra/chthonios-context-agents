@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, getProfile, redact } from '../../src/mcp/config.js';
+import { loadConfig, getProfile, redact, defaultKit } from '../../src/mcp/config.js';
 
 function tmpFile(obj, name = 'config.json') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-'));
@@ -17,7 +17,7 @@ test('no config file gives implicit local profile', () => {
   const p = getProfile(c);
   assert.equal(p.baseUrl, 'http://localhost:8080/iac');
   assert.deepEqual(p.headers, {});
-  assert.deepEqual(p.referenceNamespaces.slice(-5), ['sdlc', 'eai', 'togaf', 'babok', 'pmbok']);
+  assert.deepEqual(p.referenceNamespaces.slice(-4), ['togaf', 'babok', 'pmbok', 'kit']);
   assert.equal(c.timeoutMs, 120000);
   assert.equal(c.applyBatch, 150);
   assert.equal(c.cacheTtlHours, 168);
@@ -93,4 +93,24 @@ test('defaultProfile is the file\'s choice, whatever --profile and CHTHONIOS_PRO
   assert.equal(named.defaultProfile, 'b');
   assert.equal(loadConfig({ configPath: tmpFile({ profiles }), env: { CHTHONIOS_PROFILE: 'b' }, argv: [] }).defaultProfile, 'a');
   assert.equal(loadConfig({ configPath: '/nonexistent.json', env: {}, argv: [] }).defaultProfile, 'default');
+});
+
+const kitOf = (baseUrl, extra = {}) => getProfile(loadConfig({ configPath: tmpFile({ profile: 'a', profiles: { a: { baseUrl, ...extra } } }), env: {} })).kit;
+
+test('kit defaults to full for a local host and text for any other', () => {
+  for (const u of ['http://localhost:8080/iac', 'http://127.0.0.1/iac', 'http://[::1]:8080/iac', 'http://LOCALHOST:8080']) assert.equal(kitOf(u), 'full', u);
+  for (const u of ['https://chthonios.example.org/iac', 'http://localhost.example.org/iac', 'http://localhost@evil.example', 'not a url']) assert.equal(kitOf(u), 'text', u);
+  assert.equal(defaultKit('http://localhost.example.org'), 'text');
+});
+
+test('a profile\'s own kit wins, and redact keeps it', () => {
+  assert.equal(kitOf('http://localhost:8080/iac', { kit: 'off' }), 'off');
+  assert.equal(kitOf('https://x.org/iac', { kit: 'full' }), 'full');
+  const c = loadConfig({ configPath: tmpFile({ profile: 'a', profiles: { a: { baseUrl: 'http://x', kit: 'text' } } }), env: {} });
+  assert.equal(redact(getProfile(c)).kit, 'text');
+});
+
+test('a bad kit stops loading the config, naming the profile and the values', () => {
+  const f = tmpFile({ profile: 'a', profiles: { a: { baseUrl: 'http://x' }, odd: { baseUrl: 'http://y', kit: 'on' } } });
+  assert.throws(() => loadConfig({ configPath: f, env: {} }), /profile "odd".*"on".*full, text, off/);
 });

@@ -87,3 +87,13 @@ test('parseToolArgs adds --base, --profile and --refresh', () => {
   assert.equal(r.values.ns, 'n');
   assert.deepEqual(r.positionals, ['pos']);
 });
+
+test('--base at another server takes the kit setting from the server really used', () => {
+  const homedir = home({ profile: 'a', profiles: { a: { baseUrl: 'http://localhost:8080/iac' } } });
+  const kit = (base) => openTarget({ base, env: {}, homedir, warn: () => {} }).profile.kit;
+  assert.equal(kit(undefined), 'full');
+  assert.equal(kit('https://remote.example.org/iac'), 'text');
+  assert.equal(kit('http://localhost.example.org/iac'), 'text');
+  const off = home({ profile: 'a', profiles: { a: { baseUrl: 'http://localhost:8080/iac', kit: 'off' } } });
+  assert.equal(openTarget({ base: 'https://r.example.org/iac', env: {}, homedir: off, warn: () => {} }).profile.kit, 'off');
+});

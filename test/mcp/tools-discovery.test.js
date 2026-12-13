@@ -185,3 +185,16 @@ test('the DISCOVER.md resource reads the served map', async (t) => {
   const r = await client.readResource({ uri: 'chthonios://context/DISCOVER.md' });
   assert.equal(r.contents[0].text, seedMap);
 });
+
+test('discover leaves out context-kit, and index_corpus refuses it before any write', async (t) => {
+  const { call, fake } = await setup(t, { resources: [...resources, ns('context-kit'), graph('context-kit', 'g-kit', 'Kit')] });
+  const { json } = await call('discover');
+  assert.ok(!json.corpora.some((c) => c.namespace === 'context-kit'), JSON.stringify(json.corpora));
+  assert.ok(!json.unindexed.includes('context-kit'));
+  for (const namespace of ['context-kit', 'Context-Kit']) {
+    const r = await call('index_corpus', { namespace, title: 'Kit', covers: 'Skills.' });
+    assert.equal(r.isError, true, namespace);
+    assert.match(r.text, /reference or system namespace/);
+  }
+  assert.deepEqual(uploads(fake), []);
+});

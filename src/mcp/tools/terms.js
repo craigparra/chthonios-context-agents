@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { redact } from '../config.js';
+import { Client } from '../client.js';
+import { releaseProtection } from '../../kit/protection.js';
 import { isRef, refToKey } from '../refs.js';
 import { buildCatalogue, searchTerms, getTerm, subTerms } from '../catalogue.js';
 import { TERM_KINDS } from '../cache.js';
@@ -7,6 +9,28 @@ import { ResolveError } from '../resolve.js';
 import { tool, cap, cacheInfo, termInput, enc, segment, CONTEXT_API } from './util.js';
 
 const LIVE_MAX = 20000;
+// config_info answers from one short look at the server: a down or slow one must not hold it for the full timeout
+const PROTECTION_MS = 5000;
+
+async function kitInfo(profile) {
+  if (profile.kit === 'off') return { setting: 'off' };
+  let timer;
+  const limit = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ protected: null, note: `the server did not answer within ${PROTECTION_MS / 1000} seconds` }), PROTECTION_MS);
+  });
+  try {
+    const r = await Promise.race([releaseProtection(new Client(profile, { timeoutMs: PROTECTION_MS })), limit]);
+    return {
+      setting: profile.kit,
+      releaseProtected: r.protected,
+      ...(r.note ? { note: r.note } : {}),
+      ...(r.protected === false ? { warning: 'No role binding protects kit releases on this server, so anyone who can write to it can change what agents load. See "Kit access" in docs/mcp.md.' } : {}),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const IDS = 'Inputs accept a CURIE (org:headOf), a full reference {namespace, apiVersion, kind, name} or an index key (owl.chthonios.org/v1/org/ObjectProperty/headOf).';
 
 function brief(t) {
@@ -52,6 +76,7 @@ export function register(server, ctxFor) {
       for (const t of Object.values(cat?.terms ?? {})) namespaces[t.ref.namespace] = (namespaces[t.ref.namespace] ?? 0) + 1;
       return {
         profile: redact(p),
+        kit: await kitInfo(p),
         cache: cat
           ? { ...cacheInfo(cat), dir: cache.dir(), terms: Object.keys(cat.terms).length, namespaces, missingNamespaces: cat.missingNamespaces ?? [], serverCounts: cat.serverCounts ?? {} }
           : { built: false, dir: cache.dir(), note: 'built on first term lookup, or with refresh_cache' },

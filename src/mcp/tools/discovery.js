@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { ChthoniosError } from '../client.js';
 import { CORE, PARENT } from '../graph.js';
+import { KIT_NAMESPACE } from '../../kit/version.js';
 import { isRef } from '../refs.js';
 import { childList, frontMatter, getBlock, parseRows, renderIndex, setBlock, setFrontMatter, upsertRow } from '../discovery.js';
 import { CONTEXT_API, enc, mapLimit, segment, tool } from './util.js';
 
 const PROV = 'prov.chthonios.org/v1';
-const SYSTEM = ['context', 'default', 'iac-system'];
+const SYSTEM = ['context', 'default', 'iac-system', KIT_NAMESPACE];
 const DISCOVER_PATH = '/documents/context/DISCOVER.md';
 const lc = (s) => String(s ?? '').toLowerCase();
 // Benchmark runs live under context-bench: repeated ingests of test corpora, which aren't knowledge to find.

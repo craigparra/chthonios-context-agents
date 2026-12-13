@@ -48,13 +48,13 @@ const orgPropRes = {
 };
 const aliceRes = { apiVersion: alice.apiVersion, kind: 'Person', metadata: { namespace: 'acme', name: 'alice' }, spec: { foaf: { name: 'Alice' } } };
 
-async function setup(t) {
+async function setup(t, extra = [], { kit, htmlErrorFor } = {}) {
   const fake = await startFake({
     statements: [...read('statements.json'), ...acme, ...bulk],
-    resources: [...read('context-status.json'), aliceRes, gateRes, orgClassRes, orgPropRes],
+    resources: [...read('context-status.json'), aliceRes, gateRes, orgClassRes, orgPropRes, ...extra],
     crds: [read('crd-foaf-person.json')],
     documents: { 'context/index.md': '# Context\n\nStatements are context.chthonios.org/v1.\n' },
-    htmlErrorFor: (m, p) => (p.startsWith('/namespaces/ghost/') ? 404 : undefined),
+    htmlErrorFor: htmlErrorFor ?? ((m, p) => (p.startsWith('/namespaces/ghost/') ? 404 : undefined)),
   });
   t.after(() => fake.close());
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chtools-'));
@@ -63,7 +63,7 @@ async function setup(t) {
     profiles: {
       p: {
         baseUrl: fake.baseUrl, headers: { Authorization: 'Bearer ${TOKEN}' },
-        referenceNamespaces: ['foaf', 'org', 'dcterms', 'rdfs', 'context', 'ghost'],
+        referenceNamespaces: ['foaf', 'org', 'dcterms', 'rdfs', 'context', 'ghost'], ...(kit ? { kit } : {}),
       },
     },
     cacheDir, timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1, env: { TOKEN: 's3cret-value' },
@@ -348,4 +348,40 @@ test('read tools reject path segments like ".." without sending a request', asyn
   const c = await call('describe', { resource: { namespace: '..', apiVersion: 'foaf.chthonios.org/v1', kind: 'Person', name: 'x' } });
   assert.equal(c.isError, true);
   assert.equal(fake.requests.length, n);
+});
+
+test('config_info reports the kit setting, and warns only when releases are unprotected', async (t) => {
+  const { call } = await setup(t);
+  const r = await call('config_info');
+  assert.equal(r.json.profile.kit, 'full');
+  assert.equal(r.json.kit.setting, 'full');
+  assert.equal(r.json.kit.releaseProtected, false);
+  assert.match(r.json.kit.warning, /No role binding protects kit releases on this server, so anyone who can write to it can change what agents load\. See "Kit access" in docs\/mcp\.md\./);
+});
+
+test('config_info gives no warning when releases are protected', async (t) => {
+  const RBAC = 'rbac.chthonios.org/v1';
+  const { call } = await setup(t, [
+    { apiVersion: RBAC, kind: 'Role', metadata: { namespace: 'context-kit', name: 'r' }, spec: { rules: [{ apiGroups: ['kit.chthonios.org'], resources: ['Release'], verbs: ['create', 'update'] }] } },
+    { apiVersion: RBAC, kind: 'RoleBinding', metadata: { namespace: 'context-kit', name: 'b' }, spec: { roleRef: { kind: 'Role', name: 'r', apiGroup: RBAC }, subjects: [] } },
+  ]);
+  const r = await call('config_info');
+  assert.deepEqual(r.json.kit, { setting: 'full', releaseProtected: true });
+});
+
+test('config_info still works when the access rules cannot be read', async (t) => {
+  const { call } = await setup(t, [], { htmlErrorFor: (m, p) => (p.startsWith('/kinds/Role') ? 403 : p.startsWith('/namespaces/ghost/') ? 404 : undefined) });
+  const r = await call('config_info');
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.kit.releaseProtected, null);
+  assert.match(r.json.kit.note, /403/);
+  assert.equal(r.json.kit.warning, undefined);
+});
+
+test('config_info with kit off does not ask about protection', async (t) => {
+  const { call, fake } = await setup(t, [], { kit: 'off' });
+  const n = fake.requests.length;
+  const r = await call('config_info');
+  assert.deepEqual(r.json.kit, { setting: 'off' });
+  assert.ok(!fake.requests.slice(n).some((q) => q.url.startsWith('/kinds/Role')));
 });

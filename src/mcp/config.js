@@ -5,8 +5,28 @@ import path from 'node:path';
 export const DEFAULT_REFERENCE_NAMESPACES = [
   'context', 'rdfs', 'rdf', 'dcam', 'dc', 'dcterms', 'dcmitype', 'xsd', 'owl', 'skos', 'skosxl',
   'foaf', 'vann', 'prov', 'time', 'vcard', 'org', 'dcat', 'rfc', 'bcp14', 'bibo', 'eval', 'oslc', 'oslc-rm', 'oslc-qm',
-  'oslc-cm', 'oslc-config', 'sdlc', 'eai', 'togaf', 'babok', 'pmbok',
+  'oslc-cm', 'oslc-config', 'sdlc', 'eai', 'togaf', 'babok', 'pmbok', 'kit',
 ];
+
+export const KIT_SETTINGS = ['full', 'text', 'off'];
+
+// Scripts from a server run on this machine, so only a server on this machine is trusted that far by default.
+// The URL is parsed: a host that merely starts with "localhost" is not local.
+export function defaultKit(baseUrl) {
+  let host;
+  try {
+    host = new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    return 'text';
+  }
+  return ['localhost', '127.0.0.1', '[::1]'].includes(host) ? 'full' : 'text';
+}
+
+function checkKit(name, kit) {
+  if (kit !== undefined && !KIT_SETTINGS.includes(kit)) {
+    throw new Error(`profile "${name}" has kit ${JSON.stringify(kit)}: use one of ${KIT_SETTINGS.join(', ')}`);
+  }
+}
 
 const IMPLICIT_PROFILE = { baseUrl: 'http://localhost:8080/iac', headers: {} };
 
@@ -55,6 +75,7 @@ export function loadConfig({ configPath, env = process.env, argv = process.argv.
     ? data.profiles
     : { default: IMPLICIT_PROFILE };
   // what the CLI picks with no flag or variable
+  for (const [name, p] of Object.entries(profiles)) checkKit(name, p?.kit);
   const defaultProfile = data.profile ?? Object.keys(profiles)[0];
   const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? defaultProfile;
   return {
@@ -83,10 +104,13 @@ export function getProfile(config, name) {
   const env = config.env ?? process.env;
   const headers = {};
   for (const [k, v] of Object.entries(p.headers ?? {})) headers[k] = interpolate(v, env, `profile ${key} header ${k}`);
+  checkKit(key, p.kit);
+  const baseUrl = interpolate(p.baseUrl ?? IMPLICIT_PROFILE.baseUrl, env, `profile ${key} baseUrl`).replace(/\/+$/, '');
   return {
     name: key,
-    baseUrl: interpolate(p.baseUrl ?? IMPLICIT_PROFILE.baseUrl, env, `profile ${key} baseUrl`).replace(/\/+$/, ''),
+    baseUrl,
     headers,
+    kit: p.kit ?? defaultKit(baseUrl),
     referenceNamespaces: p.referenceNamespaces ?? [...DEFAULT_REFERENCE_NAMESPACES],
   };
 }
@@ -97,5 +121,6 @@ export function redact(profile) {
     baseUrl: profile.baseUrl,
     headerNames: Object.keys(profile.headers ?? {}),
     referenceNamespaces: profile.referenceNamespaces,
+    kit: profile.kit,
   };
 }
