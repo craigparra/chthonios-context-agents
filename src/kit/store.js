@@ -124,13 +124,14 @@ export class KitStore {
       await this.files(v); // a version whose documents are missing or changed must not be released
       plan.push({ name, current, version: v.name });
     }
-    const released = [];
+    const results = [];
+    const written = [];
     for (const p of plan) {
       const { name, current } = p;
       const before = current?.version ?? null;
       const row = { name, before, after: p.retire ? before : p.version, retired: !!p.retire };
       if (p.retire ? current.retired : before === p.version && !current.retired) {
-        released.push({ ...row, unchanged: true });
+        results.push({ ...row, unchanged: true });
         continue;
       }
       // previous is what was released before this version, also after a retirement
@@ -138,13 +139,19 @@ export class KitStore {
       try {
         await this.client.post('/resources', {}, buildRelease({ name, version: row.after, previous, reason, retired: p.retire }));
       } catch (e) {
-        if (e instanceof ChthoniosError) e.message += `. ${released.length ? `Released before this failed: ${released.map((r) => r.name).join(', ')}. ` : ''}Nothing after it was written: fix this, then release the rest.`;
-        e.report = { released };
+        if (e instanceof ChthoniosError) {
+          const done = written.map((r) => `${r.name} (${r.retired ? 'retired' : 'released'})`).join(', ');
+          e.message += written.length
+            ? `. Written before this failed: ${done}. Nothing after it was written: fix this, then call again with the rest.`
+            : '. Nothing was written: fix this, then call again.';
+        }
+        e.report = { released: written };
         throw e;
       }
-      released.push(row);
+      results.push(row);
+      written.push(row);
     }
-    return released;
+    return results;
   }
 
   // Checks everything first, then writes. The Version goes last, so a failed publish leaves no version.

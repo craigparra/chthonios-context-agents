@@ -476,3 +476,13 @@ test('publish reports whether an existing version is released, and leaves it out
   assert.equal(again.existing, true);
   assert.ok(!('released' in again));
 });
+
+test('a refusal names only what was written, not unchanged entries', async (t) => {
+  const s = await setup(t, { refuse: (m, p, d) => d.kind === 'Release' && d.metadata.name === 'other' });
+  const [a] = await twoVersions(s);
+  const o = await s.publish({ name: 'other', dir: skill() });
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'First.');
+  await assert.rejects(s.store.setReleases([{ name: 'reconcile', version: a }, { name: 'other', version: o.version }], 'x'),
+    (e) => e.status === 403 && /Nothing was written: /.test(e.message) && !/Written before/.test(e.message) && !/Released before/.test(e.message)
+      && Array.isArray(e.report.released) && e.report.released.length === 0);
+});
