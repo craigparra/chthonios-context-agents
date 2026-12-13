@@ -75,7 +75,7 @@ test('the same folder again gives the version that exists and writes nothing', a
   assert.equal(b.version, a.version);
   assert.equal(b.existing, true);
   assert.equal(b.sequence, 1);
-  assert.ok(!('released' in b));
+  assert.equal(b.released, false);
   assert.equal(posts().length, n);
 });
 
@@ -313,4 +313,166 @@ test('a file that only mentions the package is accepted', async (t) => {
   const { publish } = await setup(t);
   const r = await publish({ dir: skill({ 'ref/use.md': `${PACKAGE} is the toolkit.\nnpm install ${PACKAGE}\n` }) });
   assert.equal(r.existing, false);
+});
+
+// releases
+
+const releaseDocs = (fake) => [...fake.store.values()].filter((d) => d.kind === 'Release');
+const releasePosts = (fake) => fake.requests.filter((q) => q.method === 'POST' && q.url === '/resources' && /kind: Release|"kind":"Release"/.test(q.body));
+
+async function twoVersions(setupResult) {
+  const { publish } = setupResult;
+  const a = await publish({ dir: skill() });
+  const b = await publish({ dir: skill({ 'x.md': 'x' }), revises: a.version });
+  return [a.version, b.version];
+}
+
+test('releasing writes a Release named after the item, and a second one sets previous', async (t) => {
+  const s = await setup(t);
+  const [a, b] = await twoVersions(s);
+  assert.equal(await s.store.release('reconcile'), null);
+  assert.deepEqual(await s.store.setReleases([{ name: 'chth-ctx-reconcile', version: a }], 'First.'),
+    [{ name: 'reconcile', before: null, after: a, retired: false }]);
+  const [doc] = releaseDocs(s.fake);
+  assert.equal(doc.metadata.namespace, 'context-kit');
+  assert.deepEqual(doc.spec.kit.releases, { namespace: 'context-kit', apiVersion: 'kit.chthonios.org/v1', kind: 'Version', name: a });
+  assert.equal(doc.spec.kit.reason, 'First.');
+  assert.ok(!('previous' in doc.spec.kit));
+  await s.store.setReleases([{ name: 'reconcile', version: b }], 'Second.');
+  assert.deepEqual(await s.fresh().release('reconcile'), { name: 'reconcile', version: b, previous: a, reason: 'Second.', retired: false });
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'Rollback.');
+  assert.deepEqual(await s.store.release('reconcile'), { name: 'reconcile', version: a, previous: b, reason: 'Rollback.', retired: false });
+  assert.equal((await s.store.releases()).length, 1);
+});
+
+test('releasing what is released sends no write', async (t) => {
+  const s = await setup(t);
+  const [a] = await twoVersions(s);
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'First.');
+  const n = releasePosts(s.fake).length;
+  assert.deepEqual(await s.store.setReleases([{ name: 'reconcile', version: a }], 'Again.'),
+    [{ name: 'reconcile', before: a, after: a, retired: false, unchanged: true }]);
+  assert.equal(releasePosts(s.fake).length, n);
+  assert.equal((await s.store.release('reconcile')).reason, 'First.');
+});
+
+test('two items in one call write both, or neither when one version is missing', async (t) => {
+  const s = await setup(t);
+  const [a] = await twoVersions(s);
+  const o = await s.publish({ name: 'other', dir: skill() });
+  const res = await s.store.setReleases([{ name: 'reconcile', version: a }, { name: 'other', version: o.version }], 'Both.');
+  assert.deepEqual(res.map((r) => r.after), [a, o.version]);
+  const s2 = await setup(t);
+  const [a2] = await twoVersions(s2);
+  await assert.rejects(s2.store.setReleases([{ name: 'reconcile', version: a2 }, { name: 'other', version: 'other-0123456789ab' }], 'x'), /other-0123456789ab/);
+  assert.equal(releasePosts(s2.fake).length, 0);
+});
+
+test('a release is refused before any write for a wrong version, a bad document, a duplicate or no reason', async (t) => {
+  const s = await setup(t);
+  const [a, b] = await twoVersions(s);
+  const o = await s.publish({ name: 'other', dir: skill() });
+  const rejects = async (changes, reason, re) => {
+    await assert.rejects(s.store.setReleases(changes, reason), re);
+    assert.equal(releasePosts(s.fake).length, 0);
+  };
+  await rejects([{ name: 'reconcile', version: o.version }], 'x', /belongs to other/);
+  await rejects([{ name: 'reconcile', version: a }, { name: 'reconcile', version: b }], 'x', /twice/);
+  await rejects([{ name: 'reconcile', version: a }], '  ', /reason/);
+  await rejects([], 'x', /at least one/);
+  await rejects([{ name: 'reconcile' }], 'x', /version or retire/);
+  await rejects([{ name: 'reconcile', retire: true }], 'x', /no Release/);
+  s.fake.docs.delete(`context-kit/${a}--scripts--diff.js`);
+  await rejects([{ name: 'other', version: o.version }, { name: 'reconcile', version: a }], 'x', /missing on the server/);
+  s.fake.docs.set(`context-kit/${b}--x.md`, { contentType: 'text/plain', body: Buffer.from('changed') });
+  await rejects([{ name: 'reconcile', version: b }], 'x', /differs from what was published/);
+});
+
+test('retire keeps releases, and releasing again clears it', async (t) => {
+  const s = await setup(t);
+  const [a, b] = await twoVersions(s);
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'First.');
+  assert.deepEqual(await s.store.setReleases([{ name: 'reconcile', retire: true }], 'Harmful.'),
+    [{ name: 'reconcile', before: a, after: a, retired: true }]);
+  assert.equal(releaseDocs(s.fake)[0].spec.owl.deprecated, true);
+  assert.deepEqual(await s.store.release('reconcile'), { name: 'reconcile', version: a, reason: 'Harmful.', retired: true });
+  // the same version of a retired item is a change; previous stays what was released before
+  const again = await s.store.setReleases([{ name: 'reconcile', version: a }], 'Back.');
+  assert.ok(!again[0].unchanged);
+  assert.equal((await s.store.release('reconcile')).retired, false);
+  await s.store.setReleases([{ name: 'reconcile', retire: true }], 'Again.');
+  await s.store.setReleases([{ name: 'reconcile', version: b }], 'Newer.');
+  const r = await s.store.release('reconcile');
+  assert.deepEqual([r.version, r.previous, r.retired], [b, a, false]);
+  assert.ok(!('deprecated' in (releaseDocs(s.fake)[0].spec.owl ?? {})));
+});
+
+test('deprecated is read as true, "true" or {value: true}', async (t) => {
+  const s = await setup(t);
+  const [a] = await twoVersions(s);
+  const ref = { namespace: 'context-kit', apiVersion: 'kit.chthonios.org/v1', kind: 'Version', name: a };
+  for (const [i, d] of [true, 'true', { value: true }, 'false', false, undefined].entries()) {
+    const spec = { kit: { releases: ref }, ...(d === undefined ? {} : { owl: { deprecated: d } }) };
+    await s.store.client.post('/resources', {}, { apiVersion: 'kit.chthonios.org/v1', kind: 'Release', metadata: { name: `r${i}`, namespace: 'context-kit' }, spec });
+  }
+  const all = Object.fromEntries((await s.store.releases()).map((r) => [r.name, r.retired]));
+  assert.deepEqual(all, { r0: true, r1: true, r2: true, r3: false, r4: false, r5: false });
+});
+
+test('a Release that cannot be read is listed with a problem, and may be overwritten', async (t) => {
+  const s = await setup(t);
+  const [a] = await twoVersions(s);
+  const rel = (name, kit) => s.store.client.post('/resources', {}, { apiVersion: 'kit.chthonios.org/v1', kind: 'Release', metadata: { name, namespace: 'context-kit' }, spec: { kit } });
+  await rel('reconcile', {});
+  await rel('outside', { releases: { namespace: 'elsewhere', apiVersion: 'kit.chthonios.org/v1', kind: 'Version', name: 'outside-0123456789ab' } });
+  await rel('wrong', { releases: { namespace: 'context-kit', apiVersion: 'kit.chthonios.org/v1', kind: 'Skill', name: 'wrong' } });
+  await rel('fine', { releases: { namespace: 'context-kit', apiVersion: 'kit.chthonios.org/v1', kind: 'Version', name: 'fine-0123456789ab' } });
+  const list = await s.store.releases();
+  assert.equal(list.length, 4);
+  for (const n of ['reconcile', 'outside', 'wrong']) {
+    const r = list.find((x) => x.name === n);
+    assert.equal(r.version, null);
+    assert.equal(typeof r.problem, 'string');
+  }
+  assert.equal(list.find((x) => x.name === 'fine').version, 'fine-0123456789ab');
+  assert.equal((await s.store.release('reconcile')).version, null);
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'Fix.');
+  assert.equal((await s.store.release('reconcile')).version, a);
+  assert.ok(!('previous' in (await s.store.release('reconcile'))));
+});
+
+test('releases are never cached', async (t) => {
+  const s = await setup(t);
+  const [a, b] = await twoVersions(s);
+  await s.store.setReleases([{ name: 'reconcile', version: a }], 'x');
+  assert.equal((await s.store.release('reconcile')).version, a);
+  await s.fresh().setReleases([{ name: 'reconcile', version: b }], 'y');
+  assert.equal((await s.store.release('reconcile')).version, b);
+});
+
+test('a refusal on the second write quotes the server and reports the first as released', async (t) => {
+  const s = await setup(t, { refuse: (m, p, d) => d.kind === 'Release' && d.metadata.name === 'other' });
+  const [a] = await twoVersions(s);
+  const o = await s.publish({ name: 'other', dir: skill() });
+  await assert.rejects(s.store.setReleases([{ name: 'reconcile', version: a }, { name: 'other', version: o.version }], 'x'),
+    (e) => e.status === 403 && /Release other refused by fake/.test(e.message) && e.report.released.length === 1 && e.report.released[0].name === 'reconcile');
+  assert.equal((await s.store.release('reconcile')).version, a);
+});
+
+test('publish reports whether an existing version is released, and leaves it out when the Release cannot be read', async (t) => {
+  const s = await setup(t);
+  const dir = skill();
+  const a = await s.publish({ dir });
+  assert.equal(a.released, false);
+  assert.equal((await s.publish({ dir })).released, false);
+  await s.store.setReleases([{ name: 'reconcile', version: a.version }], 'x');
+  assert.equal((await s.publish({ dir })).released, true);
+  await s.store.setReleases([{ name: 'reconcile', retire: true }], 'x');
+  assert.equal((await s.publish({ dir })).released, false);
+  const t2 = await setup(t, { htmlErrorFor: (m, p) => (p.includes('/Release/') ? 403 : undefined) });
+  const dir2 = skill();
+  await t2.publish({ dir: dir2 });
+  const again = await t2.publish({ dir: dir2 });
+  assert.equal(again.existing, true);
+  assert.ok(!('released' in again));
 });

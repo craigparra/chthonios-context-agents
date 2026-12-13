@@ -3,6 +3,7 @@ import { ChthoniosError } from '../mcp/client.js';
 import { CORE } from '../mcp/graph.js';
 import { enc, mapLimit } from '../mcp/tools/util.js';
 import { define, diffFiles, readSource } from './publish.js';
+import { buildRelease, readRelease } from './release.js';
 import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256 } from './version.js';
 
 const VERSION_RE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{12}$/;
@@ -77,6 +78,75 @@ export class KitStore {
     return mapLimit(version.files, 8, (f) => this.#file(version, f));
   }
 
+  async #isReleased(item, version) {
+    try {
+      const r = await this.release(item);
+      return r?.version === version && !r.retired;
+    } catch (e) {
+      if (e instanceof ChthoniosError) return undefined;
+      throw e;
+    }
+  }
+
+  // Never cached: a release changes what every agent loads, so each read asks the server.
+  async release(name) {
+    const bare = itemName(name);
+    const resource = await this.#get('Release', bare);
+    return resource && readRelease(resource);
+  }
+
+  async releases() {
+    const page = await orNull(this.client.listAll(`/namespaces/${KIT_NAMESPACE}/Release`, { apiVersion: KIT_API }));
+    return (page?.items ?? []).map(readRelease);
+  }
+
+  // changes: [{name, version} | {name, retire: true}]. Checks all of them, then writes one Release at a time.
+  async setReleases(changes, reason) {
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('reason is empty: say why this is released');
+    if (!Array.isArray(changes) || !changes.length) throw new Error('give at least one release');
+    const names = new Set();
+    const plan = [];
+    for (const c of changes) {
+      const name = itemName(c?.name);
+      if (names.has(name)) throw new Error(`${name} is in this call twice: give each item once`);
+      names.add(name);
+      if (!!c.version === !!c.retire) throw new Error(`${name}: give either version or retire: true`);
+      const current = await this.release(name);
+      if (c.retire) {
+        if (!current) throw new Error(`${name} has no Release to retire: release a version first`);
+        if (current.version === null) throw new Error(`${name}: its Release can't be read (${current.problem}): release a version of ${name} to replace it`);
+        plan.push({ name, current, retire: true });
+        continue;
+      }
+      const v = await this.version(c.version);
+      if (!v) throw new Error(`${name}: there is no version ${show(c.version)}: publish it first, or give one of ${name}'s versions`);
+      if (v.item !== name) throw new Error(`${name}: ${v.name} belongs to ${v.item}, not ${name}: name a version of ${name}`);
+      await this.files(v); // a version whose documents are missing or changed must not be released
+      plan.push({ name, current, version: v.name });
+    }
+    const released = [];
+    for (const p of plan) {
+      const { name, current } = p;
+      const before = current?.version ?? null;
+      const row = { name, before, after: p.retire ? before : p.version, retired: !!p.retire };
+      if (p.retire ? current.retired : before === p.version && !current.retired) {
+        released.push({ ...row, unchanged: true });
+        continue;
+      }
+      // previous is what was released before this version, also after a retirement
+      const previous = p.retire ? current.previous : before === p.version ? current.previous : before ?? undefined;
+      try {
+        await this.client.post('/resources', {}, buildRelease({ name, version: row.after, previous, reason, retired: p.retire }));
+      } catch (e) {
+        if (e instanceof ChthoniosError) e.message += `. ${released.length ? `Released before this failed: ${released.map((r) => r.name).join(', ')}. ` : ''}Nothing after it was written: fix this, then release the rest.`;
+        e.report = { released };
+        throw e;
+      }
+      released.push(row);
+    }
+    return released;
+  }
+
   // Checks everything first, then writes. The Version goes last, so a failed publish leaves no version.
   async publish({ name, kind: wanted, dir, change, dryRun, revises, ...given }) {
     const item = itemName(name);
@@ -96,9 +166,11 @@ export class KitStore {
       const [newest] = await this.versions(item);
       if (newest) throw new Error(`${item} already has versions, the newest is ${newest.name}: start from that one (load_skill with editDir) and give it as revises`);
     }
-    const result = (v) => ({
+    // undefined when the Release can't be read: the publish doesn't depend on it
+    const released = same ? await this.#isReleased(item, built.name) : false;
+    const result = (v, isReleased = released) => ({
       name: item, type: kind, version: built.name, sequence: v?.sequence ?? sequence, existing: !!v,
-      ...(v ? {} : { released: false }), ignored,
+      ...(isReleased === undefined ? {} : { released: isReleased }), ignored,
     });
     if (dryRun) return { ...result(same), dryRun: true, ...(await diffFiles(revised[0] ?? same, files, async (f) => (await this.#file(revised[0] ?? same, f)).bytes)) };
     try {
@@ -108,7 +180,7 @@ export class KitStore {
       // a version is written once: another agent may have published the same content meanwhile
       const meanwhile = await this.#published(built);
       if (!meanwhile) await this.client.post('/resources', {}, built.resource);
-      return result(meanwhile);
+      return result(meanwhile, meanwhile ? await this.#isReleased(item, built.name) : false);
     } catch (e) {
       if (e instanceof ChthoniosError) e.message += '. The publish did not finish: fix this, then publish again. Documents already uploaded are reused.';
       throw e;

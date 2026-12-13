@@ -94,3 +94,31 @@ test('a copy rendered for the default profile is refused through another profile
   assert.match(r.json.error, /SKILL\.md.*\{\{CLI\}\}/);
   assert.ok(!fake.requests.some((q) => q.method === 'POST'));
 });
+
+test('release_skill releases, retires and reports', async (t) => {
+  const { fake, call } = await setup(t);
+  const a = (await call('publish_skill', { name: 'reconcile', dir, change: 'First.' })).json.version;
+  const r = await call('release_skill', { releases: [{ name: 'chth-ctx-reconcile', version: a }], reason: 'Ready.' });
+  assert.equal(r.isError, false, r.text);
+  assert.deepEqual(r.json.releases, [{ name: 'reconcile', before: null, after: a, retired: false }]);
+  assert.equal((await call('publish_skill', { name: 'reconcile', dir, change: 'x' })).json.released, true);
+  const u = await call('release_skill', { releases: [{ name: 'reconcile', version: a }], reason: 'Again.' });
+  assert.equal(u.json.releases[0].unchanged, true);
+  const x = await call('release_skill', { releases: [{ name: 'reconcile', retire: true }], reason: 'Harmful.' });
+  assert.equal(x.json.releases[0].retired, true);
+  assert.equal([...fake.store.values()].find((d) => d.kind === 'Release').spec.owl.deprecated, true);
+  const bad = await call('release_skill', { releases: [{ name: 'reconcile', version: 'reconcile-0123456789ab' }], reason: 'x' });
+  assert.equal(bad.isError, true);
+  assert.match(bad.json.error, /no version/);
+  assert.equal((await call('release_skill', { releases: [], reason: 'x' })).isError, true);
+});
+
+test('release_skill names what was released when a later write is refused', async (t) => {
+  const { call } = await setup(t, { refuse: (m, p, d) => d.kind === 'Release' && d.metadata.name === 'second' });
+  const one = (await call('publish_skill', { name: 'first', dir, change: 'x' })).json.version;
+  const two = (await call('publish_skill', { name: 'second', dir, change: 'x' })).json.version;
+  const r = await call('release_skill', { releases: [{ name: 'first', version: one }, { name: 'second', version: two }], reason: 'x' });
+  assert.equal(r.json.status, 403);
+  assert.match(r.json.error, /refused by fake/);
+  assert.equal(r.json.released[0].name, 'first');
+});
