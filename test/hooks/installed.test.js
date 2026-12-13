@@ -37,6 +37,7 @@ function install(t, baseUrl) {
   // Accept only the installed package pin. Simulate a remote origin without DNS or external requests.
   fs.writeFileSync(home + '/npx', `#!/usr/bin/env node
     require('node:fs').appendFileSync(process.env.HOME + '/starts', 'x');
+    require('node:assert/strict').equal(process.cwd(), require('node:fs').realpathSync(process.env.HOME));
     require('node:assert/strict').deepEqual(process.argv.slice(2),
       ['-y', '@chthonios/context-agents@${version}', 'hooks', 'start', '--profile', 'fixture']);
     const local = ${JSON.stringify(baseUrl)};
@@ -49,7 +50,7 @@ function install(t, baseUrl) {
     process.argv.splice(1, 3, ${JSON.stringify(cli)});
     import(require('node:url').pathToFileURL(process.argv[1]));
   `, { mode: 0o755 });
-  const configure = options => fs.writeFileSync(home + '/.config/chthonios-mcp/config.json',
+  const configure = (options, dir = home) => fs.writeFileSync(dir + '/.config/chthonios-mcp/config.json',
     JSON.stringify({ profiles: { fixture: { baseUrl, ...options }, off: { baseUrl, kit: 'off' } } }));
   configure({ kit: 'full' });
   fs.writeFileSync(cwd + '/package.json', '{"type":"module"}');
@@ -175,6 +176,26 @@ test('packed install runs only released handlers through installed adapters unti
     assert.ok(scripts.includes(fs.realpathSync(cwd + '/.' + h + '/hooks/chth-ctx.cjs')), h);
   }
 
+  // Relative overrides belong to the dispatcher's working directory. Both
+  // the helper's home and the supplied event cwd would select protected full.
+  fs.mkdirSync(cwd + '/.config/chthonios-mcp', { recursive: true });
+  configure({ kit: 'off' }, cwd);
+  fixture.env.CHTHONIOS_MCP_CONFIG = '.config/chthonios-mcp/config.json';
+  const reads = fake.requests.length;
+  assert.equal(await claude('relative', 'SessionStart', { cwd: home }), undefined);
+  assert.equal(await prompt(claude, 'relative'), undefined);
+  assert.equal(fake.requests.length, reads);
+
+  // With protection intact, only an explicit full setting can run remote handlers.
+  configure({ baseUrl: 'https://remote.test', kit: 'full' }, cwd);
+  await claude('remote', 'SessionStart');
+  assert.equal((await prompt(claude, 'remote')).additionalContext, 'v2');
+  configure({ baseUrl: 'https://remote.test' }, cwd);
+  assert.match((await claude('remote', 'SessionStart')).additionalContext, /chth-ctx-example/);
+  assert.equal(await prompt(claude, 'remote'), undefined);
+  delete fixture.env.CHTHONIOS_MCP_CONFIG;
+  fs.rmSync(cwd + '/.config', { recursive: true });
+
   for (const [key, row] of fake.store) if (row.kind === 'RoleBinding') fake.store.delete(key);
   configure({ kit: 'full', allowUnprotectedHooks: true });
   assert.match((await claude('dev', 'SessionStart')).additionalContext, /Warning:.*run code locally/);
@@ -183,9 +204,6 @@ test('packed install runs only released handlers through installed adapters unti
   assert.match((await claude('dev', 'SessionStart')).additionalContext, /chth-ctx-example/);
   assert.equal(await prompt(claude, 'dev'), undefined);
   unknown = false;
-  configure({ baseUrl: 'https://remote.test' });
-  assert.match((await claude('dev', 'SessionStart')).additionalContext, /chth-ctx-example/);
-  assert.equal(await prompt(claude, 'dev'), undefined);
   configure({ kit: 'off' });
   const before = fake.requests.length;
   assert.equal(await claude('dev', 'SessionStart'), undefined);
@@ -196,7 +214,7 @@ test('packed install runs only released handlers through installed adapters unti
   assert.equal((await prompt(claude, 'second')).additionalContext, 'v2');
   assert.equal(await claude('second', 'SessionStart'), undefined);
   assert.equal(await prompt(claude, 'second'), undefined);
-  assert.equal(counts()[1], 10); // exactly one local npx invocation per SessionStart
+  assert.equal(counts()[1], 12); // exactly one local npx invocation per SessionStart
   command('uninstall');
   assert.deepEqual(fs.readdirSync(cwd).sort(), ['.git', 'package.json']);
 });

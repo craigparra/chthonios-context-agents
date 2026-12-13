@@ -18,7 +18,7 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
 ## Requirements
 
 - Work in the corpus's own workspace: a directory holding the corpus and what you make from it, nothing else. Paths below are relative to it.
-- The service, with the context pack loaded: `--base`, then `$CHTHONIOS_BASE`, then `http://localhost:8080/iac`. Below, `$BASE` is that URL. The vocabularies, kinds and schemas come only from it; the scripts cache them per server (`--refresh` rebuilds the cache).
+- Use one service with the context pack loaded throughout the run. Shell commands resolve the first nonempty URL from `--base`, `$CHTHONIOS_BASE`, the selected profile's `baseUrl`, then `http://localhost:8080/iac`. Set `$BASE` to that URL. With MCP, verify the same profile and URL using `config_info` before running `check` or other shell commands. Keep credentials in profile headers. The service supplies all vocabularies, kinds and schemas. The scripts cache them per server (`--refresh` rebuilds the cache).
 - `terms` and `check` below are shell functions. Define them in each shell (a string variable doesn't split into words in zsh):
   ```sh
   terms() { {{CLI}} terms --base "$BASE" "$@"; }

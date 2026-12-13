@@ -45,11 +45,16 @@ export function manifestPath(scope, env) {
     : path.join(env.xdgConfig, 'chthonios-context', 'manifest.json');
 }
 
-// Global install may create both the manifest's dedicated folder and the
-// config folder. A project manifest lives directly in the existing project.
+// Deepest first for cleanup. Only consider ancestors above the config
+// folder when they are inside home.
 export function manifestParents(scope, env) {
   if (scope !== 'global') return [];
-  return [path.dirname(manifestPath(scope, env)), env.xdgConfig].map(d => toRoot(env.home, d));
+  const config = toRoot(env.home, env.xdgConfig);
+  const parents = [toRoot(env.home, path.dirname(manifestPath(scope, env))), config];
+  if (path.isAbsolute(env.xdgConfig) && !path.isAbsolute(config)) {
+    for (let dir = path.dirname(config); dir !== '.'; dir = path.dirname(dir)) parents.push(dir);
+  }
+  return parents;
 }
 
 // Every skills folder a harness can use in this scope, relative to the scope root where inside it.

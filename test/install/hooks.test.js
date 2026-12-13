@@ -304,6 +304,17 @@ test('global cleanup respects pre-existing directories and checks owned paths', 
   assert.deepEqual(snapshot(home), [['.config', null]]);
 });
 
+test('Codex-only uninstall prunes newly created ancestors of a nested config root inside home', async t => {
+  const { env, home, install, ok } = fixture(t);
+  fs.mkdirSync(path.join(home, 'existing'));
+  env.xdgConfig = path.join(home, 'existing', 'new', 'nested', 'config');
+  const before = snapshot(home);
+  await install('global', 'codex');
+  await ok(runUpdate, []);
+  await ok(runUninstall, []);
+  assert.deepEqual(snapshot(home), before);
+});
+
 test('dropping a target transfers parent ownership to retained hook edits', async t => {
   const { install, manifest, ok, cwd } = fixture(t);
   await install('project', 'opencode');

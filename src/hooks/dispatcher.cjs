@@ -254,7 +254,14 @@ async function refresh(dir, key, generation, version, profile) {
   const since = performance.now();
   let response;
   try {
-    response = await run('npx', args, { cwd: os.homedir() }, null, since + 5000, MAX_INPUT);
+    const options = { cwd: os.homedir() };
+    const config = process.env.CHTHONIOS_MCP_CONFIG;
+    if (config && !path.isAbsolute(config)) {
+      // Anchor before changing cwd. Keep /./ so a relative override cannot
+      // become the exact personal config path, and leave symlinks/.. to the OS.
+      options.env = { ...process.env, CHTHONIOS_MCP_CONFIG: process.cwd() + '/./' + config };
+    }
+    response = await run('npx', args, options, null, since + 5000, MAX_INPUT);
   } catch (error) {
     log(dir, 'SessionStart', error, since);
     return;
