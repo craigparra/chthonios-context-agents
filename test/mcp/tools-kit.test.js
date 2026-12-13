@@ -634,3 +634,31 @@ test('text refuses scripts by every route, and writes nothing', async (t) => {
   }
   assert.deepEqual(entries(config.cacheDir), []);
 });
+
+test('the whole flow through the tools: improve a skill, release it, load it elsewhere, roll back', async (t) => {
+  const { call, session } = await setup(t);
+  const first = await ship(call, 'flow', { 'SKILL.md': main('A flow.', 'First.\n'), 'scripts/run.js': 'console.log(1);\n' });
+  const loaded = await call('load_skill', { name: 'flow' });
+  assert.equal(loaded.json.version, first, loaded.text);
+  const editDir = path.join(tmp(), 'edit');
+  const edit = await call('load_skill', { name: 'flow', editDir });
+  fs.appendFileSync(path.join(edit.json.dir, 'SKILL.md'), 'Second.\n');
+  const published = await call('publish_skill', { name: 'flow', dir: edit.json.dir, change: 'Adds a line.', revises: first });
+  assert.equal(published.isError, false, published.text);
+  const second = published.json.version;
+  assert.notEqual(second, first);
+  assert.equal(published.json.released, false);
+  // this session keeps its pin, and is told what is newer once a person releases it
+  await release(call, 'flow', second);
+  const pinned = await call('load_skill', { name: 'flow' });
+  assert.deepEqual([pinned.json.version, pinned.json.newer], [first, second]);
+  const other = await session();
+  const fresh = await other.call('load_skill', { name: 'flow' });
+  assert.equal(fresh.json.version, second, fresh.text);
+  assert.match(fresh.json.text, /Second\./);
+  assert.ok(fresh.json.files.includes('scripts/run.js'));
+  await release(call, 'flow', first);
+  const third = await (await session()).call('load_skill', { name: 'flow' });
+  assert.equal(third.json.version, first, third.text);
+  assert.doesNotMatch(third.json.text, /Second\./);
+});

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ChthoniosError } from '../client.js';
 import { CORE, PARENT } from '../graph.js';
+import { VERSION_RE } from '../../kit/store.js';
 import { refToKey } from '../refs.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
@@ -12,6 +13,8 @@ const execution = z.object({
   agent: setting.optional().describe('Agent or harness identifier reported by the host'),
   model: setting.optional().describe('Model identifier reported for this run'),
   reasoningLevel: setting.optional().describe('Configured reasoning effort reported for this run'),
+  kit: z.array(z.string().regex(VERSION_RE, 'a version name, such as "reconcile-0123456789ab", as load_skill returns it')).optional()
+    .describe('The versions of skills, hook handlers or personas that load_skill returned and this run followed'),
 }).strict().optional().describe('Known runtime settings. Omit unavailable values.');
 const common = { graph: graphInput, session, execution };
 const EXECUTION = 'context.chthonios.org/session-execution';

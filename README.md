@@ -4,6 +4,8 @@ Skills and an MCP server for agents that turn a corpus into curated, scored chth
 
 The package installs four skills (`chth-ctx-research`, `chth-ctx-reconcile`, `chth-ctx-ingest-api`, `chth-ctx-ingest`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
 
+An agent can also find and load skills from the server with the MCP tools `find_skills` and `load_skill`, and publish improved versions with `publish_skill` (see [`docs/mcp.md`](docs/mcp.md), The kit). The skills this package installs are still static copies; they are not replaced by the server's.
+
 ## Install
 
 ```sh

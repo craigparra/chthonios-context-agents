@@ -263,6 +263,26 @@ test('graph session writes linked children and reports occurrences in time order
   assert.equal((await call('graph_children', { graph, apiVersion: CTX, kind: 'Statement' })).json.count, 4);
 });
 
+test('execution.kit records the kit versions, and only version names', async t => {
+  const resource = r => ({ kind: r.kind, apiVersion: r.apiVersion, metadata: { name: r.name, namespace: r.namespace }, spec: {} });
+  const hasPart = resource(ref('dcterms', 'owl.chthonios.org/v1', 'ObjectProperty', 'hasPart'));
+  const { call, fake } = await setup(t, { resources: [resource(graph), hasPart] });
+  const execution = { model: 'm', kit: ['reconcile-acb7b910852d', 'ingest-api-0123456789ab'] };
+  const args = { graph, session: 'kit-session', execution };
+  const event = await call('record_graph_event', { ...args, workflow: 'ingest', reason: 'IngestCompleted', note: 'n', time: 1 });
+  assert.equal(event.isError, false, event.text);
+  assert.deepEqual(get(fake, event.json.event.name, 'Event', event.json.event.apiVersion).spec.context.execution, execution);
+  assert.deepEqual((await call('graph_activity', { graph })).json.events[0].execution, execution);
+  const transcript = await call('save_session_transcript', { ...args, text: 'User: hi' });
+  assert.equal(transcript.isError, false, transcript.text);
+  const doc = transcript.json.document;
+  assert.deepEqual(JSON.parse(get(fake, doc.name, doc.kind, doc.apiVersion).metadata.annotations['context.chthonios.org/session-execution']), execution);
+  for (const bad of ['Not A Version', 'reconcile', 'reconcile-ACB7B910852D', 'reconcile-acb7b910852', 'reconcile-acb7b910852d0']) {
+    const r = await call('record_graph_event', { ...args, execution: { kit: [bad] }, workflow: 'w2', reason: 'IngestCompleted', note: 'n', time: 2 });
+    assert.equal(r.isError, true, bad);
+  }
+});
+
 test('apply derives the parent only for graph-context Statements', async t => {
   const { call, fake } = await setup(t);
   const docs = [stmt('quad', { context: graph }), stmt('triple', {}), { ...stmt('term', { context: graph }), kind: 'Person', apiVersion: alice.apiVersion }];

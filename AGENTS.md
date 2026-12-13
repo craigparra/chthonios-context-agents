@@ -13,7 +13,7 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 ## Layout
 
 - `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `extract`, `terms`, `check`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
-- `src/mcp/`: the MCP server. `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
+- `src/mcp/`: the MCP server. `src/kit/`: the kit on the server (publish, release, find, load; `docs/mcp.md`, The kit). `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
 - `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
 
@@ -32,7 +32,7 @@ In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (fo
 
 ## MCP server
 
-`src/mcp/` (Node 20: `npm install && npm test`; entry `bin/cli.js mcp`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository.
+`src/mcp/` (Node 20: `npm install && npm test`; entry `bin/cli.js mcp`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository. The kit tools (`find_skills`, `load_skill`, `publish_skill`, `release_skill`) are in `src/mcp/tools/kit.js`. Nothing in `context-kit` is deleted; no tool runs a script.
 
 ## Discovery
 

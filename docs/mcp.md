@@ -24,6 +24,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
     "shared": {
       "baseUrl": "https://chthonios.example.org/iac",
       "headers": { "Authorization": "Bearer ${CHTHONIOS_TOKEN}" },
+      "kit": "text",
       "referenceNamespaces": ["rdfs", "rdf", "..."]
     }
   },
@@ -36,7 +37,8 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 
 - `${VAR}` in `baseUrl` and header values is read from the environment. An unset variable stops the server at startup with a message naming it.
 - The active profile is `--profile`, then `$CHTHONIOS_PROFILE`, then `profile`. Every tool also takes an optional `profile` argument, so one session can compare servers.
-- `referenceNamespaces` defaults to `context` plus the pack’s reference namespaces, including `sdlc`, `eai`, `togaf`, `babok` and `pmbok`.
+- `referenceNamespaces` defaults to `context` plus the pack’s reference namespaces, including `sdlc`, `eai`, `togaf`, `babok`, `pmbok` and `kit`.
+- `kit` sets how far this profile trusts the kit on the server: `full`, `text` or `off`. See "The kit".
 - Header values are never printed; `config_info` shows header names only. The server logs to stderr only.
 - Put secrets (tokens, API keys) in `headers`, never in `baseUrl`: the base URL is not redacted. It appears in every error message, in each result's `url`, and in `config_info`.
 
@@ -69,6 +71,10 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `refresh_cache` | Rebuilds the term catalogue for the profile |
 | `similar_evidence` | Existing evidence that may bear on a Statement: the Statement verb `similar`, answered by the site's eval service through chthonios |
 | `rescore` | Rescores a namespace's Statements with evidence: the Statement verb `rescore`, through chthonios |
+| `find_skills` | Lists the skills, hook handlers and personas the server has released, filtered by words and type. Returns name, type, description and version |
+| `load_skill` | Loads an item's released version, or a named one: its main text, its folder, its files and its version name. `editDir` writes the original files to a new folder for editing |
+| `publish_skill` | Publishes a local folder as a new version, with the version it revises and a note on what changed. `dryRun` shows the differences. It releases nothing |
+| `release_skill` | Points items' `Release` at versions, with a reason, or retires them. Rolling back is the same call with an older version |
 
 The server sends short navigation instructions to every client when it connects. There is also a `query-guide` prompt, the full guide, read from `skills/research/navigation.md` so the skill and the prompt stay the same, and the resources `chthonios://context/index.md` and `chthonios://context/DISCOVER.md`.
 
@@ -84,6 +90,144 @@ A server is meant to be read widely and written narrowly, with very sensitive da
 - On each topic, `create`, `update` and `delete` for the people who maintain it.
 - In `context`, for whoever ingests, `create` and `update` on `Document` with `resourceNames: [DISCOVER.md]`. That leaves `context/index.md` out of their reach.
 
+## The kit
+
+The kit is the skills, hook handlers and personas that agents load from the server instead of from a copy installed on each machine. It lives in the namespace `context-kit`, in the API `kit.chthonios.org/v1`. An item (kind `Skill`, `HookHandler` or `PersonaProfile`) has versions (kind `Version`). A version is written once and never changed. Its files are Documents in the same namespace. A `Release` says which version of an item agents load by default. Nothing in `context-kit` is ever deleted.
+
+The server's `kit` setting, in each profile, says how far to trust it:
+
+| Value | Effect | Default for |
+|---|---|---|
+| `full` | Skills, scripts and handlers | A server on this machine |
+| `text` | Skills load without their scripts, and handlers are ignored | Any other server |
+| `off` | Packaged skills only, with no request to the server | |
+
+`text` writes only `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.ttl` and `.csv` files, and refuses a skill whose main file is a script. `config_info` shows the setting and, if no role binding protects `Release`, a warning (see "Kit access").
+
+### Finding and loading
+
+- `find_skills` lists what is released. An item's `source` is `server`, or `packaged` for the copy that came with this install.
+- `load_skill` reads the `Release`, then the version, then its documents, and checks every hash. A file that differs is an error: nothing is written and no other copy is used. It then writes the files to the cache and returns the main file's text with `{{CLI}}` replaced by this machine's command.
+- Run a script with your own shell (`node scripts/x.js`) from the returned `dir`. No tool runs scripts. Never edit `dir`: it is restored on every load.
+- `requires` names the items the text needs. They aren't loaded for you. `warnings` names programs the version needs that this machine lacks.
+- Files that this profile's `text` setting leaves out are listed in `omitted`.
+
+### Pins
+
+The server process remembers the version of each item it loaded first, and loads that one again for the rest of the session. A release made mid-session is reported as `newer`, and the pin stays. Giving that version as `version` moves the pin. Loading with `editDir` never moves it.
+
+A retired item (`release_skill` with `retire: true`) stops loading by name at once, pinned or not. It still loads when its version is given. Releasing a version brings it back.
+
+### Improving a skill
+
+1. `load_skill` with `editDir`, a new or empty folder. It gets the original files, with `{{CLI}}` still in them.
+2. Edit the files there.
+3. `publish_skill` with that folder and `revises` set to the version you loaded. Add `dryRun: true` to see the differences first. Publishing refuses the cache folder, and any file that holds this machine's rendered command.
+4. A person releases it with `release_skill`. Until then no other agent loads it, and the result's `released` is false.
+
+Publishing uploads and reads back the documents, then writes the version. Content that already exists returns its version with `existing: true`. Two agents who revise one version at once get two versions, and neither overwrites the other. Hidden files, `node_modules` and links are never uploaded, and the result's `ignored` lists them. Everyone who can read the server can read the files, so publish no secrets.
+
+### Packaged copies
+
+The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`) stand in for an item that the server doesn't have, one item at a time. They are used when the server can't be read, when it has no `Release` for that item, and when `kit` is `off`. A retired item has no stand-in. A packaged copy loads in full, and its result says `source: "packaged"` and why. The skills installed in a harness are still static copies of these. Loading from the server is for agents that ask for it.
+
+## Kit access
+
+The tools create no role and no binding. A person does, in the namespace `context-kit`. Read "How authorisation is evaluated" in the server's RBAC documentation first: a verb on a kind is open to everyone until a role binding covers it. The server then matches exactly, in lower case and in the form below.
+
+| Who | Needs |
+|---|---|
+| Anyone who improves the kit | `create` on `Document`, `Version` and the item kinds |
+| Whoever releases | The same, and `create`, `update` and `delete` on `Release` |
+| Administrators | `update` and `delete` on `Document`, `Version` and the item kinds, so that nobody else can change what exists |
+
+Rules to follow:
+- `apiGroups: [kit.chthonios.org]` and `resources: [Release]`. Not `releases` or `release`. `Document` is in the group `iac.chthonios.org`. Verbs are lower case.
+- `roleRef.name` is the role's exact name. A binding with a wrong name grants nothing, and leaves the verb open if no other binding covers it.
+- Role and RoleBinding are in `rbac.chthonios.org/v1`, and go in the namespace `context-kit`. Subjects of kind `User` or `Group` use the `apiGroup` `rbac.chthonios.org`; a `Cryptograph` uses `iac.chthonios.org`.
+- Binding a verb closes it for everybody the bindings don't name. People who release also publish, so they need the publish grant too.
+- A subject `Group` named `system:unauthenticated` opens the verb to everyone. `system:authenticated` opens it to anyone who signs in.
+- Binding `create` alone leaves `update` and `delete` open. The administrators' role below closes them. A `Release` is read for what agents load, so bind `delete` on it too: deleting a `Release` lets a packaged copy stand in.
+
+Those who improve the kit:
+
+```yaml
+apiVersion: rbac.chthonios.org/v1
+kind: Role
+metadata: {name: kit-contributor, namespace: context-kit}
+spec:
+  rules:
+    - apiGroups: [kit.chthonios.org]
+      resources: [Version, Skill, HookHandler, PersonaProfile]
+      verbs: [create]
+    - apiGroups: [iac.chthonios.org]
+      resources: [Document]
+      verbs: [create]
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-contributors, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: kit-contributors, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-contributor, apiGroup: rbac.chthonios.org}
+```
+
+Those who release. The second binding gives them the publish grant as well:
+
+```yaml
+apiVersion: rbac.chthonios.org/v1
+kind: Role
+metadata: {name: kit-releaser, namespace: context-kit}
+spec:
+  rules:
+    - apiGroups: [kit.chthonios.org]
+      resources: [Release]
+      verbs: [create, update, delete]
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-releasers, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: kit-releasers, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-releaser, apiGroup: rbac.chthonios.org}
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-releasers-contribute, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: kit-releasers, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-contributor, apiGroup: rbac.chthonios.org}
+```
+
+Administrators. This closes `update` and `delete` on what exists, for everybody else:
+
+```yaml
+apiVersion: rbac.chthonios.org/v1
+kind: Role
+metadata: {name: kit-admin, namespace: context-kit}
+spec:
+  rules:
+    - apiGroups: [kit.chthonios.org]
+      resources: [Version, Skill, HookHandler, PersonaProfile]
+      verbs: [update, delete]
+    - apiGroups: [iac.chthonios.org]
+      resources: [Document]
+      verbs: [update, delete]
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-admins, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: kit-administrators, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-admin, apiGroup: rbac.chthonios.org}
+```
+
+Reading (`get` and `list`) stays open. The first publish creates the namespace `context-kit` when it is missing. If `Namespace` is bound on your server, have an administrator create it first. `config_info` reports `releaseProtected: true` only when `create` and `update` on `Release` are both covered by a binding, and warns otherwise. It doesn't check `delete`.
+
 ## Graph sessions
 
 Use the full graph reference throughout a session. For example, to read its history:
@@ -98,11 +242,15 @@ Use one session ID per conversation. Record one completed or failed outcome for 
 
 Both session write tools accept an optional `execution` object, for example `{"agent":"Codex","model":"example-model","reasoningLevel":"high"}`. Supply available settings from the host. The transcript Document carries the latest supplied snapshot as JSON in its `context.chthonios.org/session-execution` annotation, readable with `get_resource`. Workflow Events retain their own snapshot in `spec.context.execution`, which `graph_activity` returns. Changing settings at a checkpoint produces no extra Event.
 
+`execution` also takes `kit`, a list of the version names that `load_skill` returned, such as `["reconcile-acb7b910852d"]`. Pass the versions the run followed, so a graph's history shows which skill versions produced it. Each must be an item name, `-`, then 12 lower-case hex characters; anything else is refused.
+
 IAM identifies the credential holder. A per-user profile supports personal attribution. With shared automation credentials, identify the service account as such and omit personal attribution. If IAM cannot identify the session, continue without an actor and report the gap.
 
 ## Cache
 
 One directory per server under `cacheDir` (default `~/.cache/chthonios-mcp/<host>_<port><path>_<hash>/`, where `<hash>` is 8 hex characters of the profile's sorted reference namespaces, so profiles on one server with different `referenceNamespaces` don't share a catalogue). It holds `catalogue.json` (every reference-namespace term: reference, CURIE, types, label, comment, domain, range, super-terms; with `builtAt` and `baseUrl`) and the kind schemas fetched on demand. It builds on first use (about 9,100 Statements) and is rebuilt in the background when older than `cacheTtlHours` (default 168). Call `refresh_cache` after loading new vocabularies. Writes are atomic; a corrupt file is rebuilt.
+
+Loaded kit versions are under `kit/<item>/<version hash>-<render>/` in the same directory. The `<render>` part covers the command and kit setting the files were rendered for. A folder is replaced whole on every load, so nothing in it is kept.
 
 The commands `terms` and `check` use the same `cacheDir`, so the tools and the server share one catalogue per server.
 
