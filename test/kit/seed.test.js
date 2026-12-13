@@ -176,6 +176,21 @@ test('a release changed during final document verification is left alone', async
   assert.equal(posts().filter((q) => q.url === '/resources' && JSON.parse(q.body).kind === 'Release').length, 1);
 });
 
+test('a conflict pointing to a missing version clears the previously verified current version', async (t) => {
+  const { seed, upgrade, resource, posts } = await setup(t);
+  await seed();
+  const release = resource('Release');
+  const original = structuredClone(release);
+  release.spec.kit.releases.name = 'research-deadbeef1234';
+  let reads = 0;
+  release.toJSON = () => ++reads === 1 ? original : release;
+  const row = await upgrade();
+  assert.equal(row.before, null);
+  assert.equal(row.action, 'failed');
+  assert.doesNotMatch(row.detail, /deadbeef1234/);
+  assert.equal(posts().filter((q) => q.url === '/resources' && JSON.parse(q.body).kind === 'Release').length, 1);
+});
+
 test('unreadable releases fail per item without blocking later copies', async (t) => {
   const { store, posts } = await setup(t, { htmlErrorFor: (m, p) => p.endsWith('/Release/ingest') ? 403 : undefined });
   const rows = await seedKit(store, { copies: new Map([['ingest', packagedKit().get('ingest')], [name, old]]) });

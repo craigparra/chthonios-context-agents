@@ -30,18 +30,23 @@ function checkRelease(name, release) {
   }
 }
 
+async function releasedSkill(store, name, version) {
+  const current = await store.version(version);
+  if (current?.kind !== 'Skill' || current.item !== name || current.name !== version) {
+    throw new Error(`Release ${name} has no matching Skill version`);
+  }
+  return current;
+}
+
 async function seedOne(store, row, copy, packageVersion, dryRun) {
   const { name, version } = row;
   if (copy.version.item !== name) throw new Error(`${version} does not belong to ${name}`);
   const release = await store.release(name);
   checkRelease(name, release);
-  row.before = release?.version ?? null;
   let parent;
   if (release) {
-    const current = await store.version(release.version);
-    if (!current || current.kind !== 'Skill' || current.name !== release.version) {
-      throw new Error(`Release ${name} has no matching Skill version ${release.version}`);
-    }
+    const current = await releasedSkill(store, name, release.version);
+    row.before = current.name;
     if (version !== current.name) {
       await store.files(current);
       if (!release.retired && earlierSeed(release, current, packageVersion)) parent = current;
@@ -65,7 +70,8 @@ async function seedOne(store, row, copy, packageVersion, dryRun) {
     return isDeepStrictEqual(release, latest);
   });
   if (result.conflict) {
-    row.before = result.before;
+    row.before = null;
+    if (result.before) row.before = (await releasedSkill(store, name, result.before)).name;
     row.action = 'diverged';
     row.detail = 'Release changed during publication';
     return;

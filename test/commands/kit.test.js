@@ -174,15 +174,19 @@ test('a missing profile with a prototype name cannot publish to a base override'
   assert.equal(fake.requests.length, 0);
 });
 
-test('a cross-item reference cannot reflect header values as the current version', async (t) => {
+test('unverified references cannot reflect header values as the current version', async (t) => {
   const { run, fake, config } = await setup(t);
   const data = JSON.parse(fs.readFileSync(config));
   data.profiles.main.headers['X-Token'] = 'writer-secret';
+  data.profiles.main.headers['X-Key'] = 'deadbeef1234';
   fs.writeFileSync(config, JSON.stringify(data));
   assert.equal((await run(['publish'])).code, 0);
   const release = [...fake.store.values()].find((d) => d.kind === 'Release');
-  release.spec.kit.releases.name = 'writer-secret-0123456789ab';
-  const { stdout, stderr, code } = await run(['publish', '--dry-run']);
-  assert.equal(code, 1);
-  assert.doesNotMatch(stdout + stderr, /writer-secret/);
+  for (const ref of ['writer-secret-0123456789ab', `${release.metadata.name}-deadbeef1234`]) {
+    release.spec.kit.releases.name = ref;
+    const { stdout, stderr, code } = await run(['publish', '--dry-run']);
+    assert.equal(code, 1);
+    assert.doesNotMatch(stdout + stderr, /writer-secret|deadbeef1234/);
+    assert.match(stdout, /failed +current=unknown/);
+  }
 });
