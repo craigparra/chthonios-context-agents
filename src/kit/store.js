@@ -6,7 +6,7 @@ import { define, diffFiles, readSource } from './publish.js';
 import { buildRelease, readRelease } from './release.js';
 import { buildVersion, compareText, ITEM_KINDS, itemName, KIT_API, KIT_NAMESPACE, kitRef, readVersion, sha256 } from './version.js';
 
-const VERSION_RE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{12}$/;
+export const VERSION_RE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{12}$/;
 const show = (v) => JSON.stringify(v);
 const english = (value) => ({ value, language: 'en' });
 const documentPath = (f) => `/documents/${KIT_NAMESPACE}/${enc(f.document)}`;

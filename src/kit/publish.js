@@ -14,14 +14,16 @@ const NPX_RE = new RegExp(`npx -y ${PACKAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 const show = (v) => JSON.stringify(v);
 
+// Also of a path that doesn't exist yet: through its nearest parent that does
 function realPath(p) {
-  try { return fs.realpathSync.native(p); } catch { return null; }
+  try { return fs.realpathSync.native(p); } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(realPath(parent), path.basename(p));
+  }
 }
 
-function isInside(dir, parent) {
-  const [d, p] = [realPath(dir), realPath(parent)];
-  if (!d || !p) return false;
-  const rel = path.relative(p, d);
+export function isInside(dir, parent) {
+  const rel = path.relative(realPath(path.resolve(parent)), realPath(path.resolve(dir)));
   return rel !== '..' && !rel.startsWith(`..${path.sep}`);
 }
 
