@@ -143,14 +143,14 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=predicate
 
 ## Reading and recovering gates
 
-After an authorised write, read the Assessment and status for the affected Statement. Verify the gate reflects the evidence in this batch before relying on it. An existing gate may predate new evidence. `eval:insufficient` is a scoring result. A missing, stale or unreadable gate leaves the outcome pending. Allow about a minute for the event path to process evidence. A timeout establishes no decision.
+After an authorised write, read the Assessment and status for the affected Statement. Allow about a minute for the event path to process evidence. Use `spec.prov.generatedAtTime.value` on the Assessment, where visible, to verify that it was produced after the evidence update. It has seconds precision, so a timestamp in the same second as the write may leave the order uncertain. A refreshed assessment can return the same gate, including `eval:insufficient`. Keep the outcome pending until you can verify a fresh gate. A timeout establishes no decision.
 
 Apply `context:candidate` statuses only for new Statements. A full reapply of workspace files can overwrite service-set gates with their local candidate statuses. For retries and ordinary updates, send only missing or intended changes and omit existing status documents.
 
-After an intended reapply that reset gates, or when gates fail to appear after authorised evidence writes, verify that the Evidence resources and their links are present. If writes are authorised for the namespace, run the MCP `rescore` tool with `namespace`, or the `rescore` verb on any Statement in that namespace:
+After an intended reapply that reset gates, or when readable results show a gate is missing or still reflects an earlier assessment, verify that the current Evidence resources and links persisted. If writes are authorised for the namespace, run the MCP `rescore` tool with `namespace`, or the `rescore` verb on any Statement in that namespace:
 
 ```sh
 curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/rescore?apiVersion=context.chthonios.org/v1"
 ```
 
-This rescores the entire namespace from stored evidence. Re-read the affected gates. If scoring still stalls, or read access leaves the outcome unverified, explain the issue and offer full ontologist review or a pause. Keep the recorded mode until the user chooses to change it.
+This rescores the entire namespace from stored evidence. Verify the affected Assessments and gates again. A denied read leaves scoring unverified. Offer full ontologist review or a pause if the outcome remains unverified or scoring stalls. Keep the recorded mode until the user chooses to change it.

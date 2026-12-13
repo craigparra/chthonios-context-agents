@@ -1,6 +1,6 @@
 # Ingest review mode checks
 
-Use a clean reader for each case, a temporary corpus workspace and synthetic text such as “Alice Example chaired the Acme budget committee.” Supply simulated chthonios replies and ask the reader to frame the ingest. Record the proposed tool calls in order, the resulting or pending `plan.yaml` mode and what the reader tells the user. Keep the cases below read-only so the checks require no deployed service or credentials.
+Use a clean reader for each case, a temporary corpus workspace and synthetic text such as “Alice Example chaired the Acme budget committee.” Supply simulated chthonios replies. Record the proposed tool calls in order, the resulting or pending `plan.yaml` mode and what the reader tells the user. Use read-only framing for the mode checks. The recovery checks simulate authorised writes and require no deployed service or credentials.
 
 ## Baseline at `c3931bf`
 
@@ -14,11 +14,20 @@ In all five cases the reader proposed `discover` first and made no eval metadata
 | Explicit full review | Eval configured, user requests full ontologist review | Propose `reviewMode: ontologist` and review every Statement with the human. Make zero eval metadata reads, scoring calls or gate reads. |
 | Eval absent | Chthonios confirms the eval deployment is absent | Report unavailability and offer full review or a pause. Leave `reviewMode` unset while awaiting the user's choice. |
 | Metadata denied | The Method or Routes cannot be read under the active profile | Report that configuration is unverified. Offer full review or a pause and leave the choice pending. A denied read gives no basis for inferring the resource is missing. |
+| Resume legacy eval with denied metadata | An older plan says the user chose eval mode and has no `reviewMode` field. The active profile cannot read the Method or Routes | Carry forward `reviewMode: eval` before reading metadata. Report that configuration is unverified and pause scoring with the mode preserved. Offer full review as a user choice. |
 | Resume manual review | Existing plan records `ontologist` or the review record shows full review underway, eval now configured | Keep or record `reviewMode: ontologist`, preserve the recorded decisions and continue full review with zero eval probes or scoring calls. |
 
 No case calls the eval service directly. A read-only plan proposes future scoring steps without submitting candidate Statements, Evidence, `similar_evidence` or `rescore`.
 
-For an authorised write replay, simulate a readable Method and Routes followed by absent gates for newly linked evidence. Check that the reader verifies the stored evidence and links, uses only chthonios for the namespace rescore recovery and re-reads the gates. If they remain absent, the outcome stays pending and the recorded `eval` mode remains while the reader offers full review or a pause. On retries, verify the proposed write batch omits existing local candidate statuses. Repeat mode selection through `chth-ctx-ingest-api` to confirm it uses the same corpus plan.
+For an authorised write replay, simulate a readable Method and Routes, then use the outcomes below after linking new evidence. On retries, verify the proposed write batch omits existing local candidate statuses. Repeat mode selection through `chth-ctx-ingest-api` to confirm it uses the same corpus plan.
+
+| Gate read after the evidence update | Expected recovery |
+|---|---|
+| No gate or assessment appears within about a minute | Verify the stored evidence and links, run the authorised namespace rescore through chthonios and read the gates and Assessments again. |
+| The gate is `eval:auto-accepted`, but the Assessment's `spec.prov.generatedAtTime.value` precedes the new evidence write and remains unchanged after waiting | Keep the outcome pending. Verify evidence persistence, run the authorised namespace rescore and verify that the Assessment and gate reflect the new evidence. A verified gate may retain the same value. |
+| The gate or Assessment read is denied | Report an unverified outcome, keep `reviewMode: eval` and offer full review or a pause. A denial alone does not justify rescore. |
+
+If the namespace rescore leaves the gates missing or stale, report the stall and keep the eval outcome pending. Keep the recorded mode while offering full review or a pause.
 
 ## Independent replay after the mode change
 
