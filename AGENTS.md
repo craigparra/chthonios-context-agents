@@ -36,6 +36,12 @@ For development, `npm run dev:skills` renders all five into `.claude/skills/` (g
 
 `src/mcp/` (Node 20: `npm install && npm test`; entry `bin/cli.js mcp`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository. The kit tools (`find_skills`, `load_skill`, `publish_skill`, `release_skill`) are in `src/mcp/tools/kit.js`. Nothing in `context-kit` is deleted; no tool runs a script.
 
+## Session hooks
+
+Keep `src/hooks/dispatcher.cjs` self-contained and install it through `src/install/hook-config.js`. Only `SessionStart` launches the pinned internal `hooks start` helper. Use the selected MCP profile and ignore CLI base overrides. Automatic execution requires a configured profile with an explicit base URL, effective `full` and verified protection or the [personal loopback exception](docs/mcp.md#before-enabling-handlers). Never enable that exception during install or change host trust.
+
+Pin released handlers independently of MCP loads. Later events use local state only. Only an explicit valid pre-tool denial can block a call. `Stop` ends a turn and keeps the snapshot. Use temporary homes, fake services and the packed fixture in `test/hooks/installed.test.js`. Keep example handlers out of the shipped kit.
+
 ## Discovery
 
 `src/mcp/discovery.js` edits the two documents that make corpora findable (pure text), and `src/mcp/tools/discovery.js` reads the facts from the service (`discover`, `index_corpus`). Write only inside the marked blocks, and never drop another corpus's row: a restricted corpus looks the same as a deleted one. See `docs/mcp.md`, Discovery and access.

@@ -48,7 +48,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 |---|---|
 | `discover` | What the server holds: its map (`context/DISCOVER.md`), every corpus with its graphs and parent, which corpora aren't indexed, and any benchmark runs |
 | `index_corpus` | Writes a corpus's `index.md` and its row in the map. `dryRun` returns both and writes nothing |
-| `config_info` | Active profile, base URL, header names, cache status |
+| `config_info` | Active profile, base URL, header names, cache status and the current automatic hook decision in `kit.hooks` |
 | `search_terms` | Find classes, properties and individuals by words; `includeNamespaces` also reads a corpus namespace live |
 | `get_term` | One term in full: exact reference, types, label, comment, domain, range, super- and sub-terms |
 | `kind_properties` | The spec properties a kind accepts, with their value types |
@@ -98,7 +98,7 @@ The server's `kit` setting, in each profile, says how far to trust it:
 
 | Value | Effect | Default for |
 |---|---|---|
-| `full` | Skills, scripts and handlers | A server on this machine |
+| `full` | Skills, scripts and handlers. [Automatic execution](#session-hooks) has additional checks | A server on this machine |
 | `text` | Skills load without their scripts, and handlers are ignored | Any other server |
 | `off` | Only packaged skills for `find_skills` and `load_skill`, with no server request | |
 
@@ -160,6 +160,101 @@ The exit code is 0 for a completed run including intentional skips, 1 for an ope
 ### Packaged copies
 
 The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`) stand in for an item that the server doesn't have, one item at a time. They are used when the server can't be read, when it has no `Release` for that item, and when `kit` is `off`. A retired item has no stand-in. A packaged copy loads in full, and its result says `source: "packaged"` and why. The bootstrap stays local and is excluded from the packaged kit.
+
+## Session hooks
+
+These hooks are in the unreleased installer. For an existing 0.1.9 installation, follow the [upgrade steps](../README.md#update-uninstall-status) once the new package is available. A manual MCP registration alone installs no hooks.
+
+### Before enabling handlers
+
+**A handler runs with your local account's access.** It can see sensitive prompts and tool data, read or change files and use the network. Filtering the response provides no sandbox. Review the server, who can change releases and roles, and the code they release.
+
+Startup uses the installed `--profile`, then `CHTHONIOS_PROFILE`, then the MCP config default. It ignores `CHTHONIOS_BASE`. Check `config_info` on that profile for the current policy in `kit.hooks.enabled` and `kit.hooks.reason`. Execution also depends on the host's trust settings and a successful startup.
+
+| Effective profile | Startup discovery | Automatic handlers |
+|---|---|---|
+| `off` | No kit service requests | Disabled |
+| `text` (remote default) | Released skills | Disabled |
+| `full` with implicit localhost fallback | Released skills when available | Disabled |
+| `full` with explicit profile and `baseUrl` | Released skills | Enabled when [both protection checks](#what-config_info-says) are true |
+
+If either check is unknown, unreadable or times out, handlers stay disabled.
+
+**Local development only.** When both checks complete and either reports open access, anyone able to release a handler can run code locally if you opt in. Startup warns once in the model context. The exception defaults to false. It requires all of the following.
+
+- Boolean `"allowUnprotectedHooks": true` in the selected profile in `~/.config/chthonios-mcp/config.json`.
+- Effective `full` and an explicit HTTP(S) URL with literal host `localhost`, `127.0.0.1` or `[::1]`. Alternate files, environment substitutions, redirects and project manifests cannot enable the exception.
+
+To disable handlers, set `"kit": "text"` or `"kit": "off"` in the selected profile. Restart the harness and open a fresh session. A profile change or a retirement leaves an existing snapshot in effect until refresh.
+
+### Installation and host support
+
+Each selected directory below gets `hooks/chth-ctx.cjs` and a registration relative to that directory.
+
+| Host | Project | Global | Registration |
+|---|---|---|---|
+| Claude Code | `.claude` | `~/.claude` | `settings.json` command groups |
+| Codex | `.codex` | `${CODEX_HOME:-~/.codex}` | `hooks.json` command groups |
+| OpenCode 2 | `.opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode` | `plugins/chth-ctx.js` |
+
+Claude project commands use `CLAUDE_PROJECT_DIR`. Codex project commands require a Git root. Review the project and hook commands in Codex. The installer never approves them. With both scopes installed, a managed project registration takes precedence at startup. The global dispatcher checks files and cannot see whether the host approved the project hook.
+
+In isolated tests with a simulated model and service, Claude Code 2.1.346 and OpenCode 2.3.2 delivered all five events on allowed calls. A denied call skipped execution and its post event. Codex 0.175.0 listed five untrusted global hooks and none in an untrusted project. Codex event execution and denial were tested only with adapter fixtures. The OpenCode plugin targets the 2.x API. OpenCode 1.x is unsupported.
+
+Use `chth-ctx status` to check installed files and groups. Preview removal with `chth-ctx uninstall --scope project --dry-run` and repeat without `--dry-run` to apply. Substitute `global` for a user install. The installer checks for conflicting edits and attempts to roll back applied changes on failure. Resolve edited or ambiguous command groups first. Unattended removal keeps edited scripts and their manifest entries. Check retained plugins, which the host can still load.
+
+### Session lifetime and outages
+
+At `SessionStart`, the installed dispatcher gives the pinned `npx` helper up to five seconds to discover releases. Only the profile selection goes to the helper. It lists released server skills by name and description, with whole rows and a truncation notice when needed. It verifies eligible handlers, caches their rendered files under the per-server kit cache and records a private snapshot per harness, installation and session in `${XDG_STATE_HOME:-~/.local/state}/chthonios-context/hooks`.
+
+- [Manual MCP pins](#pins) belong to the server process. Explicitly loading or publishing a draft never schedules it.
+- A hook snapshot lasts until the next start for that session, including resume or compaction when the host signals a new start. OpenCode also starts on the first prompt or context if needed and refreshes after compaction. Snapshots expire after seven days of inactivity.
+- `Stop` ends a turn. Later prompts and tool events use the same local snapshot without package lookup or service traffic from the dispatcher.
+
+During an outage, an active snapshot can still run. A failed refresh leaves no usable previous snapshot. Missing state, altered files, unsupported entry points or missing prerequisites skip execution. Invalid output, nonzero exits and timeouts permit the host to proceed under its own policy. Treat denials as best effort. The local `failures.log` records failure codes, event, duration and handler name when available.
+
+### Handler contract
+
+Node runs `.js`, `.cjs` and `.mjs` entry points. `/bin/sh` runs `.sh`. The working directory is the event's `cwd`. The dispatcher passes through only `HOME`, `PATH`, `LANG` and `TMPDIR`. Read one JSON object from stdin (up to 1 MiB) with `hook_event_name`, `session_id`, absolute `cwd` and the fields below when supplied.
+
+| Event | Additional input |
+|---|---|
+| `SessionStart` | None |
+| `UserPromptSubmit` | `prompt` |
+| `PreToolUse` | `tool_name` (required), `tool_input` |
+| `PostToolUse` | `tool_name` (required), `tool_input`, `tool_response` |
+| `Stop` | `last_assistant_message` |
+
+Tool handlers may specify a regular expression `matcher` on the host's tool name, such as `^shell$` for OpenCode. Allow up to 500 ms per handler and 1.5 seconds total per event, including matching. Exit zero and write one UTF-8 JSON object to stdout (at most 32 KiB).
+
+- Return `{}` or `{"additionalContext":"Check the corpus baseline."}`. The combined context, including any startup listing, is capped at 8,000 characters. OpenCode queues it for the next model context within the turn.
+- Only `PreToolUse` can deny. Return `{"permissionDecision":"deny","permissionDecisionReason":"This operation needs review."}` with a nonblank reason. The dispatcher limits it to 1,000 characters. Only the optional nonempty `additionalContext` string may accompany these fields. A denial takes precedence over context.
+- No response can approve a tool, rewrite its arguments, launch a command or continue a stopped turn. The dispatcher discards `Stop` output.
+
+### Example handler
+
+Select a test profile. Save this file in a new folder as `hint.cjs`.
+
+```js
+console.log(JSON.stringify({ additionalContext: 'Check the corpus baseline.' }))
+```
+
+Preview with the MCP tool `publish_skill`, substituting the absolute path to that folder.
+
+```json
+{
+  "type": "HookHandler", "name": "baseline-hint", "event": "SessionStart",
+  "dir": "/absolute/path/to/baseline-hint", "main": "hint.cjs",
+  "description": "Remind the agent to check the corpus baseline",
+  "change": "Add the startup reminder", "dryRun": true
+}
+```
+
+Review the file list. Repeat without `dryRun` to publish a draft. Only on explicit request, call `release_skill` separately on the same profile, replacing the example version with the exact value returned by publication. This reaches every eligible client on that server at its next startup.
+
+```json
+{"releases":[{"name":"baseline-hint","version":"baseline-hint-0123456789ab"}],"reason":"Use the reviewed reminder"}
+```
 
 ## Kit access
 

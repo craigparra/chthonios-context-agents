@@ -10,6 +10,8 @@ Document and API ingestion default to evidence scoring when eval is configured. 
 
 ## Install
 
+**Session hooks are unreleased.** Existing 0.1.9 installations lack the dispatcher. The hook instructions below apply once `@next` points to a build containing it. Each new installation pins that package version for startup, so the version must also be available to `npx`.
+
 ```sh
 npx @chthonios/context-agents@next
 ```
@@ -24,7 +26,7 @@ npx @chthonios/context-agents@next install --harness claude,codex --scope projec
 |---|---|
 | `--harness a,b` | `claude`, `codex`, `opencode`, comma separated |
 | `--scope` | `project` or `global`. Default: `project` when the current directory itself contains `.git`, else `global`. From a subfolder of a repository the default is `global`: run from the repository root or give `--scope project` |
-| `--profile <name>` | Pins the MCP server (and the skills' commands) to a profile of the profile config |
+| `--profile <name>` | Pins the MCP server, skills' commands and hook discovery to a profile |
 | `--yes`, `-y` | No prompts |
 | `--adopt` | Overwrite skill folders or entries that exist but are not in the manifest, and record them |
 | `--dry-run` | Print the plan and change nothing |
@@ -37,29 +39,38 @@ A project install writes, in the project, and you commit all of it:
 
 - `.claude/skills/chth-ctx-skills` for Claude Code and `.agents/skills/chth-ctx-skills` for Codex. OpenCode shares the first available folder or gets `.opencode/skills/chth-ctx-skills` when installed alone.
 - `.mcp.json` (Claude), `.codex/config.toml` (Codex; a managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/context-agents@<version> mcp`, plus `--profile <name>` if given)
-- `.chthonios-context.json`, the manifest of what was installed, with a hash of each skill folder
+- A dispatcher under each selected harness's `hooks/` directory and its [hook registration](docs/mcp.md#session-hooks)
+- `.chthonios-context.json`, the manifest of installed folders, files and registrations
 
 Nothing is added to `.gitignore`. Other entries in those config files are left as they are.
 
-Codex loads `.codex/config.toml` only for trusted projects: trust the project in Codex. If all three harnesses are chosen, OpenCode may list each skill twice, because it reads both skill folders.
+Codex requires project trust and a Git root for project hooks. Review the project and hook commands in Codex before enabling them. The installer leaves host trust decisions to you. If all three harnesses are chosen, OpenCode may list each skill twice, because it reads both skill folders.
 
 ### Global scope
 
 The installer writes `chth-ctx-skills` under `~/.claude/skills`, `~/.agents/skills`, or `${XDG_CONFIG_HOME:-~/.config}/opencode/skills` for OpenCode alone. It registers the server in the harnesses' user configs. For Claude Code it uses `claude mcp add --scope user` or prints the command if `claude` is missing from PATH. The manifest is `${XDG_CONFIG_HOME:-~/.config}/chthonios-context/manifest.json`. Installing in both scopes makes a harness see the bootstrap twice.
 
+### Session hooks
+
+The installer registers hooks alongside MCP for Claude Code, Codex and OpenCode 2. A managed project hook takes precedence over its global counterpart. At session start the dispatcher lists released skills and checks whether it can run released handlers. For later events the dispatcher reads local files only. The package seeds no handlers.
+
+**Handlers run with your local user access.** Review the selected MCP profile before installing or upgrading. A profile with an explicit `baseUrl`, effective `kit: "full"` (the loopback default) and verified release and role protection can run released code automatically. To disable handlers, set `kit` to `text` for discovery only or `off` for no kit service requests at startup. Restart the harness and begin a fresh session. See [Session hooks](docs/mcp.md#session-hooks) for the development exception, host checks and a handler example.
+
 ## Update, uninstall, status
 
 ```sh
-npx @chthonios/context-agents@next update             # update the bootstrap and MCP entries
+npx @chthonios/context-agents@next update             # update the bootstrap, MCP entries and hooks
 npx @chthonios/context-agents@next uninstall          # remove what the manifest lists
 npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
 ```
 
-**Upgrading from an earlier installation?** Preview with `npx @chthonios/context-agents@next update --dry-run`, then run `update`. It replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
+**Upgrading from 0.1.9?** Once the hook build is available, preview `npx @chthonios/context-agents@next update --scope project --dry-run` from the project root, review the hook files and registrations, then repeat without `--dry-run`. Use `--scope global` for a user installation. A project `install` follows the old manifest pin. Use `update` to advance it. Check `status`, commit the entire project installation and start a fresh session.
+
+For older installations, `update` also replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
 
 The installer asks before removing an edited old folder. Decline or run unattended to keep the edits and their manifest entries. Check `status` for retained folders, which a harness may still load directly. Commit the whole project installation, including removed files and the updated manifest.
 
-`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an existing unmanaged bootstrap or server entry. Uninstall leaves unrelated config intact and keeps edited folders unless you approve removal. `status` lists all installed scopes.
+`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an unmanaged bootstrap, server entry or hook file. Resolve edited managed scripts or ambiguous hook registrations before updating. Uninstall preserves unrelated config and keeps edited folders and scripts unless you approve removal. `status` lists all installed scopes.
 
 ## The service and profiles
 

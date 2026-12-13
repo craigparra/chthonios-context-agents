@@ -8,7 +8,13 @@ const root = path.resolve(import.meta.dirname, '..');
 test('the package ships its code, skill sources, and no tests or docs', () => {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
-  for (const want of ['bin/cli.js', 'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'src/install/engine.js', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md', 'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md', 'src/commands/extract.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js', 'README.md', 'LICENSE']) {
+  for (const want of [
+    'bin/cli.js', 'src/install/engine.js', 'src/commands/extract.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js',
+    'src/hooks/dispatcher.cjs', 'src/commands/hooks.js', 'src/hooks/start.js', 'src/hooks/opencode.js',
+    'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md',
+    'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md',
+    'README.md', 'LICENSE',
+  ]) {
     assert.ok(files.includes(want), `missing ${want}`);
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
