@@ -386,7 +386,14 @@ async function main() {
     }
   }
   const input = JSON.parse(decoder.decode(Buffer.concat(chunks)));
-  return dispatch(input, installation);
+  const result = await dispatch(input, installation);
+  if (values.harness === 'opencode') return result;
+  const hookEventName = input.hook_event_name;
+  if (hookEventName === 'PreToolUse' && result.denyReason) {
+    return { hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason: result.denyReason } };
+  }
+  if (hookEventName === 'Stop' || !result.additionalContext) return {};
+  return { hookSpecificOutput: { hookEventName, additionalContext: result.additionalContext } };
 }
 
 if (require.main === module) main().catch(() => ({})).then(output => console.log(JSON.stringify(output)));
