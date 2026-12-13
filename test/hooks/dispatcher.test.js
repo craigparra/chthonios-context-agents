@@ -111,6 +111,44 @@ test('refresh invalidates immediately, including failures and out-of-order compl
   assert.deepEqual(await run(pre, tool), {});
 });
 
+test('read-only state blocks local execution and failed refresh stays invalid after access returns', async t => {
+  const { run, reply, pin, state, home } = setup(t);
+  reply([pin('pinned', pre, say('old'))]);
+  await run(start);
+  assert.deepEqual(await run(pre, tool), { additionalContext: 'old' });
+  fs.chmodSync(state, 0o500);
+  let blocked;
+  try {
+    blocked = await run(pre, tool);
+    assert.deepEqual(await run(start), {});
+  } finally {
+    fs.chmodSync(state, 0o700);
+  }
+  assert.deepEqual([blocked, await run(pre, tool)], [{}, {}]);
+  assert.equal(fs.readFileSync(home + '/calls', 'utf8').trim().split('\n').length, 1);
+  await run(start);
+  assert.deepEqual(await run(pre, tool), { additionalContext: 'old' });
+});
+
+for (const cli of [false, true]) {
+  test(`oversized identifiable start invalidates only its previous generation via ${cli ? 'CLI' : 'API'}`, async t => {
+    const { run, reply, pin, home, dispatcher } = setup(t);
+    const args = cli && [dispatcher, '--harness', 'opencode', '--scope', 'project', '--version', '0.1.9'];
+    const send = (event, extra) => run(event, extra, {}, args);
+    const other = { session_id: 'another' };
+    reply([pin('pinned', pre, say('old'))]);
+    await send(start);
+    await send(start, other);
+    const oversized = { nested: { hook_event_name: start, ...other }, transcript: 'x'.repeat(2 * 1024 * 1024) };
+    assert.deepEqual(await send(pre, { ...tool, ...oversized }), {});
+    assert.deepEqual(await send(pre, tool), { additionalContext: 'old' });
+    assert.deepEqual(await send(start, oversized), {});
+    assert.deepEqual(await send(pre, tool), {});
+    assert.deepEqual(await send(pre, { ...tool, ...other }), { additionalContext: 'old' });
+    assert.equal(fs.readFileSync(home + '/calls', 'utf8').trim().split('\n').length, 2);
+  });
+}
+
 test('missing, unsafe, malformed and expired state fail closed. Reaping preserves unrelated files', async t => {
   const { run, reply, pin, home, state } = setup(t);
   reply([pin('pinned', pre, say('safe'))]);

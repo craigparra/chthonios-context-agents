@@ -43,7 +43,7 @@ function directory(dir, privateOnly = false) {
 }
 
 function regular(file, privateOnly = false) {
-  const st = fs.lstatSync(file);
+  const st = typeof file === 'number' ? fs.fstatSync(file) : fs.lstatSync(file);
   if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & (privateOnly ? 0o077 : 0o022)) throw new Error();
   return st;
 }
@@ -57,10 +57,15 @@ function stateDir(create, project) {
     let parent = dir;
     while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent);
     if (fs.realpathSync(parent) !== canonical(parent)) throw new Error();
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (parent !== dir) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
   directory(dir, true);
   return dir;
+}
+
+function requireAccess(dir) {
+  if ((fs.lstatSync(dir).mode & 0o700) !== 0o700) throw new Error();
+  fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
 }
 
 function read(file) {
@@ -205,10 +210,34 @@ function listing(skills, reason) {
 
 // A new pointer immediately supersedes every earlier refresh. Each completion
 // can only publish to its own generation, never overwrite a newer snapshot.
-async function refresh(dir, key, version, profile) {
+function beginRefresh(dir, key) {
   const generation = randomUUID();
   const pointer = path.join(dir, key + '.json');
-  write(pointer, { key, generation });
+  const prior = fs.lstatSync(pointer, { throwIfNoEntry: false });
+  try {
+    requireAccess(dir);
+    write(pointer, { key, generation });
+  } catch (error) {
+    // A full disk or non-writable directory may still allow truncating our
+    // existing pointer. Never truncate a symlink or a concurrent winner.
+    if (prior?.isFile()) {
+      const fd = fs.openSync(pointer, fs.constants.O_RDWR | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      try {
+        const st = regular(fd, true);
+        if (st.ino === prior.ino && st.dev === prior.dev && read(fd).key === key) {
+          fs.ftruncateSync(fd);
+          fs.writeSync(fd, JSON.stringify({ key }), 0); // keep it identifiable for reaping
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+    throw error;
+  }
+  return generation;
+}
+
+async function refresh(dir, key, generation, version, profile) {
   reap(dir);
   const args = ['-y', '@chthonios/context-agents@' + version, 'hooks', 'start'];
   if (profile) args.push('--profile', profile);
@@ -234,11 +263,12 @@ async function refresh(dir, key, version, profile) {
     }
   }
   if (handlers.length) write(path.join(dir, key + '.' + generation + '.json'), { key, generation, handlers });
-  if (read(pointer).generation !== generation) return;
+  if (read(path.join(dir, key + '.json')).generation !== generation) return;
   return { context: listing(skills, reason), handlers };
 }
 
 function local(dir, key) {
+  requireAccess(dir);
   const pointer = path.join(dir, key + '.json');
   const { key: id, generation } = read(pointer);
   if (key !== id || !/^[a-f0-9-]{36}$/.test(generation)) return;
@@ -304,13 +334,15 @@ async function dispatch(input, installation) {
         || !path.isAbsolute(root) || !path.isAbsolute(dispatcher) || !text(version)
         || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)
         || (profile !== undefined && (!text(profile) || !/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/.test(profile)))) return {};
+    if (!text(input.session_id) || input.session_id.length > MAX_INPUT) return {};
+    const key = sha(JSON.stringify([harness, fs.realpathSync(dispatcher), version, profile, input.session_id]));
+    const start = input.hook_event_name === 'SessionStart';
+    const dir = stateDir(start, scope === 'project' && root);
+    const generation = start && beginRefresh(dir, key);
     if (Buffer.byteLength(JSON.stringify(input)) > MAX_INPUT) return {};
     const data = normalize(input);
     if (!data) return {};
-    const key = sha(JSON.stringify([harness, fs.realpathSync(dispatcher), version, profile, data.session_id]));
-    const start = data.hook_event_name === 'SessionStart';
-    const dir = stateDir(start, scope === 'project' && root);
-    const snapshot = start ? await refresh(dir, key, version, profile) : local(dir, key);
+    const snapshot = start ? await refresh(dir, key, generation, version, profile) : local(dir, key);
     if (snapshot) return await execute(data, dir, snapshot);
   } catch { /* No usable state or helper. Never recover from the network on a later event. */ }
   return {};
@@ -318,20 +350,43 @@ async function dispatch(input, installation) {
 
 module.exports = { dispatch };
 
+// On overflow only a fully parsed top-level identity may invalidate a start.
+// Omit cwd so this cannot pass normalization or trigger discovery.
+function oversizedIdentity(prefix) {
+  let depth = 0, quoted = false, end = 0;
+  for (let i = 0; i < prefix.length; i++) {
+    const c = prefix[i];
+    if (quoted && c === '\\') i++;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted) {
+      if (c === '{' || c === '[') depth++;
+      if (depth === 1 && (c === ',' || c === '}')) end = i;
+      if (c === '}' || c === ']') depth--;
+    }
+  }
+  const { hook_event_name, session_id } = JSON.parse(prefix.slice(0, end) + '}');
+  return { hook_event_name, session_id };
+}
+
 async function main() {
   const options = Object.fromEntries(['harness', 'scope', 'version', 'profile'].map(k => [k, { type: 'string' }]));
   const { values, tokens } = parseArgs({ options, tokens: true });
   if (tokens.length !== Object.keys(values).length) return {};
   const root = values.scope === 'global' ? os.homedir() : path.resolve(__dirname, '../..');
+  const installation = { ...values, root, dispatcher: __filename };
+  const decoder = new TextDecoder('utf-8', { fatal: true });
   const chunks = [];
   let size = 0;
   for await (const chunk of process.stdin) {
+    chunks.push(chunk.subarray(0, MAX_INPUT - size));
     size += chunk.length;
-    if (size > MAX_INPUT) return {};
-    chunks.push(chunk);
+    if (size > MAX_INPUT) {
+      const prefix = decoder.decode(Buffer.concat(chunks), { stream: true });
+      return dispatch(oversizedIdentity(prefix), installation);
+    }
   }
-  const input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-  return dispatch(input, { ...values, root, dispatcher: __filename });
+  const input = JSON.parse(decoder.decode(Buffer.concat(chunks)));
+  return dispatch(input, installation);
 }
 
 if (require.main === module) main().catch(() => ({})).then(output => console.log(JSON.stringify(output)));

@@ -61,8 +61,8 @@ exec node --input-type=module -e 'import { helper } from "${import.meta.url}"; a
   function pin(name, event, code, matcher, main = 'src/main.cjs', extra = {}) {
     const dir = path.join(home, 'cache/server/kit', name, '123456789abc-98765432');
     const files = Object.entries({ [main]: code, ...extra }).map(([file, content]) => {
-      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-      fs.writeFileSync(path.join(dir, file), content);
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(dir, file), content, { mode: 0o600 });
       return { path: file, sha256: createHash('sha256').update(content).digest('hex') };
     });
     return { name, version: name + '-123456789abc', event, matcher, dir, main, files };
