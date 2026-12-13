@@ -357,6 +357,7 @@ test('config_info reports the kit setting, and warns only when releases are unpr
   assert.equal(r.json.profile.kit, 'full');
   assert.equal(r.json.kit.setting, 'full');
   assert.equal(r.json.kit.releaseProtected, false);
+  assert.deepEqual(r.json.kit.hooks, { enabled: false, reason: 'open' });
   assert.match(r.json.kit.warning, /No role binding protects kit releases on this server, so anyone who can write to it can change what agents load\. See "Kit access" in docs\/mcp\.md\./);
 });
 
@@ -381,7 +382,7 @@ test('config_info gives no warning when releases and the roles are protected', a
     { apiVersion: RBAC, kind: 'RoleBinding', metadata: { namespace: 'default', name: 'ba' }, spec: { roleRef: { kind: 'Role', name: 'ra', apiGroup: RBAC }, subjects: [] } },
   ]);
   const r = await call('config_info');
-  assert.deepEqual(r.json.kit, { setting: 'full', releaseProtected: true, rolesProtected: true });
+  assert.deepEqual(r.json.kit, { setting: 'full', releaseProtected: true, rolesProtected: true, hooks: { enabled: true, reason: 'protected' } });
 });
 
 test('config_info still works when the access rules cannot be read', async (t) => {
@@ -391,6 +392,8 @@ test('config_info still works when the access rules cannot be read', async (t) =
   assert.equal(r.json.kit.releaseProtected, null);
   assert.ok('rolesProtected' in r.json.kit && r.json.kit.rolesProtected === null);
   assert.match(r.json.kit.note, /403/);
+  assert.doesNotMatch(r.text, /Gateway Time-out|<html>/);
+  assert.deepEqual(r.json.kit.hooks, { enabled: false, reason: 'unknown' });
   assert.equal(r.json.kit.warning, undefined);
 });
 
@@ -398,7 +401,7 @@ test('config_info with kit off does not ask about protection', async (t) => {
   const { call, fake } = await setup(t, [], { kit: 'off' });
   const n = fake.requests.length;
   const r = await call('config_info');
-  assert.deepEqual(r.json.kit, { setting: 'off' });
+  assert.deepEqual(r.json.kit, { setting: 'off', hooks: { enabled: false, reason: 'off' } });
   assert.ok(!fake.requests.slice(n).some((q) => q.url.startsWith('/kinds/Role')));
 });
 

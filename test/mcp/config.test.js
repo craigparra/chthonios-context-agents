@@ -125,3 +125,30 @@ test('prototype names are only selectable when explicitly configured', () => {
     assert.equal(getProfile(loadConfig({ configPath, env: {}, argv: [] })).baseUrl, 'https://team');
   }
 });
+
+test('only a literal personal profile can opt in to unprotected hooks', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'chmcp-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, '.config', 'chthonios-mcp', 'config.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const local = { baseUrl: 'http://localhost:8080/iac', allowUnprotectedHooks: true };
+  const profiles = {
+    local,
+    fallback: { allowUnprotectedHooks: true },
+    expanded: { ...local, baseUrl: 'http://${HOST}/iac' },
+    string: { ...local, allowUnprotectedHooks: 'true' },
+    omitted: { baseUrl: local.baseUrl },
+  };
+  const env = { HOST: 'localhost', CHTHONIOS_ALLOW_UNPROTECTED_HOOKS: 'true' };
+  const load = (opts) => loadConfig({ homedir: home, env, argv: [], ...opts });
+  assert.equal(getProfile(load()).allowUnprotectedHooks, false);
+  fs.writeFileSync(file, JSON.stringify({ profiles }));
+  assert.equal(getProfile(load()).allowUnprotectedHooks, true);
+  for (const name of ['fallback', 'expanded', 'string', 'omitted']) {
+    assert.equal(getProfile(load(), name).allowUnprotectedHooks, false, name);
+  }
+  const project = tmpFile({ profiles });
+  for (const opts of [{ configPath: project }, { argv: ['--config', project] }, { env: { CHTHONIOS_MCP_CONFIG: project } }]) {
+    assert.equal(getProfile(load(opts)).allowUnprotectedHooks, false);
+  }
+});

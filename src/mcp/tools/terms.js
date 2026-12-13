@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { redact } from '../config.js';
-import { Client } from '../client.js';
-import { releaseProtection } from '../../kit/protection.js';
+import { checkHookProtection, hookPolicy, PROTECTION_MS } from '../../hooks/start.js';
 import { isRef, refToKey } from '../refs.js';
 import { buildCatalogue, searchTerms, getTerm, subTerms } from '../catalogue.js';
 import { TERM_KINDS } from '../cache.js';
@@ -9,19 +8,18 @@ import { ResolveError } from '../resolve.js';
 import { tool, cap, cacheInfo, termInput, enc, segment, CONTEXT_API } from './util.js';
 
 const LIVE_MAX = 20000;
-// config_info answers from one short look at the server: a down or slow one must not hold it for the full timeout
-const PROTECTION_MS = 5000;
 
 async function kitInfo(profile, ms = PROTECTION_MS) {
-  if (profile.kit === 'off') return { setting: 'off' };
+  if (profile.kit === 'off') return { setting: 'off', hooks: hookPolicy(profile) };
   let timer;
   const limit = new Promise((resolve) => {
     timer = setTimeout(() => resolve({ protected: null, rolesProtected: null, note: `the server did not answer within ${ms} ms` }), ms);
   });
   try {
-    const r = await Promise.race([releaseProtection(new Client(profile, { timeoutMs: ms })), limit]);
+    const r = await Promise.race([checkHookProtection(profile, ms), limit]);
     return {
       setting: profile.kit,
+      hooks: hookPolicy(profile, r),
       releaseProtected: r.protected,
       rolesProtected: r.rolesProtected,
       ...(r.note ? { note: r.note } : {}),
@@ -72,13 +70,13 @@ export function register(server, ctxFor) {
     'Show the active chthonios profile: base URL, header NAMES (never values), reference namespaces, and the term cache status (built at, term count, namespaces). Use it to check which server you are talking to.',
     {},
     async ({ profile }) => {
-      const { profile: p, cache, kitCheckMs } = ctxFor(profile);
+      const { profile: p, cache, kitCheckMs, client } = ctxFor(profile);
       const cat = cache.peek();
       const namespaces = {};
       for (const t of Object.values(cat?.terms ?? {})) namespaces[t.ref.namespace] = (namespaces[t.ref.namespace] ?? 0) + 1;
       return {
         profile: redact(p),
-        kit: await kitInfo(p, kitCheckMs),
+        kit: await kitInfo(p, Math.min(client.timeoutMs, kitCheckMs ?? PROTECTION_MS)),
         cache: cat
           ? { ...cacheInfo(cat), dir: cache.dir(), terms: Object.keys(cat.terms).length, namespaces, missingNamespaces: cat.missingNamespaces ?? [], serverCounts: cat.serverCounts ?? {} }
           : { built: false, dir: cache.dir(), note: 'built on first term lookup, or with refresh_cache' },

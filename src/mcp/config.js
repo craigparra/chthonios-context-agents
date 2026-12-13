@@ -80,6 +80,7 @@ export function loadConfig({ configPath, env = process.env, argv = process.argv.
   return {
     profile,
     defaultProfile,
+    personalConfig: file === path.join(homedir, '.config', 'chthonios-mcp', 'config.json'),
     profiles,
     cacheDir: expandHome(data.cacheDir ?? '~/.cache/chthonios-mcp', homedir),
     timeoutMs: data.timeoutMs ?? 120000,
@@ -110,6 +111,9 @@ export function getProfile(config, name) {
     baseUrl,
     headers,
     kit: p.kit ?? defaultKit(baseUrl),
+    // A project or an environment expansion must not opt a server into running unprotected code.
+    allowUnprotectedHooks: config.personalConfig === true && p.allowUnprotectedHooks === true
+      && typeof p.baseUrl === 'string' && !p.baseUrl.includes('${'),
     referenceNamespaces: p.referenceNamespaces ?? [...DEFAULT_REFERENCE_NAMESPACES],
   };
 }

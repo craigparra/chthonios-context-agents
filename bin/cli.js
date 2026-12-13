@@ -40,7 +40,7 @@ if (first === undefined || first.startsWith('-')) {
   args = process.argv.slice(2);
 }
 
-if (!COMMANDS.includes(name)) {
+if (!COMMANDS.includes(name) && name !== 'hooks') {
   process.stderr.write(`unknown command: ${name}\n${USAGE}`);
   process.exit(2);
 }

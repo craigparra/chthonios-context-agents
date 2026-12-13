@@ -16,11 +16,26 @@ export class ChthoniosError extends Error {
 
 const lc = (s) => String(s ?? '').toLowerCase();
 
+// A caller can share a finite byte budget across paged and concurrent reads.
+async function readBytes(res, budget) {
+  if (!budget) return Buffer.from(await res.arrayBuffer());
+  const chunks = [];
+  for await (const chunk of res.body ?? []) {
+    budget.bytes -= chunk.byteLength;
+    if (budget.bytes < 0) throw new Error('response budget exceeded');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export class Client {
-  constructor(profile, { timeoutMs = 120000, applyBatch = 150 } = {}) {
+  constructor(profile, { timeoutMs = 120000, applyBatch = 150, budget, followRedirects = true, strictLists = false } = {}) {
     this.profile = profile;
     this.timeoutMs = timeoutMs;
     this.applyBatch = applyBatch;
+    this.budget = budget;
+    this.followRedirects = followRedirects;
+    this.strictLists = strictLists;
   }
 
   url(path_, params = {}) {
@@ -47,12 +62,13 @@ export class Client {
     try {
       // Redirects are followed here, not by fetch: custom auth headers must not leave the base.
       for (let hops = 0; ; hops++) {
+        if (this.budget && --this.budget.requests < 0) throw new Error('request budget exceeded');
         res = await fetch(url, {
           method,
           headers: { ...this.profile.headers, ...headers },
           body,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(this.timeoutMs),
+          redirect: this.followRedirects ? 'manual' : 'error',
+          signal: this.budget?.signal ?? AbortSignal.timeout(this.timeoutMs),
         });
         const loc = res.headers.get('location');
         if (![301, 302, 303, 307, 308].includes(res.status) || !loc) break;
@@ -64,7 +80,7 @@ export class Client {
         if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
         url = target;
       }
-      bytes = Buffer.from(await res.arrayBuffer());
+      bytes = await readBytes(res, this.budget);
     } catch (e) {
       if (e instanceof ChthoniosError) throw e;
       throw new ChthoniosError(`${method} ${url} -> request failed: ${e.name === 'TimeoutError' ? `timed out after ${this.timeoutMs} ms` : e.message}`,
@@ -105,6 +121,8 @@ export class Client {
     const j = await this.#json('GET', url);
     const items = j?.spec?.items ?? [];
     const counted = typeof j?.metadata?.count === 'number';
+    if (this.strictLists && (!Array.isArray(j?.spec?.items) || !Number.isSafeInteger(j.metadata?.count)
+        || j.metadata.count < (params?.offset ?? 0) + items.length)) throw new Error('invalid resource list');
     return { items, count: counted ? j.metadata.count : items.length, counted, url };
   }
 
@@ -123,6 +141,7 @@ export class Client {
       if (!page.items.length || items.length >= maxItems) break;
       if (page.counted ? items.length >= count : page.items.length < limit) break;
     }
+    if (this.strictLists && count !== items.length) throw new Error('incomplete resource list');
     if (count < items.length) count = items.length;
     const truncated = items.length > maxItems || (items.length >= maxItems && count > maxItems);
     return { items: items.slice(0, maxItems), count, truncated, url: first };
