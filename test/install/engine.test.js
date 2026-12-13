@@ -155,7 +155,7 @@ test('rollback restores everything on failure', async () => {
 
 test('rollback restores a skill folder that existed before the run', async () => {
   const { env, root } = makeEnv();
-  const dir = path.join(env.cwd, '.claude/skills/chth-ctx-graph-view');
+  const dir = path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), 'theirs\n');
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters: { claude: fakeClaude({ fail: true }) } });
@@ -177,53 +177,53 @@ async function installed() {
 
 test('modified skill kept under --yes', async () => {
   const { env, root, adapters, manifest } = await installed();
-  const modified = path.join(env.cwd, '.claude/skills/chth-ctx-graph-view/SKILL.md');
+  const modified = path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api/SKILL.md');
   fs.appendFileSync(modified, '\nmy notes\n');
   const { actions, kept } = await planUninstall({ manifest, env, yes: true, adapters });
-  assert.deepEqual(kept, ['.claude/skills/chth-ctx-graph-view']);
+  assert.deepEqual(kept, ['.claude/skills/chth-ctx-ingest-api']);
   await apply(actions);
   assert.ok(fs.existsSync(modified));
-  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-neo4j-export')));
-  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-corpus-to-statements')));
+  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-reconcile')));
+  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-ingest')));
   assert.ok(!fs.existsSync(path.join(env.cwd, '.mcp.json')), 'the install created it and nothing else is in it');
   assert.deepEqual(walk(root).filter((p) => p.includes('.chth-ctx.bak')), []);
 });
 
 test('uninstall without --yes asks about a modified folder', async () => {
   const { env, adapters, manifest } = await installed();
-  fs.appendFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view/SKILL.md'), 'x');
+  fs.appendFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api/SKILL.md'), 'x');
   const asked = [];
   const no = await planUninstall({ manifest, env, yes: false, confirm: async (p) => { asked.push(p); return false; }, adapters });
-  assert.deepEqual(asked, ['.claude/skills/chth-ctx-graph-view']);
-  assert.deepEqual(no.kept, ['.claude/skills/chth-ctx-graph-view']);
+  assert.deepEqual(asked, ['.claude/skills/chth-ctx-ingest-api']);
+  assert.deepEqual(no.kept, ['.claude/skills/chth-ctx-ingest-api']);
   const yes = await planUninstall({ manifest, env, yes: false, confirm: async () => true, adapters });
   assert.deepEqual(yes.kept, []);
   await apply(yes.actions);
-  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view')));
+  assert.ok(!fs.existsSync(path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api')));
 });
 
 test('conflicts reported', async () => {
   const { env } = makeEnv();
-  fs.mkdirSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view'), { recursive: true });
+  fs.mkdirSync(path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api'), { recursive: true });
   const adapters = { claude: fakeClaude() };
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', manifest: null, adapters });
-  assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-graph-view']);
+  assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-ingest-api']);
   fs.writeFileSync(path.join(env.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { [KEY]: {} } }));
-  assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-graph-view', `.mcp.json#${KEY}`]);
+  assert.deepEqual(conflicts(actions, null), ['.claude/skills/chth-ctx-ingest-api', `.mcp.json#${KEY}`]);
   const manifest = manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['claude'], actions });
   assert.deepEqual(conflicts(actions, manifest), []);
 });
 
 test('update re-plans at the running version and removes entries no longer planned', async () => {
   const { env, adapters, manifest } = await installed();
-  const stale = path.join(env.cwd, '.agents/skills/chth-ctx-graph-view');
+  const stale = path.join(env.cwd, '.agents/skills/chth-ctx-ingest-api');
   fs.mkdirSync(stale, { recursive: true });
   fs.writeFileSync(path.join(stale, 'SKILL.md'), 'old\n');
-  manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-graph-view', harnesses: ['codex'], hash: hashDir(stale) });
+  manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-ingest-api', harnesses: ['codex'], hash: hashDir(stale) });
   const { actions } = await planUpdate({ manifest, env, version: '2.0.0', adapters });
   await apply(actions);
   assert.ok(!fs.existsSync(stale));
-  const skill = fs.readFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-graph-view/SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(env.cwd, '.claude/skills/chth-ctx-ingest-api/SKILL.md'), 'utf8');
   assert.match(skill, /@chthonios\/context-agents@2\.0\.0/);
   const mcp = JSON.parse(fs.readFileSync(path.join(env.cwd, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers[KEY].args[1], '@chthonios/context-agents@2.0.0');
@@ -233,16 +233,16 @@ test('update re-plans at the running version and removes entries no longer plann
 
 test('update adds a skill the package gained since the install, without a conflict', async () => {
   const { env, adapters, manifest } = await installed();
-  const added = path.join(env.cwd, '.claude/skills/chth-ctx-research-graph');
+  const added = path.join(env.cwd, '.claude/skills/chth-ctx-research');
   fs.rmSync(added, { recursive: true });
-  manifest.entries = manifest.entries.filter((e) => e.path !== '.claude/skills/chth-ctx-research-graph');
+  manifest.entries = manifest.entries.filter((e) => e.path !== '.claude/skills/chth-ctx-research');
   const { actions } = await planUpdate({ manifest, env, version: '2.0.0', adapters });
   assert.deepEqual(conflicts(actions, manifest), []);
   await apply(actions);
-  assert.match(fs.readFileSync(path.join(added, 'SKILL.md'), 'utf8'), /^name: chth-ctx-research-graph$/m);
+  assert.match(fs.readFileSync(path.join(added, 'SKILL.md'), 'utf8'), /^name: chth-ctx-research$/m);
   assert.ok(fs.existsSync(path.join(added, 'navigation.md')));
   const next = manifestFrom({ version: '2.0.0', scope: manifest.scope, harnesses: manifest.harnesses, actions });
-  assert.ok(next.entries.some((e) => e.path === '.claude/skills/chth-ctx-research-graph'));
+  assert.ok(next.entries.some((e) => e.path === '.claude/skills/chth-ctx-research'));
 });
 
 test('editJsonc preserves comments', () => {
@@ -361,16 +361,16 @@ test('manifest entries outside the known targets are rejected and nothing change
   const victim = path.join(root, 'victim');
   fs.mkdirSync(victim);
   fs.writeFileSync(path.join(victim, 'keep.txt'), 'mine\n');
-  const outside = path.join(env.cwd, 'docs', 'chth-ctx-graph-view');
+  const outside = path.join(env.cwd, 'docs', 'chth-ctx-ingest-api');
   fs.mkdirSync(outside, { recursive: true });
   const before = snapshot(root);
   const bad = [
     { type: 'skill-dir', path: '../victim', harnesses: ['claude'], hash: hashDir(victim) },
     { type: 'skill-dir', path: victim, harnesses: ['claude'], hash: hashDir(victim) },
-    { type: 'skill-dir', path: '.claude/skills/graph-view', harnesses: ['claude'], hash: 'x' },
+    { type: 'skill-dir', path: '.claude/skills/ingest-api', harnesses: ['claude'], hash: 'x' },
     { type: 'skill-dir', path: '.claude/skills/../../../victim', harnesses: ['claude'], hash: 'x' },
-    { type: 'skill-dir', path: 'docs/chth-ctx-graph-view', harnesses: ['claude'], hash: hashDir(outside) },
-    { type: 'skill-dir', path: '.claude/skills/chth-ctx-graph-view', harnesses: ['claude'], hash: 'x', created: { dirs: ['..'] } },
+    { type: 'skill-dir', path: 'docs/chth-ctx-ingest-api', harnesses: ['claude'], hash: hashDir(outside) },
+    { type: 'skill-dir', path: '.claude/skills/chth-ctx-ingest-api', harnesses: ['claude'], hash: 'x', created: { dirs: ['..'] } },
     { type: 'mcp-entry', harness: 'claude', file: '../victim/keep.txt', key: KEY },
     { type: 'mcp-entry', harness: 'claude', file: '.mcp.json', key: 'other' },
     { type: 'mcp-entry', harness: 'claude', via: 'cli', key: KEY },
@@ -390,18 +390,18 @@ test('a modified skill folder in a dropped target is kept under --yes', async ()
   const { env } = makeEnv();
   const adapters = { claude: fakeClaude() };
   const manifest = await installInto(env, adapters);
-  const stale = path.join(env.cwd, '.agents/skills/chth-ctx-graph-view');
+  const stale = path.join(env.cwd, '.agents/skills/chth-ctx-ingest-api');
   fs.mkdirSync(stale, { recursive: true });
   fs.writeFileSync(path.join(stale, 'SKILL.md'), 'old\n');
-  manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-graph-view', harnesses: ['codex'], hash: hashDir(stale), created: { dirs: ['.agents/skills', '.agents'] } });
+  manifest.entries.push({ type: 'skill-dir', path: '.agents/skills/chth-ctx-ingest-api', harnesses: ['codex'], hash: hashDir(stale), created: { dirs: ['.agents/skills', '.agents'] } });
   fs.appendFileSync(path.join(stale, 'SKILL.md'), 'my edit\n');
   const { actions, kept } = await planUpdate({ manifest, env, version: '2.0.0', adapters, yes: true });
-  assert.deepEqual(kept, ['.agents/skills/chth-ctx-graph-view']);
+  assert.deepEqual(kept, ['.agents/skills/chth-ctx-ingest-api']);
   await apply(actions);
   assert.equal(fs.readFileSync(path.join(stale, 'SKILL.md'), 'utf8'), 'old\nmy edit\n');
   const asked = [];
   const r = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '2.0.0', manifest, adapters, confirm: async (p) => { asked.push(p); return true; } });
-  assert.deepEqual([asked, r.kept], [['.agents/skills/chth-ctx-graph-view'], []]);
+  assert.deepEqual([asked, r.kept], [['.agents/skills/chth-ctx-ingest-api'], []]);
   await apply(r.actions);
   assert.ok(!fs.existsSync(path.join(env.cwd, '.agents')), 'the dropped target and the folders it created are gone');
 });

@@ -10,7 +10,7 @@
 //   applyStatus: a status (e.g. 403) that every POST /resources answers with a JSON {message} body, storing nothing.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
 //   maxPage: a server-side page size cap; a list returns at most this many items whatever limit asks.
-// Returns {baseUrl, requests: [{method, url, headers, body}], store, close()}.
+// Returns {baseUrl, requests: [{method, url, headers, body}], store, docs, close()}; docs maps '<ns>/<file>' to {contentType, body}.
 import http from 'node:http';
 import path from 'node:path';
 import YAML from 'yaml';
@@ -48,6 +48,10 @@ export async function startFake({ statements = [], resources = [], documents = {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
+  for (const k of Object.keys(documents)) {
+    const [namespace, name] = k.split('/');
+    put({ apiVersion: 'iac.chthonios.org/v1', kind: 'Document', metadata: { namespace, name }, spec: {} });
+  }
   const docs = new Map(Object.entries(documents).map(([k, v]) => [k, { contentType: 'text/plain', body: Buffer.from(v) }]));
   const requests = [];
   let armed = typeof failAfter === 'number';
@@ -167,7 +171,7 @@ export async function startFake({ statements = [], resources = [], documents = {
   const { port } = server.address();
   return {
     baseUrl: `http://127.0.0.1:${port}`,
-    requests, store,
+    requests, store, docs,
     close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }),
   };
 }

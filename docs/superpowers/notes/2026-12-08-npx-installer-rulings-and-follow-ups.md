@@ -73,17 +73,8 @@ These are minor. Some may have been resolved by later tasks.
   - There is dead NaN code at `check.js` around lines 368-376.
   - `gYearMonth` accepts a leading `-`.
   - Combinator collapse misses `$ref` branches.
-- **`render`.**
-  - Dead test helpers.
-  - The `sourceValue` prefix match has no `/` boundary.
-  - No tests for `--glossary`, `--subject`, `--link-base`, `--document-path`, or replacing an earlier view.
-  - The external client refuses cross-origin redirects, such as CDN hops.
-- **`neo4j`.**
-  - A prompt with no TTY on stdin returns empty, so `echo y | … --wipe` refuses.
-  - Connection-error mapping is broader than Python's.
-  - Sorting is by UTF-16 code unit rather than code point.
 - **Skills.**
-  - Prose still says "script(s)" for the Node tools (corpus `SKILL.md` around line 23, graph-view around lines 34 and 36).
+  - Prose still says "script(s)" for the Node tools (corpus `SKILL.md` around line 23).
   - The "no python" test bans the word anywhere.
 - **Engine.**
   - A `.chth-ctx.bak` left by a crashed run is deleted silently.

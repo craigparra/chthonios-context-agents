@@ -10,9 +10,11 @@ import * as statements from './tools/statements.js';
 import * as resources from './tools/resources.js';
 import * as sessions from './tools/sessions.js';
 import * as write from './tools/write.js';
+import * as discovery from './tools/discovery.js';
 
 export { VERSION };
 const CONTEXT_INDEX_URI = 'chthonios://context/index.md';
+const DISCOVER_URI = 'chthonios://context/DISCOVER.md';
 
 // ctxFor(profileName?) -> {profile, client, cache, resolver}, built once per profile.
 export function makeCtxFor(config) {
@@ -30,7 +32,7 @@ export function makeCtxFor(config) {
 }
 
 // Tool groups; each module exports register(server, ctxFor).
-export const TOOL_GROUPS = [terms, statements, resources, write, sessions];
+export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
   const server = new McpServer({ name: 'chthonios-context', version: VERSION }, { instructions: SERVER_INSTRUCTIONS });
@@ -42,6 +44,13 @@ export function createServer({ config, ctxFor = makeCtxFor(config) }) {
     mimeType: 'text/markdown',
   }, async (uri) => ({
     contents: [{ uri: uri.href, mimeType: 'text/markdown', text: await ctxFor().client.getText('/documents/context/index.md') }],
+  }));
+  server.registerResource('context-discover', DISCOVER_URI, {
+    title: 'What this server knows',
+    description: 'The entry point to a chthonios server: its vocabularies and every ingested corpus, with what each covers and where it sits (/documents/context/DISCOVER.md on the active profile\'s server). Missing until the first corpus is indexed; the discover tool works without it.',
+    mimeType: 'text/markdown',
+  }, async (uri) => ({
+    contents: [{ uri: uri.href, mimeType: 'text/markdown', text: await ctxFor().client.getText('/documents/context/DISCOVER.md') }],
   }));
   return server;
 }

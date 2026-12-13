@@ -1,9 +1,9 @@
 ---
-name: corpus-to-statements
+name: chth-ctx-ingest
 description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph, when loading a corpus into a chthonios namespace as structured knowledge, or when curating draft or candidate Statements with an ontologist, or with evidence scored by the eval service instead (eval mode). Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
 ---
 
-# Corpus to Statements
+# Ingest a corpus
 
 ## Overview
 
@@ -38,6 +38,7 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   | flipping a status Statement | `set_status` |
   | `curl -X DELETE` | `delete` |
   | `curl -F document=@...` | `upload_document` |
+  | (no shell equivalent) | `discover`, `index_corpus` |
   | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/similar?...` (eval mode) | `similar_evidence` |
   | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/rescore?...` (eval mode) | `rescore` |
 
@@ -48,7 +49,7 @@ One workspace per corpus (ask the ontologist where):
 | File | Holds |
 |---|---|
 | `source/<file>` | The corpus text the evidence quotes. A PDF or DOCX is converted to Markdown first. The Markdown is the source of truth for quoting |
-| `plan.yaml` | Namespace, competency questions, segments, named graphs |
+| `plan.yaml` | Namespace, its parent and why it goes there, competency questions, segments, named graphs |
 | `entities.yaml` | The entity register: one entry per real-world thing, its name, kind, mentions, and the existing resource if one was found |
 | `terms.yaml` | Every vocabulary decision: concept, candidates considered, chosen term reference, rationale; proposed new terms |
 | `claims/<segment>.yaml` | The claims extracted from a segment, with evidence, shape, generated Statement names, status and the ontologist's decision |
@@ -62,7 +63,7 @@ One workspace per corpus (ask the ontologist where):
 
 Use record_graph_event once when the whole ingest, review round or revision finishes, against the graph that work concerned. Choose IngestCompleted, ReviewCompleted or RevisionCompleted after verification, or the matching Failed reason if the workflow stops in failure. Use a stable workflow ID for the attempt and the actual outcome time. Summarize the source scope, counts, decisions and outstanding questions in one note. Routine questions, source loads, batches, individual terms and Statements produce no workflow events. At checkpoints and close, call `save_session_transcript` with the same graph, session ID, actor and accumulated visible user and assistant turns as plain text. Exclude credentials and hidden instructions. If the host provides only part of the conversation, label the captured range. Preserve any user request for read-only work. Show the ontologist `graph_activity` in time order.
 
-**Revision tracking.** For a corpus tracked over time, record the accepted graph and its retrievable sources using [the baseline contract](baseline.md) after review and verified apply. For subsequent snapshots, use reconcile-corpus.
+**Revision tracking.** For a corpus tracked over time, record the accepted graph and its retrievable sources using [the baseline contract](baseline.md) after review and verified apply. For subsequent snapshots, use chth-ctx-reconcile.
 
 **Named graph.** Each Statement's `spec.context` references a named graph: a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<topic>`, with `dcterms.title` and `dcterms.source` referencing the `bibo:DocumentPart`(s) it came from. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph. One graph per topic (Graph per Aspect), and one corpus-wide graph `g-<corpus>` that the topic graphs are `dcterms.isPartOf` (Graph per Source).
 
@@ -134,7 +135,7 @@ Work one named graph (a few segments) at a time through Phases 3–9. A whole co
 ### Phase 0. Frame (with the ontologist)
 
 Agree, and record in `plan.yaml`:
-- **Namespace** for the corpus's resources, a DNS label (`acme-annual-2026`).
+- **Where it goes**: the namespace for the corpus's resources, new or existing. See [Placing the corpus](#placing-the-corpus).
 - **Purpose and competency questions**: 3–10 questions the graph must answer ("Who chairs the board, and since when?", "Which obligations apply to the payments service?"). They decide what's worth modelling and are the acceptance test in Phase 10.
 - **Review mode**: the ontologist reviews every Statement (the default), or eval mode ([eval.md](eval.md)): evidence is scored by the eval service, and the ontologist answers only escalations. Eval mode needs the `eval` namespace, the Route `eval/evidence-events` and the service running (`services/eval/README.md`); check `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1`.
 - **Corpus and session** (eval mode): record the corpus as an `eval` `Corpus` with its members (genre, access) and this session as an `eval` `Session` with its driver and its connectors ([eval.md](eval.md), Corpus, session and access). Access is `open` unless the ontologist says a member is closed: ask only that.
@@ -143,9 +144,43 @@ Agree, and record in `plan.yaml`:
 
 Ask these together, in one message. Don't start Phase 3 without competency questions.
 
+#### Placing the corpus
+
+Call `discover` first. It returns the server's map (`context/DISCOVER.md`) and the corpora it holds. Read the `index.md` of any that look close (`get_document`). Then show the ontologist the options that fit, with your recommendation and its reason. They decide.
+
+| The new text is | Put it in |
+|---|---|
+| A new version of a source already held | That corpus, through chth-ctx-reconcile |
+| More on the subject of an existing corpus, with the same maintainers | That namespace, as new graphs |
+| A narrower subject than an existing corpus, or one with different maintainers | A sub-namespace of it |
+| A subject nothing covers | A new `context-<topic>` |
+| A benchmark or test run | `context-bench-<corpus>-<run id>` (below) |
+
+**Names** form a tree under `context`: `context-<topic>`, `context-<topic>-<subtopic>`, and so on, such as `context-payments-cards`. Use lower case and short slugs: the whole name is at most 63 characters. Name the subject, not the document or its date. Never rename an existing namespace to fit, because every reference to its contents includes the namespace.
+
+**Links.** The server takes the tree from an annotation, not from the name, and whoever may write to a namespace may write to everything linked below it. So link each subtopic to its topic, and leave a top-level `context-<topic>` unlinked: linked to `context`, it would open to everyone who can write there. Create any missing level between, and index it too.
+
+```yaml
+apiVersion: iac.chthonios.org/v1
+kind: Namespace
+metadata:
+  name: context-payments-cards
+  annotations:
+    iac.chthonios.org/parent-resource: iac.chthonios.org/v1/default/Namespace/context-payments
+```
+
+**Benchmark runs.** When the ontologist or the harness says the ingest is a benchmark or a test run, don't place it among the corpora:
+- Name the namespace `context-bench-<corpus>-<run id>`, such as `context-bench-common-sense-vbvz0j`. Use a new lower-case run id each time, so that nothing from an earlier run mixes in. Link it to `context-bench`, and create that if it's missing.
+- Don't read earlier runs of the same corpus: their answers would spoil the measurement.
+- Skip the catch-up, and skip `index_corpus` in Phase 10. Everything else is the same, including eval mode if it's chosen.
+
+Never use `context-bench` for knowledge meant to be found. If you aren't told that it's a benchmark, it isn't one.
+
+**Catch-up.** `discover` also returns `unindexed`: corpora missing from the map or without an `index.md`. For each, draft a title and a one-sentence `covers` from its graph titles, sources and any `index.md`. Show the ontologist all the drafts in one table, and run `index_corpus` for the ones they agree to. If a corpus can't be written to, say so and go on. This never holds up the ingest. Leave the rows in `notFound` alone, and mention them: their namespaces are either deleted or restricted from this user.
+
 ### Phase 1. Load the corpus
 
-1. Create the namespace (`apiVersion: iac.chthonios.org/v1`, `kind: Namespace`, `metadata.name: <ns>`) as the first document of `resources.yaml`.
+1. Unless the corpus goes in an existing namespace, create it (`apiVersion: iac.chthonios.org/v1`, `kind: Namespace`, `metadata.name: <ns>`, and the parent annotation for a subtopic) as the first document of `resources.yaml`.
 2. Upload the source, size permitting:
    ```sh
    curl -s -w '%{http_code}\n' -F "document=@source/<file>;type=text/markdown" $BASE/documents/<ns>
@@ -307,10 +342,17 @@ When every graph is done, report to the ontologist:
 - **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
 - **New terms** accepted, for adding to a vocabulary later.
 
+Then make the corpus discoverable, unless it's a benchmark run. Until this is done, other agents can't find it:
+
+1. Run `index_corpus` with `dryRun: true`, the `title`, the one-sentence `covers`, a `summary` (what the sources are, what they cover, what they leave out) and the competency `questions` the graph answered. For an existing namespace, revise its prose to cover the old and the new.
+2. Show the ontologist the result. The title and `covers` line are visible to everyone who can read `context`.
+3. Run it again without `dryRun`, and report any `warnings`.
+
 ## Quick reference
 
 | Situation | Do |
 |---|---|
+| Choosing a namespace | `discover`, then [Placing the corpus](#placing-the-corpus) |
 | A predicate is needed | `terms search`, then `terms get`; copy the reference |
 | No term fits | Propose a sub-term of the nearest loaded term; show it first in review |
 | A fact has a time, role, quantity, source or more than two participants | A relation node (patterns.md) |
@@ -327,6 +369,8 @@ When every graph is done, report to the ontologist:
 
 | Mistake | Fix |
 |---|---|
+| A new top-level namespace for a subject the server already covers | Call `discover` first |
+| Finishing without `index_corpus` | The corpus can't be found. Phase 10 |
 | Asserting the whole corpus in one pass | One graph per round |
 | Free-text predicates ("is responsible for") | Search for the term; propose a sub-property if none fits |
 | `dcterms:description` holding a paragraph | Extract the facts in the paragraph as claims |

@@ -32,7 +32,7 @@ test('bin starts and answers tools/list over stdio', async (t) => {
   await client.connect(transport);
   const { tools } = await client.listTools();
   const names = tools.map((x) => x.name);
-  assert.equal(names.length, 23);
+  assert.equal(names.length, 25);
   for (const n of ['search_terms', 'query_statements', 'apply', 'refresh_cache', 'similar_evidence', 'rescore', 'session_actor', 'graph_children', 'save_session_transcript', 'record_graph_event', 'graph_activity']) assert.ok(names.includes(n), n);
 });
 

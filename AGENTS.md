@@ -12,29 +12,31 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 ## Layout
 
-- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `extract`, `terms`, `check`, `render`, `neo4j`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
-- `src/mcp/`: the MCP server. `src/tools/`: the commands the skills call (`terms`, `check`, `render`, `neo4j`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
-- `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time. `assets/graph-view/`: the page template.
+- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `extract`, `terms`, `check`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
+- `src/mcp/`: the MCP server. `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
+- `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
 
 macOS and Linux only (Windows users: WSL); no Windows code paths. A project install is committed whole: nothing goes into `.gitignore`.
 
 ## Skills
 
-In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (names prefixed `chth-ctx-`) into `.claude/skills/` (gitignored) for Claude Code while developing here:
+In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (folder `ingest` becomes `chth-ctx-ingest`; in skill text, always write the full name) into `.claude/skills/` (gitignored) for Claude Code while developing here:
 
 | Skill | Use it when |
 |---|---|
-| `corpus-to-statements` | Turning a document or other text into curated Statements in a namespace of its own: claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
-| `reconcile-corpus` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
-| `research-graph` | Answering questions from a graph (read only): finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
-| `extract-contract` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate the supported integration claims with corpus-to-statements |
-| `graph-view` | Making a navigable, self-contained HTML page of any set of Statements (files, a namespace, a query). The page describes itself with Statements, so it can be uploaded and applied as part of the graph |
-| `neo4j-export` | Loading Statements (all, a namespace, a corpus, a query) into Neo4j to query them with Cypher: closures, paths, provenance, patterns across namespaces. A read-only projection, reloaded on demand |
+| `ingest` | Turning a document or other text into curated Statements, in a namespace placed by what the server already holds (`discover`), and indexing it so others find it (`index_corpus`): claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
+| `reconcile` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
+| `research` | Answering questions from a graph (read only): finds the corpora with `discover`, finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
+| `ingest-api` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate the supported integration claims with `ingest` |
 
 ## MCP server
 
 `src/mcp/` (Node 20: `npm install && npm test`; entry `bin/cli.js mcp`): terms, queries, apply, status, documents and the eval verbs as tools. `.mcp.json` registers it for this repository.
+
+## Discovery
+
+`src/mcp/discovery.js` edits the two documents that make corpora findable (pure text), and `src/mcp/tools/discovery.js` reads the facts from the service (`discover`, `index_corpus`). Write only inside the marked blocks, and never drop another corpus's row: a restricted corpus looks the same as a deleted one. See `docs/mcp.md`, Discovery and access.
 
 ## Tests
 
@@ -43,5 +45,3 @@ Node 20; no Python.
 ```zsh
 npm test
 ```
-
-The Neo4j loader tests (`test/tools/neo4j-load.test.js`) run only with `NEO4J_TEST_URI` and `NEO4J_TEST_PASSWORD` set, and write only to `zz-test-*` namespaces.

@@ -8,7 +8,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from './fake-server.js';
 import { createServer } from '../../src/mcp/server.js';
-import { runRender } from '../../src/tools/render.js';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -240,7 +239,7 @@ test('get_term returns the term and its sub-terms, with cache info', async (t) =
   assert.ok(live.json.terms.some((x) => x.curie === 'acme:alice'), live.text);
 });
 
-test('save_statements writes a ResourceList render can load', async (t) => {
+test('save_statements writes a ResourceList of every page', async (t) => {
   const { call } = await setup(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsave-'));
   const file = path.join(dir, 'acme.json');
@@ -255,10 +254,6 @@ test('save_statements writes a ResourceList render can load', async (t) => {
   assert.equal(saved.kind, 'ResourceList');
   assert.equal(saved.metadata.count, acme.length + bulk.length);
   assert.equal(saved.spec.items.length, acme.length + bulk.length);
-  const out = path.join(dir, 'view.html');
-  const code = await runRender([file, '--title', 't', '--out', out], { out() {}, err() {} });
-  assert.equal(code, 0);
-  assert.ok(fs.statSync(out).size > 0);
 });
 
 test('config_info shows header names, not values', async (t) => {
@@ -278,17 +273,16 @@ test('get_prompt query-guide mentions apiVersion and search_terms', async (t) =>
   assert.match(text, /search_terms/);
 });
 
-test('the server sends navigation instructions, and the prompt serves the research-graph guide', async (t) => {
+test('the server sends navigation instructions, and the prompt serves the research guide', async (t) => {
   const { client } = await setup(t);
   const text = client.getInstructions();
   assert.match(text, /search_terms/);
   assert.match(text, /apiVersion/);
   assert.match(text, /context:status/);
   const { renderSkills } = await import('../../src/install/skills.js');
-  const installed = renderSkills({ cli: 'x' }).get('chth-ctx-research-graph').get('navigation.md');
+  const installed = renderSkills({ cli: 'x' }).get('chth-ctx-research').get('navigation.md');
   const p = await client.getPrompt({ name: 'query-guide' });
   assert.equal(p.messages[0].content.text, installed);
-  assert.match(installed, /chth-ctx-graph-view/);
 });
 
 test('a missing guide file degrades the prompt, not the server', async () => {

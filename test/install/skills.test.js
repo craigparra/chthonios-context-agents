@@ -22,24 +22,42 @@ test('no placeholders or python remain', () => {
   }
 });
 
-test('cross-references rewritten', () => {
-  const text = renderSkills({ cli: CLI }).get('chth-ctx-graph-view').get('SKILL.md');
-  assert.match(text, /chth-ctx-corpus-to-statements/);
-  assert.doesNotMatch(text, /(?<![\w/.-])corpus-to-statements(?![\w-])/);
+test('each skill is named for its folder, and references name skills that ship', () => {
+  const out = renderSkills({ cli: CLI });
+  for (const [name, files] of out) {
+    assert.match(files.get('SKILL.md'), new RegExp(`^name: ${name}$`, 'm'));
+    for (const [rel, text] of files) {
+      for (const [ref] of text.matchAll(/chth-ctx-[a-z-]+/g)) assert.ok(out.has(ref), `${name}/${rel} names ${ref}`);
+    }
+  }
 });
 
 test('profile prefixes the CLI', () => {
-  const text = renderSkills({ cli: CLI, profile: 'shared' }).get('chth-ctx-neo4j-export').get('SKILL.md');
-  assert.ok(text.includes('CHTHONIOS_PROFILE=shared npx -y @chthonios/context-agents@1.2.3 neo4j'));
-  assert.ok(!renderSkills({ cli: CLI }).get('chth-ctx-neo4j-export').get('SKILL.md').includes('CHTHONIOS_PROFILE'));
+  const text = renderSkills({ cli: CLI, profile: 'shared' }).get('chth-ctx-ingest').get('SKILL.md');
+  assert.ok(text.includes('CHTHONIOS_PROFILE=shared npx -y @chthonios/context-agents@1.2.3 terms'));
+  assert.ok(!renderSkills({ cli: CLI }).get('chth-ctx-ingest').get('SKILL.md').includes('CHTHONIOS_PROFILE'));
 });
 
-test('research-graph ships the shared navigation guide and its cross-references are prefixed', () => {
-  const files = renderSkills({ cli: CLI }).get('chth-ctx-research-graph');
+test('research ships the shared navigation guide and its cross-references are prefixed', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-research');
   assert.ok(files.has('navigation.md'));
   const skill = files.get('SKILL.md');
   assert.match(skill, /\(navigation\.md\)/);
-  for (const other of ['corpus-to-statements', 'reconcile-corpus', 'neo4j-export', 'graph-view']) {
+  for (const other of ['ingest', 'reconcile']) {
     assert.match(skill, new RegExp(`chth-ctx-${other}`));
+  }
+});
+
+test('the skills find and index corpora with tools the server has', async () => {
+  for (const s of ['ingest', 'research']) assert.match(renderSkills({ cli: CLI }).get(PREFIX + s).get('SKILL.md'), /context-bench/);
+  const { TOOL_GROUPS } = await import('../../src/mcp/server.js');
+  const tools = new Set();
+  for (const g of TOOL_GROUPS) g.register({ registerTool: (name) => tools.add(name) }, () => {});
+  const out = renderSkills({ cli: CLI });
+  for (const [skill, names] of [['ingest', ['discover', 'index_corpus']], ['reconcile', ['index_corpus']], ['research', ['discover']]]) {
+    for (const name of names) {
+      assert.ok(tools.has(name), name);
+      assert.ok(out.get(PREFIX + skill).get('SKILL.md').includes(`\`${name}\``), `${skill} uses ${name}`);
+    }
   }
 });

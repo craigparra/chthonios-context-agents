@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SKILLS = ['corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus', 'research-graph'];
+export const SKILLS = ['ingest', 'ingest-api', 'reconcile', 'research'];
 export const PREFIX = 'chth-ctx-';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const NAMES = /(?<![\w/.-])(corpus-to-statements|graph-view|neo4j-export|extract-contract|reconcile-corpus|research-graph)(?![\w-])/g;
 
 function walk(dir, rel = '') {
   const out = [];
@@ -17,9 +16,7 @@ function walk(dir, rel = '') {
   return out;
 }
 
-// Rewrites bare skill names to their installed (prefixed) names.
-export const prefixSkillNames = (text) => text.replace(NAMES, (n) => PREFIX + n);
-
+// The sources name each skill in full (chth-ctx-<skill>), because the short names are ordinary words.
 // Pure: reads skills/ from the package, writes nothing.
 export function renderSkills({ cli, profile }) {
   const command = profile ? `CHTHONIOS_PROFILE=${profile} ${cli}` : cli;
@@ -28,11 +25,7 @@ export function renderSkills({ cli, profile }) {
     const dir = path.join(ROOT, 'skills', skill);
     const files = new Map();
     for (const rel of walk(dir)) {
-      let text = fs.readFileSync(path.join(dir, rel), 'utf8');
-      if (rel.endsWith('.md')) {
-        if (rel === 'SKILL.md') text = text.replace(/^name: (.+)$/m, (_, n) => `name: ${PREFIX}${n.trim()}`);
-        text = prefixSkillNames(text);
-      }
+      const text = fs.readFileSync(path.join(dir, rel), 'utf8');
       files.set(rel, text.replaceAll('{{CLI}}', () => command));
     }
     out.set(PREFIX + skill, files);

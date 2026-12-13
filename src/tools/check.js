@@ -6,7 +6,7 @@ import { readYamlDocs } from './yaml.js';
 import { openTarget, parseToolArgs } from './runtime.js';
 import { fromCatalogue } from './terms.js';
 
-// Port of skills/corpus-to-statements/scripts/check.py: same checks, messages and exit codes.
+// Port of check.py: same checks, messages and exit codes.
 // Validation uses ajv in place of jsonschema, so schema messages are worded as jsonschema words them where it matters.
 
 const USAGE = 'usage: check [--source FILE]... [--claims DIR] [--base URL] [--profile NAME] [--offline] [--refresh] files...\n';

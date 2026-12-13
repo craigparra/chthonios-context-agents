@@ -85,7 +85,7 @@ test('install all three in project scope writes the expected files and manifest'
   assert.deepEqual(m.entries.filter((e) => e.type === 'mcp-entry').map((e) => e.harness).sort(), ['claude', 'codex', 'opencode']);
   assert.ok(r.out.includes(TRUST_NOTE), 'prints the Codex trust note');
   assert.match(r.out + r.err, /OpenCode may list each skill twice/);
-  assert.match(r.out, /write \.claude\/skills\/chth-ctx-graph-view/, 'prints every action');
+  assert.match(r.out, /write \.claude\/skills\/chth-ctx-ingest-api/, 'prints every action');
 });
 
 test('second install prints up to date and writes nothing', async () => {
@@ -147,7 +147,7 @@ test('uninstall leaves nothing of ours', async () => {
 test('uninstall keeps a modified folder and rewrites the manifest to list it', async () => {
   const ctx = setup();
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
-  const rel = `.claude/skills/${PREFIX}graph-view`;
+  const rel = `.claude/skills/${PREFIX}ingest-api`;
   fs.appendFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), '\nmine\n');
   const r = await run(ctx, runUninstall, ['--scope', 'project', '--yes']);
   assert.equal(r.code, 0, r.err);
@@ -186,13 +186,13 @@ test('non-interactive without flags exits 2', async () => {
 test('status reports modified', async () => {
   const ctx = setup();
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
-  fs.appendFileSync(path.join(ctx.cwd, `.agents/skills/${PREFIX}neo4j-export/SKILL.md`), '\nedit\n');
-  fs.rmSync(path.join(ctx.cwd, `.claude/skills/${PREFIX}graph-view`), { recursive: true });
+  fs.appendFileSync(path.join(ctx.cwd, `.agents/skills/${PREFIX}reconcile/SKILL.md`), '\nedit\n');
+  fs.rmSync(path.join(ctx.cwd, `.claude/skills/${PREFIX}ingest-api`), { recursive: true });
   const r = await run(ctx, runStatus, []);
   assert.equal(r.code, 0);
-  assert.match(r.out, /modified\s+\.agents\/skills\/chth-ctx-neo4j-export/);
-  assert.match(r.out, /missing\s+\.claude\/skills\/chth-ctx-graph-view/);
-  assert.match(r.out, /ok\s+\.claude\/skills\/chth-ctx-corpus-to-statements/);
+  assert.match(r.out, /modified\s+\.agents\/skills\/chth-ctx-reconcile/);
+  assert.match(r.out, /missing\s+\.claude\/skills\/chth-ctx-ingest-api/);
+  assert.match(r.out, /ok\s+\.claude\/skills\/chth-ctx-ingest/);
   assert.match(r.out, new RegExp(`ok\\s+\\.mcp\\.json#${KEY}`));
   assert.ok(r.out.includes(VERSION));
   assert.match(r.out, /OpenCode may list each skill twice/);
@@ -200,7 +200,7 @@ test('status reports modified', async () => {
 
 test('conflicts abort without --adopt and are adopted with it', async () => {
   const ctx = setup();
-  const rel = `.claude/skills/${PREFIX}graph-view`;
+  const rel = `.claude/skills/${PREFIX}ingest-api`;
   fs.mkdirSync(path.join(ctx.cwd, rel), { recursive: true });
   fs.writeFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), 'not ours\n');
   const r = await run(ctx, runInstall, ALL);

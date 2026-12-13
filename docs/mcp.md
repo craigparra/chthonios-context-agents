@@ -1,6 +1,6 @@
 # chthonios-context MCP server
 
-An MCP server (stdio) that lets an agent work with a chthonios knowledge-graph service: find vocabulary terms, query and describe Statements, and apply, set status on, delete and upload. It is one of three parts of the working set: the skills (`chth-ctx-corpus-to-statements`, `chth-ctx-graph-view`) say how to work, this server gives the agent the tools, and the service holds the data. It adds no write guard of its own; the server's RBAC decides what's allowed.
+An MCP server (stdio) that lets an agent work with a chthonios knowledge-graph service: find vocabulary terms, query and describe Statements, and apply, set status on, delete and upload. It is one of three parts of the working set: the skills (such as `chth-ctx-ingest` and `chth-ctx-research`) say how to work, this server gives the agent the tools, and the service holds the data. It adds no write guard of its own; the server's RBAC decides what's allowed.
 
 ## Register
 
@@ -44,6 +44,8 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 
 | Tool | Does |
 |---|---|
+| `discover` | What the server holds: its map (`context/DISCOVER.md`), every corpus with its graphs and parent, which corpora aren't indexed, and any benchmark runs |
+| `index_corpus` | Writes a corpus's `index.md` and its row in the map. `dryRun` returns both and writes nothing |
 | `config_info` | Active profile, base URL, header names, cache status |
 | `search_terms` | Find classes, properties and individuals by words; `includeNamespaces` also reads a corpus namespace live |
 | `get_term` | One term in full: exact reference, types, label, comment, domain, range, super- and sub-terms |
@@ -54,7 +56,7 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `get_resource` | One resource of any kind, by `apiVersion`, `kind`, `namespace`, `name` |
 | `list_resources` | Resources of a kind in a namespace, with `w=` filters; `limit` at most 200 |
 | `get_document` | A served document, `/documents/<ns>/<file>`, as text |
-| `save_statements` | Runs a Statement query with the same filters, expansion and depth, across pages, and writes a `ResourceList` JSON file (for `render`) |
+| `save_statements` | Runs a Statement query with the same filters, expansion and depth, across pages, and writes a `ResourceList` JSON file |
 | `apply` | Applies YAML text or files in batches, re-applies what's missing, reports RBAC denials with the server's message |
 | `graph_children` | Lists direct children of a full graph reference. Supply the child's kind and apiVersion, and page with offset and limit. |
 | `session_actor` | Resolves the selected profile through the sibling IAM service and creates or reuses a vCard Individual. An explicit orgGraph stores the card under that graph. |
@@ -68,7 +70,19 @@ Lookup order: `--config <file>`, then `$CHTHONIOS_MCP_CONFIG`, then `~/.config/c
 | `similar_evidence` | Existing evidence that may bear on a Statement: the Statement verb `similar`, answered by the site's eval service through chthonios |
 | `rescore` | Rescores a namespace's Statements with evidence: the Statement verb `rescore`, through chthonios |
 
-The server sends short navigation instructions to every client when it connects. There is also a `query-guide` prompt, the full guide, read from `skills/research-graph/navigation.md` so the skill and the prompt stay the same, and the resource `chthonios://context/index.md`.
+The server sends short navigation instructions to every client when it connects. There is also a `query-guide` prompt, the full guide, read from `skills/research/navigation.md` so the skill and the prompt stay the same, and the resources `chthonios://context/index.md` and `chthonios://context/DISCOVER.md`.
+
+## Discovery and access
+
+`context/DISCOVER.md` is the server's map: one row per corpus, with its title, one sentence on what it covers, and its parent. Each corpus namespace has an `index.md` with its graphs, documents and sub-namespaces. The `ingest` and `reconcile` skills keep both current with `index_corpus`. It writes only between its own `<!-- chth-ctx:... -->` markers, so you can add to either document.
+
+Corpus namespaces are named as a tree, `context-<topic>-<subtopic>`, and linked with the `iac.chthonios.org/parent-resource` annotation. Role bindings apply to everything linked below their namespace. Top-level topics aren't linked to `context`, so that write access to `context` doesn't reach every corpus.
+
+`context-bench-<corpus>-<run id>` is reserved for benchmark runs, linked to `context-bench`. `discover` lists them apart, `index_corpus` refuses them, and the `research` skill ignores them unless asked.
+
+A server is meant to be read widely and written narrowly, with very sensitive data on a server of its own. Server RBAC leaves a verb open until a binding covers it, so bind only the write verbs:
+- On each topic, `create`, `update` and `delete` for the people who maintain it.
+- In `context`, for whoever ingests, `create` and `update` on `Document` with `resourceNames: [DISCOVER.md]`. That leaves `context/index.md` out of their reach.
 
 ## Graph sessions
 
@@ -90,7 +104,7 @@ IAM identifies the credential holder. A per-user profile supports personal attri
 
 One directory per server under `cacheDir` (default `~/.cache/chthonios-mcp/<host>_<port><path>_<hash>/`, where `<hash>` is 8 hex characters of the profile's sorted reference namespaces, so profiles on one server with different `referenceNamespaces` don't share a catalogue). It holds `catalogue.json` (every reference-namespace term: reference, CURIE, types, label, comment, domain, range, super-terms; with `builtAt` and `baseUrl`) and the kind schemas fetched on demand. It builds on first use (about 9,100 Statements) and is rebuilt in the background when older than `cacheTtlHours` (default 168). Call `refresh_cache` after loading new vocabularies. Writes are atomic; a corrupt file is rebuilt.
 
-The commands `terms`, `check`, `render` and `neo4j` use the same `cacheDir`, so the tools and the server share one catalogue per server.
+The commands `terms` and `check` use the same `cacheDir`, so the tools and the server share one catalogue per server.
 
 ## Testing
 

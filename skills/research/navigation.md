@@ -9,6 +9,7 @@ You translate the user's questions into calls to the chthonios tools. Show the u
 - Always mind apiVersion: kind names collide across API groups. There are two Statement kinds: context.chthonios.org/v1 (asserts a triple; what the tools query) and rdf.chthonios.org/v1 (RDF reification: describes a triple without asserting it, with spec.rdf.subject/predicate/object). Never use rdf.chthonios.org/v1 Statements unless the user asks for RDF reification. Class, Resource, Person, Organization, Agent and others also collide; get_resource and list_resources require apiVersion.
 
 ## Steps
+0. Find the corpus: discover lists the corpora on the server, with what each covers, its named graphs and its parent namespace. Read a corpus's index.md with get_document before querying it. Namespaces under context-bench are benchmark runs: don't answer from them unless asked. The loaded vocabularies are in context/index.md instead.
 1. Find terms first: search_terms with the user's words (e.g. "head organization"), then get_term on the best hit for its exact reference, domain, range, super- and sub-terms. Never type a reference from memory. If a CURIE is unknown or ambiguous the tools return candidates: ask the user, or pick from the candidates with a reason. A corpus's own proposed terms are found with includeNamespaces: ["<corpus namespace>"].
 2. kind_properties (apiVersion, kind) tells you which spec properties a kind accepts, e.g. foaf.chthonios.org/v1 Person.
 3. Query with query_statements using CURIEs: subject, predicate, object, context (the named graph), bounded / boundedPredicate, namespace (omit for all namespaces). Filters are ANDed; extra raw clauses go in where (one condition per clause, never "and" inside one).
@@ -35,5 +36,5 @@ You translate the user's questions into calls to the chthonios tools. Show the u
 
 ## Paging and size
 - query_statements returns count (the server total), one page of rows, truncated and the URL. Page with limit (at most 200) and offset, or narrow the filters. all: true returns the exact total with the first 200 rows. Don't page through thousands of rows to answer a question: count is usually enough.
-- To get every row, or to view or hand over a large set, save_statements writes it all to a JSON file that the graph-view renderer reads (npx -y @chthonios/context-agents render <file> --title TITLE --out OUT.html, the graph-view skill's view command).
+- To get every row, or to hand over a large set, save_statements writes it all to a JSON file.
 - Term answers carry cache: {builtAt, baseUrl}. If terms seem missing or stale, refresh_cache. config_info shows which server and profile you are using.

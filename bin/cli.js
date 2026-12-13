@@ -10,8 +10,6 @@ const SUMMARY = {
   extract: "inventory a local OpenAPI or WSDL contract and its schemas",
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
-  render: 'render Statements as one self-contained HTML page',
-  neo4j: 'load Statements into Neo4j',
 };
 const COMMANDS = Object.keys(SUMMARY);
 
@@ -20,7 +18,7 @@ const USAGE = `usage: chthonios-context-agents [command] [options]
 commands:
 ${COMMANDS.map((c) => `  ${c.padEnd(10)} ${SUMMARY[c]}`).join('\n')}
 
-With no command, runs install. install, update, uninstall, status, render and neo4j take --help.
+With no command, runs install. install, update, uninstall and status take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);

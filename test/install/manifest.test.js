@@ -52,7 +52,7 @@ test('manifest round trip: 2-space JSON with a trailing newline; missing is null
     scope: 'project',
     harnesses: ['claude'],
     entries: [
-      { type: 'skill-dir', path: '.claude/skills/chth-ctx-graph-view', harnesses: ['claude'], hash: 'ab' },
+      { type: 'skill-dir', path: '.claude/skills/chth-ctx-ingest-api', harnesses: ['claude'], hash: 'ab' },
       { type: 'mcp-entry', harness: 'claude', file: '.mcp.json', key: 'chthonios-context' },
     ],
   };
