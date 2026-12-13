@@ -85,6 +85,7 @@ export class Kit {
       if (!isUnreadable(e)) throw e;
       return { found: packaged(new Set(this.#retired.keys())), problems: [], note: `The server can't be read (${e.message}), so these are the skills packaged with this install.` };
     }
+    for (const r of releases) this.#recordRetirement(r.name, r);
     const problems = [];
     const taken = new Set(); // items with no packaged copy in their place
     const rows = await mapLimit(releases, 8, async (r) => {
@@ -101,6 +102,11 @@ export class Kit {
     });
     problems.sort((a, b) => compareText(a.name ?? '', b.name ?? ''));
     return { found: [...rows.filter(Boolean), ...packaged(taken)], problems };
+  }
+
+  // Kept for an outage, which must not bring a retired item back
+  #recordRetirement(item, release) {
+    if (release?.retired) this.#retired.set(item, release); else this.#retired.delete(item);
   }
 
   // One load of an item at a time, so that parallel ones agree on the version to pin.
@@ -125,14 +131,15 @@ export class Kit {
       return this.#place(standIn, { source: 'packaged', editDir, notes: [OFF] });
     }
     let release = null;
-    let down; // why the server can't be read
+    let down; // why the Release can't be read
+    let unread; // why the version can't be read
     try {
       release = await this.store.release(item);
-      if (release?.retired) this.#retired.set(item, release); else this.#retired.delete(item);
+      this.#recordRetirement(item, release);
     } catch (e) {
       if (!isUnreadable(e)) throw e;
       down = e;
-      release = this.#retired.get(item) ?? null; // an outage doesn't bring a retired item back
+      release = this.#retired.get(item) ?? null;
     }
     if (!wanted && release?.retired) throw new Error(this.#retirement(release));
 
@@ -145,24 +152,29 @@ export class Kit {
         copy = wanted || pin ? await this.#copy(item, wanted ?? pin) : await this.#fetch(await this.#released(release));
       } catch (e) {
         if (!isUnreadable(e)) throw e;
-        down ??= e;
+        unread = e;
       }
     }
+    const name = (copy ?? standIn)?.version.name;
+    const current = release && !release.retired ? release.version : null;
+    const newer = current && current !== name ? current : undefined;
     if (copy) {
-      const name = copy.version.name;
-      const current = release && !release.retired ? release.version : null;
-      const newer = current && current !== name ? current : undefined;
       const result = this.#place(copy, { source: 'server', editDir, newer, notes: this.#notes({ item, name, wanted, release, down, newer }) });
       if (editDir === undefined) this.#pins.set(item, name);
       return result;
     }
     if (standIn) {
-      const why = down ? `The server can't be read (${down.message})` : `The server has no ${wanted ? 'such version' : `Release of ${item}`}`;
-      return this.#place(standIn, { source: 'packaged', editDir, notes: [`${why}, so this is the copy packaged with this install.`] });
+      const why = down ? `The server can't be read (${down.message})`
+        : unread ? `${wanted ? `Version ${wanted}` : `The released version ${release.version}`} can't be read on the server (${unread.message})`
+          : `The server has no ${wanted ? 'such version' : `Release of ${item}`}`;
+      // unasked for, the released version is the one just named as unreadable
+      const more = wanted ? this.#releaseNotes(item, release, newer) : [];
+      return this.#place(standIn, { source: 'packaged', editDir, newer, notes: [`${why}, so this is the copy packaged with this install.`, ...more] });
     }
-    if (down) {
-      down.message += `. ${wanted ?? item} is not packaged with this install either. The packaged skills are ${this.#packagedNames()}`;
-      throw down;
+    const error = down ?? unread;
+    if (error) {
+      error.message += `. ${wanted ?? item} is not packaged with this install either. The packaged skills are ${this.#packagedNames()}`;
+      throw error;
     }
     throw new Error(await this.#unknown(item, wanted));
   }
@@ -181,11 +193,16 @@ export class Kit {
   }
 
   #notes({ item, name, wanted, release, down, newer }) {
+    if (down && !release) {
+      return [`The server can't be read (${down.message}), so ${wanted ? 'whether this version is released is not known' : 'this is the version this session loaded before'}.`];
+    }
+    return release ? this.#releaseNotes(item, release, newer) : [`${name} is not released.`];
+  }
+
+  // What the Release says about the version that loads
+  #releaseNotes(item, release, newer) {
     if (release?.retired) return [`${item} is retired${release.reason ? `, with the reason ${show(release.reason)}` : ''}. It loaded because its version was given.`];
-    if (down && wanted) return [`The server can't be read (${down.message}), so whether this version is released is not known.`];
-    if (down) return [`The server can't be read (${down.message}), so this is the version this session loaded before.`];
     if (release?.version === null) return [`The Release of ${item} can't be used: ${release.problem}.`];
-    if (!release) return [`${name} is not released.`];
     return newer ? [`${newer} is the version released now. To switch to it, load it by giving it as version.`] : [];
   }
 

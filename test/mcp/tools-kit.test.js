@@ -551,7 +551,8 @@ test('a packaged copy stands in per item, and does not pin', async (t) => {
   assert.deepEqual((({ version, source, newer }) => [version, source, newer])((await call('load_skill', { name: 'ingest' })).json), [b, 'server', undefined]);
   // the packaged version is still there by its name, and leaves the pin alone
   const old = (await call('load_skill', { name: 'ingest', version: first.version })).json;
-  assert.deepEqual([old.source, old.newer], ['packaged', undefined]);
+  assert.deepEqual([old.source, old.newer], ['packaged', b]);
+  assert.ok(old.note.includes(`${b} is the version released now`), old.note);
   assert.equal((await call('load_skill', { name: 'ingest' })).json.version, b);
 });
 
@@ -569,4 +570,67 @@ test('a name or version that fits nothing is refused with what to do', async (t)
   const r = (await call('load_skill', { name: 'draft', version: draft })).json;
   assert.deepEqual([r.version, r.newer], [draft, undefined]);
   assert.match(r.note, /not released/);
+});
+
+test('a packaged version given by name says that its item is retired, and why', async (t) => {
+  const { call, down } = await setup(t);
+  const { version } = (await call('load_skill', { name: 'ingest' })).json;
+  await ship(call, 'ingest', HELLO);
+  await release(call, 'ingest');
+  for (const status of [undefined, 503]) { // also when the server goes down afterwards
+    down.status = status;
+    const r = (await call('load_skill', { name: 'ingest', version })).json;
+    assert.deepEqual([r.source, r.version, r.newer], ['packaged', version, undefined]);
+    assert.match(r.note, /ingest is retired.*Because of tests\./);
+    if (status) assert.match(r.note, /503/);
+  }
+});
+
+test('a packaged copy names the released version that could not be read, and why', async (t) => {
+  let blocked;
+  const { call, session } = await setup(t, { htmlErrorFor: (m, p) => (blocked && p.includes(blocked.path) ? blocked.status : undefined) });
+  const { version } = (await call('load_skill', { name: 'ingest' })).json;
+  const b = await ship(call, 'ingest', HELLO);
+  for (blocked of [{ path: `/Version/${b}`, status: 403 }, { path: `${b}--SKILL.md`, status: 500 }]) {
+    const r = (await (await session()).call('load_skill', { name: 'ingest' })).json;
+    assert.deepEqual([r.source, r.version, r.newer], ['packaged', version, b]);
+    assert.ok(r.note.startsWith(`The released version ${b} can't be read`), r.note);
+    assert.match(r.note, new RegExp(`-> ${blocked.status}`));
+  }
+  // the version asked for can't be read, while another one is released
+  blocked = { path: `/Version/${version}`, status: 403 };
+  const r = (await (await session()).call('load_skill', { name: 'ingest', version })).json;
+  assert.deepEqual([r.source, r.newer], ['packaged', b]);
+  assert.match(r.note, /-> 403/);
+  assert.ok(r.note.includes(`${b} is the version released now`), r.note);
+});
+
+test('a retirement that find_skills saw holds during an outage, until a new release is seen', async (t) => {
+  const { call, down, session } = await setup(t);
+  const b = await ship(call, 'ingest', HELLO);
+  await release(call, 'ingest');
+  const other = await session();
+  await other.call('find_skills');
+  down.status = 503;
+  failed(await other.call('load_skill', { name: 'ingest' }), /retired.*Because of tests\./);
+  assert.ok(!names(await other.call('find_skills')).includes('ingest'));
+  down.status = undefined;
+  await release(call, 'ingest', b);
+  await other.call('find_skills');
+  down.status = 503;
+  assert.ok(names(await other.call('find_skills')).includes('ingest'));
+  assert.equal((await other.call('load_skill', { name: 'ingest' })).json.source, 'packaged');
+});
+
+test('text refuses scripts by every route, and writes nothing', async (t) => {
+  const { call, config, session } = await setup(t);
+  const guard = await ship(call, 'guard', { 'run.md': '1' }, { type: 'HookHandler', main: 'run.md', description: 'Guards.', event: 'Stop' });
+  const script = await ship(call, 'script', { 'run.js': '1', 'a.md': 'a' }, { main: 'run.js', description: 'A script.' });
+  const text = await session('text');
+  for (const [name, version, why] of [['guard', guard, /HookHandler.*text/], ['script', script, /run\.js.*text/]]) {
+    const editDir = path.join(tmp(), 'x');
+    for (const args of [{}, { version }, { editDir }, { version, editDir }]) failed(await text.call('load_skill', { name, ...args }), why);
+    assert.equal(fs.existsSync(editDir), false);
+  }
+  assert.deepEqual(entries(config.cacheDir), []);
 });
