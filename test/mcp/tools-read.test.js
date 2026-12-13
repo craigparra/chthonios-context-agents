@@ -389,6 +389,7 @@ test('config_info still works when the access rules cannot be read', async (t) =
   const r = await call('config_info');
   assert.equal(r.isError, false, r.text);
   assert.equal(r.json.kit.releaseProtected, null);
+  assert.ok('rolesProtected' in r.json.kit && r.json.kit.rolesProtected === null);
   assert.match(r.json.kit.note, /403/);
   assert.equal(r.json.kit.warning, undefined);
 });
@@ -425,6 +426,7 @@ test('config_info still answers when the server is down', async (t) => {
   const { r, json } = await infoAt(t, `http://127.0.0.1:${port}/iac`, 300);
   assert.equal(r.isError, undefined);
   assert.equal(json.kit.releaseProtected, null);
+  assert.ok('rolesProtected' in json.kit && json.kit.rolesProtected === null);
   assert.ok(json.kit.note);
   assert.equal(json.kit.warning, undefined);
 });
@@ -435,6 +437,7 @@ test('config_info gives up on a slow server within the kit check limit', async (
   t.after(() => { s.closeAllConnections(); s.close(); });
   const { json, ms } = await infoAt(t, `http://127.0.0.1:${s.address().port}/iac`, 200);
   assert.equal(json.kit.releaseProtected, null);
+  assert.ok('rolesProtected' in json.kit && json.kit.rolesProtected === null);
   assert.ok(json.kit.note);
   assert.ok(ms < 1500, `took ${ms} ms`);
 });

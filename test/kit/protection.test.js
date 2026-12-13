@@ -184,3 +184,23 @@ test('an unreadable server answers null for both', async (t) => {
   const r = await check(t, [], { htmlErrorFor: (m, p) => (p.startsWith('/kinds/') ? 403 : undefined) });
   assert.deepEqual([r.protected, r.rolesProtected], [null, null]);
 });
+
+test('a system:unauthenticated grant on the roles, in context-kit, default or no namespace, leaves them open', async (t) => {
+  for (const ns of ['context-kit', 'default', null]) {
+    for (const rule of [rbac(['Role'], ['create']), rbac(['RoleBinding'], ['delete'], { resourceNames: ['x'] }), rbac(['Role'], ['update'])]) {
+      const r = await check(t, [
+        role('default', 'strict', FULL), binding('default', 'b1', 'strict'),
+        role(ns, 'open', [rule]), groupBinding(ns, 'b2', 'open', 'system:unauthenticated'),
+      ]);
+      assert.equal(r.rolesProtected, false, `${ns} ${JSON.stringify(rule)}`);
+    }
+  }
+});
+
+test('a strict binding in context-kit, beside the one in default, leaves the roles protected', async (t) => {
+  const r = await check(t, [
+    role('default', 'strict', FULL), binding('default', 'b1', 'strict'),
+    role('context-kit', 'more', [rbac(['Role'], ['create'])]), binding('context-kit', 'b2', 'more'),
+  ]);
+  assert.equal(r.rolesProtected, true);
+});

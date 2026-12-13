@@ -9,10 +9,12 @@ const nsOf = (r) => (lc(r.metadata?.namespace) === 'default' ? '' : lc(r.metadat
 const list = (v) => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
 // What must be bound: each target is a kind in a group, with the verbs that must be covered.
-const RELEASES = { namespaces: [lc(KIT_NAMESPACE), ''], targets: [{ group: KIT_GROUP, resource: 'Release', verbs: ['create', 'update'] }] };
-// Bindings in the kit namespace reach only the kit, and the server applies one in default to everything
+const RELEASES = { namespaces: [lc(KIT_NAMESPACE), ''], reach: [lc(KIT_NAMESPACE), ''], targets: [{ group: KIT_GROUP, resource: 'Release', verbs: ['create', 'update'] }] };
+// Only a binding in default protects the roles, since one in the kit namespace reaches only the kit. A grant to
+// the unauthenticated counts wherever it is: in the kit namespace it lets them add bindings that apply to releases.
 const ROLES = {
   namespaces: [''],
+  reach: [lc(KIT_NAMESPACE), ''],
   targets: [
     { group: RBAC_GROUP, resource: 'Role', verbs: ['create', 'update', 'delete'] },
     { group: RBAC_GROUP, resource: 'RoleBinding', verbs: ['create', 'delete'] },
@@ -32,18 +34,18 @@ const opensToAnyone = (b) => list(b.spec?.subjects).some((s) => lc(s?.kind) === 
 
 // A verb on a kind is open to everyone until some rule covers it, so a scope is protected only when
 // every verb of every target is covered by a binding that applies there.
-function protectedBy({ namespaces, targets }, bindings, roles) {
+function protectedBy({ namespaces, reach, targets }, bindings, roles) {
   const rules = [];
   for (const b of bindings) {
     const ns = nsOf(b);
-    if (!namespaces.includes(ns)) continue;
+    if (!reach.includes(ns)) continue;
     const ref = b.spec?.roleRef;
     const found = roles.find((r) => nsOf(r) === ns && r.metadata?.name === ref?.name);
     if (!found) continue;
     const granted = list(found.spec?.rules);
     // a grant to the unauthenticated lets anyone in, beside any strict binding
     if (opensToAnyone(b) && granted.some((r) => targets.some((t) => t.verbs.some((v) => covers(r, t, v, true))))) return false;
-    rules.push(...granted);
+    if (namespaces.includes(ns)) rules.push(...granted);
   }
   return targets.every((t) => t.verbs.every((v) => rules.some((r) => covers(r, t, v))));
 }

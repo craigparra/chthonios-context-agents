@@ -135,7 +135,7 @@ The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`
 
 The tools create no role and no binding. A person does. Before you start, read "How authorisation is evaluated" in the server's RBAC documentation. Its main rule: a verb on a kind is open to everyone until a role binding covers it. Binding a verb closes it for everybody the bindings don't name.
 
-The server matches exactly. Write kinds as shown (`Release`, not `releases` or `release`), verbs in lower case, and `roleRef.name` as the role's exact name. A near miss leaves the verb open and gives no error. The kit vocabulary must be loaded before you apply a Role, because the server refuses a Role that names an unknown kind.
+The server matches exactly. Write kinds, verbs and names as shown: `Release`, not `releases` or `release`; `create`, not `CREATE`. The server refuses some mistakes but not all, and one it misses leaves the verb open without an error. After you apply the roles, check with `config_info`. The kit vocabulary must be loaded before you apply a Role, because the server refuses a Role that names an unknown kind.
 
 | Who | Needs |
 |---|---|
@@ -146,7 +146,7 @@ The server matches exactly. Write kinds as shown (`Release`, not `releases` or `
 
 Rules to follow:
 - The kit kinds are in the group `kit.chthonios.org`. `Document` is in `iac.chthonios.org`. `Role` and `RoleBinding` are in `rbac.chthonios.org`.
-- Role and RoleBinding are in `rbac.chthonios.org/v1`. The kit's go in the namespace `context-kit`; the last one below goes in `default`.
+- Role and RoleBinding are in `rbac.chthonios.org/v1`. The kit's go in the namespace `context-kit`; the one in "The roles themselves" goes in `default`.
 - Subjects of kind `User` or `Group` use the `apiGroup` `rbac.chthonios.org`; a `Cryptograph` uses `iac.chthonios.org`.
 - People who release also publish, and administrators repair documents by publishing. Bind them to the improvers' role too, or their publishes are refused.
 - A subject `Group` named `system:unauthenticated` opens the verb to everyone. `system:authenticated` opens it to anyone who signs in.
@@ -307,7 +307,7 @@ The first `publish_skill` creates the namespace `context-kit` when it is missing
 ### What config_info says
 
 - `releaseProtected` is true only when `create` and `update` on `Release` are each covered by a binding in `context-kit` or `default`, and no binding for `system:unauthenticated` grants them. Otherwise it is false, with a warning. It doesn't check `delete`.
-- `rolesProtected` is true only when bindings in `default` (or in no namespace) cover `create`, `update` and `delete` on `Role` and `create` and `delete` on `RoleBinding`, in `rbac.chthonios.org`, and no binding for `system:unauthenticated` grants them. When `releaseProtected` is true and `rolesProtected` is false, it warns that anyone who can write to the server can change the roles that protect releases.
+- `rolesProtected` is true only when bindings in `default` (or in no namespace) cover `create`, `update` and `delete` on `Role` and `create` and `delete` on `RoleBinding`, in `rbac.chthonios.org`, and no binding for `system:unauthenticated`, in `context-kit` or `default`, grants any of them. When `releaseProtected` is true and `rolesProtected` is false, it warns that anyone who can write to the server can change the roles that protect releases.
 - When the rules can't be read (403, a server that is down, a slow one), both are null with a `note`, and there is no warning.
 - It doesn't check reading, nor the `update` and `delete` grants on documents and versions.
 
