@@ -202,6 +202,8 @@ export function readVersion(resource) {
   const ofRef = scalar(spec.dcterms?.isVersionOf, `${name}: isVersionOf`);
   const kind = ofRef?.kind;
   const item = itemRef(ofRef, ITEM_KINDS, `${name}: isVersionOf`);
+  // later code builds paths from the item, so a name itemName would change or refuse is refused here
+  if (itemName(item) !== item) throw new Error(`${name}: item name ${show(item)} is not a plain item name (no "${PREFIX}" prefix): republish the version under a valid name`);
   const hash = scalar(k.contentHash, `${name}: contentHash`);
   if (typeof hash !== 'string' || !SHA_RE.test(hash)) throw new Error(`${name}: contentHash ${show(hash)} must be 64 lower-case hex digits`);
   if (!name.endsWith(`-${hash.slice(0, 12)}`)) throw new Error(`version name ${show(name)} does not end in its content hash ${hash.slice(0, 12)}: it was renamed or its hash changed`);
@@ -240,5 +242,7 @@ export function readVersion(resource) {
   if (contentHash(def) !== hash) throw new Error(`${name}: the content does not match its contentHash: the version was changed after publishing, so republish it`);
   const revises = list(spec.prov?.wasRevisionOf).map((r) => itemRef(scalar(r, `${name}: wasRevisionOf`), ['Version'], `${name}: wasRevisionOf`));
   const change = scalar(k.change, `${name}: change`);
+  if (typeof change !== 'string' || change === '') throw new Error(`${name}: change is missing or empty: republish the version with a note of what changed`);
+  wellFormed(change, `${name}: change`);
   return { name, kind, item, sequence, revises, change, hash, def, files };
 }

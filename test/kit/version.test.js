@@ -182,3 +182,25 @@ test('readVersion refusals', () => {
   }), /reconcile-e446cf65dd3a--elsewhere\.js/);
   assert.throws(mutated((r) => { r.spec.kit.requires.namespace = 'context'; }), /context/);
 });
+
+// everything else consistent: the hash, the name and the manifest document names follow the item
+function withItem(item) {
+  const r = good();
+  const { def: d } = readVersion(good());
+  const name = `${item}-${contentHash(d).slice(0, 12)}`;
+  r.metadata.name = name;
+  r.spec.dcterms.isVersionOf.name = item;
+  r.spec.kit.contentHash = contentHash(d);
+  r.spec.kit.manifest = JSON.stringify({ files: d.files.map((f) => ({ ...f, document: documentName(name, f.path) })) });
+  return r;
+}
+
+test('readVersion refuses an item name that is not a plain item name', () => {
+  assert.equal(readVersion(withItem('x')).item, 'x');
+  for (const bad of ['../x', 'X', 'chth-ctx-x', 'a'.repeat(61)]) refuses(() => readVersion(withItem(bad)), bad);
+});
+
+test('readVersion refuses a missing or empty change', () => {
+  assert.throws(mutated((r) => { delete r.spec.kit.change; }), /change/);
+  assert.throws(mutated((r) => { r.spec.kit.change = ''; }), /change/);
+});
