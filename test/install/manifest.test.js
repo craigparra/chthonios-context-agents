@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { hashDir, hashFiles, readManifest, writeManifest } from '../../src/install/manifest.js';
+import { entryKey, hashDir, hashFiles, readManifest, writeManifest } from '../../src/install/manifest.js';
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'chth-ctx-manifest-'));
@@ -74,4 +74,12 @@ test('a symlink counts as an edit without reading the linked files', () => {
   const linked = path.join(target, 'linked');
   fs.symlinkSync(d, linked);
   assert.notEqual(hashDir(linked), hashDir(d));
+});
+
+test('hook ownership is per type, harness and path, independent of content', () => {
+  const entry = { type: 'hook-file', harness: 'opencode', file: '.opencode/hooks/chth-ctx.cjs' };
+  assert.equal(entryKey(entry), entryKey({ ...entry, hash: 'new' }));
+  for (const change of [{ type: 'hook-groups' }, { harness: 'claude' }, { file: '.opencode/plugins/chth-ctx.js' }]) {
+    assert.notEqual(entryKey(entry), entryKey({ ...entry, ...change }));
+  }
 });

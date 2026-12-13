@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createHash, randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { parseArgs } = require('node:util');
+const { parseArgs, isDeepStrictEqual } = require('node:util');
 
 const MAX_INPUT = 1024 * 1024;
 const MAX_CONTEXT = 8000;
@@ -17,6 +17,14 @@ const fields = {
   PreToolUse: ['tool_name', 'tool_input'], PostToolUse: ['tool_name', 'tool_input', 'tool_response'],
 };
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const profileArgs = name => !name ? [] : name.startsWith('-') ? ['--profile=' + name] : ['--profile', name];
+
+// Used by the installer too. Never evaluate a command found in a project.
+function projectCommand(harness, version, profile) {
+  const root = harness === 'claude' ? 'root="$CLAUDE_PROJECT_DIR"' : 'root="$(git rev-parse --show-toplevel 2>/dev/null)"';
+  const args = ['--harness', harness, '--scope', 'project', '--version', version, ...profileArgs(profile)];
+  return `${root}; [ -n "$root" ] && node "$root/.${harness}/hooks/chth-ctx.cjs" ${args.join(' ')} 2>/dev/null || echo '{}'`;
+}
 const text = s => typeof s === 'string' && s.isWellFormed() && !!s.trim();
 const item = s => text(s) && s.length <= 60 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && !s.startsWith('chth-ctx-');
 const validVersion = ({ name, version }) => item(name) && text(version)
@@ -240,7 +248,7 @@ function beginRefresh(dir, key) {
 async function refresh(dir, key, generation, version, profile) {
   reap(dir);
   const args = ['-y', '@chthonios/context-agents@' + version, 'hooks', 'start'];
-  if (profile) args.push('--profile', profile);
+  args.push(...profileArgs(profile));
   const since = performance.now();
   let response;
   try {
@@ -326,6 +334,50 @@ async function execute(input, dir, { context = '', handlers }) {
   return context ? { additionalContext: context } : {};
 }
 
+// Read only fixed, bounded files. Do not import the project dispatcher or
+// plugin, or use a path from the manifest. A stale manifest is insufficient.
+function projectFile(root, relative) {
+  const file = path.join(root, relative);
+  const st = fs.lstatSync(file);
+  if (!st.isFile() || st.size > MAX_INPUT || fs.realpathSync(file) !== canonical(file)) throw new Error();
+  return fs.readFileSync(file, 'utf8');
+}
+
+// The installed file has no JSONC dependency. Strip comments and trailing
+// commas outside string tokens only, leaving actual parsing to JSON.parse.
+function settings(raw) {
+  const strings = /"(?:[^"\\]|\\.)*"/;
+  const strip = (text, pattern) => text.replace(new RegExp(strings.source + '|' + pattern.source, 'g'),
+    token => token.startsWith('"') ? token : ' ');
+  return JSON.parse(strip(strip(raw, /\/\/[^\r\n]*|\/\*[\s\S]*?\*\//), /,(?=\s*[}\]])/));
+}
+
+function projectActive(harness, cwd) {
+  try {
+    // Mirror projectCommand's root guards. Codex requires a git workspace.
+    // OpenCode also supports standalone projects. Stop at a git boundary.
+    let root = harness === 'claude' ? process.env.CLAUDE_PROJECT_DIR : cwd;
+    if (!root || !path.isAbsolute(root)) return false;
+    for (let depth = 0; harness !== 'claude' && !fs.existsSync(path.join(root, '.git')); depth++) {
+      if (harness === 'opencode' && fs.existsSync(path.join(root, '.chthonios-context.json'))) break;
+      if (depth >= 64 || root === '/') return false;
+      root = path.dirname(root);
+    }
+    const m = JSON.parse(projectFile(root, '.chthonios-context.json'));
+    if (m.scope !== 'project' || !Array.isArray(m.harnesses) || !m.harnesses.includes(harness) || !Array.isArray(m.entries)) return false;
+    const dir = '.' + harness + '/';
+    const entry = (type, file) => m.entries.find(e => e.harness === harness && e.type === type && e.file === dir + file);
+    const matches = file => entry('hook-file', file)?.hash === sha(projectFile(root, dir + file));
+    if (!matches('hooks/chth-ctx.cjs')) return false;
+    if (harness === 'opencode') return matches('plugins/chth-ctx.js');
+    const file = harness === 'claude' ? 'settings.json' : 'hooks.json';
+    const group = { hooks: [{ type: 'command', command: projectCommand(harness, m.version, m.profile), timeout: 10 }] };
+    if (!isDeepStrictEqual(entry('hook-groups', file)?.groups?.SessionStart, group)) return false;
+    const config = settings(projectFile(root, dir + file));
+    return !config.disableAllHooks && config.hooks.SessionStart.some(g => isDeepStrictEqual(g, group));
+  } catch { return false; }
+}
+
 async function dispatch(input, installation) {
   try {
     const { harness, scope, root, dispatcher, version } = installation;
@@ -333,7 +385,7 @@ async function dispatch(input, installation) {
     if (!['claude', 'codex', 'opencode'].includes(harness) || !['project', 'global'].includes(scope)
         || !path.isAbsolute(root) || !path.isAbsolute(dispatcher) || !text(version)
         || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)
-        || (profile !== undefined && (!text(profile) || !/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/.test(profile)))) return {};
+        || (profile !== undefined && (!text(profile) || !/^[a-zA-Z0-9_.-]+$/.test(profile)))) return {};
     if (!text(input.session_id) || input.session_id.length > MAX_INPUT) return {};
     const key = sha(JSON.stringify([harness, fs.realpathSync(dispatcher), version, profile, input.session_id]));
     const start = input.hook_event_name === 'SessionStart';
@@ -342,13 +394,14 @@ async function dispatch(input, installation) {
     if (Buffer.byteLength(JSON.stringify(input)) > MAX_INPUT) return {};
     const data = normalize(input);
     if (!data) return {};
+    if (start && scope === 'global' && projectActive(harness, data.cwd)) return {};
     const snapshot = start ? await refresh(dir, key, generation, version, profile) : local(dir, key);
     if (snapshot) return await execute(data, dir, snapshot);
   } catch { /* No usable state or helper. Never recover from the network on a later event. */ }
   return {};
 }
 
-module.exports = { dispatch };
+module.exports = { dispatch, projectCommand, profileArgs };
 
 // On overflow only a fully parsed top-level identity may invalidate a start.
 // Omit cwd so this cannot pass normalization or trigger discovery.

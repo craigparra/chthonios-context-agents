@@ -44,6 +44,17 @@ async function run(ctx, fn, argv, deps = {}) {
 }
 
 const ALL = ['--harness', 'claude,codex,opencode', '--scope', 'project', '--yes'];
+function simulateOlderVersion(ctx, manifest) {
+  const root = manifest.scope === 'global' ? ctx.home : ctx.cwd;
+  manifest.version = '0.0.9';
+  for (const entry of manifest.entries.filter(e => e.type === 'hook-groups')) {
+    const file = path.join(root, entry.file);
+    const change = text => text.replaceAll('--version ' + VERSION, '--version ' + manifest.version);
+    entry.groups = JSON.parse(change(JSON.stringify(entry.groups)));
+    fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
+  }
+}
+
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 function ourFolders(cwd) {
@@ -105,7 +116,7 @@ test('update rewrites the version', async () => {
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
   const mf = path.join(ctx.cwd, MANIFEST);
   const m = readJson(mf);
-  m.version = '0.0.9';
+  simulateOlderVersion(ctx, m);
   fs.writeFileSync(mf, JSON.stringify(m));
   const old = `${PACKAGE}@0.0.9`;
   const mcp = path.join(ctx.cwd, '.mcp.json');
@@ -163,7 +174,7 @@ test('install with differing manifest version re-execs', async () => {
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
   const mf = path.join(ctx.cwd, MANIFEST);
   const m = readJson(mf);
-  m.version = '0.0.9';
+  simulateOlderVersion(ctx, m);
   fs.writeFileSync(mf, JSON.stringify(m));
   const calls = [];
   const r = await run(ctx, runInstall, ALL, {
@@ -348,7 +359,7 @@ test('non-interactive install with no flags uses the project manifest', async ()
   assert.match(r.out, /up to date/);
 });
 
-test('a manifest that cannot be written is reported after a successful install', async () => {
+test('a manifest that cannot be written rolls back the install', async () => {
   const ctx = setup();
   const dir = path.join(ctx.env.xdgConfig, 'chthonios-context');
   fs.mkdirSync(dir, { recursive: true });
@@ -356,8 +367,9 @@ test('a manifest that cannot be written is reported after a successful install',
   try {
     const r = await run(ctx, runInstall, ['--harness', 'codex', '--scope', 'global', '--yes']);
     assert.equal(r.code, 1);
-    assert.ok(r.err.includes(`the manifest could not be written to ${path.join(dir, 'manifest.json')}`), r.err);
-    assert.match(r.err, /files were installed/);
+    assert.ok(r.err.includes(path.join(dir, 'manifest.json')), r.err);
+    assert.match(r.err, /rolled back/);
+    assert.deepEqual(mtimes(ctx.home), {});
   } finally {
     fs.chmodSync(dir, 0o755);
   }
@@ -415,7 +427,7 @@ test('a claude mcp add run by hand, exactly as printed, is taken as ours by the 
   const r = await run(noClaude, runInstall, ['--harness', 'claude', '--scope', 'global', '--yes']);
   assert.equal(r.code, 0, r.err);
   const printed = r.out.match(/>>> claude CLI not found; run this yourself: (claude .*)\n/)[1];
-  assert.equal(readJson(path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json')).entries.some((e) => e.harness === 'claude'), false);
+  assert.equal(readJson(path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json')).entries.some((e) => e.type === 'mcp-entry' && e.harness === 'claude'), false);
   // The user runs the printed command (the fake claude keeps the registration in its state file).
   const { execFileSync } = await import('node:child_process');
   await withPath([claudeBin], async () => execFileSync('claude', printed.split(' ').slice(1)));
@@ -475,7 +487,7 @@ test('a global manifest at another version does not re-exec; install runs at thi
   assert.equal((await run(ctx, runInstall, argv)).code, 0);
   const mf = path.join(ctx.env.xdgConfig, 'chthonios-context', 'manifest.json');
   const m = readJson(mf);
-  m.version = '0.0.9';
+  simulateOlderVersion(ctx, m);
   fs.writeFileSync(mf, JSON.stringify(m));
   const r = await run(ctx, runInstall, argv); // exec throws if called
   assert.equal(r.code, 0, r.err);
@@ -532,6 +544,7 @@ test('update migrates the six skill folders shipped in 0.1.8 and keeps local edi
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(ourFolders(ctx.cwd), [edited, '.claude/skills/chth-ctx-skills']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'my notes');
+  assert.equal(readJson(path.join(ctx.cwd, '.claude/settings.json')).hooks.Stop.length, 1);
   assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
 });
 

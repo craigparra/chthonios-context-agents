@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { parseArgs } from 'node:util';
-import { planInstall, planUpdate, planUninstall, apply, conflicts, manifestFrom, InstallError, KEY } from './engine.js';
-import { HARNESSES, SCOPES, PROFILE, resolveEnv, manifestPath, scopeRoot, fromRoot } from './paths.js';
-import { readManifest, writeManifest, hashDir } from './manifest.js';
+import { parseArgs, isDeepStrictEqual } from 'node:util';
+import { planInstall, planUpdate, planUninstall, apply, conflicts, manifestFrom, retainEntries, validateManifest, InstallError, KEY } from './engine.js';
+import { HARNESSES, SCOPES, PROFILE, resolveEnv, manifestPath, manifestParents, scopeRoot, fromRoot, checkPath } from './paths.js';
+import { hookState, replaceAction } from './hooks.js';
+import { readManifest, entryKey, hashDir } from './manifest.js';
 import { claude } from './adapters/claude.js';
 import { codex } from './adapters/codex.js';
 import { opencode } from './adapters/opencode.js';
@@ -72,9 +73,9 @@ const FLAG_HELP = {
 };
 
 const HELP = {
-  install: ['install [options]', 'Installs chth-ctx-skills and the chthonios-context MCP server.', ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']],
+  install: ['install [options]', 'Installs chth-ctx-skills, the chthonios-context MCP server and kit hooks.', ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']],
   update: ['update [options]', 'Updates each install or the selected scope. Replaces the four old skills with chth-ctx-skills. Edited old folders stay unless you confirm removal.', ['scope', 'yes', 'adopt', 'dry-run']],
-  uninstall: ['uninstall [options]', 'Removes what the manifest lists; folders you changed are kept unless you confirm.', ['scope', 'yes', 'dry-run']],
+  uninstall: ['uninstall [options]', 'Removes what the manifest lists. Keeps edited skill folders and hook files unless you confirm.', ['scope', 'yes', 'dry-run']],
   status: ['status', 'Lists every installed scope and the state of each entry. Takes no options.', []],
 };
 
@@ -113,12 +114,9 @@ const where = (scope) => (scope === 'global' ? 'globally' : 'in this project');
 const sameList = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
 const allThree = (harnesses) => HARNESSES.every((h) => harnesses.includes(h));
 
-function entryKey(e) {
-  return e.type === 'skill-dir' ? `skill-dir\0${e.path}` : `mcp-entry\0${e.harness}`;
-}
-
 function entryLabel(e) {
   if (e.type === 'skill-dir') return e.path;
+  if (e.type.startsWith('hook-')) return e.file;
   return e.via === 'cli' ? `${e.harness} mcp (user scope)#${e.key}` : `${e.file}#${e.key}`;
 }
 
@@ -154,8 +152,7 @@ function upToDate(actions, manifest, { scope, harnesses, profile, root, kept }) 
   if (!manifest || manifest.version !== VERSION || manifest.scope !== scope) return false;
   if (!sameList(manifest.harnesses, harnesses) || (manifest.profile ?? null) !== (profile ?? null)) return false;
   const recorded = new Map(manifest.entries.map((e) => [entryKey(e), e]));
-  const skills = actions.filter((a) => a.entry?.type === 'skill-dir');
-  if (manifest.entries.filter((e) => e.type === 'skill-dir').length !== skills.length + kept.length) return false;
+  if (recorded.size !== actions.filter(a => a.entry).length + kept.length) return false;
   for (const a of actions) {
     if (a.kind === 'skip') continue;
     if (!a.entry) return false;
@@ -165,6 +162,10 @@ function upToDate(actions, manifest, { scope, harnesses, profile, root, kept }) 
       const abs = fromRoot(root, e.path);
       if (e.hash !== a.entry.hash || !fs.existsSync(abs) || hashDir(abs) !== e.hash) return false;
     } else {
+      if (e.type.startsWith('hook-')) {
+        if (e.hash !== a.entry.hash || !a.same()) return false;
+        continue;
+      }
       if (e.file !== a.entry.file || e.via !== a.entry.via) return false;
       if (a.entry.server && JSON.stringify(e.server) !== JSON.stringify(a.entry.server)) return false;
       if (!a.exists?.()) return false;
@@ -209,11 +210,10 @@ function printAfter(ctx, actions, kept, { notes = true } = {}) {
   for (const k of kept) ctx.out(`kept ${k}: it was changed since it was installed\n`);
 }
 
-// The manifest to write: the plan's entries, plus prior entries for skill folders that were kept.
+// Record the plan's entries and any edited skills or hooks we kept.
 function nextManifest({ scope, harnesses, profile, actions, prior, kept }) {
   const m = manifestFrom({ version: VERSION, scope, harnesses, profile, actions });
-  const keptEntries = (prior?.entries ?? []).filter((e) => e.type === 'skill-dir' && kept.includes(e.path));
-  m.entries.push(...keptEntries.filter((e) => !m.entries.some((x) => entryKey(x) === entryKey(e))));
+  retainEntries(prior, m.entries, kept);
   return m;
 }
 
@@ -236,16 +236,32 @@ async function guarded(deps, fn) {
   }
 }
 
-// Writes the manifest after a successful apply; on failure says the files are in place but unrecorded.
-function saveManifest(ctx, file, manifest, verb) {
-  try {
-    writeManifest(file, manifest);
-    return true;
-  } catch (e) {
-    const did = { install: 'installed', update: 'updated', uninstall: 'uninstalled' }[verb];
-    ctx.err(`the files were ${did}, but the manifest could not be written to ${file}: ${e.message}\n`);
-    return false;
-  }
+// Older global manifests owned their dedicated directory implicitly. Record
+// explicit ownership from now on so pre-existing directories survive.
+function ownedParents(scope, env, prior) {
+  const parents = manifestParents(scope, env);
+  return parents.filter((d, index) => !checkPath(fromRoot(env.home, d))
+    || prior?.manifestDirs?.includes(d)
+    || (prior && !prior.manifestDirs && (!index || prior.entries.some(e => e.created?.dirs?.includes(d)))));
+}
+
+// Save last, before committing any other action. A failed save must not
+// leave active hooks without an ownership record.
+function manifestAction(ctx, scope, prior, next) {
+  const root = scopeRoot(scope, ctx.env);
+  const file = manifestPath(scope, ctx.env);
+  if (!isDeepStrictEqual(prior, readManifest(file))) throw new Error(`${file} changed since planning, please retry`);
+  const before = prior ? fs.readFileSync(file) : null;
+  const owned = ownedParents(scope, ctx.env, prior);
+  return replaceAction({
+    root, file, before, describe: `save manifest ${file}`,
+    after: () => {
+      if (!next) return null;
+      const manifest = next();
+      if (scope === 'global') manifest.manifestDirs = owned;
+      return JSON.stringify(manifest, null, 2) + '\n';
+    },
+  });
 }
 
 // The plan / conflicts / up-to-date / dry-run / confirm / apply / manifest sequence shared by
@@ -262,13 +278,13 @@ async function carryOut(ctx, { verb, scope, harnesses, profile, prior, plan, f, 
   }
   printPlan(ctx, scope, actions, kept);
   if (f['dry-run']) return 0;
+  const save = manifestAction(ctx, scope, prior, () => nextManifest({ scope, harnesses, profile, actions, prior, kept }));
   if (prompting && !(await ctx.prompts.confirm('Apply this plan?'))) {
     ctx.err('aborted\n');
     return 1;
   }
-  if (!(await applyPlan(ctx, actions, verb))) return 1;
+  if (!(await applyPlan(ctx, [...actions, save], verb))) return 1;
   const file = manifestPath(scope, ctx.env);
-  if (!saveManifest(ctx, file, nextManifest({ scope, harnesses, profile, actions, prior, kept }), verb)) return 1;
   ctx.out(`${verb === 'update' ? 'updated' : 'installed'} ${PACKAGE}@${VERSION} ${where(scope)} for ${harnesses.join(', ')} (manifest: ${file})\n`);
   printAfter(ctx, actions, kept);
   return null;
@@ -321,6 +337,7 @@ export function runInstall(argv, deps = {}) {
     // 1-2. A project manifest from another version (committed, so teammates get the same one): run that
     // version instead. A global install just moves to this version.
     const prior = readManifest(manifestPath(scope, ctx.env));
+    if (prior && prior.scope !== scope) throw new Error('invalid manifest: scope mismatch');
     if (scope === 'project' && prior && prior.version !== VERSION && !ctx.processEnv.CHTH_CTX_NO_REEXEC) {
       if (typeof prior.version !== 'string' || !SEMVER.test(prior.version)) {
         throw new Error(`${manifestPath(scope, ctx.env)}: invalid version: ${JSON.stringify(prior.version)}`);
@@ -372,6 +389,7 @@ export function runUpdate(argv, deps = {}) {
     let worst = 0;
     for (const scope of scopes) {
       const prior = readManifest(manifestPath(scope, ctx.env));
+      if (prior.scope !== scope) throw new Error('invalid manifest: scope mismatch');
       if (allThree(prior.harnesses ?? [])) ctx.err(`warning: ${DUPLICATE_NOTE}\n`);
       const plan = await planUpdate({
         manifest: prior, env: ctx.env, version: VERSION, adapters: ctx.adapters,
@@ -404,6 +422,7 @@ export function runUninstall(argv, deps = {}) {
     const [scope] = scopes;
     const file = manifestPath(scope, ctx.env);
     const manifest = readManifest(file);
+    if (manifest.scope !== scope) throw new Error('invalid manifest: scope mismatch');
     const { actions, kept, entries } = await planUninstall({
       manifest, env: ctx.env, adapters: ctx.adapters, yes: !prompting, confirm: confirmRemoval(ctx, prompting),
     });
@@ -412,20 +431,21 @@ export function runUninstall(argv, deps = {}) {
     ctx.out(`  - ${kept.length ? 'rewrite' : 'remove'} ${file}\n`);
     for (const k of kept) ctx.out(`  - keep ${k} (changed since it was installed)\n`);
     if (f['dry-run']) return 0;
+    const save = manifestAction(ctx, scope, manifest, kept.length ? () => ({ ...manifest, entries }) : null);
     if (prompting && !(await ctx.prompts.confirm('Apply this plan?'))) {
       ctx.err('aborted\n');
       return 1;
     }
-    if (!(await applyPlan(ctx, actions, 'uninstall'))) return 1;
+    if (!(await applyPlan(ctx, [...actions, save], 'uninstall'))) return 1;
     if (kept.length) {
-      if (!saveManifest(ctx, file, { ...manifest, entries }, 'uninstall')) return 1;
-      ctx.out(`uninstalled ${where(scope)}, except the folders below; ${file} now lists only them, so a later uninstall can remove them\n`);
+      ctx.out(`uninstalled ${where(scope)}, except the items below; ${file} now lists only them, so a later uninstall can remove them\n`);
     } else {
-      fs.rmSync(file, { force: true });
       if (scope === 'global') {
-        try {
-          fs.rmdirSync(path.dirname(file));
-        } catch { /* not empty, or gone */ }
+        for (const rel of ownedParents(scope, ctx.env, manifest)) {
+          const dir = fromRoot(ctx.env.home, rel);
+          checkPath(dir);
+          try { fs.rmdirSync(dir); } catch { /* not empty, or gone */ }
+        }
       }
       ctx.out(`uninstalled ${where(scope)}\n`);
     }
@@ -442,6 +462,7 @@ function entryState(ctx, scope, e, inspected) {
       if (!fs.lstatSync(abs, { throwIfNoEntry: false })) return 'missing';
       return hashDir(abs) === e.hash ? 'ok' : 'modified';
     }
+    if (e.type.startsWith('hook-')) return hookState(scopeRoot(scope, ctx.env), e);
     inspected[e.harness] ??= ctx.adapters[e.harness].inspect(scope, ctx.env);
     const found = inspected[e.harness].ours.some((o) => o.key === KEY && o.file === e.file && o.via === e.via);
     return found ? 'ok' : 'missing';
@@ -456,6 +477,8 @@ function printScopeStatus(ctx, scope) {
   let m;
   try {
     m = readManifest(file);
+    if (m.scope !== scope) throw new Error('invalid manifest: scope mismatch');
+    validateManifest(m, ctx.env);
   } catch (e) {
     ctx.out(`  unreadable: ${e.message}\n`);
     return;

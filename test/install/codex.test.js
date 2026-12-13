@@ -73,8 +73,10 @@ test('reinstall replaces the block, never duplicates', async () => {
   const file = path.join(env.cwd, '.codex', 'config.toml');
   fs.mkdirSync(path.dirname(file));
   fs.writeFileSync(file, 'model = "x"\n');
-  await apply((await install(env, 'project', '0.1.0')).actions);
-  await apply((await install(env, 'project', '0.2.0')).actions);
+  const { actions } = await install(env, 'project', '0.1.0');
+  await apply(actions);
+  const manifest = manifestFrom({ version: '0.1.0', scope: 'project', harnesses: ['codex'], actions });
+  await apply((await planUpdate({ manifest, env, version: '0.2.0', adapters })).actions);
   const text = fs.readFileSync(file, 'utf8');
   assert.equal(text, `model = "x"\n\n${BLOCK('0.2.0')}`);
   assert.equal(text.split('>>> chthonios-context').length, 2);

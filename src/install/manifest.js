@@ -1,12 +1,17 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkPath } from './paths.js';
 
-// Manifest: { version, scope, harnesses: string[], profile?: string, entries: Entry[] }
+// Manifest: { version, scope, harnesses: string[], profile?: string, manifestDirs?: string[], entries: Entry[] }
 // Entry: { type: 'skill-dir', path, harnesses, hash }
 //      | { type: 'mcp-entry', harness, file?: string, via?: 'cli', server?: { command, args }, key: 'chthonios-context' }
+//      | { type: 'hook-file', harness, file, hash, created? }
+//      | { type: 'hook-groups', harness, file, groups, created? }
 
 export function readManifest(file) {
+  const stat = checkPath(file);
+  if (stat && !stat.isFile()) throw new Error(`expected a manifest file: ${file}`);
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -22,6 +27,7 @@ export function readManifest(file) {
 }
 
 export function writeManifest(file, m) {
+  checkPath(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
 }
@@ -61,4 +67,12 @@ export function hashDir(dir) {
 // The same hash over rendered files (Map<relPath, string>), before they are written.
 export function hashFiles(files) {
   return hashEntries([...files].map(([rel, text]) => [rel, Buffer.from(text, 'utf8')]));
+}
+
+// MCP entries move between config files. Hooks have two independent assets
+// per harness, so both the entry type and file are part of their identity.
+export function entryKey(e) {
+  if (e.type === 'skill-dir') return `skill-dir\0${e.path}`;
+  if (e.type === 'mcp-entry') return `mcp-entry\0${e.harness}`;
+  return `${e.type}\0${e.harness}\0${e.file}`;
 }

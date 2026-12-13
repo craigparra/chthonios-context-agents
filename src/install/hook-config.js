@@ -2,26 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import jsonc from 'jsonc-parser';
+import { projectCommand, profileArgs } from '../hooks/dispatcher.cjs';
 import { EVENTS } from '../kit/version.js';
-import { HARNESSES, scopeRoot, toRoot } from './paths.js';
+import { HARNESSES, PROFILE, scopeRoot, toRoot } from './paths.js';
 
 const source = name => fs.readFileSync(new URL('../hooks/' + name, import.meta.url), 'utf8');
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 const script = 'hooks/chth-ctx.cjs';
 
-function commandFor(harness, scope, file, args) {
-  const run = target => `node ${target} ${args.join(' ')} 2>/dev/null || echo '{}'`;
-  if (scope === 'global') return run(quote(file));
-  // Don't accidentally try /.codex or /.claude without a project root.
-  const root = harness === 'claude' ? 'root="$CLAUDE_PROJECT_DIR"' : 'root="$(git rev-parse --show-toplevel 2>/dev/null)"';
-  return `${root}; [ -n "$root" ] && ${run('"$root/' + file + '"')}`;
-}
-
 // Paths use the same convention as manifest entries. Only global commands may
 // contain absolute paths. OpenCode resolves its own sibling from import.meta.url.
 export function hookAssets(harness, scope, env, { version, profile }) {
   if (!HARNESSES.includes(harness) || typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)
-      || (profile !== undefined && (typeof profile !== 'string' || !/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/.test(profile)))) {
+      || (profile !== undefined && (typeof profile !== 'string' || !PROFILE.test(profile)))) {
     throw new Error('Invalid hook configuration');
   }
   const root = scopeRoot(scope, env);
@@ -29,14 +22,14 @@ export function hookAssets(harness, scope, env, { version, profile }) {
     : harness === 'codex' ? env.codexHome : path.join(env.xdgConfig, 'opencode');
   const file = name => toRoot(root, path.join(dir, name));
   const dispatcher = { file: file(script), content: source('dispatcher.cjs') };
-  const args = ['--harness', harness, '--scope', scope, '--version', version];
-  if (profile) args.push('--profile', profile);
+  const args = ['--harness', harness, '--scope', scope, '--version', version, ...profileArgs(profile)];
   if (harness === 'opencode') {
     const id = 'chthonios.context.kit' + (scope === 'global' ? '.global' : '');
     const content = source('opencode.js').replace("'{{ID}}'", JSON.stringify(id)).replace("'{{ARGS}}'", JSON.stringify(args));
     return [dispatcher, { file: file('plugins/chth-ctx.js'), content }];
   }
-  const command = commandFor(harness, scope, scope === 'project' ? dispatcher.file : path.join(dir, script), args);
+  const command = scope === 'project' ? projectCommand(harness, version, profile)
+    : `node ${quote(path.join(dir, script))} ${args.join(' ')} 2>/dev/null || echo '{}'`;
   const groups = Object.fromEntries(EVENTS.map(event => [event, { hooks: [{ type: 'command', command, timeout: 10 }] }]));
   return [dispatcher, { file: file(harness === 'claude' ? 'settings.json' : 'hooks.json'), groups }];
 }

@@ -133,8 +133,8 @@ test('detect: claude on PATH, or ~/.claude', async () => {
   await withPath([bin.dir], async () => assert.equal(claude.detect(env2), true));
 });
 
-const gInstall = async (env, version) => {
-  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'global', env, version, manifest: null, adapters });
+const gInstall = async (env, version, manifest = null) => {
+  const { actions } = await planInstall({ harnesses: ['claude'], scope: 'global', env, version, manifest, adapters });
   return actions;
 };
 const mcpOnly = (actions) => actions.filter((a) => a.entry?.type === 'mcp-entry');
@@ -158,8 +158,10 @@ test('a rolled-back update restores the previous definition', async () => {
   const env = makeEnv();
   const bin = fakeBin('claude', { stateful: true });
   await withPath([bin.dir], async () => {
-    await apply(await gInstall(env, '0.1.0'));
-    const actions = [...mcpOnly(await gInstall(env, '0.2.0')), { kind: 'run', describe: 'later', do: async () => { throw new Error('boom'); } }];
+    const first = await gInstall(env, '0.1.0');
+    await apply(first);
+    const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions: first });
+    const actions = [...mcpOnly(await gInstall(env, '0.2.0', manifest)), { kind: 'run', describe: 'later', do: async () => { throw new Error('boom'); } }];
     await assert.rejects(apply(actions), /boom/);
     assert.deepEqual(bin.state(), { command: 'npx', args: '-y @chthonios/context-agents@0.1.0 mcp' });
   });
@@ -169,9 +171,11 @@ test('re-install with an identical entry makes no add call', async () => {
   const env = makeEnv();
   const bin = fakeBin('claude', { stateful: true });
   await withPath([bin.dir], async () => {
-    await apply(await gInstall(env, '0.1.0'));
+    const first = await gInstall(env, '0.1.0');
+    await apply(first);
+    const manifest = manifestFrom({ version: '0.1.0', scope: 'global', harnesses: ['claude'], actions: first });
     const before = bin.log().filter((l) => l.startsWith('mcp add') || l.startsWith('mcp remove')).length;
-    await apply(await gInstall(env, '0.1.0'));
+    await apply(await gInstall(env, '0.1.0', manifest));
     assert.equal(bin.log().filter((l) => l.startsWith('mcp add') || l.startsWith('mcp remove')).length, before);
   });
 });

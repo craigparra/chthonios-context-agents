@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderBootstrap, BOOTSTRAP, SKILLS, PREFIX } from './skills.js';
-import { hashDir, hashFiles } from './manifest.js';
+import { hookAssets } from './hook-config.js';
+import { hookProblem, installHook, removeHook } from './hooks.js';
+import { entryKey, hashDir, hashFiles } from './manifest.js';
 import { editJsonc, jsoncCleanup } from './edit.js';
 import {
-  HARNESSES, SCOPES, PROFILE, resolveEnv, scopeRoot, skillTargets, fromRoot, toRoot, knownSkillDirs, mcpConfigFiles, mcpViaCli,
-  mcpJsonPath, mcpOwnKeys,
+  HARNESSES, SCOPES, PROFILE, checkPath, resolveEnv, scopeRoot, skillTargets, fromRoot, toRoot, knownSkillDirs, mcpConfigFiles, mcpViaCli,
+  mcpJsonPath, mcpOwnKeys, manifestParents,
 } from './paths.js';
 import { PACKAGE } from '../version.js';
 
@@ -127,7 +129,9 @@ export function editFileAction({ describe, file, edit, entry, target, exists, ro
     target,
     exists,
     async do() {
+      checkPath(file);
       const bak = file + BAK;
+      if (checkPath(bak)) throw new Error(`backup already exists: ${bak}`);
       let before = null;
       let created;
       const undo = () => {
@@ -168,6 +172,7 @@ export function editFileAction({ describe, file, edit, entry, target, exists, ro
 
 function writeDirAction({ root, rel, files, harnesses, created }) {
   const abs = fromRoot(root, rel);
+  checkPath(abs);
   const entry = { type: 'skill-dir', path: rel, harnesses, hash: hashFiles(files) };
   setCreated(entry, created);
   return {
@@ -177,7 +182,9 @@ function writeDirAction({ root, rel, files, harnesses, created }) {
     target: rel,
     exists: () => !!fs.lstatSync(abs, { throwIfNoEntry: false }),
     async do() {
+      checkPath(abs);
       const bak = abs + BAK;
+      if (checkPath(bak)) throw new Error(`backup already exists: ${bak}`);
       let had = false;
       let moved = false;
       let made;
@@ -189,7 +196,6 @@ function writeDirAction({ root, rel, files, harnesses, created }) {
       try {
         had = !!fs.lstatSync(abs, { throwIfNoEntry: false });
         if (had) {
-          fs.rmSync(bak, { recursive: true, force: true });
           fs.renameSync(abs, bak);
           moved = true;
         }
@@ -212,8 +218,9 @@ function removeDirAction({ root, rel, plannedHash }) {
     describe: `remove ${rel}`,
     async do() {
       if (!fs.lstatSync(abs, { throwIfNoEntry: false })) return undefined;
+      checkPath(abs);
       const bak = abs + BAK;
-      fs.rmSync(bak, { recursive: true, force: true });
+      if (checkPath(bak)) throw new Error(`backup already exists: ${bak}`);
       fs.renameSync(abs, bak);
       const undo = () => fs.renameSync(bak, abs);
       try {
@@ -238,6 +245,7 @@ function pruneDirsAction({ root, dirs }) {
         commit: () => {
           for (const d of sorted) {
             try {
+              checkPath(fromRoot(root, d));
               fs.rmdirSync(fromRoot(root, d));
             } catch (err) {
               if (!['ENOTEMPTY', 'EEXIST', 'ENOENT'].includes(err.code)) throw err;
@@ -255,11 +263,6 @@ function adapterFor(adapters, id) {
   return a;
 }
 
-// Identity of an entry across plans: a skill folder by its path, an MCP entry by its harness.
-function entryKey(e) {
-  return e.type === 'skill-dir' ? `skill-dir\0${e.path}` : `mcp-entry\0${e.harness}`;
-}
-
 function entryLabel(e) {
   return e.type === 'skill-dir' ? e.path : `${e.file ?? e.harness}#${e.key}`;
 }
@@ -272,9 +275,9 @@ const isStrings = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string
 
 // created.dirs must be folders above the entry's own path, inside the scope root (or inside the
 // XDG config / Codex home when those are outside it).
-function checkCreated(created, under, env, harness) {
+function checkCreated(created, under, env, harness, hook) {
   if (created === undefined) return null;
-  if (!created || typeof created !== 'object') return 'created is not an object';
+  if (!created || typeof created !== 'object' || Array.isArray(created)) return 'created is not an object';
   if (created.dirs !== undefined) {
     if (!isStrings(created.dirs)) return 'created.dirs is not a list of paths';
     const allowed = new Set();
@@ -285,6 +288,14 @@ function checkCreated(created, under, env, harness) {
     if (bad !== undefined) return `created.dirs names a folder outside the entry's own: ${bad}`;
   }
   if (created.file !== undefined && typeof created.file !== 'boolean') return 'created.file is not a boolean';
+  if (hook) {
+    const paths = hook.type === 'hook-groups' ? [['hooks'], ...Object.keys(hook.groups).map(event => ['hooks', event])] : [];
+    if (created.keys !== undefined || (created.objects !== undefined && (!Array.isArray(created.objects)
+        || !created.objects.every(obj => paths.some(p => JSON.stringify(obj) === JSON.stringify(p)))))) {
+      return 'invalid created objects for hook';
+    }
+    return null;
+  }
   const json = harness ? mcpJsonPath(harness) ?? [] : [];
   const prefixes = json.slice(1).map((_, i) => JSON.stringify(json.slice(0, i + 1)));
   if (created.objects !== undefined && !(Array.isArray(created.objects) && created.objects.every((o) => isStrings(o) && prefixes.includes(JSON.stringify(o))))) {
@@ -315,7 +326,8 @@ const LEGACY_SKILLS = [
   'corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus', 'research-graph',
 ];
 
-function entryProblem(e, scope, env) {
+function entryProblem(e, manifest, env) {
+  const { scope } = manifest;
   if (!e || typeof e !== 'object') return 'not an object';
   if (e.type === 'skill-dir') {
     const names = [BOOTSTRAP, ...SKILLS, ...LEGACY_SKILLS];
@@ -341,6 +353,10 @@ function entryProblem(e, scope, env) {
     }
     return `no file, and ${e.harness} ${scope} is not installed through the CLI`;
   }
+  if (e.type === 'hook-file' || e.type === 'hook-groups') {
+    if (!HARNESSES.includes(e.harness)) return 'unknown hook harness';
+    return hookProblem(e, manifest, env) ?? checkCreated(e.created, e.file, env, e.harness, e);
+  }
   return `unknown type: ${e.type}`;
 }
 
@@ -356,9 +372,17 @@ export function validateManifest(manifest, env) {
     throw new Error(`invalid manifest: profile is not a profile name (letters, digits, _ . -): ${JSON.stringify(manifest.profile)}`);
   }
   if (!Array.isArray(manifest.entries)) throw new Error('invalid manifest: entries is not a list');
+  const parents = manifestParents(manifest.scope, env);
+  if (manifest.manifestDirs !== undefined && (!isStrings(manifest.manifestDirs) || !manifest.manifestDirs.every(d => parents.includes(d)))) {
+    throw new Error('invalid manifest: unexpected manifest directories');
+  }
+  if (new Set(manifest.harnesses).size !== manifest.harnesses.length) throw new Error('invalid manifest: duplicate harness');
+  const seen = new Set();
   for (const e of manifest.entries) {
-    const problem = entryProblem(e, manifest.scope, env);
+    const problem = entryProblem(e, manifest, env);
     if (problem) throw new Error(`invalid manifest entry ${JSON.stringify(e)}: ${problem}`);
+    if (seen.has(entryKey(e))) throw new Error('invalid manifest: duplicate entry');
+    seen.add(entryKey(e));
   }
 }
 
@@ -370,10 +394,12 @@ async function removals(entries, scope, env, adapters, { yes, confirm }) {
   const kept = [];
   const dirs = [];
   const harnesses = new Set();
-  for (const e of entries) {
+  // A registration (including an OpenCode plugin) must go before its dispatcher.
+  const last = e => e.type === 'hook-file' && e.file.endsWith('.cjs') ? 1 : 0;
+  for (const e of [...entries].sort((a, b) => last(a) - last(b))) {
     if (e.type === 'skill-dir') {
       const abs = fromRoot(root, e.path);
-      if (fs.lstatSync(abs, { throwIfNoEntry: false })) {
+      if (checkPath(abs)) {
         const plannedHash = hashDir(abs);
         if (plannedHash !== e.hash && (yes || !confirm || !(await confirm(e.path)))) {
           kept.push(e.path);
@@ -381,6 +407,13 @@ async function removals(entries, scope, env, adapters, { yes, confirm }) {
         }
         actions.push(removeDirAction({ root, rel: e.path, plannedHash }));
       }
+    } else if (e.type === 'hook-file' || e.type === 'hook-groups') {
+      const action = await removeHook(root, e, { yes, confirm });
+      if (!action) {
+        kept.push(e.file);
+        continue;
+      }
+      actions.push(action);
     } else if (e.type === 'mcp-entry' && !harnesses.has(e.harness)) {
       harnesses.add(e.harness);
       actions.push(...adapterFor(adapters, e.harness).mcpActions(scope, env, null, e));
@@ -426,6 +459,13 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
       actions.push(a);
     }
   }
+  for (const harness of harnesses) {
+    for (const asset of hookAssets(harness, scope, env, { version, profile })) {
+      const type = asset.groups ? 'hook-groups' : 'hook-file';
+      const previous = before.get(entryKey({ type, harness, file: asset.file }));
+      actions.push(installHook(root, harness, asset, previous));
+    }
+  }
   for (const a of actions) a.scope = scope;
   let kept = [];
   if (prior) {
@@ -436,6 +476,21 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
     kept = stale.kept;
   }
   return { actions, kept };
+}
+
+// A retained file may become the last occupant of a shared parent when we
+// drop a target or move its config. Transfer ownership to a surviving entry.
+export function retainEntries(prior, entries, kept) {
+  if (!prior) return entries;
+  for (const e of prior.entries) {
+    if (kept.includes(e.path ?? e.file)) entries.push(structuredClone(e));
+  }
+  for (const dir of new Set(prior.entries.flatMap(e => e.created?.dirs ?? []))) {
+    if (entries.some(e => e.created?.dirs?.includes(dir))) continue;
+    const owner = entries.find(e => (e.path ?? e.file)?.startsWith(dir + '/'));
+    if (owner) setCreated(owner, { dirs: [dir] });
+  }
+  return entries;
 }
 
 // The manifest's harnesses, scope and profile at the running version.
@@ -451,8 +506,7 @@ export async function planUninstall({ manifest, env, yes, confirm, adapters }) {
   env = resolveEnv(env);
   validateManifest(manifest, env);
   const { actions, kept } = await removals(manifest.entries, manifest.scope, env, adapters, { yes, confirm });
-  const entries = manifest.entries.filter((e) => e.type === 'skill-dir' && kept.includes(e.path)).map((e) => ({ ...e }));
-  for (const e of entries) setCreated(e, { dirs: skillParents(manifest.entries, path.dirname(e.path)) });
+  const entries = retainEntries(manifest, [], kept);
   return { actions, kept, entries };
 }
 

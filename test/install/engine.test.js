@@ -111,7 +111,7 @@ test('manifestPath per scope', () => {
   assert.equal(manifestPath('global', env), path.join(env.xdgConfig, 'chthonios-context', 'manifest.json'));
 });
 
-test('install writes the bootstrap and MCP entry; manifestFrom records them', async () => {
+test('manifestFrom records the installed bootstrap, MCP entry and hook assets', async () => {
   const { env, root } = makeEnv();
   const adapters = { claude: fakeClaude() };
   const { actions } = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '1.2.3', profile: 'dev', manifest: null, adapters });
@@ -126,7 +126,7 @@ test('install writes the bootstrap and MCP entry; manifestFrom records them', as
   const m = manifestFrom({ version: '1.2.3', scope: 'project', harnesses: ['claude'], profile: 'dev', actions });
   assert.equal(m.version, '1.2.3');
   assert.equal(m.profile, 'dev');
-  assert.deepEqual(m.entries.map((e) => e.path ?? e.file), [...skillDirs.map((d) => `.claude/skills/${d}`), '.mcp.json']);
+  assert.deepEqual(m.entries.map((e) => e.path ?? e.file), [...skillDirs.map((d) => `.claude/skills/${d}`), '.mcp.json', '.claude/hooks/chth-ctx.cjs', '.claude/settings.json']);
   for (const e of m.entries.filter((x) => x.type === 'skill-dir')) {
     assert.deepEqual(e.harnesses, ['claude']);
     assert.equal(e.hash, hashDir(path.join(env.cwd, e.path)));
@@ -398,7 +398,9 @@ test('a modified skill folder in a dropped target is kept under --yes', async ()
   await apply(actions);
   assert.equal(fs.readFileSync(path.join(stale, 'SKILL.md'), 'utf8'), 'old\nmy edit\n');
   const asked = [];
-  const r = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '2.0.0', manifest, adapters, confirm: async (p) => { asked.push(p); return true; } });
+  const updated = manifestFrom({ version: '2.0.0', scope: 'project', harnesses: ['claude'], actions });
+  updated.entries.push(manifest.entries.at(-1));
+  const r = await planInstall({ harnesses: ['claude'], scope: 'project', env, version: '2.0.0', manifest: updated, adapters, confirm: async (p) => { asked.push(p); return true; } });
   assert.deepEqual([asked, r.kept], [['.agents/skills/chth-ctx-ingest-api'], []]);
   await apply(r.actions);
   assert.ok(!fs.existsSync(path.join(env.cwd, '.agents')), 'the dropped target and the folders it created are gone');

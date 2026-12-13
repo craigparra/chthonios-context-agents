@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -42,6 +43,13 @@ export function manifestPath(scope, env) {
   return scope === 'project'
     ? path.join(env.cwd, '.chthonios-context.json')
     : path.join(env.xdgConfig, 'chthonios-context', 'manifest.json');
+}
+
+// Global install may create both the manifest's dedicated folder and the
+// config folder. A project manifest lives directly in the existing project.
+export function manifestParents(scope, env) {
+  if (scope !== 'global') return [];
+  return [path.dirname(manifestPath(scope, env)), env.xdgConfig].map(d => toRoot(env.home, d));
 }
 
 // Every skills folder a harness can use in this scope, relative to the scope root where inside it.
@@ -100,4 +108,21 @@ export function skillTargets(harnesses, scope, env) {
     else targets.push({ dir: knownSkillDirs(scope, env)[2], harnesses: ['opencode'] });
   }
   return targets;
+}
+
+// Check the whole path before a preview and again before writing. A dangling
+// link must never be mistaken for a missing file. macOS aliases /tmp and /var.
+export function checkPath(file) {
+  if (!path.isAbsolute(file)) throw new Error(`expected an absolute path: ${file}`);
+  let current = '/';
+  for (const part of file.split('/').filter(Boolean)) {
+    current = path.join(current, part);
+    const st = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!st) return;
+    if (st.isSymbolicLink()) {
+      if (process.platform === 'darwin' && ['/tmp', '/var'].includes(current) && fs.realpathSync(current) === '/private' + current) continue;
+      throw new Error(`refusing symlink: ${current}`);
+    }
+    if (current === file) return st;
+  }
 }
