@@ -72,8 +72,8 @@ const FLAG_HELP = {
 };
 
 const HELP = {
-  install: ['install [options]', 'Installs the skills and the chthonios-context MCP server.', ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']],
-  update: ['update [options]', 'Moves each install (or the one --scope names) to this version.', ['scope', 'yes', 'adopt', 'dry-run']],
+  install: ['install [options]', 'Installs chth-ctx-skills and the chthonios-context MCP server.', ['harness', 'scope', 'profile', 'yes', 'adopt', 'dry-run']],
+  update: ['update [options]', 'Updates each install or the selected scope. Replaces the four old skills with chth-ctx-skills. Edited old folders stay unless you confirm removal.', ['scope', 'yes', 'adopt', 'dry-run']],
   uninstall: ['uninstall [options]', 'Removes what the manifest lists; folders you changed are kept unless you confirm.', ['scope', 'yes', 'dry-run']],
   status: ['status', 'Lists every installed scope and the state of each entry. Takes no options.', []],
 };
@@ -150,10 +150,12 @@ function printForeign(ctx, lines, indent = '') {
 
 // Whether the plan would change nothing: same version, harnesses and profile, no removals, and every
 // planned item already recorded in the manifest and present (skill folders with matching hashes).
-function upToDate(actions, manifest, { scope, harnesses, profile, root }) {
+function upToDate(actions, manifest, { scope, harnesses, profile, root, kept }) {
   if (!manifest || manifest.version !== VERSION || manifest.scope !== scope) return false;
   if (!sameList(manifest.harnesses, harnesses) || (manifest.profile ?? null) !== (profile ?? null)) return false;
   const recorded = new Map(manifest.entries.map((e) => [entryKey(e), e]));
+  const skills = actions.filter((a) => a.entry?.type === 'skill-dir');
+  if (manifest.entries.filter((e) => e.type === 'skill-dir').length !== skills.length + kept.length) return false;
   for (const a of actions) {
     if (a.kind === 'skip') continue;
     if (!a.entry) return false;
@@ -253,9 +255,9 @@ async function carryOut(ctx, { verb, scope, harnesses, profile, prior, plan, f, 
   const { actions, kept } = plan;
   if (!(await checkConflicts(ctx, actions, prior, { adopt: f.adopt, prompting }))) return 1;
   printForeign(ctx, foreignLines(ctx, scope, harnesses));
-  if (upToDate(actions, prior, { scope, harnesses, profile, root })) {
+  if (upToDate(actions, prior, { scope, harnesses, profile, root, kept })) {
     ctx.out(`up to date (${PACKAGE}@${VERSION}, ${scope} scope)\n`);
-    for (const a of actions.filter((x) => x.kind === 'skip')) ctx.out(`\n>>> ${a.describe}\n\n`);
+    printAfter(ctx, actions, kept, { notes: false });
     return 0;
   }
   printPlan(ctx, scope, actions, kept);
@@ -400,7 +402,7 @@ export function runUninstall(argv, deps = {}) {
     const [scope] = scopes;
     const file = manifestPath(scope, ctx.env);
     const manifest = readManifest(file);
-    const { actions, kept } = await planUninstall({
+    const { actions, kept, entries } = await planUninstall({
       manifest, env: ctx.env, adapters: ctx.adapters, yes: !prompting, confirm: confirmRemoval(ctx, prompting),
     });
     ctx.out(`plan (${scope} scope):\n`);
@@ -414,7 +416,6 @@ export function runUninstall(argv, deps = {}) {
     }
     if (!(await applyPlan(ctx, actions, 'uninstall'))) return 1;
     if (kept.length) {
-      const entries = manifest.entries.filter((e) => e.type === 'skill-dir' && kept.includes(e.path));
       if (!saveManifest(ctx, file, { ...manifest, entries }, 'uninstall')) return 1;
       ctx.out(`uninstalled ${where(scope)}, except the folders below; ${file} now lists only them, so a later uninstall can remove them\n`);
     } else {
@@ -436,7 +437,7 @@ function entryState(ctx, scope, e, inspected) {
   try {
     if (e.type === 'skill-dir') {
       const abs = fromRoot(scopeRoot(scope, ctx.env), e.path);
-      if (!fs.existsSync(abs)) return 'missing';
+      if (!fs.lstatSync(abs, { throwIfNoEntry: false })) return 'missing';
       return hashDir(abs) === e.hash ? 'ok' : 'modified';
     }
     inspected[e.harness] ??= ctx.adapters[e.harness].inspect(scope, ctx.env);

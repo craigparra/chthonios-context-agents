@@ -60,3 +60,18 @@ test('manifest round trip: 2-space JSON with a trailing newline; missing is null
   assert.equal(fs.readFileSync(file, 'utf8'), `${JSON.stringify(m, null, 2)}\n`);
   assert.deepEqual(readManifest(file), m);
 });
+
+test('a symlink counts as an edit without reading the linked files', () => {
+  const d = tmp();
+  const target = tmp();
+  put(d, 'SKILL.md', 'x');
+  const original = hashDir(d);
+  fs.symlinkSync(target, path.join(d, 'notes'));
+  const edited = hashDir(d);
+  assert.notEqual(edited, original);
+  put(target, 'notes.md', 'private');
+  assert.equal(hashDir(d), edited);
+  const linked = path.join(target, 'linked');
+  fs.symlinkSync(d, linked);
+  assert.notEqual(hashDir(linked), hashDir(d));
+});

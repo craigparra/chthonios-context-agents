@@ -6,22 +6,24 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 - **The service is the only source of vocabulary.** No script reads the pack's files. Terms, kinds and schemas come from the service's API, directly or through the MCP server, and are cached per server in one directory shared by the tools and the MCP server (the MCP config's `cacheDir`, default `~/.cache/chthonios-mcp`).
 - **The server:** `--base`, then the environment variable `CHTHONIOS_BASE`, then the selected profile's `baseUrl`, then `http://localhost:8080/iac`. The MCP server reads its profiles (servers, auth headers) from `~/.config/chthonios-mcp/config.json` (`docs/mcp.md`).
-- **Run from anywhere.** A corpus run happens in its own workspace holding only the corpus; the skills are installed, not run from this repository.
+- **Run from anywhere.** A corpus run happens in its own workspace holding only the corpus. The installed bootstrap loads skills through MCP.
 - **Eval only through chthonios.** Evidence is scored by the site's eval service, which agents never call directly: the Statement verbs `similar` and `rescore` (`POST <base>/namespaces/<ns>/Statement/<name>/similar?apiVersion=context.chthonios.org/v1`), or the MCP tools `similar_evidence` and `rescore`.
 - **Always give `apiVersion`**: kind names collide across groups (`Statement`, `Resource`, `Class`).
 
 ## Layout
 
-- `bin/cli.js`: the one entry (`chthonios-context-agents`, `chth-ctx`); subcommands `mcp`, `extract`, `terms`, `check`, `install`, `update`, `uninstall`, `status`; no command runs `install`.
+- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit publish`, `extract`, `terms`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
 - `src/mcp/`: the MCP server. `src/kit/`: the kit on the server (publish, release, find, load; `docs/mcp.md`, The kit). `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
-- `skills/`: skill sources with `{{CLI}}` placeholders, rendered at install time.
+- `skills/` holds sources with `{{CLI}}` placeholders. Render the bootstrap on install and the four kit skills on load.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
 
 macOS and Linux only (Windows users: WSL); no Windows code paths. A project install is committed whole: nothing goes into `.gitignore`.
 
 ## Skills
 
-In `skills/`, with `{{CLI}}` placeholders. `npm run dev:skills` renders them (folder `ingest` becomes `chth-ctx-ingest`; in skill text, always write the full name) into `.claude/skills/` (gitignored) for Claude Code while developing here:
+Install only `chth-ctx-skills` from `skills/skills/` for Claude Code, Codex and OpenCode. It uses `find_skills` and `load_skill`. Keep the four originals below in npm for fallback and seeding. Only a person running `chth-ctx kit publish` seeds the service. Keep both generations in the manifest allowlist so `update` can migrate unchanged folders and track edited ones until removal is confirmed.
+
+For development, `npm run dev:skills` renders all five into `.claude/skills/` (gitignored). In skill text always write the full name, such as `chth-ctx-ingest`.
 
 | Skill | Use it when |
 |---|---|

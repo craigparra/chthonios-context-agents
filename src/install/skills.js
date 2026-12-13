@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SKILLS = ['ingest', 'ingest-api', 'reconcile', 'research'];
+export const BOOTSTRAP = 'skills';
 export const PREFIX = 'chth-ctx-';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -18,10 +19,13 @@ function walk(dir, rel = '') {
 
 // The sources name each skill in full (chth-ctx-<skill>), because the short names are ordinary words.
 // Pure: reads skills/ from the package, writes nothing.
-export function renderSkills({ cli, profile }) {
+export const renderSkills = (options) => render(SKILLS, options);
+export const renderBootstrap = (options) => render([BOOTSTRAP], options);
+
+function render(skills, { cli, profile }) {
   const command = profile ? `CHTHONIOS_PROFILE=${profile} ${cli}` : cli;
   const out = new Map();
-  for (const skill of SKILLS) {
+  for (const skill of skills) {
     const dir = path.join(ROOT, 'skills', skill);
     const files = new Map();
     for (const rel of walk(dir)) {

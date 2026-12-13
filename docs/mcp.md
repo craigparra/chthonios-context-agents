@@ -108,6 +108,10 @@ The server's `kit` setting, in each profile, says how far to trust it:
 
 ### Finding and loading
 
+Claude Code, Codex and OpenCode get one bootstrap skill, `chth-ctx-skills`. It uses `find_skills` with `{"type":"Skill"}` to match the task, then `load_skill` with a name such as `chth-ctx-reconcile`. Follow the returned `text` and resolve relative paths from `dir`. For example, load `chth-ctx-ingest` separately to read its `baseline.md` when comparing corpus revisions. Record each version used in `execution.kit` for [graph sessions](#graph-sessions).
+
+For an older installation, `chth-ctx update --dry-run` previews the migration. Run `chth-ctx update` to replace unchanged copies of the four skills with the bootstrap. Edited folders and their manifest entries stay unless you confirm deletion. OpenCode shares Claude Code's or Codex's skills folder when installed alongside either.
+
 - `find_skills` lists what is released. An item's `source` is `server`, or `packaged` for the copy that came with this install.
 - `load_skill` reads the `Release`, then the version, then its documents, and checks every hash. A file that differs is an error: nothing is written and no other copy is used. It then writes the files to the cache and returns the main file's text with `{{CLI}}` replaced by this machine's command.
 - Run a script with your own shell (`node scripts/x.js`) from the returned `dir`. No tool runs scripts. Never edit `dir`: it is restored on every load.
@@ -151,7 +155,7 @@ The exit code is 0 for a completed run including intentional skips, 1 for an ope
 
 ### Packaged copies
 
-The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`) stand in for an item that the server doesn't have, one item at a time. They are used when the server can't be read, when it has no `Release` for that item, and when `kit` is `off`. A retired item has no stand-in. A packaged copy loads in full, and its result says `source: "packaged"` and why. The skills installed in a harness are still static copies of these. Loading from the server is for agents that ask for it.
+The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`) stand in for an item that the server doesn't have, one item at a time. They are used when the server can't be read, when it has no `Release` for that item, and when `kit` is `off`. A retired item has no stand-in. A packaged copy loads in full, and its result says `source: "packaged"` and why. The bootstrap stays local and is excluded from the packaged kit.
 
 ## Kit access
 

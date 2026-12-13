@@ -2,9 +2,9 @@
 
 Skills and an MCP server for agents that turn a corpus into curated, scored chthonios context Statements, or read a context graph back. They need a chthonios service with the context pack (`chthonios-context`) loaded, and for scoring, its eval deployment.
 
-The package installs four skills (`chth-ctx-research`, `chth-ctx-reconcile`, `chth-ctx-ingest-api`, `chth-ctx-ingest`) and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The skills call the package's own commands (`extract`, `terms`, `check`), so Node 20 or later is all they need. macOS and Linux only; on Windows, use WSL.
+The package installs one entry point, `chth-ctx-skills`, and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The packaged skills use the commands `extract`, `terms` and `check`. They need Node 20 or later on macOS or Linux. On Windows, use WSL.
 
-An agent can also find and load skills from the server with the MCP tools `find_skills` and `load_skill`, and publish improved versions with `publish_skill` (see [`docs/mcp.md`](docs/mcp.md), The kit). The skills this package installs are still static copies; they are not replaced by the server's.
+Ask the agent to ingest a document, map an API contract, compare a new snapshot with a baseline or answer a question from a graph. The entry point guides it through `find_skills` and `load_skill`. The package includes `chth-ctx-ingest`, `chth-ctx-ingest-api`, `chth-ctx-reconcile` and `chth-ctx-research` as fallbacks when the server is unavailable or has no release. Graph operations still need the service. See [The kit](docs/mcp.md#the-kit) for trust settings and how to improve a skill.
 
 ## Install
 
@@ -33,7 +33,7 @@ Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unl
 
 A project install writes, in the project, and you commit all of it:
 
-- `.claude/skills/chth-ctx-*` for Claude (also read by OpenCode), `.agents/skills/chth-ctx-*` for Codex (also read by OpenCode); OpenCode alone gets `.opencode/skills/`
+- `.claude/skills/chth-ctx-skills` for Claude Code and `.agents/skills/chth-ctx-skills` for Codex. OpenCode shares the first available folder or gets `.opencode/skills/chth-ctx-skills` when installed alone.
 - `.mcp.json` (Claude), `.codex/config.toml` (Codex; a managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/context-agents@<version> mcp`, plus `--profile <name>` if given)
 - `.chthonios-context.json`, the manifest of what was installed, with a hash of each skill folder
 
@@ -43,17 +43,19 @@ Codex loads `.codex/config.toml` only for trusted projects: trust the project in
 
 ### Global scope
 
-Skills go to the harnesses' user folders (`~/.claude/skills`, `~/.agents/skills`, or `~/.config/opencode/skills` for OpenCode alone) and the server to their user configs (Claude through `claude mcp add --scope user`; if the `claude` command is not on the PATH, the installer prints the command to run). The manifest is `${XDG_CONFIG_HOME:-~/.config}/chthonios-context/manifest.json`. Installing in both scopes makes a harness see each skill twice; the installer warns.
+The installer writes `chth-ctx-skills` under `~/.claude/skills`, `~/.agents/skills`, or `${XDG_CONFIG_HOME:-~/.config}/opencode/skills` for OpenCode alone. It registers the server in the harnesses' user configs. For Claude Code it uses `claude mcp add --scope user` or prints the command if `claude` is missing from PATH. The manifest is `${XDG_CONFIG_HOME:-~/.config}/chthonios-context/manifest.json`. Installing in both scopes makes a harness see the bootstrap twice.
 
 ## Update, uninstall, status
 
 ```sh
-npx @chthonios/context-agents@next update      # re-render the skills and entries at the running version
+npx @chthonios/context-agents@next update             # update the bootstrap and MCP entries
 npx @chthonios/context-agents@next uninstall          # remove what the manifest lists
 npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
 ```
 
-`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`; `update` also takes `--adopt`. `status` takes no options (other than `--help`, as each of these commands does) and lists every installed scope. A skill folder you edited is kept, not deleted, unless you confirm. Uninstall removes only our entries and leaves the rest of each config file untouched.
+**Upgrading from the four installed skills?** Preview with `npx @chthonios/context-agents@next update --dry-run`, then run `update`. It replaces unchanged folders listed in the manifest with `chth-ctx-skills`. It asks before removing an edited old folder. Decline or run unattended to keep the edits and their manifest entries. Check `status` for retained folders, which a harness may still load directly. Commit the whole project installation, including removed files and the updated manifest.
+
+`update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an existing unmanaged bootstrap or server entry. Uninstall leaves unrelated config intact and keeps edited folders unless you approve removal. `status` lists all installed scopes.
 
 ## The service and profiles
 
@@ -72,7 +74,7 @@ Only an explicit `kit publish` seeds the server. Run it again after a partial fa
 
 ## Developing here
 
-`npm install && npm test`; `npm run dev:skills` renders the skills into `.claude/skills/`. See [`AGENTS.md`](AGENTS.md).
+Run `npm install && npm test`. For development only, `npm run dev:skills` renders the bootstrap and all four originals into `.claude/skills/`. See [`AGENTS.md`](AGENTS.md).
 
 ## Publishing locally
 
@@ -80,6 +82,6 @@ Set the next available package version with `npm version patch --no-git-tag-vers
 
 ### Integration contract extraction
 
-For a corpus tracked across revisions, record a baseline during initial ingestion. Run `chth-ctx-reconcile` with the graph reference and a later snapshot to review requirements drift against that baseline.
+For a corpus tracked across revisions, record a baseline during initial ingestion. Ask the agent to load `chth-ctx-reconcile` with the graph reference and a later snapshot to review requirements drift against that baseline.
 
-Use the installed `chth-ctx-ingest-api` skill for OpenAPI 3.0/3.1 and WSDL 1.1 contracts. From the corpus root, `chth-ctx extract source/orders.wsdl` prints a JSON inventory with source locations and local schema dependencies. The skill uses the existing MCP vocabulary and curation tools to turn the inventory and integration evidence into Statements.
+Load `chth-ctx-ingest-api` for OpenAPI 3.0/3.1 and WSDL 1.1 contracts. From the corpus root, `chth-ctx extract source/orders.wsdl` prints a JSON inventory with source locations and local schema dependencies. The skill uses the existing MCP vocabulary and curation tools to turn the inventory and integration evidence into Statements.

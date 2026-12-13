@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderSkills, SKILLS, PREFIX } from '../../src/install/skills.js';
+import { BOOTSTRAP, renderBootstrap, renderSkills, SKILLS, PREFIX } from '../../src/install/skills.js';
 
 const CLI = 'npx -y @chthonios/context-agents@1.2.3';
 
@@ -60,4 +60,18 @@ test('the skills find and index corpora with tools the server has', async () => 
       assert.ok(out.get(PREFIX + skill).get('SKILL.md').includes(`\`${name}\``), `${skill} uses ${name}`);
     }
   }
+});
+
+test('the bootstrap routes tasks to the four originals and renders the pinned CLI', () => {
+  assert.equal(BOOTSTRAP, 'skills');
+  const out = renderBootstrap({ cli: CLI, profile: 'shared' });
+  assert.deepEqual([...out.keys()], ['chth-ctx-skills']);
+  const text = out.get('chth-ctx-skills').get('SKILL.md');
+  assert.match(text, /^---\nname: chth-ctx-skills\ndescription: /);
+  for (const name of renderSkills({ cli: CLI }).keys()) assert.ok(text.includes(name), name);
+  for (const field of ['find_skills', 'load_skill', 'requires', 'warnings', 'execution.kit', 'editDir', 'publish_skill', 'revises', 'dryRun', 'release_skill']) {
+    assert.ok(text.includes(field), field);
+  }
+  assert.ok(text.includes(`CHTHONIOS_PROFILE=shared ${CLI}`));
+  assert.doesNotMatch(text, /{{/);
 });

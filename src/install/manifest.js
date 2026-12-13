@@ -37,18 +37,25 @@ function hashEntries(entries) {
   return h.digest('hex');
 }
 
+// The installer writes regular files only. Include links as edits, never following
+// their targets. The NUL prefix cannot occur in a real path.
+function linkEntry(rel, file) {
+  return [`\0link\0${rel}`, fs.readlinkSync(file, { encoding: 'buffer' })];
+}
+
 function walk(dir, rel = '') {
   const out = [];
   for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(...walk(dir, r));
-    else if (e.isFile()) out.push(r);
+    else if (e.isSymbolicLink()) out.push(linkEntry(r, path.join(dir, r)));
+    else if (e.isFile()) out.push([r, fs.readFileSync(path.join(dir, r))]);
   }
   return out;
 }
 
 export function hashDir(dir) {
-  return hashEntries(walk(dir).map((rel) => [rel, fs.readFileSync(path.join(dir, rel))]));
+  return hashEntries(fs.lstatSync(dir).isSymbolicLink() ? [linkEntry('', dir)] : walk(dir));
 }
 
 // The same hash over rendered files (Map<relPath, string>), before they are written.

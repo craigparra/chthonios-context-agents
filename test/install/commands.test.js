@@ -6,7 +6,8 @@ import path from 'node:path';
 import { runInstall, runUpdate, runUninstall, runStatus } from '../../src/install/commands.js';
 import { fakeBin, withPath } from './fake-bin.js';
 import { VERSION, PACKAGE } from '../../src/version.js';
-import { SKILLS, PREFIX } from '../../src/install/skills.js';
+import { PREFIX, renderSkills } from '../../src/install/skills.js';
+import { hashDir, writeManifest } from '../../src/install/manifest.js';
 import { TRUST_NOTE } from '../../src/install/adapters/codex.js';
 import { ADAPTERS } from '../../src/install/commands.js';
 import { createPrompts } from '../../src/install/prompts.js';
@@ -72,7 +73,7 @@ test('install all three in project scope writes the expected files and manifest'
   const ctx = setup();
   const r = await run(ctx, runInstall, ALL);
   assert.equal(r.code, 0, r.err + r.out);
-  const expected = ['.claude/skills', '.agents/skills'].flatMap((d) => SKILLS.map((s) => `${d}/${PREFIX}${s}`)).sort();
+  const expected = ['.agents/skills/chth-ctx-skills', '.claude/skills/chth-ctx-skills'];
   assert.deepEqual(ourFolders(ctx.cwd), expected);
   assert.ok(KEY in readJson(path.join(ctx.cwd, '.mcp.json')).mcpServers);
   assert.match(fs.readFileSync(path.join(ctx.cwd, '.codex/config.toml'), 'utf8'), /\[mcp_servers\.chthonios-context\]/);
@@ -81,11 +82,11 @@ test('install all three in project scope writes the expected files and manifest'
   assert.equal(m.version, VERSION);
   assert.equal(m.scope, 'project');
   assert.deepEqual(m.harnesses, ['claude', 'codex', 'opencode']);
-  assert.equal(m.entries.filter((e) => e.type === 'skill-dir').length, 2 * SKILLS.length);
+  assert.deepEqual(m.entries.filter((e) => e.type === 'skill-dir').map((e) => e.harnesses), [['claude', 'opencode'], ['codex']]);
   assert.deepEqual(m.entries.filter((e) => e.type === 'mcp-entry').map((e) => e.harness).sort(), ['claude', 'codex', 'opencode']);
   assert.ok(r.out.includes(TRUST_NOTE), 'prints the Codex trust note');
   assert.match(r.out + r.err, /OpenCode may list each skill twice/);
-  assert.match(r.out, /write \.claude\/skills\/chth-ctx-ingest-api/, 'prints every action');
+  assert.match(r.out, /write \.claude\/skills\/chth-ctx-skills/, 'prints every action');
 });
 
 test('second install prints up to date and writes nothing', async () => {
@@ -147,7 +148,7 @@ test('uninstall leaves nothing of ours', async () => {
 test('uninstall keeps a modified folder and rewrites the manifest to list it', async () => {
   const ctx = setup();
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
-  const rel = `.claude/skills/${PREFIX}ingest-api`;
+  const rel = `.claude/skills/${PREFIX}skills`;
   fs.appendFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), '\nmine\n');
   const r = await run(ctx, runUninstall, ['--scope', 'project', '--yes']);
   assert.equal(r.code, 0, r.err);
@@ -186,13 +187,12 @@ test('non-interactive without flags exits 2', async () => {
 test('status reports modified', async () => {
   const ctx = setup();
   assert.equal((await run(ctx, runInstall, ALL)).code, 0);
-  fs.appendFileSync(path.join(ctx.cwd, `.agents/skills/${PREFIX}reconcile/SKILL.md`), '\nedit\n');
-  fs.rmSync(path.join(ctx.cwd, `.claude/skills/${PREFIX}ingest-api`), { recursive: true });
+  fs.appendFileSync(path.join(ctx.cwd, `.agents/skills/${PREFIX}skills/SKILL.md`), '\nedit\n');
+  fs.rmSync(path.join(ctx.cwd, `.claude/skills/${PREFIX}skills`), { recursive: true });
   const r = await run(ctx, runStatus, []);
   assert.equal(r.code, 0);
-  assert.match(r.out, /modified\s+\.agents\/skills\/chth-ctx-reconcile/);
-  assert.match(r.out, /missing\s+\.claude\/skills\/chth-ctx-ingest-api/);
-  assert.match(r.out, /ok\s+\.claude\/skills\/chth-ctx-ingest/);
+  assert.match(r.out, /modified\s+\.agents\/skills\/chth-ctx-skills/);
+  assert.match(r.out, /missing\s+\.claude\/skills\/chth-ctx-skills/);
   assert.match(r.out, new RegExp(`ok\\s+\\.mcp\\.json#${KEY}`));
   assert.ok(r.out.includes(VERSION));
   assert.match(r.out, /OpenCode may list each skill twice/);
@@ -200,7 +200,7 @@ test('status reports modified', async () => {
 
 test('conflicts abort without --adopt and are adopted with it', async () => {
   const ctx = setup();
-  const rel = `.claude/skills/${PREFIX}ingest-api`;
+  const rel = `.claude/skills/${PREFIX}skills`;
   fs.mkdirSync(path.join(ctx.cwd, rel), { recursive: true });
   fs.writeFileSync(path.join(ctx.cwd, rel, 'SKILL.md'), 'not ours\n');
   const r = await run(ctx, runInstall, ALL);
@@ -481,4 +481,122 @@ test('a global manifest at another version does not re-exec; install runs at thi
   assert.equal(r.code, 0, r.err);
   assert.doesNotMatch(r.err, /running that version/);
   assert.equal(readJson(mf).version, VERSION);
+});
+
+test('a global install for OpenCode alone writes just the bootstrap and removes it on uninstall', async () => {
+  const ctx = setup();
+  const dir = path.join(ctx.env.xdgConfig, 'opencode/skills');
+  const scope = ['--scope', 'global', '--yes'];
+  const r = await run(ctx, runInstall, ['--harness', 'opencode', ...scope]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(fs.readdirSync(dir), ['chth-ctx-skills']);
+  assert.equal((await run(ctx, runUninstall, scope)).code, 0);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+// The old installer recorded the directories it created on the first skill only.
+function legacyProject(ctx) {
+  const harnesses = ['claude', 'opencode'];
+  const profile = 'team';
+  const version = '0.0.9';
+  const entries = [];
+  for (const [name, files] of renderSkills({ cli: `npx -y ${PACKAGE}@${version}`, profile })) {
+    const rel = `.claude/skills/${name}`;
+    const dir = path.join(ctx.cwd, rel);
+    for (const [file, text] of files) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    entries.push({ type: 'skill-dir', path: rel, harnesses, hash: hashDir(dir) });
+  }
+  entries[0].created = { dirs: ['.claude/skills', '.claude'] };
+  writeManifest(path.join(ctx.cwd, MANIFEST), { scope: 'project', version, profile, harnesses, entries });
+  return entries;
+}
+
+test('update migrates a shared install once, preserves edited originals and tracks them through uninstall', async () => {
+  const ctx = setup();
+  const [edited] = legacyProject(ctx);
+  const file = path.join(ctx.cwd, edited.path, 'SKILL.md');
+  fs.writeFileSync(file, 'my edits\n');
+  const before = mtimes(ctx.cwd);
+  const preview = await run(ctx, runUpdate, ['--yes', '--dry-run']);
+  assert.equal(preview.code, 0, preview.err);
+  assert.match(preview.out, /remove \.claude\/skills\/chth-ctx-research/);
+  assert.ok(preview.out.includes(`keep ${edited.path}`));
+  assert.deepEqual(mtimes(ctx.cwd), before);
+  const r = await run(ctx, runUpdate, ['--yes']);
+  assert.equal(r.code, 0, r.err);
+  const bootstrap = '.claude/skills/chth-ctx-skills';
+  assert.deepEqual(ourFolders(ctx.cwd), [edited.path, bootstrap]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'my edits\n');
+  const installed = readJson(path.join(ctx.cwd, MANIFEST));
+  assert.deepEqual(installed.entries.find((e) => e.path === edited.path), edited);
+  assert.deepEqual(installed.entries.find((e) => e.path === bootstrap).harnesses, edited.harnesses);
+  assert.ok(fs.readFileSync(path.join(ctx.cwd, bootstrap, 'SKILL.md'), 'utf8').includes(`CHTHONIOS_PROFILE=team npx -y ${PACKAGE}@${VERSION}`));
+  assert.deepEqual(readJson(path.join(ctx.cwd, '.mcp.json')).mcpServers[KEY].args.slice(-2), ['--profile', 'team']);
+  const status = await run(ctx, runStatus, []);
+  assert.match(status.out, /modified\s+\.claude\/skills\/chth-ctx-ingest/);
+  assert.match(status.out, /ok\s+\.claude\/skills\/chth-ctx-skills/);
+  const migrated = mtimes(ctx.cwd);
+  assert.match((await run(ctx, runUpdate, ['--yes'])).out, /up to date/);
+  assert.deepEqual(mtimes(ctx.cwd), migrated);
+  assert.equal((await run(ctx, runUninstall, ['--yes'])).code, 0);
+  assert.deepEqual(readJson(path.join(ctx.cwd, MANIFEST)).entries, [edited]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'my edits\n');
+});
+
+for (const allow of [false, true]) {
+  test(`interactive migration asks before deleting an edited skill (answer ${allow})`, async () => {
+    const ctx = setup();
+    const edited = legacyProject(ctx).at(-1);
+    const file = path.join(ctx.cwd, edited.path, 'navigation.md');
+    fs.appendFileSync(file, 'my edits\n');
+    const asked = [];
+    const prompts = { confirm: async (question) => {
+      asked.push(question);
+      return question.includes(edited.path) ? allow : true;
+    } };
+    const r = await run(ctx, runUpdate, [], { interactive: true, prompts });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(asked.filter((s) => s.includes(edited.path)).length, 1);
+    assert.equal(fs.existsSync(file), !allow);
+    assert.equal(readJson(path.join(ctx.cwd, MANIFEST)).entries.some((e) => e.path === edited.path), !allow);
+    assert.equal((await run(ctx, runUninstall, [], { interactive: true, prompts: { confirm: async () => true } })).code, 0);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, '.claude')), false);
+  });
+}
+
+test('migration preserves a user-added symlink and its manifest entry', async () => {
+  const ctx = setup();
+  const edited = legacyProject(ctx).at(-1);
+  const link = path.join(ctx.cwd, edited.path, 'notes');
+  fs.symlinkSync('missing', link);
+  const r = await run(ctx, runUpdate, ['--yes']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(fs.readlinkSync(link), 'missing');
+  assert.deepEqual(readJson(path.join(ctx.cwd, MANIFEST)).entries.find((e) => e.path === edited.path), edited);
+});
+
+test('cleanup ownership follows the last retained legacy skill until final removal', async () => {
+  const ctx = setup();
+  const edited = legacyProject(ctx).at(-1);
+  fs.appendFileSync(path.join(ctx.cwd, edited.path, 'navigation.md'), 'my edits\n');
+  assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
+  assert.equal((await run(ctx, runUninstall, ['--yes'])).code, 0);
+  assert.deepEqual(ourFolders(ctx.cwd), [edited.path]);
+  const r = await run(ctx, runUninstall, [], { interactive: true, prompts: { confirm: async () => true } });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(fs.existsSync(path.join(ctx.cwd, '.claude')), false);
+});
+
+test('a missing retained skill is dropped from the manifest on the next update', async () => {
+  const ctx = setup();
+  const edited = legacyProject(ctx).at(-1);
+  const dir = path.join(ctx.cwd, edited.path);
+  fs.appendFileSync(path.join(dir, 'SKILL.md'), 'my edits\n');
+  assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
+  fs.rmSync(dir, { recursive: true });
+  assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
+  assert.ok(!readJson(path.join(ctx.cwd, MANIFEST)).entries.some((e) => e.path === edited.path));
 });

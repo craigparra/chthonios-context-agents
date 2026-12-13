@@ -2,7 +2,7 @@
 import { VERSION } from '../src/version.js';
 
 const SUMMARY = {
-  install: 'install the skills and the MCP server for Claude Code, Codex and/or OpenCode (the default)',
+  install: 'install chth-ctx-skills and the MCP server for Claude Code, Codex and/or OpenCode (the default)',
   update: 'move an install to this version, with its harnesses, scope and profile',
   uninstall: 'remove what install wrote, as its manifest lists it',
   status: 'show what is installed, in each scope, and whether it was changed',

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderSkills, SKILLS, PREFIX } from './skills.js';
+import { renderBootstrap, BOOTSTRAP, SKILLS, PREFIX } from './skills.js';
 import { hashDir, hashFiles } from './manifest.js';
 import { editJsonc, jsoncCleanup } from './edit.js';
 import {
@@ -37,7 +37,7 @@ import { PACKAGE } from '../version.js';
 // API (Task 12):
 //   planInstall({ harnesses, scope, env, version, profile, manifest, adapters, yes, confirm }) → Promise<{ actions, kept }>
 //   planUpdate({ manifest, env, version, adapters, yes, confirm })                            → Promise<{ actions, kept }>
-//   planUninstall({ manifest, env, adapters, yes, confirm })                                  → Promise<{ actions, kept }>
+//   planUninstall({ manifest, env, adapters, yes, confirm })                                  → Promise<{ actions, kept, entries }>
 //   apply(actions) → Promise<{ warnings: string[] }>        throws InstallError(step, cause) after rolling back
 //   conflicts(actions, manifest) → string[]
 //   manifestFrom({ version, scope, harnesses, profile, actions }) → Manifest
@@ -175,7 +175,7 @@ function writeDirAction({ root, rel, files, harnesses, created }) {
     describe: `write ${rel}`,
     entry,
     target: rel,
-    exists: () => fs.existsSync(abs),
+    exists: () => !!fs.lstatSync(abs, { throwIfNoEntry: false }),
     async do() {
       const bak = abs + BAK;
       let had = false;
@@ -187,7 +187,7 @@ function writeDirAction({ root, rel, files, harnesses, created }) {
         else if (!had) pruneEmpty(path.dirname(abs), made);
       };
       try {
-        had = fs.existsSync(abs);
+        had = !!fs.lstatSync(abs, { throwIfNoEntry: false });
         if (had) {
           fs.rmSync(bak, { recursive: true, force: true });
           fs.renameSync(abs, bak);
@@ -211,7 +211,7 @@ function removeDirAction({ root, rel }) {
     kind: 'remove-dir',
     describe: `remove ${rel}`,
     async do() {
-      if (!fs.existsSync(abs)) return undefined;
+      if (!fs.lstatSync(abs, { throwIfNoEntry: false })) return undefined;
       const bak = abs + BAK;
       fs.rmSync(bak, { recursive: true, force: true });
       fs.renameSync(abs, bak);
@@ -306,7 +306,7 @@ function serverProblem(server) {
 function entryProblem(e, scope, env) {
   if (!e || typeof e !== 'object') return 'not an object';
   if (e.type === 'skill-dir') {
-    const allowed = knownSkillDirs(scope, env).flatMap((d) => SKILLS.map((s) => `${d}/${PREFIX}${s}`));
+    const allowed = knownSkillDirs(scope, env).flatMap((d) => [BOOTSTRAP, ...SKILLS].map((s) => `${d}/${PREFIX}${s}`));
     if (typeof e.path !== 'string' || !allowed.includes(e.path)) {
       return `path is not one of the ${scope} skill folders (${knownSkillDirs(scope, env).join(', ')})/${PREFIX}<skill>`;
     }
@@ -358,22 +358,30 @@ async function removals(entries, scope, env, adapters, { yes, confirm }) {
   const dirs = [];
   const harnesses = new Set();
   for (const e of entries) {
-    dirs.push(...(e.created?.dirs ?? []));
     if (e.type === 'skill-dir') {
       const abs = fromRoot(root, e.path);
-      if (!fs.existsSync(abs)) continue;
-      if (hashDir(abs) !== e.hash && (yes || !confirm || !(await confirm(e.path)))) {
-        kept.push(e.path);
-        continue;
+      if (fs.lstatSync(abs, { throwIfNoEntry: false })) {
+        if (hashDir(abs) !== e.hash && (yes || !confirm || !(await confirm(e.path)))) {
+          kept.push(e.path);
+          continue;
+        }
+        actions.push(removeDirAction({ root, rel: e.path }));
       }
-      actions.push(removeDirAction({ root, rel: e.path }));
     } else if (e.type === 'mcp-entry' && !harnesses.has(e.harness)) {
       harnesses.add(e.harness);
       actions.push(...adapterFor(adapters, e.harness).mcpActions(scope, env, null, e));
     }
+    dirs.push(...(e.created?.dirs ?? []));
   }
   if (dirs.length) actions.push(pruneDirsAction({ root, dirs: union(dirs) }));
   return { actions, kept };
+}
+
+// The first legacy skill in this folder recorded the parents the installer made.
+// Keep that ownership with its replacement, or with edits retained by uninstall.
+function skillParents(entries, dir) {
+  return entries.filter((e) => e.type === 'skill-dir' && path.dirname(e.path) === dir)
+    .flatMap((e) => e.created?.dirs ?? []);
 }
 
 // Skill folders for every target, then each harness's MCP entry. With a manifest of the same scope,
@@ -385,13 +393,13 @@ export async function planInstall({ harnesses, scope, env, version, profile, man
   const prior = manifest && manifest.scope === scope ? manifest : null;
   if (prior) validateManifest(prior, env);
   const before = new Map((prior?.entries ?? []).map((e) => [entryKey(e), e]));
-  const rendered = renderSkills({ cli: `npx -y ${PACKAGE}@${version}`, profile });
+  const rendered = renderBootstrap({ cli: `npx -y ${PACKAGE}@${version}`, profile });
   const actions = [];
   for (const t of skillTargets(harnesses, scope, env)) {
     for (const [name, files] of rendered) {
       const rel = `${t.dir}/${name}`;
-      const created = before.get(`skill-dir\0${rel}`)?.created;
-      actions.push(writeDirAction({ root, rel, files, harnesses: t.harnesses, created: structuredClone(created) }));
+      const dirs = skillParents(prior?.entries ?? [], t.dir);
+      actions.push(writeDirAction({ root, rel, files, harnesses: t.harnesses, created: { dirs } }));
     }
   }
   const server = mcpServer(version, profile);
@@ -428,7 +436,10 @@ export async function planUpdate({ manifest, env, version, adapters, yes, confir
 export async function planUninstall({ manifest, env, yes, confirm, adapters }) {
   env = resolveEnv(env);
   validateManifest(manifest, env);
-  return removals(manifest.entries, manifest.scope, env, adapters, { yes, confirm });
+  const { actions, kept } = await removals(manifest.entries, manifest.scope, env, adapters, { yes, confirm });
+  const entries = manifest.entries.filter((e) => e.type === 'skill-dir' && kept.includes(e.path)).map((e) => ({ ...e }));
+  for (const e of entries) setCreated(e, { dirs: skillParents(manifest.entries, path.dirname(e.path)) });
+  return { actions, kept, entries };
 }
 
 // Runs the actions in order. On the first failure, undoes what was done in reverse order and throws
