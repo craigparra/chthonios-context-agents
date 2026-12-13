@@ -310,10 +310,16 @@ function serverProblem(server) {
   return ok ? null : `server is not npx -y ${PACKAGE}@<version> mcp [--profile <name>]`;
 }
 
+// Edited folders from 0.1.8 can remain in a newer manifest after migration.
+const LEGACY_SKILLS = [
+  'corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus', 'research-graph',
+];
+
 function entryProblem(e, scope, env) {
   if (!e || typeof e !== 'object') return 'not an object';
   if (e.type === 'skill-dir') {
-    const allowed = knownSkillDirs(scope, env).flatMap((d) => [BOOTSTRAP, ...SKILLS].map((s) => `${d}/${PREFIX}${s}`));
+    const names = [BOOTSTRAP, ...SKILLS, ...LEGACY_SKILLS];
+    const allowed = knownSkillDirs(scope, env).flatMap((d) => names.map((s) => `${d}/${PREFIX}${s}`));
     if (typeof e.path !== 'string' || !allowed.includes(e.path)) {
       return `path is not one of the ${scope} skill folders (${knownSkillDirs(scope, env).join(', ')})/${PREFIX}<skill>`;
     }

@@ -514,6 +514,27 @@ function legacyProject(ctx) {
   return entries;
 }
 
+test('update migrates the six skill folders shipped in 0.1.8 and keeps local edits', async () => {
+  const ctx = setup();
+  const harnesses = ['claude'];
+  const entries = ['corpus-to-statements', 'graph-view', 'neo4j-export', 'extract-contract', 'reconcile-corpus', 'research-graph'].map((name) => {
+    const rel = `.claude/skills/chth-ctx-${name}`;
+    const dir = path.join(ctx.cwd, rel);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), name);
+    return { type: 'skill-dir', path: rel, harnesses, hash: hashDir(dir) };
+  });
+  writeManifest(path.join(ctx.cwd, MANIFEST), { scope: 'project', version: '0.1.8', harnesses, entries });
+  const edited = '.claude/skills/chth-ctx-research-graph';
+  const file = path.join(ctx.cwd, edited, 'SKILL.md');
+  fs.writeFileSync(file, 'my notes');
+  const result = await run(ctx, runUpdate, ['--yes']);
+  assert.equal(result.code, 0, result.err);
+  assert.deepEqual(ourFolders(ctx.cwd), [edited, '.claude/skills/chth-ctx-skills']);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'my notes');
+  assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
+});
+
 test('update migrates a shared install once, preserves edited originals and tracks them through uninstall', async () => {
   const ctx = setup();
   const [edited] = legacyProject(ctx);

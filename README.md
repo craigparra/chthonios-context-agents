@@ -53,7 +53,9 @@ npx @chthonios/context-agents@next uninstall          # remove what the manifest
 npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
 ```
 
-**Upgrading from the four installed skills?** Preview with `npx @chthonios/context-agents@next update --dry-run`, then run `update`. It replaces unchanged folders listed in the manifest with `chth-ctx-skills`. It asks before removing an edited old folder. Decline or run unattended to keep the edits and their manifest entries. Check `status` for retained folders, which a harness may still load directly. Commit the whole project installation, including removed files and the updated manifest.
+**Upgrading from an earlier installation?** Preview with `npx @chthonios/context-agents@next update --dry-run`, then run `update`. It replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
+
+The installer asks before removing an edited old folder. Decline or run unattended to keep the edits and their manifest entries. Check `status` for retained folders, which a harness may still load directly. Commit the whole project installation, including removed files and the updated manifest.
 
 `update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an existing unmanaged bootstrap or server entry. Uninstall leaves unrelated config intact and keeps edited folders unless you approve removal. `status` lists all installed scopes.
 
