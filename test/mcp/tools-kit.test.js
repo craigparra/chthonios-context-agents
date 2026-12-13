@@ -501,6 +501,17 @@ test('text leaves out what is not text, and says so', async (t) => {
   assert.equal((await call('load_skill', { name: 'guard' })).json.type, 'HookHandler');
 });
 
+test('text mode loads the packaged ingest reviewer beside the main skill', async (t) => {
+  const { session } = await released(t);
+  const { call } = await session('text');
+  const r = await call('load_skill', { name: 'ingest' });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.json.source, 'packaged');
+  assert.ok(r.json.files.includes('reviewer.md'));
+  assert.ok(r.json.text.includes('[reviewer.md](reviewer.md)'));
+  assert.ok(fs.readFileSync(path.join(r.json.dir, 'reviewer.md'), 'utf8').trim());
+});
+
 test('off loads only packaged skills, with no request', async (t) => {
   const { fake, session, published: { version } } = await released(t);
   const off = await session('off');

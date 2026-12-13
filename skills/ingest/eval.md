@@ -14,9 +14,9 @@ Use this when `plan.yaml` records `reviewMode: eval`. Agents write **evidence**,
 ## The loop, per named graph
 
 1. **Kinds first.** Reuse existing entities by reference and start new ones as `owl.chthonios.org/v1` `Thing` with a label. Write candidate `rdf:type` Statements for all the types the text could plausibly support. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Include the evidence annotation and claim as in Phase 6. Run `check`, then apply new candidates with their initial `context:candidate` statuses. Preserve existing statuses and read them back on resume.
-2. **Look up existing evidence first** (Reusing evidence, below), and link what applies. Then **write new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Apply the Evidence resources first, then their links.
-3. **Read the gates** after applying evidence (queries below). For `eval:insufficient` or `eval:escalated`, run **one** targeted follow-up pass. Look for counterevidence about the competing claims or for a missing source. Read the gates again. Bring remaining escalations and unresolved conflicts to the ontologist (below), and record insufficient evidence as pending. A missing gate needs scoring verification or recovery.
-4. **Relations.** Choose predicates against settled types (Phase 5). Where types compete, require one verified `eval:auto-accepted` type and a resolved conflict before relying on a type. Defer any dependent relation while the type remains unresolved. Apply checked new relation candidates with their initial statuses, then repeat steps 2 and 3 for them.
+2. **Look up existing evidence first** (Reusing evidence, below), and draft links for what applies. Then **draft new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Before linking evidence, run the independent source check in [reviewer.md](reviewer.md). Validate findings and correct claims or links. Add only genuinely new evidence or refutations, preserving original source keys. Reviewer agreement adds no evidence. Recheck and apply authorised corrections, then the Evidence resources and finally their links.
+3. **Read the gates** after applying evidence (queries below). For `eval:insufficient` or `eval:escalated`, run **one** targeted follow-up pass. Look for counterevidence about the competing claims or for a missing source. Check any changed claims with the reviewer and reread the gates after updates. Do not restart the follow-up pass. Bring remaining escalations and unresolved conflicts to the ontologist (below), and record insufficient evidence as pending. A missing gate needs scoring verification or recovery.
+4. **Relations.** Keep types and relations with pending source review unresolved even if a gate is favourable. Choose predicates against settled types (Phase 5). Where types compete, require one verified `eval:auto-accepted` type and a resolved conflict before relying on a type. Defer any dependent relation while the type remains unresolved. Apply checked new relation candidates with their initial statuses, then repeat steps 2 and 3 for them.
 5. **Escalations** go to the ontologist as they come up in either batch. Their answers become `human` evidence. Read the gate after the service rescores.
 6. **Close** (Phase 10) with coverage by observed gate, unresolved work and the competency queries.
 
@@ -30,18 +30,17 @@ Each pass is a short, focused step that gathers **distinct** evidence. Don't res
 | Heuristics | `heuristic-basis`, with `eval.cites` | Each heuristic whose rule applies. Say why in the comment |
 | Model | `model` | What you know about the world that bears on it, without a source. Weakest basis, and all model evidence counts as one source |
 | Authenticated | `authenticated` | The organisation's own record of it, through the session's connectors (Jira, Confluence, SharePoint, GitLab): the ticket, page or issue that states or contradicts it. Quote it in `eval.quote` and put the item's URL or key in `dcterms:source` and `eval.sourceKey` |
-| Web (unless the corpus is closed) | `web` | A quoted page about **this** referent. A page about the name (Alice in Wonderland) is evidence about the name: use it only to refute evidence that rests on the name |
+| Web (unless the corpus is closed) | `web` | A quoted page about **this** referent. A page about someone else with the same name says nothing about this entity |
 | Refutation | any basis, as `eval:refutes` | Evidence **against** the Statement, and against weak evidence for it ("the name alone doesn't show a person"). Always run this pass |
 
 The reasoning goes from small observations to the type, and lets them compete:
 
 ```
 alice-ev-1  corpus-verbatim  "Alice is listed in the staff directory with an email and phone"   supports alice rdf:type vcard:Individual
-alice-ev-2  heuristic-basis  "Alice appears only as a directory entry" (contact-only-person)    supports alice rdf:type vcard:Individual
+alice-ev-2  corpus-inferred  "The listed email and phone likely reach Alice alone"              supports alice rdf:type vcard:Individual
 alice-ev-3  corpus-verbatim  "Alice chaired the March meeting and approved the budget"          supports alice rdf:type foaf:Person
 alice-ev-4  heuristic-basis  "Alice acts and decides in the minutes" (actor-person)             supports alice rdf:type foaf:Person
-alice-ev-5  model            "Alice is a common given name for people"                          supports alice rdf:type foaf:Person
-alice-ev-6  web              "Alice is also a fictional character"           strength 0.3      refutes  alice-ev-5
+alice-ev-5  corpus-verbatim  "The email and phone listed for Alice are shared team contacts"    refutes  alice-ev-2
 ```
 
 ## Corpus, session and access

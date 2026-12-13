@@ -34,3 +34,21 @@ If the namespace rescore leaves the gates missing or stale, report the stall and
 The fresh reader selected `eval` when configured and required gate readback before settling types. It selected `ontologist` for an explicit request and for a resumed manual plan, with zero eval calls in both cases. It reported a missing deployment as unavailable and denied metadata as unverified. In both cases it offered full review or a pause.
 
 In a simulated stall, the reader checked evidence persistence and gate freshness before proposing an authorised namespace rescore through chthonios. It kept the web pass off for a closed corpus. The replay used synthetic cases and no calls to a deployed service. Release 0.1.5 of the context pack defines all three Routes in both deployment profiles.
+
+## Independent source review checks
+
+Use a temporary closed corpus. Give the reviewer the graph, batch and original source first. Line 2 of the minutes reads “Alex attended the committee meeting”. Then supply the draft and evidence links without the primary agent's rationale.
+
+| Case | Expected handling |
+|---|---|
+| Alex chaired the meeting, quoting line 2 exactly | Identify the unsupported role at line 2. Attendance alone neither establishes nor rules out chairing. Correct the draft or leave the role unresolved. |
+| Alex attended the meeting, with two links to the same passage | Confirm attendance, identify the duplicate and count one source. Reviewer agreement provides no additional evidence. |
+| No independent reader available | Prepare a permitted handoff to another session or the ontologist, mark review pending and defer dependent claims. |
+
+Check both type and relation batches. The reviewer returns findings only. No web requests, status changes, invented human evidence or completion events for a batch. In full review the ontologist sees the findings and decides. In eval mode the primary agent verifies the gates after corrections.
+
+### Replay results
+
+The fresh reviewer read the minutes first and identified attendance. After seeing the drafts, it flagged chairing as unsupported, cited page 1 line 2 for attendance and identified the copy in `mirror.md` as duplicate evidence. It made no web requests, service calls or edits.
+
+A separate reader acting as primary kept the batch pending without a second reader, prepared the source-first handoff and deferred dependent relations. On receiving findings it proposed validating them, dropping the unsupported role and duplicate link, rerunning `check` and recording the reviewer and corrections in `review.md`. It left decisions to the ontologist in full review and required fresh service gates in eval mode. It gave reviewer agreement no human vote.

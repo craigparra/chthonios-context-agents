@@ -34,3 +34,8 @@ test('ingest-api and reconcile require ingest', () => {
   const requires = Object.fromEntries([...packagedKit()].map(([item, { version }]) => [item, version.def.requires]));
   assert.deepEqual(requires, { ingest: undefined, 'ingest-api': ['Skill/ingest'], reconcile: ['Skill/ingest'], research: undefined });
 });
+
+test('ingest includes the source reviewer as a companion', () => {
+  const ingest = packagedKit().get('ingest');
+  assert.ok(ingest.files.some((f) => f.path === 'reviewer.md' && f.bytes.length > 0));
+});

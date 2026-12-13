@@ -239,9 +239,11 @@ skipped:
 - Resolving a pronoun or a role mention ("the Chief Executive") to a particular entity is inference, unless the same segment names it. Record the resolution in the claim's `note` and raise it in review.
 - Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. See patterns.md.
 
-Extraction for several segments can be handed to subagents in parallel (give each the segment text, this phase's rules and the claim format). Phases 4 onwards are done centrally, so entities and terms stay consistent.
+When delegation is supported and authorised, extraction for several segments can be handed to subagents in parallel (give each the segment text, this phase's rules and the claim format). Phases 4 onwards are done centrally, so entities and terms stay consistent.
 
 ### Phase 4. Resolve entities
+
+In both modes, follow [reviewer.md](reviewer.md) for an independent source check before settling types and again before completing relations in Phase 8. Check proposed types and their alternatives while they are still drafts. If a second reader is unavailable, hand off the batch and keep its review pending.
 
 Build `entities.yaml` from every claim's `entities`:
 
@@ -256,7 +258,7 @@ Build `entities.yaml` from every claim's `entities`:
 - One entry per real-world thing. Merge mentions that refer to the same thing ("the Company", "Acme", "Acme Ltd") and record them all.
 - Look for an existing resource before creating one: `GET $BASE/kinds/<Kind>?apiVersion=<group>&w=name like %<slug>%`, and in the corpus namespace. Reuse it by reference.
 - Never merge two things because their names are similar. If unsure, keep them apart and raise it in review.
-- **In ontologist mode**, propose the kind supported by the text and bring uncertain kinds or identities to full review.
+- **In ontologist mode**, propose the kind supported by the text, validate the reviewer's findings and bring uncertain kinds or identities to full review.
 - **In eval mode, kinds come first.** Reuse existing entities by reference. For each new entity start with an `owl.chthonios.org/v1` `Thing` and candidate `rdf:type` Statements for the plausible types (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence for and against the competing types. Run the type batch through Phase 7 and the [eval loop](eval.md#the-loop-per-named-graph) before choosing predicates that depend on those types. Read the gates and settle a kind only after one competing type is `eval:auto-accepted` and the conflict is resolved. Escalate unresolved conflicts and defer dependent relations until they are resolved.
 
 ### Phase 5. Choose terms
@@ -301,11 +303,11 @@ Fix every error before applying a batch or presenting it for full review. Check 
 
 #### Eval mode
 
-Follow [eval.md](eval.md) for the type batch in Phase 4 and for the relation batch here. Bring proposed terms to the ontologist before applying Statements that depend on them. With write authorisation, apply checked new candidates and their initial statuses, then apply evidence before its support or refutation links. Read the resulting gates. For `eval:insufficient` or `eval:escalated`, run one targeted follow-up pass and re-read the gates. Bring remaining escalations and competing-type conflicts to the ontologist with the scores, evidence and dependent claims. Record the person's answers as `human` evidence and verify the resulting gates. Leave insufficient or unreadable outcomes pending.
+Follow [eval.md](eval.md) including independent review for the type batch in Phase 4 and for the relation batch here. Bring proposed terms to the ontologist before applying Statements that depend on them. With write authorisation, apply checked new candidates and their initial statuses, then apply evidence before its support or refutation links. Read the resulting gates. For `eval:insufficient` or `eval:escalated`, run one targeted follow-up pass and re-read the gates. Bring remaining escalations and competing-type conflicts to the ontologist with the scores, evidence and dependent claims. Record the person's answers as `human` evidence and verify the resulting gates. Leave insufficient or unreadable outcomes pending.
 
 #### Full ontologist review
 
-Present one graph at a time, in this order, in one message:
+Check the relation batch with [reviewer.md](reviewer.md). Present one graph at a time, in this order, in one message. Include independent findings, corrections and pending checks alongside the affected rows for the ontologist to resolve.
 
 1. **New terms** proposed this round: CURIE, super-term, domain → range, one-line definition.
 2. **The Statements**, as a table: `#`, claim id, the Statement in CURIE form (`acme:alice-example  org:headOf  acme:acme-ltd`), the pattern used, and the evidence (shortened). Relation nodes are shown as their group of Statements under one row number.
@@ -362,7 +364,7 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=boundedPr
 ### Phase 10. Close
 
 Report the selected mode and the verified outcomes to the ontologist:
-- **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, sentences skipped and why, unbounded Statements left. Include pending, insufficient or escalated claims, scoring failures and deferred relations.
+- **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, sentences skipped and why, unbounded Statements left. Include pending, insufficient or escalated claims, scoring failures and deferred relations. Identify batches awaiting independent review.
 - **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
 - **New terms** accepted, for adding to a vocabulary later.
 
