@@ -63,3 +63,16 @@ test('rejects ambiguous ownership, invalid structure, duplicate keys and edited 
   }
   assert.throws(() => editHookGroups(editHookGroups(null, null, old).text, null, old));
 });
+
+for (const [key, replacement, hooks] of [
+  ['Stop', '"Stop": /* keep */', { Stop: [] }],
+  ['hooks', '"hooks" /* keep */ :', {}],
+]) {
+  test(`removal keeps an empty ${key} when its property contains a user comment`, () => {
+    const owned = editHookGroups(null, null, old);
+    const edited = owned.text.replace(`"${key}":`, replacement);
+    const { text } = editHookGroups(edited, owned, null);
+    assert.match(text, /\/\* keep \*\//);
+    assert.deepEqual(jsonc.parse(text), { hooks });
+  });
+}

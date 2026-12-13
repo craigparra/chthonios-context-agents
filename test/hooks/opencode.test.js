@@ -159,3 +159,36 @@ test('a tool waiting for startup cannot use a deleted session', async t => {
   assert.deepEqual(lines(home + '/events'), []);
   await dispose();
 });
+
+test('late prompt and tool results after interruption cannot reach the next turn', async t => {
+  const { home, script, emit, fire, dispose } = await host(t);
+  // Hold both old responses until the next prompt has completed.
+  fs.writeFileSync(script, `const fs = require('node:fs');
+    const { hook_event_name: event, prompt } = JSON.parse(fs.readFileSync(0));
+    const dir = process.env.HOME + '/';
+    if (event === 'SessionStart' || event === 'Stop') console.log('{}');
+    else if (prompt === 'next') console.log('{"additionalContext":"fresh"}');
+    else {
+      fs.writeFileSync(dir + event, '');
+      const timer = setInterval(() => {
+        if (!fs.existsSync(dir + 'release')) return;
+        clearInterval(timer);
+        console.log(JSON.stringify({additionalContext:event}));
+      }, 10);
+    }`);
+  const prompt = fire('prompt', { prompt: { text: 'old' } });
+  const started = async event => {
+    for (let i = 0; i < 200 && !fs.existsSync(home + '/' + event); i++) await setTimeout(10);
+    assert.ok(fs.existsSync(home + '/' + event));
+  };
+  await started('UserPromptSubmit');
+  const tool = fire('execute.after', { tool: 'shell', input: {}, status: 'completed', result: {} });
+  await started('PostToolUse');
+  await emit('session.execution.interrupted');
+  await fire('prompt', { prompt: { text: 'next' } });
+  fs.writeFileSync(home + '/release', '');
+  await Promise.all([prompt, tool]);
+  const { system } = await fire('context', { system: [] });
+  await dispose();
+  assert.deepEqual(system, [{ type: 'text', text: 'fresh' }]);
+});

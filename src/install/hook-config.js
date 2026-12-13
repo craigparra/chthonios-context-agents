@@ -122,6 +122,12 @@ export function editHookGroups(text, previous, desired) {
 
   uniqueKeys(parse(text));
   const at = keys => jsonc.findNodeAtLocation(parse(text), keys);
+  const removeEmpty = keys => {
+    const node = at(keys);
+    if (!node || node.children.length || !owns(keys)) return;
+    const property = node.parent;
+    if (!commented(text.slice(property.offset, end(property)))) text = remove(text, property);
+  };
   if (!at(['hooks']) && desired) {
     text = append(text, parse(text), '"hooks":{}');
     claim(['hooks']);
@@ -145,16 +151,10 @@ export function editHookGroups(text, previous, desired) {
       }
     } else if (array) {
       if (owned) text = remove(text, owned);
-      const empty = at(keys);
-      if (owns(keys) && !empty.children.length && !commented(text.slice(empty.offset, end(empty)))) {
-        text = remove(text, empty.parent);
-      }
+      removeEmpty(keys);
     }
   }
-  const rest = at(['hooks']);
-  if (!desired && owns(['hooks']) && rest && !rest.children.length && !commented(text.slice(rest.offset, end(rest)))) {
-    text = remove(text, rest.parent);
-  }
+  if (!desired) removeEmpty(['hooks']);
   const result = parse(text);
   if (!desired && created.file && !result.children.length && !commented(text)) text = null;
   return { text, groups, created };

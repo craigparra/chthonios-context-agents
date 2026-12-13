@@ -76,8 +76,9 @@ export default {
           // Standalone sessions can finish without emitting session.idle.
           const session = sessions.get(id);
           if (!session?.active) continue;
-          session.active = false;
-          session.pending = '';
+          // The entry's identity marks a turn. Keep the startup promise, but
+          // retire this entry so late callbacks cannot affect the next turn.
+          sessions.set(id, { ready: session.ready, pending: '', active: false });
           const stop = session.ready.then(ok => ok && dispatch(cwd, id, 'Stop'));
           stops.add(stop);
           stop.finally(() => stops.delete(stop));
@@ -109,9 +110,9 @@ export default {
       subscriptions.push(await ctx.session.hook('prompt', async ({ sessionID, prompt }) => {
         const session = start(sessionID);
         session.active = true;
-        if (await session.ready && sessions.get(sessionID) === session) {
-          queue(session, await dispatch(cwd, sessionID, 'UserPromptSubmit', { prompt: prompt.text }));
-        }
+        if (!(await session.ready) || sessions.get(sessionID) !== session) return;
+        const output = await dispatch(cwd, sessionID, 'UserPromptSubmit', { prompt: prompt.text });
+        if (sessions.get(sessionID) === session) queue(session, output);
       }));
       subscriptions.push(await ctx.session.hook('context', async ({ sessionID, system }) => {
         const session = start(sessionID);
