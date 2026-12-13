@@ -102,6 +102,10 @@ The server's `kit` setting, in each profile, says how far to trust it:
 | `text` | Skills load without their scripts, and handlers are ignored | Any other server |
 | `off` | Only packaged skills for `find_skills` and `load_skill`, with no server request | |
 
+Interactive `install` asks once for a remote profile with no `kit` setting, even when the installation is up to date. It starts with `text` selected. Choose `full` only if you trust the server's scripts to run with your access. The choice is saved in your profile config. Cancel to leave it unchanged. You can edit `kit` there later.
+
+The installer uses `--profile` or the name pinned in the manifest, then `$CHTHONIOS_PROFILE`, then the config's default. If the file is missing, it offers to create it with the selected name or `local`. Unattended installs, `--yes`, `--dry-run`, `update` and `uninstall` leave the profile config alone.
+
 `off` controls discovery and loading. Explicit `publish_skill` and `release_skill` calls still write to the server when the caller has permission.
 
 `text` writes only `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.ttl` and `.csv` files, and refuses a skill whose main file is a script. `config_info` shows the setting and, if no role binding protects `Release` or the roles that do, a warning (see "Kit access").

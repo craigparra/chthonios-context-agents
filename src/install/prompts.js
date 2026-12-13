@@ -2,8 +2,8 @@ import * as clack from '@clack/prompts';
 import { HARNESSES } from './paths.js';
 
 // The interactive prompts, built on @clack/prompts (or `lib`, for tests). Commands take them as an
-// injected object ({ ask, confirm, text }) so tests never need a TTY. A cancelled prompt (Ctrl-C, Esc)
-// reads as null for ask and text, and false for confirm.
+// injected object so tests never need a TTY. A cancelled prompt (Ctrl-C, Esc)
+// reads as null except for confirm, which returns false.
 export function createPrompts(lib = clack) {
   const cancelled = (v) => lib.isCancel(v);
 
@@ -43,7 +43,20 @@ export function createPrompts(lib = clack) {
     return cancelled(v) ? null : v;
   }
 
-  return { ask, confirm, text };
+  async function kit(name, host) {
+    const v = await lib.select({
+      message: `What can profile "${name}" load from ${host || 'the server'}?`,
+      initialValue: 'text',
+      options: [
+        { value: 'text', label: 'text — load skills without scripts or handlers' },
+        { value: 'full', label: 'full — allow scripts and handlers to run with your access' },
+        { value: 'off', label: 'off — load packaged skills only' },
+      ],
+    });
+    return cancelled(v) ? null : v;
+  }
+
+  return { ask, confirm, text, kit };
 }
 
 export const prompts = createPrompts();

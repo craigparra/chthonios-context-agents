@@ -340,10 +340,12 @@ export function runInstall(argv, deps = {}) {
     });
     // 4-7.
     const code = await carryOut(ctx, { verb: 'install', scope, harnesses, profile, prior, plan, f, prompting });
-    if (code !== null) return code;
-    // 8-9.
-    await ensureProfileConfig({ env: ctx.env, processEnv: ctx.processEnv, interactive: prompting, prompts: ctx.prompts, out: ctx.out });
-    warnOtherScope(ctx, scope);
+    if (code || f['dry-run']) return code;
+    // The installation may be current even if this user's profile still needs a trust choice.
+    if (code === null || prompting) {
+      await ensureProfileConfig({ ...ctx, profile, interactive: prompting });
+    }
+    if (code === null) warnOtherScope(ctx, scope);
     return 0;
   });
 }

@@ -600,3 +600,48 @@ test('a missing retained skill is dropped from the manifest on the next update',
   assert.equal((await run(ctx, runUpdate, ['--yes'])).code, 0);
   assert.ok(!readJson(path.join(ctx.cwd, MANIFEST)).entries.some((e) => e.path === edited.path));
 });
+
+test('install offers kit trust once for the pinned profile even when up to date', async () => {
+  const ctx = setup();
+  const file = path.join(ctx.home, 'profiles.json');
+  const remote = { baseUrl: 'https://team.example/iac' };
+  const config = { profile: 'other', profiles: { other: remote, team: remote } };
+  fs.writeFileSync(file, JSON.stringify(config));
+  let count = 0;
+  const deps = {
+    interactive: true, processEnv: { CHTHONIOS_MCP_CONFIG: file, CHTHONIOS_PROFILE: 'other' },
+    prompts: { kit: async () => { count++; return 'text'; } },
+  };
+  const argv = ['--harness', 'codex', '--scope', 'project', '--profile', 'team'];
+  for (const flags of [[...argv, '--dry-run'], [...argv, '--yes'], ['--dry-run']]) {
+    const r = await run(ctx, runInstall, flags, deps);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(readJson(file), config);
+  }
+  assert.equal(count, 0);
+  const before = mtimes(ctx.cwd);
+  for (let i = 0; i < 2; i++) {
+    const r = await run(ctx, runInstall, [], deps);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /up to date/);
+  }
+  assert.equal(count, 1);
+  assert.deepEqual(mtimes(ctx.cwd), before);
+  assert.deepEqual(readJson(file).profiles, { other: remote, team: { ...remote, kit: 'text' } });
+});
+
+test('unattended install, update and uninstall leave the profile config alone', async () => {
+  const ctx = setup();
+  const file = path.join(ctx.home, 'config.json');
+  const before = '{"profiles":{"remote":{"baseUrl":"https://team.example/iac"}}}';
+  fs.writeFileSync(file, before);
+  for (const fn of [runInstall, runUpdate, runUninstall]) {
+    const args = fn === runInstall ? ['--scope', 'project', '--harness', 'codex'] : [];
+    const r = await run(ctx, fn, args, {
+      interactive: fn !== runInstall, processEnv: { CHTHONIOS_MCP_CONFIG: file },
+      prompts: { confirm: async () => true, kit: () => assert.fail('unexpected prompt') },
+    });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+  }
+});

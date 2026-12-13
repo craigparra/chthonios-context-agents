@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { configFile } from '../mcp/config.js';
+import { configFile, getProfile, loadConfig } from '../mcp/config.js';
+import { editJsonc } from './edit.js';
 
 export const DEFAULT_BASE = 'http://localhost:8080/iac';
 
@@ -8,23 +9,62 @@ export const DEFAULT_BASE = 'http://localhost:8080/iac';
 // ~/.config/chthonios-mcp/config.json): src/mcp/config.js configFile.
 export const profileConfigPath = (env, processEnv = process.env) => configFile({ env: processEnv, homedir: env.home }).file;
 
-// Offers to create the profile config when it is missing. Never overwrites one; creates it only
-// when the user agrees. Non-interactive (or --yes): prints a one-line hint instead.
-export async function ensureProfileConfig({ env, processEnv = process.env, interactive, prompts, out }) {
+// Resolve just the URL. Trust doesn't require credentials, and only the literal config goes to disk.
+async function chooseKit(name, baseUrl, env, prompts, out) {
+  let resolved;
+  try {
+    resolved = getProfile({ profiles: { [name]: { baseUrl } }, env }, name);
+  } catch {
+    out(`could not resolve the base URL for profile "${name}", skipping kit setup\n`);
+    return null;
+  }
+  if (resolved.kit === 'full') return undefined; // Local default.
+  const host = URL.canParse(resolved.baseUrl) ? new URL(resolved.baseUrl).host : undefined;
+  return prompts.kit(name, host);
+}
+
+export async function ensureProfileConfig({ env, processEnv = process.env, profile, interactive, prompts, out }) {
   const file = profileConfigPath(env, processEnv);
-  if (fs.existsSync(file)) return;
+  if (fs.existsSync(file)) {
+    if (!interactive) return;
+    let before, config;
+    try {
+      before = fs.readFileSync(file, 'utf8');
+      config = loadConfig({ env: processEnv, homedir: env.home, argv: [] });
+    } catch {
+      // JSON parse errors can quote nearby header values.
+      out(`could not load ${file}, skipping kit setup\n`);
+      return;
+    }
+    const name = profile ?? config.profile;
+    const entry = config.profiles[name];
+    if (!entry || entry.kit !== undefined) return;
+    const kit = await chooseKit(name, entry.baseUrl, processEnv, prompts, out);
+    if (!kit) return;
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== before) {
+      out(`${file} changed during setup, kit choice not saved\n`);
+      return;
+    }
+    editJsonc(file, ['profiles', name, 'kit'], kit);
+    out(`wrote ${file}\n`);
+    return;
+  }
   if (!interactive) {
     out(`hint: no MCP profile config at ${file}; the MCP server uses ${DEFAULT_BASE} (run install interactively to create one)\n`);
     return;
   }
-  if (!(await prompts.confirm(`Create ${file} with a "local" profile?`))) return;
+  const name = profile ?? processEnv.CHTHONIOS_PROFILE ?? 'local';
+  if (!(await prompts.confirm(`Create ${file} with a "${name}" profile?`))) return;
   const url = await prompts.text({ message: 'chthonios base URL', defaultValue: DEFAULT_BASE });
   if (url === null) return;
-  const config = { profile: 'local', profiles: { local: { baseUrl: url.trim() || DEFAULT_BASE, headers: {} } } };
+  const baseUrl = url.trim() || DEFAULT_BASE;
+  const kit = await chooseKit(name, baseUrl, processEnv, prompts, out);
+  if (kit === null) return;
+  const config = { profile: name, profiles: { [name]: { baseUrl, headers: {}, kit } } };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // wx: never overwrite a file that appeared in the meantime.
   try {
-    fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
+    fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
   } catch (err) {
     if (err.code === 'EEXIST') return;
     throw err;

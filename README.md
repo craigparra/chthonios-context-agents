@@ -59,7 +59,7 @@ npx @chthonios/context-agents@next status             # per entry: ok, modified 
 
 ## The service and profiles
 
-The MCP server and the commands read their servers (base URL, auth headers) from the profile config `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`), described in [`docs/mcp.md`](docs/mcp.md). Install never overwrites it; interactively it offers to create one with a `local` profile. Without one, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`; a profile's headers are sent only when that base is the profile's own `baseUrl`, so credentials never go to another server.
+The MCP server and the commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
 
 ## Publish the packaged skills
 
