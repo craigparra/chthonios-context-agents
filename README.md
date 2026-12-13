@@ -6,6 +6,8 @@ The package installs one entry point, `chth-ctx-skills`, and registers the MCP s
 
 Ask the agent to ingest a document, map an API contract, compare a new snapshot with a baseline or answer a question from a graph. The entry point guides it through `find_skills` and `load_skill`. The package includes `chth-ctx-ingest`, `chth-ctx-ingest-api`, `chth-ctx-reconcile` and `chth-ctx-research` as fallbacks when the server is unavailable or has no release. Graph operations still need the service. See [The kit](docs/mcp.md#the-kit) for trust settings and how to improve a skill.
 
+Document and API ingestion default to evidence scoring when eval is configured. Ask for full ontologist review to have a person decide on every Statement. That mode needs no eval credentials. The corpus plan records the mode so a resumed run follows the same choice. If the agent cannot verify scoring, it reports the issue and offers full review or a pause.
+
 ## Install
 
 ```sh

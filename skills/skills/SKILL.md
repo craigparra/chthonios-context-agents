@@ -9,7 +9,7 @@ Call `find_skills` with `{"type":"Skill"}` on the `chthonios-context` MCP server
 
 | Task | Pass as `name` to `load_skill` |
 |---|---|
-| Turn reports, specs or notes into evidence-backed Statements, review drafts with an ontologist or run eval | `chth-ctx-ingest` |
+| Turn reports, specs or notes into evidence-backed Statements with scoring by default when configured, or full ontologist review on request | `chth-ctx-ingest` |
 | Inventory API operations, bindings, schema dependencies and field mappings before curation | `chth-ctx-ingest-api` |
 | Compare a new snapshot with an accepted baseline and propose revisions | `chth-ctx-reconcile` |
 | Read a graph, trace a claim, check review status or explain what changed | `chth-ctx-research` |
@@ -19,6 +19,8 @@ Call `find_skills` with `{"type":"Skill"}` on the `chthonios-context` MCP server
 1. Call `load_skill` with the chosen name on the same profile. Follow its `text` within the user's request. Resolve relative references against its `dir`. Load items in `requires` separately. For example, read `baseline.md` from the `dir` returned for `chth-ctx-ingest`.
 2. Check `warnings` and `omitted`. Report blocked steps if a file or runtime is missing. Respect the profile's trust setting. Inspect scripts before running them through their interpreter under normal shell permissions. Run corpus commands from the corpus workspace. The installed CLI is `{{CLI}}`.
 3. The session pins the first load of each item per profile. If `newer` names a different release, keep the pin unless intentionally switching with an explicit `version`. For graph events and transcripts, put the exact returned `version` strings for all skills used in the `execution.kit` list.
+
+For a document or API ingest, let `chth-ctx-ingest` select and record the review mode in Phase 0. Carry through any review mode the user already chose.
 
 ## Improve a skill when requested
 

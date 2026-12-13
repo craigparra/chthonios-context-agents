@@ -1,23 +1,24 @@
-# Eval mode: evidence instead of review rounds
+# Eval mode
 
-Use this when the ontologist chose eval mode in Phase 0. Agents write **evidence**. The site's eval service (`services/eval/README.md`) scores it deterministically and sets each Statement's gate. The ontologist answers only `escalated` Statements, and those answers become evidence too. The vocabulary is described in `eval/index.md`.
+Use this when `plan.yaml` records `reviewMode: eval`. Agents write **evidence**, and the site's eval service scores it and sets each Statement's gate. The ontologist answers escalations and unresolved conflicts, and their answers become `human` evidence. Use the connected chthonios service for vocabulary and all eval operations.
 
 **Never write an Assessment or a gate status yourself.** Write evidence, and read the gates.
 
 ## Before you start
 
-- `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1` returns the method, so the service is running.
-- `GET $BASE/namespaces/eval/eval-heuristics?apiVersion=eval.chthonios.org/v1` lists the heuristics. Read each one's `rdfs.comment`: it is the rule to apply.
+- Phase 0 checks `eval/Method/default` (`eval.chthonios.org/v1`) and the `eval` Routes `evidence-topic`, `evidence-forward` and `statement-verbs` (`iac.chthonios.org/v1`) through chthonios where visible. The metadata describes the deployment. Verify scoring by reading the gates after the first authorised evidence write.
+- `GET $BASE/namespaces/eval/eval-heuristics?apiVersion=eval.chthonios.org/v1` lists the heuristics. Read each visible heuristic's `rdfs.comment` for its rule.
 - Read the **corpus** and **session** resources (Phase 0): the members' `dcterms:accessRights` decide whether the web pass runs, and the session's `eval:connectedTo` services are where the authenticated pass may go (Corpus, session and access, below).
+- For read-only work, draft evidence and report any existing gates you can verify. Leave new scores pending until writes are authorised.
 
 ## The loop, per named graph
 
-1. **Kinds first.** Create every entity as `owl.chthonios.org/v1` `Thing`, with only a label. For each entity, write a candidate `rdf:type` Statement for **every** type the text could plausibly support, not just your favourite. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Each Statement has its `-status` Statement (`context:candidate`), evidence annotation and claim, as in Phase 6. Run `check`, then apply.
+1. **Kinds first.** Reuse existing entities by reference and start new ones as `owl.chthonios.org/v1` `Thing` with a label. Write candidate `rdf:type` Statements for all the types the text could plausibly support. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Include the evidence annotation and claim as in Phase 6. Run `check`, then apply new candidates with their initial `context:candidate` statuses. Preserve existing statuses and read them back on resume.
 2. **Look up existing evidence first** (Reusing evidence, below), and link what applies. Then **write new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Apply the Evidence resources first, then their links.
-3. **Read the gates** a few seconds later (queries below). For `insufficient` or `escalated`, run **one** more targeted pass: refute the competitors, look for the missing source. If a Statement is still `escalated` after two passes, it goes to the ontologist.
-4. **Relations.** Once each entity has one `auto-accepted` type, choose predicates against the settled types (Phase 5). Write the relation Statements as candidates, then repeat steps 2 and 3 for them.
-5. **Escalations** go to the ontologist (below). Their answers are `human` evidence, and the service rescores.
-6. **Close** (Phase 10): report coverage by gate, and the competency queries.
+3. **Read the gates** after applying evidence (queries below). For `eval:insufficient` or `eval:escalated`, run **one** targeted follow-up pass. Look for counterevidence about the competing claims or for a missing source. Read the gates again. Bring remaining escalations and unresolved conflicts to the ontologist (below), and record insufficient evidence as pending. A missing gate needs scoring verification or recovery.
+4. **Relations.** Choose predicates against settled types (Phase 5). Where types compete, require one verified `eval:auto-accepted` type and a resolved conflict before relying on a type. Defer any dependent relation while the type remains unresolved. Apply checked new relation candidates with their initial statuses, then repeat steps 2 and 3 for them.
+5. **Escalations** go to the ontologist as they come up in either batch. Their answers become `human` evidence. Read the gate after the service rescores.
+6. **Close** (Phase 10) with coverage by observed gate, unresolved work and the competency queries.
 
 ## Evidence passes
 
@@ -45,7 +46,7 @@ alice-ev-6  web              "Alice is also a fictional character"           str
 
 ## Corpus, session and access
 
-The corpus and the session are resources in the corpus namespace, recorded in Phase 0, not fields of `plan.yaml`:
+Phase 0 records the corpus and session as resources in the corpus namespace. `plan.yaml` holds the review mode.
 
 - **The corpus** is an `eval.chthonios.org/v1` `Corpus`, its members `dcterms.hasPart`. Each member has `eval.genre` (a concept in `eval:GenreScheme`: `agent-transcript`, `meeting-notes`, `email-thread`, `chat`, `ticket`, `wiki-page`, `document`, `commit`, `feature-file`, `test-code`, `test-report`, `web-page`) and `dcterms.accessRights` (`eval:open` or `eval:closed`). When members are added, the corpus gets a new version (`dcterms.isVersionOf`, `prov.wasRevisionOf`).
 - **The session** is an `eval.chthonios.org/v1` `Session`, `prov.wasAssociatedWith` its driver: the ontologist, or the `sdlc` `Persona` a pipeline acts as (with `prov.actedOnBehalfOf` the person). It is `eval.connectedTo` one `dcat` `DataService` (with `dcat.endpointURL`) for each authenticated source available through an MCP server or plugin in this session.
@@ -120,9 +121,9 @@ The server rejects a link whose subject isn't an Evidence, or whose object isn't
 
 ## Escalations
 
-Show the ontologist the `escalated` Statements of a graph in one message, as a table: `#`, the Statement in CURIE form, score, margin, each competitor's score, the evidence for and against (shortened), and what depends on it. Ask: `yes 1-4`, `no 5: <reason>`, `prefer 6: <class>`.
+After the targeted pass, show the ontologist the remaining `eval:escalated` Statements and unresolved competing-type conflicts for the batch. Include a row number, the Statement in CURIE form, score, margin, competitors' scores, evidence for and against, and dependent claims. The ontologist can respond with `yes 1-4`, `no 5: <reason>` or `prefer 6: <class>`.
 
-Record each answer as **`human` evidence**, with `sourceKey: review-<n>`: a `yes` supports, a `no` refutes, and a `prefer` supports the preferred type and refutes its competitors. Never set a status. The service rescores, and a human answer usually settles the gate. Write the answers verbatim in `review.md`, as before.
+Record only actual human answers as **`human` evidence**, with `sourceKey: review-<n>`. A `yes` supports, a `no` refutes, and a `prefer` supports the preferred type and refutes its competitors. Write the answers verbatim in `review.md`. Apply the evidence and links, then read the resulting gate. Keep the outcome pending if it cannot be verified.
 
 **Turn reasons into heuristics.** When an answer gives a general reason ("she only appears in the staff directory"), propose an `eval.chthonios.org/v1` `Heuristic`: `rdfs.label`, `rdfs.comment` (the rule), `appliesTo`, `prefers`, `over`, `unless`, `priority`, `weight`, `heuristicMode`. Name it in the corpus namespace or in the organisation's. Show it to the ontologist once, and apply it only if they accept. Later rounds cite it, so the same question isn't asked twice.
 
@@ -140,6 +141,16 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=object = 
 $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=predicate = owl.chthonios.org/v1/context/ObjectProperty/status&w=object = skos.chthonios.org/v1/eval/Concept/auto-accepted
 ```
 
-**Re-applying the corpus files resets the gates.** The files' `-status` Statements say `context:candidate`, and applying them overwrites the gates the service set. After re-applying a corpus, rescore it: the MCP tool `rescore` (`namespace`), or the `rescore` verb on any Statement in the namespace, `curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/rescore?apiVersion=context.chthonios.org/v1"`.
+## Reading and recovering gates
 
-If gates don't appear within a minute, the event path is down. The `rescore` verb rescores the namespace from what's stored.
+After an authorised write, read the Assessment and status for the affected Statement. Verify the gate reflects the evidence in this batch before relying on it. An existing gate may predate new evidence. `eval:insufficient` is a scoring result. A missing, stale or unreadable gate leaves the outcome pending. Allow about a minute for the event path to process evidence. A timeout establishes no decision.
+
+Apply `context:candidate` statuses only for new Statements. A full reapply of workspace files can overwrite service-set gates with their local candidate statuses. For retries and ordinary updates, send only missing or intended changes and omit existing status documents.
+
+After an intended reapply that reset gates, or when gates fail to appear after authorised evidence writes, verify that the Evidence resources and their links are present. If writes are authorised for the namespace, run the MCP `rescore` tool with `namespace`, or the `rescore` verb on any Statement in that namespace:
+
+```sh
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/rescore?apiVersion=context.chthonios.org/v1"
+```
+
+This rescores the entire namespace from stored evidence. Re-read the affected gates. If scoring still stalls, or read access leaves the outcome unverified, explain the issue and offer full ontologist review or a pause. Keep the recorded mode until the user chooses to change it.

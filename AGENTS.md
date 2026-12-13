@@ -27,10 +27,10 @@ For development, `npm run dev:skills` renders all five into `.claude/skills/` (g
 
 | Skill | Use it when |
 |---|---|
-| `ingest` | Turning a document or other text into curated Statements, in a namespace placed by what the server already holds (`discover`), and indexing it so others find it (`index_corpus`): claims with verbatim evidence, entities, vocabulary terms (`terms search/get/props` finds them on the service), named graphs, a `context:status` on each Statement, and review rounds with an ontologist, or eval mode. `check` checks the result against the service's schemas |
+| `ingest` | Curate text as Statements with verbatim evidence, service vocabulary, named graphs and a `context:status` on each Statement. Use `discover` to place the corpus, `check` to validate it and `index_corpus` to index it. Default to evidence scoring when eval is configured. Honour a request for full ontologist review and retain the selected mode on resume |
 | `reconcile` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
 | `research` | Answering questions from a graph (read only): finds the corpora with `discover`, finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
-| `ingest-api` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate the supported integration claims with `ingest` |
+| `ingest-api` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate supported integration claims using the same review-mode selection as `chth-ctx-ingest` |
 
 ## MCP server
 

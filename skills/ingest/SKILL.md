@@ -1,6 +1,6 @@
 ---
 name: chth-ctx-ingest
-description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph, when loading a corpus into a chthonios namespace as structured knowledge, or when curating draft or candidate Statements with an ontologist, or with evidence scored by the eval service instead (eval mode). Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
+description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph. Ingest with evidence scoring by default when eval is configured, or use full ontologist review on request. Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
 ---
 
 # Ingest a corpus
@@ -9,9 +9,7 @@ description: Use when turning unstructured text (a document, report, specificati
 
 Turn a text corpus into a curated set of `context.chthonios.org/v1` Statements that assert what the text means, in loaded vocabulary terms, bounded by named graphs, each traceable to a verbatim passage and carrying a curation status.
 
-**Core principle: the corpus is converted one claim at a time, and nothing is final until the ontologist accepts it.** The agent proposes. The ontologist decides. Every Statement starts as `context:candidate`.
-
-**Eval mode** replaces most of the ontologist's decisions with evidence. Agents write short, atomic evidence for and against each Statement; the site's eval service scores it deterministically and sets a gate (`eval:auto-accepted`, `eval:escalated`, `eval:insufficient`). The ontologist answers only escalations, and their answer is evidence too. Read [eval.md](eval.md) when the ontologist chooses it in Phase 0.
+**Curate one claim at a time.** Each new Statement starts as `context:candidate`. In `eval` mode, the default when eval is configured, the agent gathers evidence for and against the Statement. The service scores it and sets a gate (`eval:auto-accepted`, `eval:escalated`, `eval:insufficient`). The ontologist resolves escalations and their answers become evidence. In `ontologist` mode, every Statement goes to the ontologist, who alone decides whether to accept it. Select and record the mode in Phase 0.
 
 Direct text-to-triples fails in predictable ways: predicates invented or left as free text, whole sentences stored as literals, one person under three names, references to terms that don't exist, n-ary facts squashed into lossy triples, and facts the text never stated. Each phase below exists to block one of those, and the checker enforces them.
 
@@ -39,8 +37,8 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   | `curl -X DELETE` | `delete` |
   | `curl -F document=@...` | `upload_document` |
   | (no shell equivalent) | `discover`, `index_corpus` |
-  | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/similar?...` (eval mode) | `similar_evidence` |
-  | `curl -X POST $BASE/namespaces/<ns>/Statement/<name>/rescore?...` (eval mode) | `rescore` |
+  | `POST /namespaces/<ns>/Statement/<name>/similar?apiVersion=context.chthonios.org/v1` (eval mode) | `similar_evidence` |
+  | `POST /namespaces/<ns>/Statement/<name>/rescore?apiVersion=context.chthonios.org/v1` (eval mode) | `rescore` |
 
 ## Workspace
 
@@ -49,13 +47,13 @@ One workspace per corpus (ask the ontologist where):
 | File | Holds |
 |---|---|
 | `source/<file>` | The corpus text the evidence quotes. A PDF or DOCX is converted to Markdown first. The Markdown is the source of truth for quoting |
-| `plan.yaml` | Namespace, its parent and why it goes there, competency questions, segments, named graphs |
+| `plan.yaml` | Review mode (`reviewMode: eval` or `reviewMode: ontologist`), namespace, its parent and why it goes there, competency questions, segments, named graphs |
 | `entities.yaml` | The entity register: one entry per real-world thing, its name, kind, mentions, and the existing resource if one was found |
 | `terms.yaml` | Every vocabulary decision: concept, candidates considered, chosen term reference, rationale; proposed new terms |
-| `claims/<segment>.yaml` | The claims extracted from a segment, with evidence, shape, generated Statement names, status and the ontologist's decision |
+| `claims/<segment>.yaml` | Claims extracted from a segment, with evidence, shape, Statement names and review outcomes |
 | `resources.yaml` | Namespace, corpus document, document parts, named graphs, new classes and properties, instances |
 | `statements.yaml` | Asserted Statements and their status Statements |
-| `review.md` | One section per review round: what was shown, the ontologist's decisions verbatim, what changed |
+| `review.md` | Evidence rounds or full review rounds, gates read from the service, the ontologist's decisions verbatim and what changed |
 
 ## Conventions
 
@@ -89,9 +87,9 @@ The core lifecycle is the scheme `context:StatementStatus`:
 | `context:accepted` | The ontologist agreed it asserts what the text means | Ontologist's decision only |
 | `context:published` | Accepted and released for consumers | Ontologist's decision only |
 
-There's no rejected status on the server: a rejected Statement is deleted, because a context Statement *asserts* its triple. The rejection stays in the claim file so it isn't proposed again.
+In full ontologist review, delete a rejected Statement because its presence asserts the triple. Keep the rejection in the claim file to avoid proposing it again. In eval mode, apply the person's refutation as evidence and read the gate the service sets.
 
-**Gates.** When an organisation's process needs more states (legal review, security sign-off), ask the ontologist for them in Phase 0. Each one is a `skos.chthonios.org/v1` `Concept` in the corpus namespace, or in the organisation's own namespace, in a `ConceptScheme` of its gates, with `skos.broader` the core status it refines (`acme:legal-approved` broader `context:accepted`). Then tools that know only the core lifecycle still read it correctly. `check` warns about a status concept with no broader chain to a core status. Only the ontologist, or whoever owns the gate, moves a Statement into a gate status.
+**Organisation approval gates.** When an organisation's process needs more states (legal review, security sign-off), ask the ontologist for them in Phase 0. Each one is a `skos.chthonios.org/v1` `Concept` in the corpus namespace, or in the organisation's own namespace, in a `ConceptScheme` of its gates, with `skos.broader` the core status it refines (`acme:legal-approved` broader `context:accepted`). Then tools that know only the core lifecycle still read it correctly. `check` warns about a status concept with no broader chain to a core status. Only the ontologist or the gate owner moves a Statement into an organisation approval gate. The service sets eval gates.
 
 **Evidence.** Every asserted Statement has the annotation `context.chthonios.org/evidence`: the shortest verbatim passage of `source/` that supports it. Also `context.chthonios.org/claim: <claim id>`. A Statement whose evidence can't be quoted verbatim isn't stated in the text. Don't create it.
 
@@ -108,21 +106,27 @@ There's no rejected status on the server: a rejected Statement is deleted, becau
 ```dot
 digraph process {
   rankdir=TB; node [shape=box];
-  frame [label="0. Frame\nnamespace, competency questions"];
+  frame [label="0. Frame\nreview mode, namespace, competency questions"];
   load [label="1. Load the corpus\nupload or cite"];
   seg [label="2. Segment\ntopics -> named graphs"];
   claims [label="3. Extract claims\nper segment, verbatim evidence"];
-  ent [label="4. Resolve entities"];
+  ent [label="4. Resolve entities\neval: score competing types first"];
   terms [label="5. Choose terms\nterms; propose new ones"];
   model [label="6. Model and generate\npatterns.md"];
   check [label="7. check\n0 errors"];
-  review [label="8. Review round\nwith the ontologist"];
-  apply [label="9. Apply\naccepted -> status flip\nrejected -> delete"];
-  done [label="10. Close\ncoverage + competency queries"];
+  eval [label="8. Eval round\ncandidates, evidence, gates, escalations"];
+  review [label="8. Full review\nontologist decisions"];
+  apply [label="9. Apply and verify\neval: pending changes and gate readback\nontologist: decisions"];
+  done [label="10. Close\ncoverage, review outcomes, competency queries"];
   more [label="More segments?" shape=diamond];
   frame -> load -> seg -> claims -> ent -> terms -> model -> check;
   check -> model [label="errors"];
-  check -> review -> apply -> more;
+  check -> eval [label="eval"];
+  check -> review [label="ontologist"];
+  eval -> apply;
+  review -> apply -> more;
+  eval -> terms [label="term changes"];
+  eval -> claims [label="missed / wrong claims"];
   review -> terms [label="term changes"];
   review -> claims [label="missed / wrong claims"];
   more -> claims [label="yes"];
@@ -137,12 +141,23 @@ Work one named graph (a few segments) at a time through Phases 3–9. A whole co
 Agree, and record in `plan.yaml`:
 - **Where it goes**: the namespace for the corpus's resources, new or existing. See [Placing the corpus](#placing-the-corpus).
 - **Purpose and competency questions**: 3–10 questions the graph must answer ("Who chairs the board, and since when?", "Which obligations apply to the payments service?"). They decide what's worth modelling and are the acceptance test in Phase 10.
-- **Review mode**: the ontologist reviews every Statement (the default), or eval mode ([eval.md](eval.md)): evidence is scored by the eval service, and the ontologist answers only escalations. Eval mode needs the `eval` namespace, the Route `eval/evidence-events` and the service running (`services/eval/README.md`); check `GET $BASE/namespaces/eval/Method/default?apiVersion=eval.chthonios.org/v1`.
+- **Review mode**: follow [Choosing the review mode](#choosing-the-review-mode) and record it as `reviewMode`.
 - **Corpus and session** (eval mode): record the corpus as an `eval` `Corpus` with its members (genre, access) and this session as an `eval` `Session` with its driver and its connectors ([eval.md](eval.md), Corpus, session and access). Access is `open` unless the ontologist says a member is closed: ask only that.
 - **Gates**: any approval states beyond the core lifecycle (see Gates above).
 - **Scope**: sections to skip (boilerplate, tables of contents, legal footers), and whether hypotheticals, examples and opinions are in scope.
 
-Ask these together, in one message. Don't start Phase 3 without competency questions.
+Ask the unresolved framing questions together in one message. Don't start Phase 3 without competency questions.
+
+#### Choosing the review mode
+
+Read `plan.yaml` and the existing review record before checking eval. Follow the user's explicit choice. On resume, keep the recorded `reviewMode` unless the user asks to change it. For an older plan without `reviewMode`, record `reviewMode: ontologist` if the plan or prior rounds show full ontologist review and the user hasn't asked to switch.
+
+- For full ontologist review, record `reviewMode: ontologist`. Skip eval metadata reads, eval evidence passes, scoring verbs and eval gate checks. No eval credentials are needed.
+- For an explicit or resumed `eval` run, or a new run without a mode preference, check `eval/Method/default` (`eval.chthonios.org/v1`) and `eval/Route/evidence-topic`, `eval/Route/evidence-forward` and `eval/Route/statement-verbs` (all `iac.chthonios.org/v1`) where visible. Use `get_resource` with namespace `eval`, the given kind, name and `apiVersion`, or GET the equivalent `$BASE/namespaces/eval/<Kind>/<name>?apiVersion=<apiVersion>` on the same server. These are read-only checks. Default a new run to `reviewMode: eval` when the metadata confirms the configuration. Record an explicit `eval` choice even if the run must pause. Read [eval.md](eval.md) for the evidence workflow.
+
+Report what you found. Configuration is a hint. Confirm scoring from gates after an authorised evidence write. A confirmed missing Method or Route means eval is unavailable. A denial, a response that could conceal a restricted resource, or an indeterminate metadata read means configuration is unreadable or unverified. If authorised evidence has been applied and its gates fail to appear, follow the recovery in [eval.md](eval.md#reading-and-recovering-gates) and report scoring as stalled if it still fails. A denied gate read leaves the outcome unverified.
+
+When eval is unavailable, unverified or stalled, explain the issue and offer full ontologist review or a pause. Switch only when the user chooses full review. Leave the new plan's mode unset if the choice is pending, and preserve any recorded mode while paused. Do not use scoring verbs or test writes to diagnose a read-only request. Use chthonios for every eval operation.
 
 #### Placing the corpus
 
@@ -172,7 +187,7 @@ metadata:
 **Benchmark runs.** When the ontologist or the harness says the ingest is a benchmark or a test run, don't place it among the corpora:
 - Name the namespace `context-bench-<corpus>-<run id>`, such as `context-bench-common-sense-vbvz0j`. Use a new lower-case run id each time, so that nothing from an earlier run mixes in. Link it to `context-bench`, and create that if it's missing.
 - Don't read earlier runs of the same corpus: their answers would spoil the measurement.
-- Skip the catch-up, and skip `index_corpus` in Phase 10. Everything else is the same, including eval mode if it's chosen.
+- Skip the catch-up and `index_corpus` in Phase 10. Use the same review-mode selection and write permissions as for any corpus.
 
 Never use `context-bench` for knowledge meant to be found. If you aren't told that it's a benchmark, it isn't one.
 
@@ -241,7 +256,8 @@ Build `entities.yaml` from every claim's `entities`:
 - One entry per real-world thing. Merge mentions that refer to the same thing ("the Company", "Acme", "Acme Ltd") and record them all.
 - Look for an existing resource before creating one: `GET $BASE/kinds/<Kind>?apiVersion=<group>&w=name like %<slug>%`, and in the corpus namespace. Reuse it by reference.
 - Never merge two things because their names are similar. If unsure, keep them apart and raise it in review.
-- **In eval mode, kinds come first.** Create each entity as `owl.chthonios.org/v1` `Thing`, and every type the text could support as a candidate `rdf:type` Statement (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence on the types and let them be scored before choosing predicates against them (eval.md). Give the entity its settled kind only once one type is `auto-accepted`.
+- **In ontologist mode**, propose the kind supported by the text and bring uncertain kinds or identities to full review.
+- **In eval mode, kinds come first.** Reuse existing entities by reference. For each new entity start with an `owl.chthonios.org/v1` `Thing` and candidate `rdf:type` Statements for the plausible types (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence for and against the competing types. Run the type batch through Phase 7 and the [eval loop](eval.md#the-loop-per-named-graph) before choosing predicates that depend on those types. Read the gates and settle a kind only after one competing type is `eval:auto-accepted` and the conflict is resolved. Escalate unresolved conflicts and defer dependent relations until they are resolved.
 
 ### Phase 5. Choose terms
 
@@ -268,7 +284,7 @@ When no loaded term fits:
 
 For each claim, pick its pattern from patterns.md by its `shape` and `modality`, then write the resources and Statements:
 - Resources (instances, relation nodes, new terms, document parts, graphs) go to `resources.yaml`.
-- Each Statement gets `spec.context` (its graph), the `evidence` and `claim` annotations, and a `-status` Statement with `context:candidate`, all in `statements.yaml`.
+- Each Statement gets `spec.context` (its graph) and the `evidence` and `claim` annotations. Each new Statement gets a `-status` Statement with `context:candidate`. Keep a complete local set in `statements.yaml` for `check`. In eval mode, use separate apply batches so later changes cannot overwrite service-set gates with local candidate statuses.
 - Write the Statement names back into the claim's `statements` list.
 
 Generate the YAML with a short script over the claim and term files, rather than by hand, when there are more than about 20 Statements. Hand-typed references drift.
@@ -279,9 +295,15 @@ Generate the YAML with a short script over the claim and term files, rather than
 check --source source/<file> --claims claims resources.yaml statements.yaml
 ```
 
-Fix every error before review: schema failures, references that resolve to nothing, wrong `apiVersion`, names that collide or are too long, missing graph, status, claim or evidence, evidence that isn't verbatim, invalid literals, and domain, range or datatype violations. `check` only shows that the evidence occurs in the source. Whether it supports the Statement is for the review. Each warning (free-text predicate, sentence-sized literal) goes into the review as an open question.
+Fix every error before applying a batch or presenting it for full review. Check for schema and reference errors, name collisions, missing graph, status, claim or evidence, non-verbatim evidence, invalid literals, and domain, range or datatype violations. `check` verifies that quoted evidence occurs in the source. Read the passage in context to decide whether it supports the Statement. Carry warnings into the evidence round or full review as open questions.
 
-### Phase 8. Review round (with the ontologist)
+### Phase 8. Review the batch
+
+#### Eval mode
+
+Follow [eval.md](eval.md) for the type batch in Phase 4 and for the relation batch here. Bring proposed terms to the ontologist before applying Statements that depend on them. With write authorisation, apply checked new candidates and their initial statuses, then apply evidence before its support or refutation links. Read the resulting gates. For `eval:insufficient` or `eval:escalated`, run one targeted follow-up pass and re-read the gates. Bring remaining escalations and competing-type conflicts to the ontologist with the scores, evidence and dependent claims. Record the person's answers as `human` evidence and verify the resulting gates. Leave insufficient or unreadable outcomes pending.
+
+#### Full ontologist review
 
 Present one graph at a time, in this order, in one message:
 
@@ -302,19 +324,21 @@ With the MCP: `list_by_status` lists a graph's Statements by status, `set_status
 
 Repeat until every claim in the graph is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
 
-**In eval mode** this phase is an evidence round instead ([eval.md](eval.md)): apply the Statements as candidates, run the evidence agents, and read the gates. Show the ontologist only the `escalated` Statements, each with its evidence and scores. Record each answer as `human` evidence, never as a status, and turn each reasoned answer into a candidate heuristic for them to accept once.
+### Phase 9. Apply and verify
 
-### Phase 9. Apply
+Keep writes within the user's authorised scope. For a read-only task, report the proposed batches and any gates you could read. Leave new scores and decisions pending.
 
-After `check` passes with 0 errors and the ontologist has seen the round:
+**Eval mode.** Phases 4 and 8 applied the batches needed for scoring. Apply any remaining checked changes in dependency order. For Statements already on the server, omit stale local `-status` documents from the apply batch. If a retry may have partially succeeded, read back the Statements and their statuses and send only the missing or intended changes. After an intended reapply that resets gates, run the [namespace rescore recovery](eval.md#reading-and-recovering-gates) and verify the resulting gates. A timeout or successful apply response does not establish acceptance.
 
-With the MCP server, its `apply` tool (`files: ["resources.yaml", "statements.yaml"]`): it batches, then lists what's on the server and re-applies what's missing, and reports anything still missing. Without it:
+**Full ontologist review.** After `check` passes with 0 errors and the ontologist has seen the round, apply the resources, Statements and human decisions. Use `set_status` to record a human decision on a Statement already applied. Verify the resulting statuses. Delete rejected Statements and their statuses where they were applied.
+
+Use MCP `apply` with the files or YAML for the intended batch. It batches requests, checks what's on the server, re-applies what's missing, and reports remaining gaps or RBAC denials. For a full ontologist batch containing both workspace files, the shell equivalent is:
 
 ```sh
 for f in resources.yaml statements.yaml; do curl -s -o /dev/null -w "$f %{http_code}\n" -H 'Content-Type: application/yaml' --data-binary @$f $BASE/resources; done
 ```
 
-About 1,000 documents or more in one request outlast the service's 60-second reply (504, possibly partway): split larger files, and check the counts afterwards. Resources go before Statements. Candidate and draft Statements are applied too (their status says what they are), unless the ontologist asks to apply accepted ones only.
+About 1,000 documents or more in one request can outlast the service's 60-second reply (504, possibly partway). Split larger files and verify the counts afterwards. Resources go before Statements. In full ontologist review, candidate and draft Statements may be applied too unless the ontologist asks to apply only accepted ones.
 
 With the MCP: `apply` (files or YAML text; it batches, re-applies what's missing and reports RBAC denials with the server's message), `delete`, `list_by_status`.
 
@@ -337,12 +361,12 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=boundedPr
 
 ### Phase 10. Close
 
-When every graph is done, report to the ontologist:
-- **Coverage**: claims per segment by status, sentences skipped and why, unbounded Statements left.
+Report the selected mode and the verified outcomes to the ontologist:
+- **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, sentences skipped and why, unbounded Statements left. Include pending, insufficient or escalated claims, scoring failures and deferred relations.
 - **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
 - **New terms** accepted, for adding to a vocabulary later.
 
-Then make the corpus discoverable, unless it's a benchmark run. Until this is done, other agents can't find it:
+Once review and apply are verified, make the corpus discoverable if writes are authorised and the run is outside the benchmark. Until indexed, the corpus is missing from discovery:
 
 1. Run `index_corpus` with `dryRun: true`, the `title`, the one-sentence `covers`, a `summary` (what the sources are, what they cover, what they leave out) and the competency `questions` the graph answered. For an existing namespace, revise its prose to cover the old and the new.
 2. Show the ontologist the result. The title and `covers` line are visible to everyone who can read `context`.
@@ -361,9 +385,10 @@ Then make the corpus discoverable, unless it's a benchmark run. Until this is do
 | A sentence would be the object | Split it into claims; a literal is a value, not a statement |
 | Same thing, different names | One entity, all mentions recorded |
 | Evidence can't be quoted verbatim | No Statement; raise it as inference |
-| The ontologist hasn't decided | It stays `context:candidate` (or `context:draft` once changed) |
-| Eval mode, is the web pass allowed? | Yes, unless the ontologist has marked a member of the corpus closed. Authenticated sources the session is connected to may always be researched |
-| Eval mode, a Statement is escalated | Show it with its evidence and scores; record the answer as `human` evidence (eval.md) |
+| Full review, a decision is pending | The Statement remains `context:candidate` (or `context:draft` once changed) |
+| Eval mode, scoring is unverified or stalled | Keep the outcome pending, report the blocker and follow the gate recovery guidance |
+| Eval mode, what sources are available? | Use authorised session connectors for authenticated sources. Run the web pass only for an open corpus and within the user's scope |
+| Eval mode, a Statement is still escalated after the targeted pass | Show its evidence, scores and dependencies. Record the person's answer as `human` evidence and read the gate again |
 
 ## Common mistakes
 
@@ -379,7 +404,8 @@ Then make the corpus discoverable, unless it's a benchmark run. Until this is do
 | "X must do Y" asserted as "X does Y" | Normative pattern |
 | Using `rdf.chthonios.org/v1` `Statement` | Always `context.chthonios.org/v1` |
 | Facts written into a resource's `spec` | Statements, so they carry evidence, graph and status |
-| Marking Statements accepted because they passed `check` | Only the ontologist accepts, or in eval mode the service's gate |
-| Eval mode: writing an Assessment or a gate status by hand | Only the eval service writes them; agents write evidence |
+| Treating a pass from `check` as acceptance | In full review, acceptance requires a human decision. In eval, read the service's gate |
+| Eval mode: writing an Assessment or a gate status by hand | Apply evidence and let the service write Assessments and gates |
+| Eval mode: reapplying local candidate statuses on retry | Read back each batch and omit existing statuses from retries |
 | Eval mode: one long evidence paragraph | One short claim per Evidence, each with its own basis and source |
 | Re-proposing a rejected claim in a later round | Read the claim files' rejections first |
