@@ -102,7 +102,7 @@ The server's `kit` setting, in each profile, says how far to trust it:
 | `text` | Skills load without their scripts, and handlers are ignored | Any other server |
 | `off` | Packaged skills only, with no request to the server | |
 
-`text` writes only `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.ttl` and `.csv` files, and refuses a skill whose main file is a script. `config_info` shows the setting and, if no role binding protects `Release`, a warning (see "Kit access").
+`text` writes only `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.ttl` and `.csv` files, and refuses a skill whose main file is a script. `config_info` shows the setting and, if no role binding protects `Release` or the roles that do, a warning (see "Kit access").
 
 ### Finding and loading
 
@@ -123,7 +123,7 @@ A retired item (`release_skill` with `retire: true`) stops loading by name at on
 1. `load_skill` with `editDir`, a new or empty folder. It gets the original files, with `{{CLI}}` still in them.
 2. Edit the files there.
 3. `publish_skill` with that folder and `revises` set to the version you loaded. Add `dryRun: true` to see the differences first. Publishing refuses the cache folder, and any file that holds this machine's rendered command.
-4. A person releases it with `release_skill`. Until then no other agent loads it, and the result's `released` is false.
+4. A person releases it with `release_skill`. Until then other agents don't load it by default, and the result's `released` is false. Any agent can still load it by giving its version name.
 
 Publishing uploads and reads back the documents, then writes the version. Content that already exists returns its version with `existing: true`. Two agents who revise one version at once get two versions, and neither overwrites the other. Hidden files, `node_modules` and links are never uploaded, and the result's `ignored` lists them. Everyone who can read the server can read the files, so publish no secrets.
 
@@ -133,23 +133,29 @@ The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`
 
 ## Kit access
 
-The tools create no role and no binding. A person does, in the namespace `context-kit`. Read "How authorisation is evaluated" in the server's RBAC documentation first: a verb on a kind is open to everyone until a role binding covers it. The server then matches exactly, in lower case and in the form below.
+The tools create no role and no binding. A person does. Before you start, read "How authorisation is evaluated" in the server's RBAC documentation. Its main rule: a verb on a kind is open to everyone until a role binding covers it. Binding a verb closes it for everybody the bindings don't name.
+
+The server matches exactly. Write kinds as shown (`Release`, not `releases` or `release`), verbs in lower case, and `roleRef.name` as the role's exact name. A near miss leaves the verb open and gives no error. The kit vocabulary must be loaded before you apply a Role, because the server refuses a Role that names an unknown kind.
 
 | Who | Needs |
 |---|---|
-| Anyone who improves the kit | `create` on `Document`, `Version` and the item kinds |
-| Whoever releases | The same, and `create`, `update` and `delete` on `Release` |
-| Administrators | `update` and `delete` on `Document`, `Version` and the item kinds, so that nobody else can change what exists |
+| Anyone who improves the kit | `create` on `Document`, `Version` and the item kinds (`Skill`, `HookHandler`, `PersonaProfile`) |
+| Whoever releases | The same, and `create` and `update` on `Release` |
+| Administrators | `update` and `delete` on `Document`, `Version` and the item kinds, `delete` on `Release`, and the same `create` as improvers |
+| Everyone who loads | `get` and `list` on the same kinds, if you bind reading at all |
 
 Rules to follow:
-- `apiGroups: [kit.chthonios.org]` and `resources: [Release]`. Not `releases` or `release`. `Document` is in the group `iac.chthonios.org`. Verbs are lower case.
-- `roleRef.name` is the role's exact name. A binding with a wrong name grants nothing, and leaves the verb open if no other binding covers it.
-- Role and RoleBinding are in `rbac.chthonios.org/v1`, and go in the namespace `context-kit`. Subjects of kind `User` or `Group` use the `apiGroup` `rbac.chthonios.org`; a `Cryptograph` uses `iac.chthonios.org`.
-- Binding a verb closes it for everybody the bindings don't name. People who release also publish, so they need the publish grant too.
+- The kit kinds are in the group `kit.chthonios.org`. `Document` is in `iac.chthonios.org`. `Role` and `RoleBinding` are in `rbac.chthonios.org`.
+- Role and RoleBinding are in `rbac.chthonios.org/v1`. The kit's go in the namespace `context-kit`; the last one below goes in `default`.
+- Subjects of kind `User` or `Group` use the `apiGroup` `rbac.chthonios.org`; a `Cryptograph` uses `iac.chthonios.org`.
+- People who release also publish, and administrators repair documents by publishing. Bind them to the improvers' role too, or their publishes are refused.
 - A subject `Group` named `system:unauthenticated` opens the verb to everyone. `system:authenticated` opens it to anyone who signs in.
-- Binding `create` alone leaves `update` and `delete` open. The administrators' role below closes them. A `Release` is read for what agents load, so bind `delete` on it too: deleting a `Release` lets a packaged copy stand in.
+- Binding `create` alone leaves `update` and `delete` open. The administrators' role closes them.
+- `delete` on `Release` is for administrators only. Deleting the `Release` of a retired item makes its packaged copy load again, which undoes the retirement.
+- A RoleBinding can't be updated: applying changed YAML again fails with 400. To change one, add the new binding, then delete the old one, so that the verb is never open in between.
+- The server refuses a new binding whose role doesn't exist. A role deleted later leaves its bindings in place and silent, and the verbs they covered open again if nothing else covers them.
 
-Those who improve the kit:
+### Improvers
 
 ```yaml
 apiVersion: rbac.chthonios.org/v1
@@ -173,7 +179,9 @@ spec:
   roleRef: {kind: Role, name: kit-contributor, apiGroup: rbac.chthonios.org}
 ```
 
-Those who release. The second binding gives them the publish grant as well:
+### Releasers
+
+The second binding gives them the improvers' grant as well.
 
 ```yaml
 apiVersion: rbac.chthonios.org/v1
@@ -183,7 +191,7 @@ spec:
   rules:
     - apiGroups: [kit.chthonios.org]
       resources: [Release]
-      verbs: [create, update, delete]
+      verbs: [create, update]
 ---
 apiVersion: rbac.chthonios.org/v1
 kind: RoleBinding
@@ -202,7 +210,9 @@ spec:
   roleRef: {kind: Role, name: kit-contributor, apiGroup: rbac.chthonios.org}
 ```
 
-Administrators. This closes `update` and `delete` on what exists, for everybody else:
+### Administrators
+
+They close `update` and `delete` on what exists, and `delete` on `Release`, for everybody else. Uploading over an existing document is an `update` on the server, so only an administrator can repair a damaged document, by publishing the same files again. The second binding gives them `create` for a missing one.
 
 ```yaml
 apiVersion: rbac.chthonios.org/v1
@@ -213,6 +223,9 @@ spec:
     - apiGroups: [kit.chthonios.org]
       resources: [Version, Skill, HookHandler, PersonaProfile]
       verbs: [update, delete]
+    - apiGroups: [kit.chthonios.org]
+      resources: [Release]
+      verbs: [delete]
     - apiGroups: [iac.chthonios.org]
       resources: [Document]
       verbs: [update, delete]
@@ -224,9 +237,79 @@ spec:
   subjects:
     - {kind: Group, name: kit-administrators, apiGroup: rbac.chthonios.org}
   roleRef: {kind: Role, name: kit-admin, apiGroup: rbac.chthonios.org}
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-admins-contribute, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: kit-administrators, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-contributor, apiGroup: rbac.chthonios.org}
 ```
 
-Reading (`get` and `list`) stays open. The first publish creates the namespace `context-kit` when it is missing. If `Namespace` is bound on your server, have an administrator create it first. `config_info` reports `releaseProtected: true` only when `create` and `update` on `Release` are both covered by a binding, and warns otherwise. It doesn't check `delete`.
+### The roles themselves
+
+The bindings above don't protect themselves. `Role` and `RoleBinding` are kinds too, and stay open until a binding covers them. On a server with no other bindings, anyone could delete `kit-releasers`, rewrite `kit-releaser` or add a binding for themselves. A binding in `context-kit` alone is not enough: a binding in `default` applies in every namespace, and grants add up. So bind the kinds in `default`:
+
+```yaml
+apiVersion: rbac.chthonios.org/v1
+kind: Role
+metadata: {name: kit-rbac-admin, namespace: default}
+spec:
+  rules:
+    - apiGroups: [rbac.chthonios.org]
+      resources: [Role, RoleBinding]
+      verbs: [create, update, delete]
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-rbac-admins, namespace: default}
+spec:
+  subjects:
+    - {kind: Group, name: kit-administrators, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-rbac-admin, apiGroup: rbac.chthonios.org}
+```
+
+This affects the whole server, not only the kit: from then on only this group can change any role or binding. A server may already have such a binding, for example its `super` role. Check with `list_resources` before you add one. Apply it last, as someone who is in that group (or as the bootstrap user, which the server's own `super` role covers), or you lock yourself out.
+
+### Reading
+
+Reading stays open only while no binding covers `get` and `list`. A role such as `super` (`*` on `*`) covers them, and everyone else then gets 403: agents can't read the kit, and fall back to the packaged copies. If that is so on your server, add a reader grant. It covers everyone who loads, including those who publish, since publishing reads versions first:
+
+```yaml
+apiVersion: rbac.chthonios.org/v1
+kind: Role
+metadata: {name: kit-reader, namespace: context-kit}
+spec:
+  rules:
+    - apiGroups: [kit.chthonios.org]
+      resources: [Version, Release, Skill, HookHandler, PersonaProfile]
+      verbs: [get, list]
+    - apiGroups: [iac.chthonios.org]
+      resources: [Document]
+      verbs: [get, list]
+---
+apiVersion: rbac.chthonios.org/v1
+kind: RoleBinding
+metadata: {name: kit-readers, namespace: context-kit}
+spec:
+  subjects:
+    - {kind: Group, name: system:authenticated, apiGroup: rbac.chthonios.org}
+  roleRef: {kind: Role, name: kit-reader, apiGroup: rbac.chthonios.org}
+```
+
+`Namespace` needs no reading grant: publishing treats a refused `list` of it as present.
+
+### The namespace
+
+The first `publish_skill` creates the namespace `context-kit` when it is missing. That is a `create` on `Namespace` (group `iac.chthonios.org`). If `Namespace` is bound on your server, have an administrator create `context-kit` first, or the first publish fails.
+
+### What config_info says
+
+- `releaseProtected` is true only when `create` and `update` on `Release` are each covered by a binding in `context-kit` or `default`, and no binding for `system:unauthenticated` grants them. Otherwise it is false, with a warning. It doesn't check `delete`.
+- `rolesProtected` is true only when bindings in `default` (or in no namespace) cover `create`, `update` and `delete` on `Role` and `create` and `delete` on `RoleBinding`, in `rbac.chthonios.org`, and no binding for `system:unauthenticated` grants them. When `releaseProtected` is true and `rolesProtected` is false, it warns that anyone who can write to the server can change the roles that protect releases.
+- When the rules can't be read (403, a server that is down, a slow one), both are null with a `note`, and there is no warning.
+- It doesn't check reading, nor the `update` and `delete` grants on documents and versions.
 
 ## Graph sessions
 

@@ -23,8 +23,10 @@ async function kitInfo(profile, ms = PROTECTION_MS) {
     return {
       setting: profile.kit,
       releaseProtected: r.protected,
+      ...(r.rolesProtected === null ? {} : { rolesProtected: r.rolesProtected }),
       ...(r.note ? { note: r.note } : {}),
-      ...(r.protected === false ? { warning: 'No role binding protects kit releases on this server, so anyone who can write to it can change what agents load. See "Kit access" in docs/mcp.md.' } : {}),
+      ...(r.protected === false ? { warning: 'No role binding protects kit releases on this server, so anyone who can write to it can change what agents load. See "Kit access" in docs/mcp.md.' }
+        : r.protected && r.rolesProtected === false ? { warning: 'Anyone who can write to this server can change the roles that protect kit releases. See "Kit access" in docs/mcp.md.' } : {}),
     };
   } finally {
     clearTimeout(timer);

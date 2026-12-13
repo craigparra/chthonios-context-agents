@@ -19,12 +19,12 @@ async function check(t, resources, opts = {}) {
 }
 
 test('no bindings: not protected', async (t) => {
-  assert.deepEqual(await check(t, []), { protected: false });
+  assert.deepEqual(await check(t, []), { protected: false, rolesProtected: false });
 });
 
 test('create and update on Release bound in context-kit: protected', async (t) => {
   const r = await check(t, [role('context-kit', 'releasers', [rule(['create', 'update'])]), binding('context-kit', 'b', 'releasers')]);
-  assert.deepEqual(r, { protected: true });
+  assert.deepEqual(r, { protected: true, rolesProtected: false });
 });
 
 test('create and update may be covered by different rules', async (t) => {
@@ -130,4 +130,57 @@ test('a server that is not there answers null with a note', async () => {
   const r = await releaseProtection(new Client({ baseUrl: 'http://127.0.0.1:1/iac', headers: {} }, { timeoutMs: 1000 }));
   assert.equal(r.protected, null);
   assert.ok(r.note);
+});
+
+// Who may change the roles: the server applies bindings in default or in no namespace to every namespace
+const RB = 'rbac.chthonios.org';
+const rbac = (resources, verbs, extra = {}) => ({ apiGroups: [RB], resources, verbs, ...extra });
+const FULL = [rbac(['Role'], ['create', 'update', 'delete']), rbac(['RoleBinding'], ['create', 'delete'])];
+const roles = async (t, rules, ns = 'default', make = binding) => (await check(t, [role(ns, 'ra', rules), make(ns, 'b', 'ra')])).rolesProtected;
+
+test('roles are protected by create, update and delete on Role and create and delete on RoleBinding in default', async (t) => {
+  assert.equal(await roles(t, FULL), true);
+  assert.equal(await roles(t, FULL, null), true);
+  assert.equal(await roles(t, [rbac(['Role', 'RoleBinding'], ['create', 'update', 'delete'])]), true);
+});
+
+for (const [what, rules] of [
+  ['create on Role', [rbac(['Role'], ['update', 'delete']), FULL[1]]],
+  ['update on Role', [rbac(['Role'], ['create', 'delete']), FULL[1]]],
+  ['delete on Role', [rbac(['Role'], ['create', 'update']), FULL[1]]],
+  ['create on RoleBinding', [FULL[0], rbac(['RoleBinding'], ['delete'])]],
+  ['delete on RoleBinding', [FULL[0], rbac(['RoleBinding'], ['create'])]],
+  ['Role in the wrong case', [rbac(['role'], ['create', 'update', 'delete']), FULL[1]]],
+  ['another group', [{ ...FULL[0], apiGroups: ['iac.chthonios.org'] }, FULL[1]]],
+  ['a role limited by resourceNames', [{ ...FULL[0], resourceNames: ['kit-releaser'] }, FULL[1]]],
+]) {
+  test(`roles are not protected without ${what}`, async (t) => {
+    assert.equal(await roles(t, rules), false);
+  });
+}
+
+test('a binding only in context-kit does not protect the roles', async (t) => {
+  assert.equal(await roles(t, FULL, 'context-kit'), false);
+});
+
+test('a * rule on * in default protects the roles', async (t) => {
+  assert.equal(await roles(t, [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }]), true);
+});
+
+test('a binding for system:unauthenticated leaves the roles open', async (t) => {
+  const r = await check(t, [
+    role('default', 'strict', FULL), binding('default', 'b1', 'strict'),
+    role('default', 'open', [rbac(['RoleBinding'], ['create'], { resourceNames: ['x'] })]), groupBinding('default', 'b2', 'open', 'system:unauthenticated'),
+  ]);
+  assert.equal(r.rolesProtected, false);
+});
+
+test('rolesProtected does not change what protected means', async (t) => {
+  const r = await check(t, [role('default', 'ra', FULL), binding('default', 'b', 'ra')]);
+  assert.deepEqual(r, { protected: false, rolesProtected: true });
+});
+
+test('an unreadable server answers null for both', async (t) => {
+  const r = await check(t, [], { htmlErrorFor: (m, p) => (p.startsWith('/kinds/') ? 403 : undefined) });
+  assert.deepEqual([r.protected, r.rolesProtected], [null, null]);
 });

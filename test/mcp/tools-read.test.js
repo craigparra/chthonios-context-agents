@@ -367,7 +367,21 @@ test('config_info gives no warning when releases are protected', async (t) => {
     { apiVersion: RBAC, kind: 'RoleBinding', metadata: { namespace: 'context-kit', name: 'b' }, spec: { roleRef: { kind: 'Role', name: 'r', apiGroup: RBAC }, subjects: [] } },
   ]);
   const r = await call('config_info');
-  assert.deepEqual(r.json.kit, { setting: 'full', releaseProtected: true });
+  assert.equal(r.json.kit.releaseProtected, true);
+  assert.equal(r.json.kit.rolesProtected, false);
+  assert.match(r.json.kit.warning, /^Anyone who can write to this server can change the roles that protect kit releases\. See "Kit access" in docs\/mcp\.md\.$/);
+});
+
+test('config_info gives no warning when releases and the roles are protected', async (t) => {
+  const RBAC = 'rbac.chthonios.org/v1';
+  const { call } = await setup(t, [
+    { apiVersion: RBAC, kind: 'Role', metadata: { namespace: 'context-kit', name: 'r' }, spec: { rules: [{ apiGroups: ['kit.chthonios.org'], resources: ['Release'], verbs: ['create', 'update'] }] } },
+    { apiVersion: RBAC, kind: 'RoleBinding', metadata: { namespace: 'context-kit', name: 'b' }, spec: { roleRef: { kind: 'Role', name: 'r', apiGroup: RBAC }, subjects: [] } },
+    { apiVersion: RBAC, kind: 'Role', metadata: { namespace: 'default', name: 'ra' }, spec: { rules: [{ apiGroups: ['rbac.chthonios.org'], resources: ['Role', 'RoleBinding'], verbs: ['create', 'update', 'delete'] }] } },
+    { apiVersion: RBAC, kind: 'RoleBinding', metadata: { namespace: 'default', name: 'ba' }, spec: { roleRef: { kind: 'Role', name: 'ra', apiGroup: RBAC }, subjects: [] } },
+  ]);
+  const r = await call('config_info');
+  assert.deepEqual(r.json.kit, { setting: 'full', releaseProtected: true, rolesProtected: true });
 });
 
 test('config_info still works when the access rules cannot be read', async (t) => {
