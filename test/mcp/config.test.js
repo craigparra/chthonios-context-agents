@@ -85,3 +85,12 @@ test('explicitly requested config file that is missing throws; malformed file th
   fs.writeFileSync(p, '{nope');
   assert.throws(() => loadConfig({ configPath: p, env: {} }), /bad\.json/);
 });
+
+test('defaultProfile is the file\'s choice, whatever --profile and CHTHONIOS_PROFILE say', () => {
+  const profiles = { a: { baseUrl: 'http://a' }, b: { baseUrl: 'http://b' }, c: { baseUrl: 'http://c' } };
+  const named = loadConfig({ configPath: tmpFile({ profile: 'b', profiles }), env: { CHTHONIOS_PROFILE: 'a' }, argv: ['--profile', 'c'] });
+  assert.equal(named.profile, 'c');
+  assert.equal(named.defaultProfile, 'b');
+  assert.equal(loadConfig({ configPath: tmpFile({ profiles }), env: { CHTHONIOS_PROFILE: 'b' }, argv: [] }).defaultProfile, 'a');
+  assert.equal(loadConfig({ configPath: '/nonexistent.json', env: {}, argv: [] }).defaultProfile, 'default');
+});

@@ -54,9 +54,12 @@ export function loadConfig({ configPath, env = process.env, argv = process.argv.
   const profiles = data.profiles && Object.keys(data.profiles).length
     ? data.profiles
     : { default: IMPLICIT_PROFILE };
-  const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? data.profile ?? Object.keys(profiles)[0];
+  // what the CLI picks with no flag or variable
+  const defaultProfile = data.profile ?? Object.keys(profiles)[0];
+  const profile = argValue(argv, '--profile') ?? env.CHTHONIOS_PROFILE ?? defaultProfile;
   return {
     profile,
+    defaultProfile,
     profiles,
     cacheDir: expandHome(data.cacheDir ?? '~/.cache/chthonios-mcp', homedir),
     timeoutMs: data.timeoutMs ?? 120000,

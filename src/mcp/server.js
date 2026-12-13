@@ -1,9 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import { VERSION } from '../version.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { getProfile } from './config.js';
 import { Client } from './client.js';
 import { CatalogueCache } from './cache.js';
 import { Resolver } from './resolve.js';
+import { cliCommand } from '../kit/files.js';
+import { KitStore } from '../kit/store.js';
 import { registerPrompts, SERVER_INSTRUCTIONS } from './prompts.js';
 import * as terms from './tools/terms.js';
 import * as statements from './tools/statements.js';
@@ -11,12 +14,14 @@ import * as resources from './tools/resources.js';
 import * as sessions from './tools/sessions.js';
 import * as write from './tools/write.js';
 import * as discovery from './tools/discovery.js';
+import * as kit from './tools/kit.js';
 
 export { VERSION };
 const CONTEXT_INDEX_URI = 'chthonios://context/index.md';
 const DISCOVER_URI = 'chthonios://context/DISCOVER.md';
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-// ctxFor(profileName?) -> {profile, client, cache, resolver}, built once per profile.
+// ctxFor(profileName?) -> {profile, client, cache, resolver, command, kitStore}, built once per profile.
 export function makeCtxFor(config) {
   const memo = new Map();
   return (name) => {
@@ -25,14 +30,16 @@ export function makeCtxFor(config) {
       const profile = getProfile(config, key);
       const client = new Client(profile, { timeoutMs: config.timeoutMs, applyBatch: config.applyBatch });
       const cache = new CatalogueCache(client, profile, { cacheDir: config.cacheDir, cacheTtlHours: config.cacheTtlHours });
-      memo.set(key, { profile, client, cache, resolver: new Resolver(cache, client) });
+      const command = cliCommand({ root: ROOT, profile: key, defaultProfile: config.defaultProfile ?? config.profile });
+      const kitStore = new KitStore(client, { cacheDir: config.cacheDir, command });
+      memo.set(key, { profile, client, cache, resolver: new Resolver(cache, client), command, kitStore });
     }
     return memo.get(key);
   };
 }
 
 // Tool groups; each module exports register(server, ctxFor).
-export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions];
+export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions, kit];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
   const server = new McpServer({ name: 'chthonios-context', version: VERSION }, { instructions: SERVER_INSTRUCTIONS });

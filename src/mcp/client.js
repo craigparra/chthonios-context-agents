@@ -43,7 +43,7 @@ export class Client {
 
   async #request(method, url, { body, headers = {} } = {}) {
     let res;
-    let text;
+    let bytes;
     try {
       // Redirects are followed here, not by fetch: custom auth headers must not leave the base.
       for (let hops = 0; ; hops++) {
@@ -64,19 +64,20 @@ export class Client {
         if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
         url = target;
       }
-      text = await res.text();
+      bytes = Buffer.from(await res.arrayBuffer());
     } catch (e) {
       if (e instanceof ChthoniosError) throw e;
       throw new ChthoniosError(`${method} ${url} -> request failed: ${e.name === 'TimeoutError' ? `timed out after ${this.timeoutMs} ms` : e.message}`,
         { status: 0, method, url });
     }
+    const text = new TextDecoder().decode(bytes); // as Response.text() does: drops a byte order mark
     if (!res.ok) {
       let msg;
       try { const j = JSON.parse(text); msg = j.message ?? j.error; } catch { /* not JSON */ }
       throw new ChthoniosError(`${method} ${url} -> ${res.status}: ${msg ?? text.slice(0, 300)}`,
         { status: res.status, method, url, body: text });
     }
-    return { status: res.status, text };
+    return { status: res.status, text, bytes };
   }
 
   async #json(method, url, opts) {
@@ -96,6 +97,8 @@ export class Client {
   }
 
   async getText(path_) { return (await this.#request('GET', this.url(path_))).text; }
+
+  async getBytes(path_) { return (await this.#request('GET', this.url(path_))).bytes; }
 
   async list(path_, params) {
     const url = this.url(path_, params);

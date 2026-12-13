@@ -8,6 +8,8 @@
 //     POST /resources requests and silently drops the rest (a simulated partial 504). It disarms itself
 //     on the first list request after at least one document was dropped; later applies store everything.
 //   applyStatus: a status (e.g. 403) that every POST /resources answers with a JSON {message} body, storing nothing.
+//   refuse(method, path, doc): true answers 403 with a JSON {message} body, storing nothing. Asked for each document
+//     of a POST /resources, and for a POST /documents/<ns> with the file name as doc.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
 //   maxPage: a server-side page size cap; a list returns at most this many items whatever limit asks.
 // Returns {baseUrl, requests: [{method, url, headers, body}], store, docs, close()}; docs maps '<ns>/<file>' to {contentType, body}.
@@ -44,7 +46,7 @@ function matcher(expr) {
 
 //   verbs: (verb, namespace, kind, name, apiVersion) => [status, body] answers POST /namespaces/<ns>/<Kind>/<name>/<verb>
 //     (an extended verb, such as the Statement kind's similar and rescore); without it, those get a 404.
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, maxPage, verbs, subject } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, refuse, maxPage, verbs, subject } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -125,6 +127,8 @@ export async function startFake({ statements = [], resources = [], documents = {
       if (req.method === 'POST' && p === '/resources') {
         if (applyStatus) return send(res, applyStatus, { message: `${applyStatus === 403 ? 'forbidden' : 'error'}: apply denied by fake` });
         const parsed = YAML.parseAllDocuments(raw.toString('utf8')).map((d) => d.toJS()).filter((d) => d && d.kind);
+        const refused = parsed.find((d) => refuse?.(req.method, p, d));
+        if (refused) return send(res, 403, { message: `forbidden: ${refused.kind} ${refused.metadata?.name} refused by fake` });
         let kept = 0;
         for (const d of parsed) {
           if (armed) {
@@ -146,6 +150,7 @@ export async function startFake({ statements = [], resources = [], documents = {
         const headEnd = part.indexOf('\r\n\r\n');
         const head = part.slice(0, headEnd);
         const filename = /filename="([^"]+)"/.exec(head)?.[1];
+        if (refuse?.(req.method, p, filename)) return send(res, 403, { message: `forbidden: ${filename} refused by fake` });
         const partType = /content-type:\s*([^\r\n]+)/i.exec(head)?.[1] ?? 'application/octet-stream';
         const body = part.slice(headEnd + 4).replace(/\r\n$/, '');
         put({

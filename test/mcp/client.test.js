@@ -137,3 +137,23 @@ test('listAll pages on when the server caps page size below the requested limit'
     assert.equal(r.truncated, false);
   } finally { await fake.close(); }
 });
+
+test('getBytes returns the bytes as stored; getText still drops a byte order mark', async (t) => {
+  const marked = Buffer.from([0xef, 0xbb, 0xbf, 0x68, 0x69]);
+  const binary = Buffer.from([0x00, 0xff, 0xfe, 0x0d, 0x0a]);
+  const fake = await startFake({ documents: { 'n/bom.md': marked, 'n/x.bin': binary } });
+  t.after(() => fake.close());
+  const c = new Client(profile(fake.baseUrl), {});
+  const got = await c.getBytes('/documents/n/bom.md');
+  assert.ok(Buffer.isBuffer(got));
+  assert.deepEqual(got, marked);
+  assert.deepEqual(await c.getBytes('/documents/n/x.bin'), binary);
+  assert.equal(await c.getText('/documents/n/bom.md'), 'hi');
+});
+
+test('getBytes fails as getText does', async (t) => {
+  const fake = await startFake({});
+  t.after(() => fake.close());
+  const c = new Client(profile(fake.baseUrl), {});
+  await assert.rejects(c.getBytes('/documents/n/none'), (e) => e instanceof ChthoniosError && e.status === 404 && /document not found/.test(e.message));
+});
