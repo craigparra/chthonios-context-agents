@@ -1,6 +1,6 @@
 # Phase 2.5 — Evaluating the evaluators
 
-**Proposed 15 December 2026.** The secretariat needs to know where it can trust a benchmark, a scorecard or a judge to recognise work that helps someone achieve a goal. Each of those judgements must itself be open to challenge.
+**Approved 15 December 2026.** The secretariat needs to know where it can trust a benchmark, a scorecard or a judge to recognise work that helps someone achieve a goal. Each of those judgements must itself be open to challenge.
 
 This design implements [the scorecard is subject to evaluation](../../chthonios-vision.md#the-scorecard-is-subject-to-evaluation) using [review histories](../../review-goal.md), [recorded trials](../../trial.md), [scorecards](../../scorecard.md) and [repeated benchmarks](../../benchmark.md). The expert panel sets purpose, constraints and priorities. Agents prepare examples, check facts, exercise judgement, examine consequences and propose changes. The panel marks no answers.
 
@@ -22,9 +22,9 @@ An agent should be able to report this, propose an experiment on the handover an
 
 The selected approach is the first. Preserve the other two as separate evidence. A controlled test measures discrimination under specified conditions. Only observed use can test the prediction about the beneficiary. Neither consensus nor a second scorecard can certify a reference by itself.
 
-## Proposed scope
+## Scope
 
-Keep the first version offline and anchored to one Phase 2.4 study. Use the existing trial and scorecard semantics, explicitly separate evidence gathering from reference decisions, and require comparable circumstances before judging which local result helped more. These are proposed design choices. The selected approach and the panel's role are settled.
+Keep the first version offline and anchored to one Phase 2.4 study. Use the existing trial and scorecard semantics, explicitly separate evidence gathering from reference decisions, and require comparable circumstances before judging which local result helped more.
 
 ## One evaluation, four questions
 
