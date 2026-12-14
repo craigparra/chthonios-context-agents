@@ -37,6 +37,18 @@ test('replays moved assessments in finding order after an observation and a chal
   assert.deepEqual(applications.map(x => x.assessment.digest), [first.assessment.digest, second.assessment.digest]);
 });
 
+test('replay accepts an incomplete record after the attached finding', async t => {
+  const { b, first, second } = await assessmentPair(t);
+  const latest = await historyAt(second.review);
+  const original = await replay(latest, [first.dir], [b]);
+  const incomplete = '{"kind":"observation"';
+  fs.appendFileSync(first.review, incomplete);
+  assert.deepEqual(await replay(latest, [first.dir], [b]), original);
+
+  fs.appendFileSync(b + '/review.jsonl', incomplete);
+  await assert.rejects(replay(latest, [first.dir], [b]), /JSON/);
+});
+
 test('recovers a sparse multibyte issue without its later separator and treats signed zero as zero', async t => {
   const { file, b, original, defineAt, assessAt } = await assessmentPair(t);
   const observation = impactObservation('sparse', { pos: 41, at: '2026-12-14T01:00:41Z', reason: 'Le résultat est contrôlé.' });

@@ -1,5 +1,5 @@
 import { checkedInputs, mergeIndex, refKey } from '../trial/bindings.js';
-import { historyOf, verifyPrefix } from '../trial/history.js';
+import { verifyPrefix } from '../trial/history.js';
 import { openRun } from '../trial/run.js';
 import { jsonBytes, readJson, readUnder, unseal } from '../trial/storage.js';
 import { assessmentFormat, buildAssessment } from './assess.js';
@@ -58,8 +58,8 @@ export async function replay(accepted, assessmentDirs, runDirs) {
     const assessment = await buildAssessment(issue, document.card, document.request, run);
     if (!jsonBytes(assessment).equals(jsonBytes(document))) throw new Error('Assessment differs from verified reconstruction');
     const next = await successor(issue, assessment);
-    const attached = await historyOf(readUnder(dir, 'review.jsonl'));
-    for (const { bytes } of [accepted, attached]) {
+    const attached = readUnder(dir, 'review.jsonl');
+    for (const bytes of [accepted.bytes, attached]) {
       if (!next.bytes.equals(bytes.subarray(0, next.prefix.length))) {
         throw new Error('Assessment successor prefix mismatch for finding ' + assessment.request.id);
       }
