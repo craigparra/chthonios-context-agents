@@ -1,8 +1,8 @@
 # Phase 2.4 — Repeated benchmarks and held-out cases
 
-**Proposed 15 December 2026.** The secretariat needs to know whether changing the way an agent works helps the next participant achieve a goal, how often the change helps, and where it makes things worse.
+**Approved 15 December 2026.** The secretariat needs to know whether changing the way an agent works helps the next participant achieve a goal, how often the change helps, and where it makes things worse.
 
-This phase connects the [Chthonios vision](../../chthonios-vision.md#regenerate-the-work-and-compare-alternatives), [delegated work](../../review-goal.md), [portable trials](../../trial.md) and [versioned scorecards](../../scorecard.md). The CLI and comparison rules below are proposals.
+This phase connects the [Chthonios vision](../../chthonios-vision.md#regenerate-the-work-and-compare-alternatives), [delegated work](../../review-goal.md), [portable trials](../../trial.md) and [versioned scorecards](../../scorecard.md).
 
 ## What the secretariat should be able to say
 
