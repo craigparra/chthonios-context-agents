@@ -14,11 +14,14 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md',
     'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md',
     'README.md', 'LICENSE',
+    'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
+    'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
   ]) {
     assert.ok(files.includes(want), `missing ${want}`);
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
+  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected')), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {

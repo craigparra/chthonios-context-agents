@@ -9,6 +9,7 @@ const SUMMARY = {
   mcp: 'run the chthonios MCP server on stdio',
   kit: 'list, pull, publish, release or retire skills, hook handlers and personas',
   extract: "inventory a local OpenAPI or WSDL contract and its schemas",
+  'review-goal': 'replay a goal revision from a local review corpus or stdin',
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
 };
@@ -17,9 +18,9 @@ const COMMANDS = Object.keys(SUMMARY);
 const USAGE = `usage: chthonios-context-agents [command] [options]
 
 commands:
-${COMMANDS.map((c) => `  ${c.padEnd(10)} ${SUMMARY[c]}`).join('\n')}
+${COMMANDS.map((c) => `  ${c.padEnd(11)} ${SUMMARY[c]}`).join('\n')}
 
-With no command, runs install. install, update, uninstall, status and kit take --help.
+With no command, runs install. install, update, uninstall, status, kit and review-goal take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);

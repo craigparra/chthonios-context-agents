@@ -72,9 +72,20 @@ The installer asks before removing an edited old folder. Decline or run unattend
 
 `update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an unmanaged bootstrap, server entry or hook file. Resolve edited managed scripts or ambiguous hook registrations before updating. Uninstall preserves unrelated config and keeps edited folders and scripts unless you approve removal. `status` lists all installed scopes.
 
+## Review a goal offline
+
+With `chth-ctx` on your path, replay a review corpus from any directory. These commands show goal revision `I1` through position 26, including the decisions, observations and open challenges at that point.
+
+```sh
+chth-ctx review-goal review.jsonl I1 --through 26
+chth-ctx review-goal - I1 --through 26 < review.jsonl
+```
+
+Omit `--through` for the full history. The command prints one JSON report and needs no service, profile or repository. See the [review format and runnable example](docs/review-goal.md).
+
 ## The service and profiles
 
-The MCP server and the commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
+The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
 
 ## Publish your own skill
 

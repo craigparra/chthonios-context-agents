@@ -1,18 +1,19 @@
 # chthonios-context-agents: agent guide
 
-The agent toolkit for chthonios context graphs: skills and the `chthonios-context` MCP server that **use** a chthonios service with the context pack loaded. They read a corpus and write curated, scored Statements, or read the graph back. Building the pack (vocabularies, kinds, the eval deployment) is the separate repository `chthonios-context`; corpora and benchmarks are `chthonios-context-bench`.
+The agent toolkit for chthonios context graphs: skills and the `chthonios-context` MCP server that **use** a chthonios service with the context pack loaded. They read a corpus and write curated, scored Statements, or read the graph back. Building the pack (vocabularies, kinds, the eval deployment) is the separate repository `chthonios-context`. Review corpora can live anywhere.
 
 ## Working rules
 
 - **The service is the only source of vocabulary.** No script reads the pack's files. Terms, kinds and schemas come from the service's API, directly or through the MCP server, and are cached per server in one directory shared by the tools and the MCP server (the MCP config's `cacheDir`, default `~/.cache/chthonios-mcp`).
 - **The server:** `--base`, then the environment variable `CHTHONIOS_BASE`, then the selected profile's `baseUrl`, then `http://localhost:8080/iac`. The MCP server reads its profiles (servers, auth headers) from `~/.config/chthonios-mcp/config.json` (`docs/mcp.md`).
+- **Review goals offline.** `chth-ctx review-goal CORPUS GOAL_REVISION [--through N]` reads only the supplied file or stdin (`-`). Never discover or require the optional staging repository `chthonios-context-bench`, read expected answers, fetch references or consult a profile or service. Historical findings grant no permissions. See [the review format](docs/review-goal.md).
 - **Run from anywhere.** A corpus run happens in its own workspace holding only the corpus. The installed bootstrap loads skills through MCP.
 - **Eval only through chthonios.** Evidence is scored by the site's eval service, which agents never call directly: the Statement verbs `similar` and `rescore` (`POST <base>/namespaces/<ns>/Statement/<name>/similar?apiVersion=context.chthonios.org/v1`), or the MCP tools `similar_evidence` and `rescore`.
 - **Always give `apiVersion`**: kind names collide across groups (`Statement`, `Resource`, `Class`).
 
 ## Layout
 
-- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit`, `extract`, `terms`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
+- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit`, `extract`, `review-goal`, `terms`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
 - `kit publish` without a folder seeds the four packaged skills. `kit publish DIR` publishes one candidate. Preview with `--dry-run` and use `--revises VERSION` for edits. `kit list` and `kit pull` respect profile trust. Leave `kit release` and `kit retire` to explicit user decisions.
 - `src/mcp/`: the MCP server. `src/kit/`: the kit on the server (publish, release, find, load; `docs/mcp.md`, The kit). `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
 - `skills/` holds sources with `{{CLI}}` placeholders. Render the bootstrap on install and the four kit skills on load.
