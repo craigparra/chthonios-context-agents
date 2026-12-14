@@ -1,6 +1,6 @@
 # Phase 2.2 — Reconstructing and varying agent trials
 
-**14 December 2026 · Proposed design for review.** The owner chose verified preparation and result capture. An agent performs the work in its normal harness.
+**Approved 14 December 2026.** The owner chose verified preparation and result capture. An agent performs the work in its normal harness.
 
 This is the execution record part of [Measurement](../../chthonios-vision.md#how-we-get-there). It builds on [goals and delegated authority](2026-12-14-goals-and-delegation-design.md) and the [portable review format](../../review-goal.md).
 
@@ -20,7 +20,7 @@ The secretariat coordinates the trial. The performer receives a task and selecte
 | **Prepare verified inputs and record the result** | Portable trials across ordinary agent sessions, with explicit changes and reproducible file contents | The harness must report what happened inside the session. |
 | Launch the agent from the CLI as well | Direct control of process start and completion for a supported harness | Introduces credential handling, runtime adapters and execution policy before we need them. |
 
-The owner chose the middle approach. Everything below about commands, storage and comparison is a proposed implementation choice.
+The owner chose the middle approach. The following design describes the commands, storage and comparison rules.
 
 ## One trial, from the coordinator's perspective
 
