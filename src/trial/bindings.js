@@ -28,6 +28,19 @@ export function reportedInputs({ claims, gaps }) {
   }));
 }
 
+export function checkedInputs({ use, result }, hashes) {
+  const inputs = result.inputs === null ? null : reportedInputs(use);
+  // An independent chain can supply a binding unavailable at capture.
+  for (const { ref, sha256 } of inputs ?? []) {
+    if (ref === null || sha256 === null) continue;
+    const expected = hashes.get(refKey(ref));
+    if (expected !== undefined && expected !== sha256) {
+      throw new Error('Reported SHA-256 mismatch for ' + JSON.stringify(ref));
+    }
+  }
+  return inputs;
+}
+
 export function assessUse(receipt, result) {
   const gaps = [];
   const task = {

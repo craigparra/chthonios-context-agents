@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { observationTrial } from '../review/corpus.js';
 import { producers } from '../review/work.js';
-import { mergeIndex, refKey, reportedInputs } from './bindings.js';
+import { checkedInputs, mergeIndex, refKey } from './bindings.js';
 import { verifyPrefix } from './history.js';
 import { settingsSchema } from './protocol.js';
 import { openRun } from './run.js';
@@ -20,16 +20,9 @@ function prepared({ receipt }) {
   };
 }
 
-function reported({ use, result }, hashes) {
-  const inputs = result.inputs === null ? null : reportedInputs(use);
-  // An independent chain can supply a binding unavailable at capture.
-  for (const { ref, sha256 } of inputs ?? []) {
-    if (ref === null || sha256 === null) continue;
-    const expected = hashes.get(refKey(ref));
-    if (expected !== undefined && expected !== sha256) {
-      throw new Error('Reported SHA-256 mismatch for ' + JSON.stringify(ref));
-    }
-  }
+function reported(execution, hashes) {
+  const { use, result } = execution;
+  const inputs = checkedInputs(execution, hashes);
   return { actor: result.actor, settings: result.settings, taskSha256: result.taskSha256, refs: use.inputs, inputs };
 }
 
