@@ -114,6 +114,8 @@ export async function define({ review, card, design, out }) {
 }
 
 export async function openStudy(snapshot, dir) {
+  checkDirectory(dir);
+
   const document = readJson(dir + '/benchmark.json');
   const { design, card, prefix } = unseal(document, format);
   const { study, next } = await build(await bound(snapshot, prefix), design, card);

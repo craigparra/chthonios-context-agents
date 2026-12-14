@@ -170,3 +170,8 @@ test('a study cannot be published inside the record containing its input review'
   assert.equal(fs.existsSync(out), false);
   assert.deepEqual(fs.readFileSync(review), snapshot.bytes);
 });
+
+test('an empty study directory is rejected before opening a record', async t => {
+  const { snapshot } = await registered(t);
+  await assert.rejects(openStudy(snapshot, ''), /Expected a nonempty file path/);
+});
