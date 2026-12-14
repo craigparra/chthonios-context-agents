@@ -35,14 +35,15 @@ export function assessUse(receipt, result) {
 
   const hashes = new Map(receipt.index.map(item => [refKey(item.ref), item.sha256]));
   const offers = new Map(receipt.request.inputs.map(({ ref }) => [refKey(ref), ref]));
-  const mentioned = new Set();
+  const reports = new Map();
   const claims = result.inputs.map(({ ref, sha256, reporter = result.reporter }) => {
     if (ref === null) {
       gaps.push({ field: 'inputs', ref, reason: 'unidentified' });
       return { ref, sha256, reporter, offered: null, check: 'unknown' };
     }
     const key = refKey(ref);
-    mentioned.add(key);
+    if (!reports.has(key)) reports.set(key, { ref, digests: new Set() });
+    if (sha256 !== null) reports.get(key).digests.add(sha256);
     const offered = offers.has(key);
     const check = digestCheck(hashes.get(key), sha256);
     if (!offered) gaps.push({ field: 'inputs', ref, reason: 'unoffered' });
@@ -52,14 +53,23 @@ export function assessUse(receipt, result) {
     return { ref, sha256, reporter, offered, check };
   });
 
+  // A report cannot establish a binding, but two reports can contradict one another.
+  let conflict = false;
+  for (const { ref, digests } of reports.values()) {
+    if (digests.size > 1) {
+      conflict = true;
+      gaps.push({ field: 'inputs', ref, reason: 'conflict' });
+    }
+  }
+
   // A partial list cannot rule out use of any remaining offer.
   const identified = claims.every(claim => claim.ref !== null);
   if (identified) {
     for (const [key, ref] of offers) {
-      if (!mentioned.has(key)) gaps.push({ field: 'inputs', ref, reason: 'unused' });
+      if (!reports.has(key)) gaps.push({ field: 'inputs', ref, reason: 'unused' });
     }
   }
-  const inputs = identified && claims.every(claim => claim.check !== 'mismatch')
+  const inputs = identified && !conflict && claims.every(claim => claim.check !== 'mismatch')
     ? claims.map(claim => claim.ref) : null;
   return { inputs, claims, task, gaps };
 }

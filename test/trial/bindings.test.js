@@ -62,3 +62,17 @@ test('unoffered references check inherited bindings without adding reported dige
   assert.equal(prior.index.length, 2);
   assert.equal(assessUse(prior, result).inputs, null);
 });
+
+test('conflicting reports for one unbound reference withhold producer credit', () => {
+  const prior = { ...receipt, request: { inputs: [] }, index: [] };
+  const inputs = [{ ref: x, sha256 }, { ref: { ...x }, sha256: changed }];
+  const use = assessUse(prior, { ...result, inputs });
+  assert.equal(use.inputs, null);
+  assert.deepEqual(use.claims, inputs.map(input => ({
+    ...input, reporter: 'runner', offered: false, check: 'unknown',
+  })));
+  assert.ok(use.gaps.some(gap => gap.reason === 'conflict' && gap.ref.trial === x.trial));
+  assert.deepEqual(prior.index, []);
+  const consistent = [inputs[0], { ref: x, sha256: null }, inputs[0]];
+  assert.deepEqual(assessUse(prior, { ...result, inputs: consistent }).inputs, [x, x, x]);
+});
