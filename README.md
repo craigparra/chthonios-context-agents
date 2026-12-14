@@ -93,7 +93,7 @@ chth-ctx trial record previous/review.jsonl prep result.json --files returned --
 chth-ctx trial compare previous run
 ```
 
-For an initial trial, use the original review and omit `--from`. The CLI never launches an agent. See the [complete example and file formats](docs/trial.md).
+For an initial trial, use the original review and omit `--from`. The CLI never launches an agent. See the [complete example and file formats](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/trial.md).
 
 ## The service and profiles
 

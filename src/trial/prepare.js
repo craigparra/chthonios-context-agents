@@ -4,7 +4,7 @@ import { sha256 } from '../kit/version.js';
 import { mergeIndex, refKey } from './bindings.js';
 import { historyOf, propose, verifyPrefix } from './history.js';
 import { indexSchema, requestSchema, settingsSchema } from './protocol.js';
-import { checkNames, jsonBytes, readJson, readUnder, readFile, seal, unseal, writeFresh } from './storage.js';
+import { checkDirectory, checkNames, jsonBytes, readJson, readUnder, readFile, seal, unseal, writeFresh } from './storage.js';
 
 const format = 'chthonios-trial-preparation/1';
 const baselineSchema = z.strictObject({
@@ -89,6 +89,7 @@ function material(root, inputs, prefix) {
 }
 
 export async function prepare({ review, request: file, files, out, baseline }) {
+  checkDirectory(files);
   const snapshot = await historyOf(readFile(review));
   const declared = requestSchema.parse(readJson(file));
   const resolved = resolveRequest(declared, baseline, snapshot);

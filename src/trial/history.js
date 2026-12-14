@@ -3,6 +3,7 @@ import { sha256 } from '../kit/version.js';
 import { authority } from '../review/authority.js';
 import { readReview } from '../review/corpus.js';
 import { work } from '../review/work.js';
+import { reportedInputs } from './bindings.js';
 
 export async function historyOf(bytes) {
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -81,11 +82,16 @@ export async function propose(snapshot, request) {
 
 // A null projection hides even the identifiable claims from the normal reader.
 // Check those references at the original start position, excluding later finishes.
-async function checkClaims({ header, entries }, start, claims) {
-  const inputs = claims.map(claim => claim.ref).filter(ref => ref !== null);
+async function checkClaims({ header, entries }, start, use) {
+  const inputs = use.claims.map(claim => claim.ref).filter(ref => ref !== null);
   if (!inputs.length) return;
   const earlier = entries.filter(entry => entry.pos < start.pos);
-  await readReview([header, ...earlier, { ...start, inputs }].map(entry => JSON.stringify(entry)));
+  const history = await readReview([header, ...earlier, { ...start, inputs }].map(entry => JSON.stringify(entry)));
+  // Validate every reference above. Only identifiable uses count for permission.
+  const known = reportedInputs(use).map(claim => claim.ref).filter(ref => ref !== null);
+  if (!known.length) return;
+  history.byId.get(start.id).inputs = known;
+  return work(history, authority(history)).get(start.id);
 }
 
 export async function advance(snapshot, request, result, use) {
@@ -98,7 +104,7 @@ export async function advance(snapshot, request, result, use) {
     ...performer(result), at: result.startedAt, reason: result.startReason, inputs: use.inputs,
   };
   if (existing && !isDeepStrictEqual(existing, start)) throw new Error('Conflicting review start for ' + trial);
-  if (use.inputs === null) await checkClaims(snapshot.history, start, use.claims);
+  const partial = use.inputs === null && await checkClaims(snapshot.history, start, use);
   const finish = {
     kind: 'finish', pos: nextPosition(existing ? snapshot.prefix.pos : start.pos), id: result.finish, trial,
     ...performer(result), at: result.finishedAt, reason: result.finishReason, result: result.result,
@@ -106,5 +112,9 @@ export async function advance(snapshot, request, result, use) {
   };
   const next = existing ? await append(snapshot, finish) : await append(snapshot, start, finish);
   const { status, reasons } = next.trials.get(trial);
+  if (partial?.status === 'outside') {
+    const combined = [...new Set([...partial.reasons, ...reasons])];
+    return { snapshot: next, start, finish, authority: { status: 'outside', reasons: combined } };
+  }
   return { snapshot: next, start, finish, authority: { status, reasons } };
 }

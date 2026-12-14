@@ -59,7 +59,7 @@ function diagnostic(error) {
   if (/^E[A-Z]+$/.test(code)) return 'file access failed (' + code + ')';
   const location = message.match(/^Review (?:line|position) \d+/);
   if (location) return location[0] + ' is invalid';
-  const binding = message.match(/^(?:(?:Input|Output) (\{.*?\}): SHA-256 digest mismatch|(?:Output SHA-256 binding mismatch|Conflicting SHA-256 bindings) for (\{.*\})$)/);
+  const binding = message.match(/^(?:(?:Input|Output) (\{.*?\}): SHA-256 digest mismatch|(?:Output SHA-256 binding mismatch|Conflicting SHA-256 bindings|Reported SHA-256 mismatch) for (\{.*\})$)/);
   if (binding) return 'SHA-256 mismatch for ' + (binding[1] ?? binding[2]);
   if (message.startsWith('Proposed start ')) return 'proposed start outside mandate or indeterminate';
   if (message.startsWith('Explicit inputs required')) return 'supply explicit inputs for this baseline';

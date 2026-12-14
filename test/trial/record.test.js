@@ -70,6 +70,52 @@ test('unoffered input is assessed against the commission without binding unverif
   assert.ok(execution.gaps.some(gap => gap.reason === 'unused'));
 });
 
+test('partial input reports preserve known violations and uncertainty at the original start', async t => {
+  const args = await preparedA(t, {
+    inputs: [{ ref: { source: 'order-intake' }, sha256: null }, { ref: null, sha256: null }],
+  });
+  const start = {
+    pos: 28, at: args.actual.startedAt, id: 'A1', actor: 'analyst-a', kind: 'start',
+    reason: args.actual.startReason, commission: 'PAIR', inputs: null,
+  };
+  const withdraw = {
+    pos: 29, at: args.actual.finishedAt, id: 'W', actor: 'board', kind: 'withdraw', reason: 'Pause.', target: 'G1',
+  };
+  fs.appendFileSync(args.review, JSON.stringify(start) + '\n' + JSON.stringify(withdraw));
+  const execution = await record(args);
+  assert.deepEqual(execution.start, start);
+  assert.equal(execution.authority.status, 'outside');
+  assert.match(execution.authority.reasons.join(), /order-intake.*not permitted.*PAIR/);
+  assert.match(execution.authority.reasons.join(), /inputs are unknown/);
+  assert.doesNotMatch(execution.authority.reasons.join(), /withdrawn/);
+  const reopened = await openRun(args.out);
+  assert.deepEqual(reopened.execution, execution);
+  assert.equal(reopened.snapshot.trials.get('A1').status, 'indeterminate');
+});
+
+test('conflicting digests alone cannot establish use of a prohibited source', async t => {
+  const ref = { source: 'order-intake' };
+  const args = await preparedA(t, { inputs: ['one', 'two'].map(value => ({ ref, sha256: sha256(value) })) });
+  const execution = await record(args);
+  assert.equal(execution.authority.status, 'indeterminate');
+  assert.deepEqual((await openRun(args.out)).execution, execution);
+});
+
+test('reported negative zero in sampling and numeric seed survives capture and replay as zero', async t => {
+  const paths = setupTrial(t);
+  const settings = { sampling: { temperature: 0 }, seed: 0 };
+  fs.writeFileSync(paths.request, JSON.stringify({ ...paths.a, settings }));
+  await prepare(paths);
+  const declaration = JSON.stringify({ ...paths.actual, settings })
+    .replace('"temperature":0', '"temperature":-0.0').replace('"seed":0', '"seed":-0');
+  fs.writeFileSync(paths.result, declaration);
+  const out = paths.root + '/run';
+  const execution = await record({ ...paths, preparation: paths.out, files: paths.returned, out });
+  assert.deepEqual((await openRun(out)).execution, execution);
+  assert.deepEqual(execution.result.settings, settings);
+  assert.ok(!execution.gaps.some(gap => gap.reason === 'changed'));
+});
+
 test('a reported change of input order is visible even when every digest matches', async t => {
   const paths = setupTrial(t);
   const inputs = [...paths.a.inputs, { ...paths.b.inputs[0], path: 'other.json' }];

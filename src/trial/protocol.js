@@ -20,10 +20,13 @@ const kit = z.array(text.refine(versionItem, 'expected an exact kit version'))
   .refine(uniqueBy(name => name), 'duplicate kit version')
   .transform(items => items.sort(compareText));
 
+// JSON serializes -0 as 0. Compare numeric settings in their stored form.
+const normalizeZero = value => value === 0 ? 0 : value;
+
 // z.record drops a parameter named "__proto__". Validate entries and preserve every name.
 const sampling = z.custom(value => value !== null && typeof value === 'object' && !Array.isArray(value))
   .transform(Object.entries)
-  .pipe(z.array(z.tuple([text, z.number()])))
+  .pipe(z.array(z.tuple([text, z.number().transform(normalizeZero)])))
   .transform(entries => Object.fromEntries(entries.sort(([a], [b]) => compareText(a, b))));
 
 const setting = schema => z.union([schema, z.strictObject({ applicable: z.literal(false) })]).nullish();
@@ -35,7 +38,7 @@ export const settingsSchema = z.strictObject({
   modelRevision: setting(text),
   reasoningLevel: setting(text),
   persona: setting(text),
-  seed: setting(z.union([z.int(), text])),
+  seed: setting(z.union([z.int().transform(normalizeZero), text])),
   sampling: setting(sampling),
   kit: setting(kit),
   tools: setting(versioned),

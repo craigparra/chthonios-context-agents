@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { observationTrial } from '../review/corpus.js';
 import { producers } from '../review/work.js';
-import { mergeIndex, refKey } from './bindings.js';
+import { mergeIndex, refKey, reportedInputs } from './bindings.js';
 import { verifyPrefix } from './history.js';
 import { settingsSchema } from './protocol.js';
 import { openRun } from './run.js';
@@ -20,13 +20,16 @@ function prepared({ receipt }) {
   };
 }
 
-function reported({ use, result }) {
-  // A partial projection still has individual claims. Never attribute a
-  // contradicted digest to the claimed producer, even within a mixed list.
-  const conflicts = new Set(use.gaps.filter(gap => gap.reason === 'conflict').map(gap => refKey(gap.ref)));
-  const inputs = result.inputs === null ? null : use.claims.map(({ ref, sha256, check }) => ({
-    ref: check === 'mismatch' || (ref && conflicts.has(refKey(ref))) ? null : ref, sha256,
-  }));
+function reported({ use, result }, hashes) {
+  const inputs = result.inputs === null ? null : reportedInputs(use);
+  // An independent chain can supply a binding unavailable at capture.
+  for (const { ref, sha256 } of inputs ?? []) {
+    if (ref === null || sha256 === null) continue;
+    const expected = hashes.get(refKey(ref));
+    if (expected !== undefined && expected !== sha256) {
+      throw new Error('Reported SHA-256 mismatch for ' + JSON.stringify(ref));
+    }
+  }
   return { actor: result.actor, settings: result.settings, taskSha256: result.taskSha256, refs: use.inputs, inputs };
 }
 
@@ -91,13 +94,14 @@ export async function compare(leftDir, rightDir) {
   const [shorter, longer] = a.snapshot.bytes.length <= b.snapshot.bytes.length
     ? [a.snapshot, b.snapshot] : [b.snapshot, a.snapshot];
   verifyPrefix(longer, shorter.prefix);
-  mergeIndex(a.execution.index, b.execution.index);
+  const index = mergeIndex(a.execution.index, b.execution.index);
+  const hashes = new Map(index.map(item => [refKey(item.ref), item.sha256]));
 
   const { participants, cutoff } = longer.history;
   const leftContext = context(a.execution, participants);
   const rightContext = context(b.execution, participants);
-  const leftUse = reported(a.execution);
-  const rightUse = reported(b.execution);
+  const leftUse = reported(a.execution, hashes);
+  const rightUse = reported(b.execution, hashes);
   const conditions = Object.keys(leftContext).map(key => row(key, leftContext[key], rightContext[key]));
   conditions.push(...compareUse(leftUse, rightUse));
   const left = side(a.execution, leftUse);

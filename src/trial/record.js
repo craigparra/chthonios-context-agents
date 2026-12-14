@@ -7,7 +7,7 @@ import { assessUse, mergeIndex } from './bindings.js';
 import { advance, historyOf } from './history.js';
 import { verifyPreparation } from './prepare.js';
 import { resultSchema, settingsSchema } from './protocol.js';
-import { checkNames, jsonBytes, readFile, readJson, readUnder, seal, writeFresh } from './storage.js';
+import { checkDirectory, checkNames, jsonBytes, readFile, readJson, readUnder, seal, writeFresh } from './storage.js';
 
 export const executionFormat = 'chthonios-trial-execution/1';
 
@@ -55,6 +55,7 @@ export async function capture(current, receipt, declaration, files, prefix = '')
 }
 
 export async function record({ review, preparation, result, files, out }) {
+  checkDirectory(files);
   const current = await historyOf(readFile(review));
   const { receipt, retained } = await verifyPreparation(preparation, current);
   const captured = await capture(current, receipt, readJson(result), files);

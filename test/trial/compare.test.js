@@ -120,6 +120,13 @@ test('unknown actual inputs and contradicted claims cannot establish input ident
   assert.ok(right.gaps.some(gap => gap.reason === 'mismatch'));
 });
 
+test('a later binding can contradict one identifiable claim in a partial report', async t => {
+  const { a, b } = await completedPair(t, { a: { inputs: [
+    { ref: null, sha256: null }, { ref: { trial: 'TB', output: 'graph' }, sha256: sha256('edited') },
+  ] } });
+  await assert.rejects(compare(a, b), /SHA-256.*graph/);
+});
+
 test('later observations follow exact consumers in source order even with the longer history first', async t => {
   const { a, b } = await completedPair(t);
   const { execution } = await openRun(b);

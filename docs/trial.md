@@ -129,7 +129,7 @@ Use `--from RUN` for `repeat` or `variant`. Both record intent. Each **explicit*
 
 Text fields are `agent, agentVersion, provider, model, modelRevision, reasoningLevel, persona`. Use integer or text for `seed`, named finite numbers for `sampling`, unique exact version names such as `ingest-0123456789ab` for `kit`, and arrays of `{name,version}` with unique names for `tools` and `environment`. Include relevant platform and runtime versions explicitly. Unordered settings are normalized. Keep credentials and ambient environment dumps out.
 
-After inheritance, missing or null fields mean unknown. Use `{"applicable":false}` for an inapplicable setting and an empty list for known absence.
+After inheritance, missing or null fields mean unknown. Use `{"applicable":false}` for an inapplicable setting and an empty list for known absence. Numeric seeds and sampling parameters treat `-0` and `0` as the same value.
 
 ### Result — `chthonios-trial-result/1`
 
@@ -146,6 +146,7 @@ The CLI writes a single newline-terminated JSON object on success. Preparation a
 - `receipt.json` (`chthonios-trial-preparation/1`) contains `format, request, baseline, prefix, check, taskSha256, index, gaps, digest`. It retains the resolved request and proposed authority check with governing terms. Only `within` permits preparation. Budgets and prose constraints still need judgement. The baseline is null or `{trial,digest,gaps,reselected}`. Private `task.json` contains `task, requested, instructions`. It and selected `inputs/` have independent copies under `work/`.
 - `execution.json` (`chthonios-trial-execution/1`) contains `format, receipt, result, start, finish, prefix, authority, use, outputs, index, gaps, digest`. It embeds the receipt body and declaration. The standalone run includes its own private task, selected inputs, returned `outputs/` and successor `review.jsonl`. Each output binds `{ref,sha256}`. The actual authority check records status and reasons. Gaps identify a field, reason and relevant reference where available.
 - `use` retains task and input claims, reporters and checks. The recorder verifies private bytes. Reports of actual use remain assertions. A reference without a digest can still link to a producer. An unidentified input, contradictory digests or a known mismatch makes the review start's entire input list null. Individual claims survive in the execution without assigning credit for changed bytes.
+- When the list is incomplete, the recorder checks each identifiable use against the commission at the original start. A prohibited use makes the execution's authority status `outside`. The reasons preserve both the violation and the uncertainty. The review alone may show `indeterminate` because it contains only the null list.
 - Each `prefix` binds the last position, byte length and SHA-256 through preparation or finish. Append at a record boundary. Even reformatting earlier lines breaks the binding. Recording accepts extensions, reuses an exactly matching start if present and appends missing entries in order. A recipient's failed attempt counts. Preparation reserves nothing and grants no permissions.
 - Each `index` holds `{ref,sha256,origin}` in first-binding order. Origin names the trial and kind (`coordinator` for asserted inputs or `recorder` for captured outputs). Inherit the entire index, including unused bindings. Reintroducing a file requires matching bytes. Changed bytes require a new reference. Separate chains can know different bindings until compared.
 - The outer `digest` covers compact UTF-8 JSON with keys ordered by UTF-8 bytes, a final newline and the outer digest omitted. Keep a trusted copy. Hashes detect changes relative to that record and cannot authenticate a reporter. Both commands that reuse runs verify the records and retained files.
@@ -153,6 +154,8 @@ The CLI writes a single newline-terminated JSON object on success. Preparation a
 ## Reading a comparison
 
 `compare` requires the same corpus, compatible indexes and one supplied review that is a byte prefix of the other. It returns `corpus, cutoff, left, right, conditions`. Rows compare each field as `equal`, `changed` or `unknown` if either side lacks a value. A changed reference remains visible even with identical bytes. Each side's `deviations` compares preparation with reported use. Times, outcomes and measurements stay separate from conditions.
+
+Comparison checks both runs' reported input digests against the combined index. If a binding from the other run contradicts a previously identifiable use, comparison stops with a SHA-256 diagnostic and leaves both histories intact. Claims already excluded at capture for mismatched or conflicting digests stay excluded and do not block comparison.
 
 The longer review supplies direct observations about each trial and downstream observations linked through consumed outputs. Each trial keeps its own goal. Child outcomes cannot establish a parent goal. The report makes no scoring, causal or promotion decision. Identical conditions still permit different answers.
 

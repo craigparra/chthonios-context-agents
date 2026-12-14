@@ -90,6 +90,56 @@ test('refused proposals and invalid captures leave no destination or source frag
   rejected(trial('compare', 'run A', 'missing'));
 });
 
+test('--files requires a directory even with empty selections, no outputs or inherited inputs', t => {
+  const { trial, request, result, a, b, actual, cwd } = session(t);
+  function invalidRoot(args) {
+    const invalid = [...args];
+    invalid[args.indexOf('--files') + 1] = 'request.json';
+    rejected(trial(...invalid));
+    assert.ok(!fs.existsSync(cwd + '/' + args.at(-1)));
+  }
+  fs.writeFileSync(request, JSON.stringify({ ...a, inputs: [] }));
+  invalidRoot(prep);
+  fs.writeFileSync(request, JSON.stringify(a));
+  success(trial(...prep));
+  const { taskSha256 } = JSON.parse(fs.readFileSync(cwd + '/préparation A/receipt.json'));
+  fs.writeFileSync(result, JSON.stringify({ ...actual, taskSha256, outputs: [] }));
+  invalidRoot(capture);
+  success(trial(...capture));
+  fs.writeFileSync(request, JSON.stringify({ ...b, inputs: undefined }));
+  invalidRoot(['prepare', 'run A/review.jsonl', request, '--from', 'run A', '--files', 'material-b', '--out', 'prep-b']);
+});
+
+test('a newly contradicted producer link blocks comparison through later consumers in either order', t => {
+  const { trial, cwd, request, a, b, result, actual } = session(t);
+  success(trial(...prep));
+  success(trial(...capture));
+  const review = 'run A/review.jsonl';
+  fs.writeFileSync(request, JSON.stringify({ ...a, ...b, intent: 'initial' }));
+  success(trial('prepare', review, request, '--files', 'material-b', '--out', 'prep-b'));
+  fs.writeFileSync(result, JSON.stringify({
+    ...actual, trial: 'B1', finish: 'FB1-run', startedAt: b.at, finishedAt: b.at,
+    inputs: [{ ref: { trial: 'A1', output: 'answer' }, sha256: '0'.repeat(64) }],
+  }));
+  success(trial('record', review, 'prep-b', result, '--files', 'returned', '--out', 'run B'));
+  const dir = cwd + '/run B';
+  observe(dir, 'B1', 32, 0);
+  const { start, finish } = JSON.parse(fs.readFileSync(dir + '/execution.json'));
+  const at = '2026-12-14T01:00:33Z';
+  const consumer = { ...start, at, pos: 33, id: 'C', inputs: [{ trial: 'B1', output: 'answer' }] };
+  const done = { ...finish, at, pos: 34, trial: 'C', id: 'FC' };
+  fs.appendFileSync(dir + '/review.jsonl', JSON.stringify(consumer) + '\n' + JSON.stringify(done) + '\n');
+  observe(dir, 'C', 35, 1);
+  const history = fs.readFileSync(dir + '/review.jsonl');
+  for (const pair of [['run A', 'run B'], ['run B', 'run A']]) {
+    const comparison = trial('compare', ...pair);
+    rejected(comparison);
+    assert.match(comparison.stderr, /SHA-256/);
+    assert.deepEqual(JSON.parse(comparison.stderr.slice(comparison.stderr.indexOf('{'))), { trial: 'A1', output: 'answer' });
+  }
+  assert.deepEqual(fs.readFileSync(dir + '/review.jsonl'), history);
+});
+
 test('a corpus and the packed CLI suffice for variants, observation and a fresh commission', t => {
   const { cwd, invoke, actual, b, request, result, filesB } = session(t);
   const [{ filename }] = JSON.parse(execFileSync('npm', [

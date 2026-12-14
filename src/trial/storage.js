@@ -59,6 +59,10 @@ function inspect(name) {
   return { current, stat };
 }
 
+export function checkDirectory(dir) {
+  if (!inspect(dir).stat.isDirectory()) throw new Error('Expected a directory at ' + dir);
+}
+
 export function readFile(file) {
   const { current, stat } = inspect(file);
   if (!stat.isFile()) throw new Error('Expected a regular file at ' + file);

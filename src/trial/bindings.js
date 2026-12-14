@@ -20,6 +20,14 @@ function digestCheck(expected, reported) {
   return expected === reported ? 'match' : 'mismatch';
 }
 
+// Keep the order and reported bytes even when a claim cannot identify a producer.
+export function reportedInputs({ claims, gaps }) {
+  const conflicts = new Set(gaps.filter(gap => gap.reason === 'conflict').map(gap => refKey(gap.ref)));
+  return claims.map(({ ref, sha256, check }) => ({
+    ref: check === 'mismatch' || (ref && conflicts.has(refKey(ref))) ? null : ref, sha256,
+  }));
+}
+
 export function assessUse(receipt, result) {
   const gaps = [];
   const task = {
