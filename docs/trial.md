@@ -4,6 +4,8 @@ One coordinator supplies the latest accepted [review history](review-goal.md) an
 
 To assess a captured run against versioned requirements and follow its predictions into later work, see [offline scorecards](scorecard.md). Use the latest accepted successor review when preparing another trial.
 
+For [repeated benchmarks](benchmark.md), use `benchmark prepare` to select the next registered attempt. Capture the result with the same `trial record` command described here.
+
 ```text
 chth-ctx trial prepare REVIEW REQUEST --files DIR --out PREP [--from RUN]
 chth-ctx trial record REVIEW PREP RESULT --files DIR --out RUN

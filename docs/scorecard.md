@@ -2,6 +2,8 @@
 
 A scorecard records how an agent turned historical goal guidance into testable requirements. Apply it to a finished trial at a chosen evidence cutoff. Each assessment issues a finding that any participant can challenge. Keep the private review, cards, assessments, runs and reference answers outside the performer's workspace. Use only local paths. See [the review format](review-goal.md) and [offline trials](trial.md).
 
+Use [repeated benchmarks](benchmark.md) to apply one fixed card across development and held-out cases. The first finding with that card on each scheduled trial remains primary across later assessments.
+
 ```text
 chth-ctx scorecard define REVIEW DEFINITION --out CARD [--from CARD]
 chth-ctx scorecard assess REVIEW CARD REQUEST --out ASSESSMENT [--run RUN]

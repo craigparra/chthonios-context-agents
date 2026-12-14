@@ -18,6 +18,9 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'src/commands/scorecard.js', 'src/scorecard/protocol.js', 'src/scorecard/history.js', 'src/scorecard/card.js',
     'src/scorecard/criteria.js', 'src/scorecard/assess.js', 'src/scorecard/finding.js', 'src/scorecard/replay.js',
     'src/scorecard/follow.js', 'src/scorecard/review.js',
+    'src/commands/benchmark.js', 'src/benchmark/protocol.js', 'src/benchmark/schedule.js', 'src/benchmark/sequence.js',
+    'src/benchmark/exposure.js', 'src/benchmark/study.js', 'src/benchmark/prepare.js', 'src/benchmark/evidence.js',
+    'src/benchmark/controls.js', 'src/benchmark/slots.js', 'src/benchmark/report.js', 'src/benchmark/review.js',
     'README.md', 'LICENSE',
     'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
@@ -27,7 +30,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
   assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') ||
-    /(?:^|\/)(receipt|execution|task|card|assessment)\.json$/.test(f)), []);
+    /(?:^|\/)(receipt|execution|task|card|assessment|benchmark|design|evidence)\.json$/.test(f)), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {

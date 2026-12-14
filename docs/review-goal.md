@@ -6,6 +6,8 @@ To prepare a workspace, capture an attempt and compare its reported conditions w
 
 To apply versioned requirements to a finished trial, use [offline scorecards](scorecard.md). An assessment appends an ordinary finding to a successor review. The same challenge, response and resolution records apply.
 
+A [repeated benchmark](benchmark.md) registers its schedule as a finding on the goal before any attempt. Keep that finding in the accepted history when recording work and challenges.
+
 ## Try a two-entry review
 
 Run this in a scratch directory with `chth-ctx` on your path. The board sets a target. A checker then questions how to measure it.
