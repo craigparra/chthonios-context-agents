@@ -12,7 +12,8 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 ## Layout
 
-- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit publish`, `extract`, `terms`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
+- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit`, `extract`, `terms`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
+- `kit publish` without a folder seeds the four packaged skills. `kit publish DIR` publishes one candidate. Preview with `--dry-run` and use `--revises VERSION` for edits. `kit list` and `kit pull` respect profile trust. Leave `kit release` and `kit retire` to explicit user decisions.
 - `src/mcp/`: the MCP server. `src/kit/`: the kit on the server (publish, release, find, load; `docs/mcp.md`, The kit). `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
 - `skills/` holds sources with `{{CLI}}` placeholders. Render the bootstrap on install and the four kit skills on load.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.

@@ -10,7 +10,7 @@ Document and API ingestion default to evidence scoring when eval is configured. 
 
 ## Install
 
-**Session hooks are unreleased.** Existing 0.1.9 installations lack the dispatcher. The hook instructions below apply once `@next` points to a build containing it. Each new installation pins that package version for startup, so the version must also be available to `npx`.
+**Session hooks and custom kit commands require 0.1.10 or later.** Check `npx @chthonios/context-agents@next --version` before upgrading. Each install pins that package version for startup, so the version must also be available to `npx`.
 
 ```sh
 npx @chthonios/context-agents@next
@@ -64,7 +64,7 @@ npx @chthonios/context-agents@next uninstall          # remove what the manifest
 npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
 ```
 
-**Upgrading from 0.1.9?** Once the hook build is available, preview `npx @chthonios/context-agents@next update --scope project --dry-run` from the project root, review the hook files and registrations, then repeat without `--dry-run`. Use `--scope global` for a user installation. A project `install` follows the old manifest pin. Use `update` to advance it. Check `status`, commit the entire project installation and start a fresh session.
+**Upgrading from 0.1.9?** Preview `npx @chthonios/context-agents@next update --scope project --dry-run` from the project root, review the hook files and registrations, then repeat without `--dry-run`. Use `--scope global` for a user installation. A project `install` follows the old manifest pin. Use `update` to advance it. Check `status`, commit the entire project installation and start a fresh session.
 
 For older installations, `update` also replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
 
@@ -76,6 +76,27 @@ The installer asks before removing an edited old folder. Decline or run unattend
 
 The MCP server and the commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
 
+## Publish your own skill
+
+Point `kit publish` at the folder your skill builder produced. The item name defaults to the folder name. Use `--name` to override it. Put a description in the YAML front matter of `SKILL.md` or supply `--description`. Replace `shared` with a profile from your MCP config and check the target URL in the preview.
+
+```sh
+npx @chthonios/context-agents@next kit publish ./review-api --profile shared --dry-run
+npx @chthonios/context-agents@next kit publish ./review-api --profile shared --change "Initial API review"
+```
+
+Review the file list for secrets before uploading. Eligible files under this folder are included even if Git ignores them. Hidden names, links and `node_modules` are skipped. Readers can inspect a draft by version. Publishing a folder leaves the default release unchanged.
+
+Replace the example version below with the exact `version=` value printed by publish. Pull the originals into a new or empty folder for review before releasing the skill to other agents.
+
+```sh
+npx @chthonios/context-agents@next kit pull review-api ./inspect --version review-api-0123456789ab --profile shared
+npx @chthonios/context-agents@next kit release review-api-0123456789ab --reason "Reviewed" --profile shared
+npx @chthonios/context-agents@next kit list --profile shared
+```
+
+For edits, pull the released version and use its identifier with `--revises`. Release an earlier version to roll back. Retire by name to stop discovery while keeping the history. See [CLI kit management](docs/mcp.md#cli-kit-management) or run `chth-ctx kit --help`.
+
 ## Publish the packaged skills
 
 To seed a server or upgrade it after a package change, preview the four skills and check the target URL. Then run the second command with permission to publish and release in `context-kit`.
@@ -85,7 +106,7 @@ npx @chthonios/context-agents@next kit publish --profile shared --dry-run
 npx @chthonios/context-agents@next kit publish --profile shared
 ```
 
-Only an explicit `kit publish` seeds the server. Run it again after a partial failure to reuse verified uploads. A newer package advances earlier seeds and leaves independent releases and retirements in place. Avoid simultaneous release writers. See [Seeding and upgrading the kit](docs/mcp.md#seeding-and-upgrading-the-kit) for permissions and how to handle divergence.
+Only `kit publish` **without a folder** seeds the server. Run it again after a partial failure to reuse verified uploads. A newer package advances earlier seeds and leaves independent releases and retirements in place. Avoid simultaneous release writers. See [Seeding and upgrading the kit](docs/mcp.md#seeding-and-upgrading-the-kit) for permissions and how to handle divergence.
 
 ## Developing here
 

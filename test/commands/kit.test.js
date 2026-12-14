@@ -190,3 +190,180 @@ test('unverified references cannot reflect header values as the current version'
     assert.match(stdout, /failed +current=unknown/);
   }
 });
+
+function folder(home, name, files) {
+  const dir = path.join(home, name);
+  for (const [file, data] of Object.entries(files)) {
+    const target = path.join(dir, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, data);
+  }
+  return dir;
+}
+
+const skill = '---\nname: review-api\ndescription: Review API contracts.\n---\nRun {{CLI}} check.\n';
+
+async function ok(run, ...args) {
+  const result = await run(args);
+  assert.equal(result.code, 0, JSON.stringify({ args, ...result }));
+  return result.stdout;
+}
+
+function versionIn(out, name) {
+  const match = out.match(new RegExp('\\b' + name + '-[a-f0-9]{12}\\b'));
+  assert.ok(match, out);
+  return match[0];
+}
+
+test('custom publish previews only the chosen folder and leaves the version unreleased', async t => {
+  const { run, home, fake, posts } = await setup(t);
+  folder(home, 'review-api', { 'SKILL.md': skill, 'references/a.md': 'Example', '.env': 'private' });
+  const args = ['publish', './review-api', '--profile', 'writer'];
+  const preview = await ok(run, ...args, '--dry-run');
+  const version = versionIn(preview, 'review-api');
+  assert.match(preview, /dry run/i);
+  assert.match(preview, /added.*SKILL.md/);
+  assert.match(preview, /added.*references\/a.md/);
+  assert.match(preview, /ignored.*\.env/);
+  assert.doesNotMatch(preview, /private|secret|ingest|reconcile/);
+  assert.equal(posts().length, 0);
+  const published = await ok(run, ...args, '--change', 'Initial review');
+  assert.equal(versionIn(published, 'review-api'), version);
+  assert.match(published, /draft/i);
+  assert.ok(fake.requests.every(r => r.headers.authorization === 'Bearer writer-secret'));
+  assert.equal([...fake.store.values()].filter(r => r.kind === 'Release').length, 0);
+  assert.equal([...fake.store.values()].filter(r => r.kind === 'Version').length, 1);
+  const count = posts().length;
+  assert.match(await ok(run, ...args, '--change', 'Retry'), /existing/i);
+  assert.equal(posts().length, count);
+});
+
+test('custom versions can be reviewed, released, revised, rolled back and retired', async t => {
+  const { run, home, fake, posts } = await setup(t);
+  folder(home, 'review-api', { 'SKILL.md': skill, 'scripts/check.js': 'original' });
+  const draft = versionIn(await ok(run, 'publish', './review-api', '--change', 'First'), 'review-api');
+  assert.doesNotMatch(await ok(run, 'list'), /review-api/);
+  assert.match(await ok(run, 'list'), /packaged/);
+  const readDraft = await ok(run, 'pull', 'review-api', 'scratch', '--version', draft);
+  assert.ok(readDraft.includes(draft));
+  assert.equal(fs.readFileSync(path.join(home, 'scratch/SKILL.md'), 'utf8'), skill);
+  const release = ['release', draft, '--reason', 'Approved by owner'];
+  assert.match(await ok(run, ...release), /released/i);
+  const list = await ok(run, 'list', 'contracts', '--type', 'Skill');
+  assert.match(list, /server/);
+  assert.match(list, /Review API contracts/);
+  assert.ok(list.includes(draft));
+  assert.doesNotMatch(list, /reconcile/);
+  const before = posts().length;
+  assert.match(await ok(run, ...release), /unchanged/i);
+  assert.ok((await ok(run, 'pull', 'review-api', './working copy')).includes(draft));
+  const local = path.join(home, 'working copy/scripts/check.js');
+  fs.writeFileSync(local, 'changed');
+  assert.equal((await run(['pull', 'review-api', './working copy'])).code, 1);
+  assert.equal(fs.readFileSync(local, 'utf8'), 'changed');
+  const publish = ['publish', './working copy', '--name', 'review-api'];
+  const missing = await run([...publish, '--change', 'No parent']);
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /revises/);
+  const revision = [...publish, '--revises', draft];
+  assert.match(await ok(run, ...revision, '--dry-run'), /changed.*scripts\/check.js/);
+  assert.equal(posts().length, before);
+  const next = versionIn(await ok(run, ...revision, '--change', 'Revise script'), 'review-api');
+  assert.notEqual(draft, next);
+  assert.ok((await ok(run, 'list')).includes(draft));
+  await ok(run, 'release', next, '--reason', 'Revised');
+  assert.ok((await ok(run, 'list')).includes(next));
+  await ok(run, ...release);
+  assert.ok((await ok(run, 'list')).includes(draft));
+  assert.match(await ok(run, 'retire', 'review-api', '--reason', 'Superseded'), /retired/i);
+  assert.doesNotMatch(await ok(run, 'list'), /review-api/);
+  assert.equal((await run(['pull', 'review-api', 'retired'])).code, 1);
+  assert.equal([...fake.store.values()].filter(r => r.kind === 'Version').length, 2);
+});
+
+test('custom kit commands reject ambiguous or incomplete arguments before writing', async t => {
+  const { run, fake } = await setup(t);
+  for (const args of [
+    ['publish', '--change', 'missing folder'], ['publish', '--name', 'example', '--dry-run'],
+    ['publish', '', '--dry-run'], ['publish', '.', '--change', '  '], ['publish', 'a', 'b', '--dry-run'],
+    ['publish', '.', '--type', 'Other', '--dry-run'], ['publish', '.', '--name', 'a', '--name', 'b', '--dry-run'],
+    ['release', 'review-api', '--reason', 'no version'], ['release', 'review-api-0123456789ab'],
+    ['retire', 'review-api', '--reason', ' '], ['pull', 'a'], ['list', '--change', 'unexpected'],
+  ]) {
+    const bad = await run(args);
+    assert.equal(bad.code, 2, JSON.stringify({ args, ...bad }));
+  }
+  for (const cmd of ['list', 'pull', 'release', 'retire']) {
+    assert.match(await ok(run, cmd, '--help'), new RegExp('kit ' + cmd));
+  }
+  assert.equal(fake.requests.length, 0);
+});
+
+test('hook handlers and personas use the same item definitions and explicit releases as MCP', async t => {
+  const { run, home, fake, posts } = await setup(t);
+  const root = folder(home, 'guard', { 'scripts/main.js': 'throw Error("never run at publish")' });
+  folder(home, 'reviewer', { 'PERSONA.md': '---\ndescription: Independent reviewer.\n---\n# Reviewer\n' });
+  const handler = ['publish', root, '--type', 'HookHandler', '--description', 'Check writes.',
+    '--main', 'scripts/main.js', '--event', 'PreToolUse', '--matcher', '^Write$',
+    '--runtime', 'node', '--requires', 'ingest', '--requires', 'PersonaProfile/reviewer', '--change', 'Initial'];
+  const preview = versionIn(await ok(run, ...handler, '--dry-run'), 'guard');
+  assert.equal(posts().length, 0);
+  assert.ok((await ok(run, ...handler)).includes(preview));
+  const persona = versionIn(await ok(run, 'publish', 'reviewer', '--type', 'PersonaProfile', '--change', 'Initial'), 'reviewer');
+  const store = new KitStore(new Client({ baseUrl: fake.baseUrl, headers: {} }), { cacheDir: home, command: 'test' });
+  const { def } = await store.version(preview);
+  assert.equal(def.main, 'scripts/main.js');
+  assert.equal(def.event, 'PreToolUse');
+  assert.equal(def.matcher, '^Write$');
+  assert.deepEqual(def.runtime, ['node']);
+  assert.deepEqual(new Set(def.requires), new Set(['Skill/ingest', 'PersonaProfile/reviewer']));
+  for (const v of [preview, persona]) await ok(run, 'release', v, '--reason', 'Approved');
+  const hooks = await ok(run, 'list', '--type', 'HookHandler');
+  assert.ok(hooks.includes(preview));
+  assert.ok(!hooks.includes(persona));
+  assert.ok((await ok(run, 'pull', 'reviewer', 'out')).includes(persona));
+  assert.ok(fs.existsSync(path.join(home, 'out/PERSONA.md')));
+});
+
+test('pull refuses an incomplete text export and all item commands respect base and the profile', async t => {
+  const { run, home, config, fake } = await setup(t);
+  const data = JSON.parse(fs.readFileSync(config));
+  data.profiles.other.kit = 'text';
+  fs.writeFileSync(config, JSON.stringify(data));
+  folder(home, 'review-api', { 'SKILL.md': skill, 'scripts/example.js': 'original' });
+  const flags = ['--profile', 'other', '--base', fake.baseUrl];
+  const v = versionIn(await ok(run, 'publish', 'review-api', '--change', 'New', ...flags), 'review-api');
+  await ok(run, 'release', v, '--reason', 'Approved', ...flags);
+  assert.ok((await ok(run, 'list', ...flags)).includes(v));
+  const pull = await run(['pull', 'review-api', './incomplete', ...flags]);
+  assert.equal(pull.code, 1);
+  assert.match(pull.stderr, /text.*full/i);
+  assert.equal(fs.existsSync(path.join(home, 'incomplete')), false);
+  await ok(run, 'retire', 'review-api', '--reason', 'Done', ...flags);
+  assert.ok(fake.requests.every(r => !r.headers.authorization));
+});
+
+test('failed custom operations report the failed request without reflected secrets', async t => {
+  const { run, home, posts } = await setup(t, { htmlErrorFor: () => 403 });
+  folder(home, 'review-api', { 'SKILL.md': skill });
+  for (const args of [['publish', 'review-api', '--change', 'First'], ['release', 'review-api-0123456789ab', '--reason', 'First'],
+    ['pull', 'review-api', 'work'], ['retire', 'review-api', '--reason', 'Inactive']]) {
+    const r = await run(args);
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, /403/);
+    assert.doesNotMatch(r.stderr + r.stdout, /secret|<html|request failed:.*at /i);
+  }
+  assert.equal(posts().length, 0);
+});
+
+test('list and pull identify packaged fallback without leaking a failed service response', async t => {
+  const { run, home } = await setup(t, { htmlErrorFor: () => 403 });
+  for (const args of [['list'], ['pull', 'ingest', 'fallback']]) {
+    const result = await run(args);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /packaged/);
+    assert.match(result.stderr, /403/);
+    assert.doesNotMatch(result.stderr + result.stdout, /<html|secret/);
+  }
+  assert.match(fs.readFileSync(path.join(home, 'fallback/SKILL.md'), 'utf8'), /{{CLI}}/);
+});

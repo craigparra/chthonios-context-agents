@@ -111,7 +111,7 @@ export class Kit {
   }
 
   // One load of an item at a time, so that parallel ones agree on the version to pin.
-  async load({ name, version, editDir } = {}) {
+  async load({ name, version, editDir, requireComplete = false } = {}) {
     if (!name) throw new Error('give the item\'s name, such as "reconcile"; version may be given with it');
     const item = itemName(name);
     if (version !== undefined) {
@@ -120,12 +120,12 @@ export class Kit {
       if (of !== item) throw new Error(`${version} is a version of ${of}, not ${item}: give name ${show(of)} with it, or a version of ${item}`);
     }
     const before = this.#queue.get(item) ?? Promise.resolve();
-    const load = before.catch(() => {}).then(() => this.#load(item, version, editDir));
+    const load = before.catch(() => {}).then(() => this.#load(item, version, editDir, requireComplete));
     this.#queue.set(item, load);
     return load;
   }
 
-  async #load(item, wanted, editDir) {
+  async #load(item, wanted, editDir, requireComplete) {
     const standIn = this.#standIn(item, wanted);
     if (this.setting === 'off') {
       const retired = this.#retired.get(item);
@@ -162,7 +162,7 @@ export class Kit {
     const current = release && !release.retired ? release.version : null;
     const newer = current && current !== name ? current : undefined;
     if (copy) {
-      return this.#place(copy, { source: 'server', editDir, newer, notes: this.#notes({ item, name, wanted, release, down, newer }) });
+      return this.#place(copy, { source: 'server', editDir, requireComplete, newer, notes: this.#notes({ item, name, wanted, release, down, newer }) });
     }
     if (standIn) {
       const why = down ? `The server can't be read (${down.message})`
@@ -238,12 +238,15 @@ export class Kit {
     return copy;
   }
 
-  #place({ version, files }, { source, editDir, newer, notes }) {
+  #place({ version, files }, { source, editDir, newer, notes, requireComplete }) {
     const { item, def } = version;
     // packaged files came with npm, so they load in full, and must not share a folder with a text copy
     const setting = source === 'packaged' ? 'full' : this.setting;
     const kept = setting === 'text' ? files.filter((f) => isTextFile(f.path)) : files;
     const omitted = files.filter((f) => !kept.includes(f)).map((f) => f.path);
+    if (requireComplete && omitted.length) {
+      throw new Error(`The text setting would omit ${omitted.join(', ')}. Use a full profile only if you trust the server. No files were written.`);
+    }
     const rendered = kept.map((f) => ({ path: f.path, bytes: render(f.bytes, this.command) }));
     const key = sha256(JSON.stringify([this.command, setting])).slice(0, 8);
     const dir = editDir === undefined

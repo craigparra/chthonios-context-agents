@@ -139,6 +139,39 @@ A retired item (`release_skill` with `retire: true`) stops loading by name at on
 
 Publishing uploads and reads back the documents, then writes the version. Content that already exists returns its version with `existing: true`. Two agents who revise one version at once get two versions, and neither overwrites the other. Hidden files, `node_modules` and links are never uploaded, and the result's `ignored` lists them. Everyone who can read the server can read the files, so publish no secrets.
 
+### CLI kit management
+
+The CLI and MCP tools share the kit store and version checks. Every command accepts `--profile NAME` and `--base URL`. Target selection follows `--base`, then `CHTHONIOS_BASE`, then the selected profile. The CLI withholds profile headers when the target differs. Check [Kit access](#kit-access) before writing.
+
+| Command | Effect |
+|---|---|
+| `chth-ctx kit list [QUERY] [--type TYPE]` | Find released items and labelled packaged fallbacks. Quote a multi-word query. |
+| `chth-ctx kit pull NAME DIR [--version VERSION]` | Export originals, including `{{CLI}}` placeholders, to a new or empty folder. Specify a version to inspect a draft. |
+| `chth-ctx kit publish DIR --dry-run` | Preview a single item, its version, path changes and ignored files without writing to the service. |
+| `chth-ctx kit publish DIR --change NOTE` | Publish one immutable version. The folder name supplies the item name unless you give `--name`. |
+| `chth-ctx kit release VERSION --reason TEXT` | Verify and select a version for all readers of this server. An earlier version rolls back the release. |
+| `chth-ctx kit retire NAME --reason TEXT` | Retire the named item. An explicit version remains readable. |
+
+Use names such as `review-api` with lowercase letters, digits and single hyphens, up to 60 characters. The upload limit is 200 files and 5 MiB. Check each preview and keep sensitive files out of the folder. A pull that would omit files under the `text` policy fails before writing. Only use `full` for a server you trust. Check the source before editing a packaged fallback.
+
+To update an existing item, pull the server originals and replace the example base version below with the one printed by pull. Edit the copy before previewing. Use the same profile for all commands.
+
+```sh
+chth-ctx kit pull review-api ./review-api --profile shared
+chth-ctx kit publish ./review-api --revises review-api-0123456789ab --profile shared --dry-run
+chth-ctx kit publish ./review-api --revises review-api-0123456789ab --profile shared --change "Check deprecated operations"
+```
+
+Release the new version separately when reviewed. Repeat `--revises` to merge multiple versions. Repeat `--requires` for dependencies such as `ingest` or `PersonaProfile/reviewer`, and `--runtime` for programs your scripts need. Omitted metadata follows the same inheritance rules as `publish_skill`.
+
+The default type for new items is `Skill` with `SKILL.md`. A `PersonaProfile` defaults to `PERSONA.md`. A new `HookHandler` needs `--main`, `--event` and a description. Tool events also accept `--matcher`. Releasing a handler can run code with local user access on eligible clients at their next session start. Review [session hooks](#session-hooks) before release.
+
+```sh
+chth-ctx kit publish ./reviewer --type PersonaProfile --profile shared --dry-run
+chth-ctx kit publish ./baseline-hint --type HookHandler --main hint.cjs --event SessionStart \
+  --description "Remind the agent to check the corpus baseline" --profile shared --dry-run
+```
+
 ### Seeding and upgrading the kit
 
 A person runs `chth-ctx kit publish` to seed the four packaged skills. Installation, update and starting an MCP session never seed the service. With the kit vocabulary loaded, use a profile that can read the kit, contribute skills and documents, and create and update releases. If the namespace is missing, the first writer also needs permission to create it or an administrator must create it first. See [Kit access](#kit-access).
@@ -163,7 +196,7 @@ The four skills in this package (`ingest`, `ingest-api`, `reconcile`, `research`
 
 ## Session hooks
 
-These hooks are in the unreleased installer. For an existing 0.1.9 installation, follow the [upgrade steps](../README.md#update-uninstall-status) once the new package is available. A manual MCP registration alone installs no hooks.
+Hooks require installer 0.1.10 or later. For an existing 0.1.9 installation, follow the [upgrade steps](../README.md#update-uninstall-status). A manual MCP registration alone installs no hooks.
 
 ### Before enabling handlers
 
