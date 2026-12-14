@@ -143,8 +143,9 @@ export const graphExpectation = {
 
 export async function predictionHistory(t, expectation = graphExpectation) {
   const records = lines().slice(0, 10).map(line => JSON.parse(line));
-  records.find(record => record.id === 'FA').outputs.push('alternate', 'unused');
-  let pos = 9;
+  const outputRecords = records.splice(-2);
+  outputRecords[0].outputs.push('alternate', 'unused');
+  let pos = records.at(-1).pos;
   let at = records.at(-1).at;
   let entries = [];
   const add = record => entries.push({ pos: ++pos, at, reason: 'Record the synthetic consumer trial.', ...record });
@@ -170,6 +171,11 @@ export async function predictionHistory(t, expectation = graphExpectation) {
     finish(id);
   };
 
+  start('old-unknown', null, { goal: 'S1', permitted: [] });
+  start('old-candidate', null, { permitted: [] });
+  for (const record of outputRecords) entries.push({ ...record, pos: ++pos });
+  const through = pos;
+  at = outputRecords.at(-1).at;
   start('early', [graph]);
   const bytes = Buffer.from([...records, ...entries].map(record => JSON.stringify(record)).join('\n') + '\n');
   const definition = exampleDefinition({ at, author: 'analyst-b', expectation: expectation ?? undefined });
@@ -178,7 +184,7 @@ export async function predictionHistory(t, expectation = graphExpectation) {
   const request = setup.file('request.json');
   const out = setup.file('assessment');
   at = '2026-12-14T01:00:12Z';
-  fs.writeFileSync(request, JSON.stringify(exampleRequest({ at })));
+  fs.writeFileSync(request, JSON.stringify(exampleRequest({ at, through })));
   const assessment = await assess({ review: setup.review, card: setup.out, request, out });
   const issued = await historyOf(fs.readFileSync(path.join(out, 'review.jsonl')));
   pos = issued.prefix.pos;
@@ -218,7 +224,10 @@ export async function predictionHistory(t, expectation = graphExpectation) {
   completed('left', [graph], { goal: 'S1' });
   completed('right', [graph], { goal: 'S1' });
   completed('unknown-parent', null, { goal: 'S1' });
-  completed('diamond', [ref('left'), ref('right'), ref('unknown-parent')]);
+  finish('old-unknown');
+  finish('old-candidate');
+  completed('old-ancestor', [ref('old-unknown')]);
+  completed('diamond', [ref('left'), ref('right'), ref('unknown-parent'), ref('old-unknown')]);
   condition('diamond', true);
   observe('diamond', 0);
   start('partial', [graph]);

@@ -7,7 +7,7 @@ import { replay } from '../../src/scorecard/replay.js';
 import { historyOf } from '../../src/trial/history.js';
 import { record } from '../../src/trial/record.js';
 import { openRun } from '../../src/trial/run.js';
-import { jsonBytes, readJson, seal } from '../../src/trial/storage.js';
+import { jsonBytes, readJson, seal, unseal } from '../../src/trial/storage.js';
 import { appendReview, assessmentPair, impactDefinition, impactObservation, impactRequest } from './fixtures.js';
 
 const historyAt = file => historyOf(fs.readFileSync(file));
@@ -118,6 +118,20 @@ test('keeps a review-only assessment review-only beside an assessment with a run
   assert.deepEqual(applications.map(x => x.assessment.execution?.digest ?? null), [first.assessment.execution.digest, null]);
   assert.deepEqual(await replay(latest, [other.dir], []), applications.slice(-1));
   await assert.rejects(replay(latest, [other.dir], [b]), /surplus|unexpected|extra/i);
+});
+
+test('replay validates every card definition before reading any supplied run', async t => {
+  const { first, second, file } = await assessmentPair(t);
+  const declaration = second.dir + '/assessment.json';
+  const assessment = unseal(readJson(declaration), 'chthonios-assessment/1');
+  const card = unseal(assessment.card, 'chthonios-scorecard/1');
+  Object.assign(card.definition.criteria[0].test, { op: 'max', target: 'zero' });
+  fs.writeFileSync(declaration, jsonBytes(seal({ ...assessment, card: seal(card) })));
+  const latest = await historyAt(second.review);
+  const run = file('missing-execution');
+  fs.mkdirSync(run);
+
+  await assert.rejects(replay(latest, [first.dir, second.dir], [run]), /numeric bound requires a number/);
 });
 
 test('replay checks the issued finding and every run binding', async t => {

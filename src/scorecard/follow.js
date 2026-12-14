@@ -17,7 +17,9 @@ export function follow(snapshot, { assessment, finding }) {
   if (status !== 'issued') return report;
 
   const { trials, history } = snapshot;
+  const { entries, byId } = history;
   const { goal, output, test, when } = expectation;
+  const availableAt = entries.find(entry => entry.kind === 'finish' && entry.trial === trial.id).pos;
   const conditionTest = when ? { ...when, kind: 'value', op: 'eq', target: true } : null;
   const assessor = request.actor;
   // The criterion checker excludes the panel and the consuming performer.
@@ -29,14 +31,15 @@ export function follow(snapshot, { assessment, finding }) {
     const { outputs, unknown } = producers(trials, id);
     const candidate = { trial: id, goal, inputs, unknown };
     if (!outputs.some(ref => ref.trial === trial.id && ref.output === output)) {
-      if (unknown.length) report.unknownInputs.push(candidate);
+      // A missing input can only name outputs available when that trial started.
+      if (unknown.some(origin => byId.get(origin).pos > availableAt)) report.unknownInputs.push(candidate);
       continue;
     }
 
     const context = { snapshot, trial: id, assessor, measurements: null, exclude };
     const use = {
       ...candidate, producers: outputs,
-      timing: history.byId.get(id).pos > finding.pos ? 'subsequent' : 'prior',
+      timing: byId.get(id).pos > finding.pos ? 'subsequent' : 'prior',
       completed: result !== null,
       condition: conditionTest ? check(conditionTest, context) : null,
       outcome: check(test, context),

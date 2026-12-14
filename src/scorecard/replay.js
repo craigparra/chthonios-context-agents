@@ -5,6 +5,7 @@ import { jsonBytes, readJson, readUnder, unseal } from '../trial/storage.js';
 import { assessmentFormat, buildAssessment } from './assess.js';
 import { successor } from './finding.js';
 import { bound } from './history.js';
+import { definitionSchema } from './protocol.js';
 
 async function verifiedRuns(accepted, dirs, required) {
   const runs = new Map();
@@ -38,6 +39,7 @@ export async function replay(accepted, assessmentDirs, runDirs) {
   const records = assessmentDirs.map(dir => {
     const document = readJson(dir + '/assessment.json');
     unseal(document, assessmentFormat);
+    definitionSchema.parse(document.card?.definition);
     const id = document.request?.id;
     if (typeof id !== 'string') throw new Error('Expected an assessment finding ID');
     if (findings.has(id)) throw new Error('Duplicate assessment finding ID ' + id);

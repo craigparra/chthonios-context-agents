@@ -7,7 +7,7 @@ import { verifyCard } from './card.js';
 import { evaluate } from './criteria.js';
 import { successor } from './finding.js';
 import { publish, through } from './history.js';
-import { requestSchema } from './protocol.js';
+import { definitionSchema, requestSchema } from './protocol.js';
 
 export const assessmentFormat = 'chthonios-assessment/1';
 
@@ -94,9 +94,11 @@ export async function buildAssessment(issue, declaredCard, declaredRequest, run)
 
 export async function assess({ review, card, request, run, out }) {
   checkDirectory(card);
-  if (run !== undefined) checkDirectory(run);
   const issue = await historyOf(readFile(review));
-  const assessment = await buildAssessment(issue, readJson(card + '/card.json'), readJson(request),
+  const declaredCard = readJson(card + '/card.json');
+  definitionSchema.parse(declaredCard.definition);
+  if (run !== undefined) checkDirectory(run);
+  const assessment = await buildAssessment(issue, declaredCard, readJson(request),
     run === undefined ? null : await openRun(run));
   const next = await successor(issue, assessment);
   publish(out, review, [card, request, run], new Map([

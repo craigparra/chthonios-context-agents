@@ -9,7 +9,7 @@ import { through } from '../../src/scorecard/history.js';
 import { historyOf } from '../../src/trial/history.js';
 import { record } from '../../src/trial/record.js';
 import { openRun } from '../../src/trial/run.js';
-import { readJson, unseal } from '../../src/trial/storage.js';
+import { jsonBytes, readJson, seal, unseal } from '../../src/trial/storage.js';
 import { observe, preparedA } from '../trial/fixtures.js';
 import {
   appendReview, assessmentPair, impactDefinition, impactObservation, impactRequest, setupScorecard,
@@ -150,6 +150,35 @@ test('assesses review records without inferring runtime settings and discloses a
     id: 'B1', commission: 'PAIR', goal: 'I1', actor: 'analyst-a', status: 'within', reasons: [],
     inputs: [{ trial: 'TB', output: 'graph' }], outputs: ['answer'], result: 'success',
   });
+});
+
+test('protects a record addressed by an uppercase review path without a supplied run', async t => {
+  const { b, first, second, card1Dir, card2Dir } = await assessmentPair(t);
+  for (const [dir, card, request] of [
+    [b, card1Dir, first.dir + '-request.json'], [first.dir, card2Dir, second.dir + '-request.json'],
+  ]) {
+    const review = dir + '/review.jsonl';
+    const alias = dir + '/REVIEW.JSONL';
+    if (!fs.existsSync(alias)) fs.renameSync(review, alias);
+    const out = dir + '/nested';
+    await assert.rejects(assess({ review: alias, card, request, out }), /overlaps/);
+    assert.equal(fs.existsSync(out), false);
+  }
+});
+
+test('assess validates the card definition before reading a supplied run', async t => {
+  const { card1Dir, first, original, file } = await assessmentPair(t);
+  const declaration = card1Dir + '/card.json';
+  const card = unseal(readJson(declaration), 'chthonios-scorecard/1');
+  Object.assign(card.definition.criteria[0].test, { op: 'max', target: 'zero' });
+  fs.writeFileSync(declaration, jsonBytes(seal(card)));
+  const run = file('missing-execution');
+  fs.mkdirSync(run);
+  const request = first.dir + '-request.json';
+  const out = file('invalid-assessment');
+
+  await assert.rejects(assess({ review: original, card: card1Dir, request, run, out }), /numeric bound requires a number/);
+  assert.equal(fs.existsSync(out), false);
 });
 
 test('retains failed execution, separate recorded authority and verified measurement provenance', async t => {

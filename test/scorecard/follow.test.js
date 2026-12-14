@@ -66,18 +66,24 @@ test('attributes exact consumed outputs and discloses unresolved paths', async t
   assert.equal(uses.filter(row => row.trial === 'diamond').length, 1);
   assert.deepEqual(use('diamond').inputs, [
     { trial: 'left', output: 'answer' }, { trial: 'right', output: 'answer' },
-    { trial: 'unknown-parent', output: 'answer' },
+    { trial: 'unknown-parent', output: 'answer' }, { trial: 'old-unknown', output: 'answer' },
   ]);
   assert.deepEqual(use('diamond').producers, [
     { trial: 'left', output: 'answer' }, { trial: 'TA', output: 'graph' },
     { trial: 'right', output: 'answer' }, { trial: 'unknown-parent', output: 'answer' },
+    { trial: 'old-unknown', output: 'answer' },
   ]);
-  assert.deepEqual(use('diamond').unknown, ['unknown-parent']);
+  assert.deepEqual(use('diamond').unknown, ['unknown-parent', 'old-unknown']);
   assert.equal(use('diamond').goal, 'I1');
   assert.equal(use('diamond').verdict, 'supports');
   for (const id of ['unrelated', 'different-output', 'permission-only', 'left', 'null-inputs', 'unknown-ancestor']) {
     assert.equal(use(id), undefined);
   }
+  const position = id => latest.history.byId.get(id).pos;
+  assert.ok(position('old-unknown') < position('FA'));
+  assert.ok(position('FA') < position('finish-old-unknown'));
+  assert.ok(position('finish-old-unknown') < position('old-ancestor'));
+  assert.ok(position('old-candidate') < position('FA'));
   assert.deepEqual(unknownInputs, [
     { trial: 'null-inputs', goal: 'I1', inputs: null, unknown: ['null-inputs'] },
     { trial: 'unknown-ancestor', goal: 'I1', inputs: [{ trial: 'unknown-parent', output: 'answer' }],

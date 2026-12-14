@@ -200,5 +200,10 @@ test('publishes only to fresh destinations disjoint from input files, cards and 
     fs.writeFileSync(directory + '/' + manifest, '{}');
     await assert.rejects(define({ ...paths, review, out: directory + '/nested' }), /overlaps/);
     assert.deepEqual(fs.readdirSync(directory).sort(), [manifest, 'review.jsonl'].sort());
+
+    const alias = directory + '/REVIEW.JSONL';
+    if (!fs.existsSync(alias)) fs.renameSync(review, alias);
+    await assert.rejects(define({ ...paths, review: alias, out: directory + '/nested' }), /overlaps/);
+    assert.equal(fs.existsSync(directory + '/nested'), false);
   }
 });
