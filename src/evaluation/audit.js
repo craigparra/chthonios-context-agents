@@ -6,6 +6,8 @@ import { historyOf } from '../trial/history.js';
 import { checkDirectory, jsonBytes, readFile, readJson, readUnder, seal, unseal } from '../trial/storage.js';
 import { assign } from './assignments.js';
 import { resolveSets } from './controls.js';
+import { classify } from './coverage.js';
+import { checkPartitions } from './freshness.js';
 import { loadIndex, loadMaterials } from './materials.js';
 import { packet } from './packet.js';
 import { constructionTrials, registrationSchema } from './protocol.js';
@@ -68,7 +70,9 @@ async function successor(snapshot, registration, target) {
 
 async function build(snapshot, materials) {
   const { design, study, cards, priors } = materials;
+  classify(snapshot, materials);
   const sets = resolveSets(snapshot, materials);
+  checkPartitions(sets);
   const assignments = assign(snapshot, materials, sets);
   const files = await retain(snapshot, materials);
   const bindings = [...files].map(([path, bytes]) => ({ path, sha256: sha256(bytes) }));
