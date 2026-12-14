@@ -30,6 +30,8 @@ const sampling = z.custom(value => value !== null && typeof value === 'object' &
   .transform(entries => Object.fromEntries(entries.sort(([a], [b]) => compareText(a, b))));
 
 const setting = schema => z.union([schema, z.strictObject({ applicable: z.literal(false) })]).nullish();
+export const seedSchema = z.union([z.int().transform(normalizeZero), text]);
+
 export const settingsSchema = z.strictObject({
   agent: setting(text),
   agentVersion: setting(text),
@@ -38,14 +40,15 @@ export const settingsSchema = z.strictObject({
   modelRevision: setting(text),
   reasoningLevel: setting(text),
   persona: setting(text),
-  seed: setting(z.union([z.int().transform(normalizeZero), text])),
+  seed: setting(seedSchema),
   sampling: setting(sampling),
   kit: setting(kit),
   tools: setting(versioned),
   environment: setting(versioned),
 });
 
-const selected = z.array(z.strictObject({ ref, path, sha256 }))
+export const inputSchema = z.strictObject({ ref, path, sha256 });
+const selected = z.array(inputSchema)
   .refine(uniqueBy(item => refKey(item.ref)), 'duplicate input reference')
   .refine(uniqueBy(item => item.path), 'duplicate input path');
 
