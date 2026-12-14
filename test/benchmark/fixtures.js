@@ -4,6 +4,7 @@ import { define } from '../../src/benchmark/study.js';
 import { sha256 } from '../../src/kit/version.js';
 import { define as defineCard } from '../../src/scorecard/card.js';
 import { historyOf } from '../../src/trial/history.js';
+import { record } from '../../src/trial/record.js';
 import { jsonBytes } from '../../src/trial/storage.js';
 import { impactDefinition, setupScorecard } from '../scorecard/fixtures.js';
 
@@ -122,4 +123,33 @@ export async function registered(t, changes = {}) {
   const review = path.join(prepared.paths.out, 'review.jsonl');
   const snapshot = await historyOf(fs.readFileSync(review));
   return { ...prepared, study, review, snapshot };
+}
+
+export function caseFiles(benchmark, caseId) {
+  const dir = benchmark.file('material-' + caseId);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, bytes] of benchmark.files.get(caseId)) fs.writeFileSync(path.join(dir, name), bytes);
+  return dir;
+}
+
+export async function captureAttempt(benchmark, options, receipt, changes = {}) {
+  const { request, taskSha256 } = receipt;
+  const { trial, actor, settings, inputs } = request;
+  const { file } = benchmark;
+  const returned = file('returned-' + trial);
+  const declaration = file('result-' + trial + '.json');
+  const out = file('run-' + trial);
+  fs.mkdirSync(returned);
+  fs.writeFileSync(path.join(returned, 'answer.json'), jsonBytes({ analysis: 'Synthetic answer.' }));
+  fs.writeFileSync(declaration, jsonBytes({
+    format: 'chthonios-trial-result/1', trial, actor, startedAt: request.at, startReason: 'Read the assigned mapping.',
+    finish: 'finish-' + trial, finishedAt: request.at, finishReason: 'Return the attempted analysis.',
+    result: 'success', reporter: 'synthetic-harness', taskSha256, settings,
+    inputs: inputs.map(({ ref, sha256 }) => ({ ref, sha256 })),
+    outputs: [{ name: 'answer', path: 'answer.json' }], ...changes,
+  }));
+  const execution = await record({
+    review: options.review, preparation: options.out, result: declaration, files: returned, out,
+  });
+  return { out, execution, review: path.join(out, 'review.jsonl') };
 }
