@@ -9,7 +9,7 @@ import { checkedInputs, mergeIndex, refKey } from '../trial/bindings.js';
 import { verifyPrefix } from '../trial/history.js';
 import { inputSchema } from '../trial/protocol.js';
 import { checkDirectory, checkNames, readJson, unseal } from '../trial/storage.js';
-import { constructionTrials, designSchema, materialsSchema } from './protocol.js';
+import { constructionTrials, designSchema, materialsSchema, registrationSchema } from './protocol.js';
 
 function checkRegistration({ history }, design) {
   if (design.corpus !== history.header.corpus) throw new Error('Review corpus mismatch');
@@ -67,7 +67,7 @@ async function runsFor(snapshot, design, study, dirs) {
 }
 
 function checkPriorSets({ history, trials }, design, sets) {
-  if (!Array.isArray(sets) || sets.length !== design.sets.length) throw new Error('Missing prior sample');
+  if (sets.length !== design.sets.length) throw new Error('Missing prior sample');
   const digest = inputSchema.shape.sha256;
   for (const [i, set] of design.sets.entries()) {
     const { inputs, answers } = sets[i];
@@ -76,12 +76,14 @@ function checkPriorSets({ history, trials }, design, sets) {
     if (!Array.isArray(inputs) || inputs.length !== set.inputs.length || set.inputs.some(({ ref, scope }, index) =>
       !isDeepStrictEqual(inputs[index].ref, ref) || inputs[index].scope !== scope ||
       !digest.safeParse(inputs[index].sha256).success)) throw new Error('Invalid prior input bindings');
+    const declared = set.inputs.map(({ ref }) => ref);
     const variants = [set.original, set.damaged, set.equivalent];
     if (!Array.isArray(answers) || answers.length !== variants.length) throw new Error('Missing prior answers');
     for (const [index, { trial }] of variants.entries()) {
       const record = trials.get(trial);
       if (record?.commission !== set.commission || record.status !== 'within' || record.result !== 'success' ||
           !record.outputs.includes(commission.requested)) throw new Error('Invalid prior trial');
+      if (!isDeepStrictEqual(record.inputs, declared)) throw new Error('Prior trial inputs differ from declaration');
       const answer = answers[index];
       const ref = { trial, output: commission.requested };
       if (answer.trial !== trial || !isDeepStrictEqual(answer.output?.ref, ref) ||
@@ -93,8 +95,7 @@ function checkPriorSets({ history, trials }, design, sets) {
 // Only the sealed declaration is needed for exposure checks. Never follow its attachments.
 async function earlier(snapshot, dir) {
   const document = readJson(dir + '/evaluation.json');
-  const { prefix, design: declaration, studyDigest, sets } = unseal(document, 'chthonios-evaluation/1');
-  const design = designSchema.parse(declaration);
+  const { prefix, design, studyDigest, sets } = registrationSchema.parse(unseal(document, 'chthonios-evaluation/1'));
   const original = await bound(snapshot, prefix);
   const { byId, entries } = snapshot.history;
   const finding = entries.find(entry => entry.pos > prefix.pos);

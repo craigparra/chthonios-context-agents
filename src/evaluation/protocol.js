@@ -75,3 +75,17 @@ export const materialsSchema = z.strictObject({
   format: z.literal('chthonios-evaluation-materials/1'),
   cards: z.array(path), runs: z.array(path), priors: z.array(path),
 });
+
+// The seal covers the complete registration. Prior exposure checks need only the
+// envelope and the inputs and answers of each set, without private attachments.
+const positive = z.int().positive();
+const rows = z.array(z.looseObject({}));
+export const registrationSchema = z.strictObject({
+  format: z.literal('chthonios-evaluation/1'), design: designSchema,
+  prefix: z.strictObject({ pos: positive, length: positive, sha256 }),
+  studyDigest: sha256, cards: z.array(sha256).min(1).refine(unique, 'duplicate card digest'),
+  sets: rows, priors: z.array(sha256).refine(unique, 'duplicate prior digest'), assignments: rows, bindings: rows,
+}).refine(({ design, cards }) => {
+  return cards.length === design.alternativeDigests.length + 1 &&
+    design.alternativeDigests.every((digest, i) => cards[i + 1] === digest);
+}, { path: ['cards'], message: 'alternative card digests differ from declaration' });

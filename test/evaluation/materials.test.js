@@ -97,6 +97,15 @@ test('earlier declarations require the exact seal, prefix and immediately succee
   save({ ...prior, sets: [{}] });
   await assert.rejects(load({}, material, accepted), /digest/i);
   const { digest, ...body } = prior;
+  for (const key of ['cards', 'bindings', 'assignments', 'priors', 'unknown']) {
+    const invalid = { ...body };
+    if (key === 'unknown') invalid.unknown = [];
+    else delete invalid[key];
+    const malformed = seal(invalid);
+    save(malformed);
+    const linked = await append({ ...finding, method: 'evaluation/1/' + malformed.digest });
+    await assert.rejects(load({}, material, linked), { name: 'ZodError' });
+  }
   const changed = seal({ ...body, prefix: { ...prior.prefix, sha256: 'a'.repeat(64) } });
   save(changed);
   await assert.rejects(load({}, material, await append({ ...finding, method: 'evaluation/1/' + changed.digest })), /prefix/i);
@@ -148,6 +157,13 @@ test('a prior sample binds the exact scoped inputs and ordered answer identities
   }
   assert.deepEqual((await include({ inputs, answers })).priors[0].sets[0].answers, answers);
   await assert.rejects(include({ inputs, answers }, { applyingAgent: 'reviewer' }), /declared agent/);
+  for (const substituted of [
+    [{ ...inputs[0], ref: { source: 'never-used' } }, inputs[1]], [...inputs].reverse(),
+  ]) {
+    const declared = substituted.map(({ ref, scope }) => ({ ref, scope }));
+    const changes = { sets: [{ ...set, inputs: declared }] };
+    await assert.rejects(include({ inputs: substituted, answers }, changes), /prior trial input/i);
+  }
   const replacement = { ...set, original: { ...set.original, trial: 'change-plan' } };
   const altered = structuredClone(answers);
   altered[0].trial = altered[0].output.ref.trial = 'change-plan';
