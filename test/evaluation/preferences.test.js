@@ -220,14 +220,33 @@ test('an extra use outside the applicability condition leaves the matched pair i
     fs.writeFileSync(file(args[3]), jsonBytes(definition));
   });
   const refs = answers(fixture);
-  const result = compare(fixture, await extend(fixture.snapshot, [
-    ...matched(refs), ...consume('unrelated', [refs[0]]),
-    ...['left', 'right', 'unrelated'].map(trial => downstream(trial, trial !== 'unrelated', {
-      id: 'condition-' + trial, measure: 'migration', unit: 'boolean',
-    })),
-  ]));
-  assert.equal(result.pairs[0].result, 'less-useful');
-  assert.equal(result.pairs[0].baselineUses[1].verdict, 'outside');
+  const migration = (trial, value, changes) => downstream(trial, value, {
+    id: 'condition-' + trial, measure: 'migration', unit: 'boolean', ...changes,
+  });
+  const pending = await extend(fixture.snapshot, [
+    ...matched(refs), ...consume('unrelated', [refs[0]]), ...consume('shared', refs),
+    migration('left', true), migration('right', true), migration('unrelated', false),
+  ]);
+  const outside = await extend(pending, [migration('shared', false)]);
+  const result = compare(fixture, outside);
+  const [pair] = result.pairs;
+  assert.equal(pair.result, 'less-useful');
+  assert.equal(pair.baselineUses[1].verdict, 'outside');
+  assert.equal(pair.baselineUses[2].trial, 'shared');
+  assert.equal(pair.candidateUses[1].trial, 'shared');
+  const shared = result.consumers.find(consumer => consumer.trial === 'shared');
+  assert.equal(shared.shared, true);
+  assert.ok(shared.links.every(link => link.verdict === 'unresolved' && link.reasons.includes('shared-use')));
+
+  const disputed = await extend(outside, [challenge('condition-shared')]);
+  const conflict = await extend(outside, [
+    migration('shared', true, { id: 'opposite', actor: 'curator' }), challenge('opposite'),
+  ]);
+  for (const latest of [pending, disputed, conflict]) {
+    const [uncertain] = compare(fixture, latest).pairs;
+    assert.equal(uncertain.result, 'unresolved');
+    assert.ok(uncertain.reasons.includes('extra-applicable-use'));
+  }
 });
 
 test('the first use must follow both findings even if it qualifies on its own', async t => {

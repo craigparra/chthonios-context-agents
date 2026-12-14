@@ -44,7 +44,10 @@ function select(row, history, reasons) {
   // Never select a favourable observation from several potentially applicable
   // uses. An unknown input can also hide another subsequent use of the answer.
   if (row?.unknownInputs.some(use => history.byId.get(use.trial).pos > row.position)) reasons.add('unknown-inputs');
-  const uses = row?.uses.filter(use => use.timing === 'subsequent' && use.verdict !== 'outside') ?? [];
+  // A shared use can be outside the condition even though its outcome cannot
+  // be attributed. Both readings must agree before excluding it from matching.
+  const outside = use => use.condition?.status === 'missed' && use.undisputed.condition?.status === 'missed';
+  const uses = row?.uses.filter(use => use.timing === 'subsequent' && !outside(use)) ?? [];
   if (uses.length !== 1) {
     reasons.add(uses.length ? 'extra-applicable-use' : 'missing-use');
     return null;
