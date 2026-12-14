@@ -1,8 +1,8 @@
 # Phase 2.1 — Goals, delegated authority and the evidence of progress
 
-**Draft for review · 14 December 2026**
+**Approved 14 December 2026 · A review is a corpus and may reside anywhere.**
 
-This is the first part of [Measurement](2026-12-13-agent-kit-design.md#the-programme). The [Chthonios vision](../../chthonios-vision.md) sets the direction. This design proposes the first thing we can test before commissioning thousands of runs.
+This is the first part of [Measurement](2026-12-13-agent-kit-design.md#the-programme). The [Chthonios vision](../../chthonios-vision.md) sets the direction. This design defines the first thing we can test before commissioning thousands of runs.
 
 ## What a review must explain
 
@@ -19,8 +19,9 @@ The hardest case is a success at one level and a failure at the next. The review
 - The secretariat can create, revise and retire subordinate goals within its mandate. It can commission work, negotiate clarification and organise a 360° review of any contributor, including itself and the board's direction.
 - Downstream outcomes are the primary test. Each increment can also be evaluated. A local success leaves open the question of whether it helped the next participant.
 - Guidance, benchmarks, scorecards, assessors and decisions are all open to evaluation. The same evidence must remain available for a later interpretation.
+- A review is a corpus in its own right. Its identity, history and meaning travel with it. `chthonios-context-bench` is one optional local staging area. Nothing in the system depends on that repository.
 
-The mechanisms below are proposals. They confer no authority on a live service.
+The rules below apply to historical review. They confer no authority on a live service.
 
 ## Approaches
 
@@ -34,15 +35,17 @@ We chose the third approach. Start by keeping those records distinguishable. Lat
 
 ## First deliverable
 
-I propose a small, deterministic review in `chthonios-context-bench`. Given a synthetic case and a point in its history, it produces a report for one goal. A reviewer can ask the same question before and after a challenge, a change of direction or a withdrawal of authority. No model calls, deployed agent server or live writes are needed to test the rules.
+Given a review corpus, a goal revision and a point in the history, a deterministic reader produces a report for that goal. A reviewer can ask the same question before and after a challenge, a change of direction or a withdrawal of authority. No model calls, deployed agent server or live writes are needed to test the rules.
 
-The case is a test fixture for the future graph. Chthonios remains the intended system of record. The first deliverable consists of a documented record format, one worked case, a Node 20 reader and automated conformance tests. Provide one command from the benchmark repository, for example `node tools/review-goal.js CASE GOAL_REVISION --through N`, with structured JSON output. Omitting the cutoff uses the full case.
+The first deliverable consists of a documented portable record format, one worked case, a Node 20 reader and automated conformance tests. Run the installed reader from any workspace with an explicit input file or stream. Omitting the cutoff uses the full history. Reading the same records from a renamed copy, a different directory or standard input must produce identical JSON. Use the corpus identity and exact record references in the report. No repository layout, Git metadata, working directory or service address defines the corpus.
+
+Storage and transport can evolve independently. A review may later be held in the graph, exported from a service or supplied by another participant. A new transport must preserve the record identities, ordering and evidence links. The first reader only needs the portable representation.
 
 Keep the fixture, expected findings and reviewer outside the workspace of any agent being measured. A later experiment gives the producing agent only the permitted source material. Its downstream analyst receives the graph and the task. Neither receives the expected answer or hidden checks.
 
 ## One worked case
 
-Use a synthetic case based on the order façade example in the benchmark repository. All outcomes below are illustrative. No trial is claimed.
+Use a self-contained synthetic case based on the order façade example. All outcomes below are illustrative. No trial is claimed.
 
 | Level | Intended outcome | What would count as evidence? |
 |---|---|---|
@@ -110,7 +113,7 @@ For each decision, report whether the actor was within their mandate **at that p
 
 Every participant can submit an observation, a finding or a challenge, including a challenge to a grant, an assessor, a previous resolution or the board's guidance. No grant to manage the target is needed to question it. The person or agent responsible can respond and supply evidence. The subject of a challenge cannot settle it alone.
 
-I propose that an open challenge flags the affected decision for review. It does not by itself withdraw authority. A grantor or the board can explicitly withdraw a mandate while the issue is examined. The review should show both facts side by side.
+An open challenge flags the affected decision for review. It does not by itself withdraw authority. A grantor or the board can explicitly withdraw a mandate while the issue is examined. The review should show both facts side by side.
 
 Route the challenge by the actor who made the challenged decision. A challenge to a goal goes to the goal author's reviewer, a challenge to a grant goes to the grantor's reviewer, and a challenge to delivery goes to the performer's reviewer. An independent reviewer may be an agent. If the designated reviewer is the challenger, the decision maker, the assigned performer for the disputed work or unknown, leave the challenge open and flag the conflict.
 
@@ -146,6 +149,7 @@ The current eval service assesses evidence for Statements. A Statement's gate al
 
 | Given | The review must show |
 |---|---|
+| The same corpus moves between unrelated workspaces and is also supplied as a stream | Identical output at the same cutoff, including the same corpus identity and evidence references |
 | An authorised secretariat revises a subgoal | The new intent, reason and delegation, with the old result still attached to the old revision |
 | An agent and a person hold equivalent grants | The same authority result for the same action regardless of actor type |
 | A delegate tries to change the directive, exceed its trial limit or grant more power than it holds | An ineffective attempt, the failed condition and no new authority |
@@ -163,6 +167,6 @@ The current eval service assesses evidence for Statements. A Statement's gate al
 
 ## Scope and builder choices
 
-This increment ends with a replayable example and tests. Leave the exact fixture encoding, module layout, validation library and report formatting to the builder. Keep input and output documented and deterministic. Use temporary synthetic data for negative cases. Do not edit the order façade sources or expected answers.
+This increment ends with a replayable example and tests. Leave the exact fixture encoding, module layout, validation library and report formatting to the builder. Keep input and output documented and deterministic. Use temporary synthetic data for negative cases. Do not edit the order façade sources or expected answers. No checkout of the staging repository is required to build, test or run the reader.
 
 Phase 2.2 will describe actual runs, pinned inputs and the conditions needed to regenerate work. Scorecards, statistical selection, production access control, autonomous execution and persistent personas are later work. Passing the example never promotes a skill, changes an agent's permissions or triggers a live experiment.

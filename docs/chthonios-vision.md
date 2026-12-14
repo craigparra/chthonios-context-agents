@@ -55,6 +55,8 @@ We can measure whether ingestion preserved the distinction, whether the analyst 
 
 The secretariat runs a continuing performance review. Those who commission work, those who do it and those who depend on it can all contribute evidence. The review includes the secretariat itself and the quality of the direction it received.
 
+Each review is itself a corpus. Wherever it lives, another participant can follow its evidence, reconstruct what was known at the time and challenge the conclusions. A later review can examine how well that earlier review served the goal.
+
 | Subject | Question for the review |
 |---|---|
 | Skill, model or persona | Where did it improve the outcome, and where did another choice work better? |
