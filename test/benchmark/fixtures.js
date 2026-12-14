@@ -176,3 +176,24 @@ export function writeEvidence(benchmark, name, runs = [], assessments = []) {
   }));
   return file;
 }
+
+export async function extendReview(benchmark, review, name, entries) {
+  const { bytes, history } = await historyOf(fs.readFileSync(review));
+  const { at, pos } = history.cutoff;
+  const successor = benchmark.file(name + '.jsonl');
+  fs.writeFileSync(successor, Buffer.concat([bytes, ...entries.map((entry, index) =>
+    jsonBytes({ at, pos: pos + index + 1, reason: 'Record synthetic benchmark evidence.', ...entry }))]));
+  return successor;
+}
+
+export function observeAttempt(benchmark, run, values = [0, 0]) {
+  const trial = run.execution.start.id;
+  return extendReview(benchmark, run.review, 'checked-' + trial, values.map((value, index) => {
+    const measure = ['false-positives', 'missed-readers'][index];
+    return {
+      kind: 'observation', id: measure + '-' + trial, actor: 'checker', goal: 'I1', subject: trial,
+      source: { trial, output: 'answer' }, circumstances: 'Check the named readers against the mapping.',
+      measure, value, unit: 'consumers', denominator: 1,
+    };
+  }));
+}

@@ -12,7 +12,7 @@ function row(field, left = null, right = null) {
   return { field, left, right, status };
 }
 
-function prepared({ receipt }) {
+export function prepared({ receipt }) {
   const { request, taskSha256 } = receipt;
   return {
     actor: request.actor, settings: request.settings, taskSha256,
@@ -20,13 +20,13 @@ function prepared({ receipt }) {
   };
 }
 
-function reported(execution, hashes) {
+export function reported(execution, hashes) {
   const { use, result } = execution;
   const inputs = checkedInputs(execution, hashes);
   return { actor: result.actor, settings: result.settings, taskSha256: result.taskSha256, refs: use.inputs, inputs };
 }
 
-function compareUse(left, right) {
+export function compareUse(left, right) {
   const rows = [
     row('actor', left.actor, right.actor),
     row('taskSha256', left.taskSha256, right.taskSha256),
