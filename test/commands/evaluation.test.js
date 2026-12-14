@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { registered } from '../evaluation/consumers.js';
 import { evaluationExample } from '../evaluation/example.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -20,7 +22,7 @@ function session(t) {
   function run(args, cli = path.join(root, 'bin/cli.js')) {
     return spawnSync(cli, args, { cwd, env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   }
-  return { home, cwd, run };
+  return { home, cwd, env, run };
 }
 
 function rejected(result, status) {
@@ -61,6 +63,22 @@ test('evaluation help and usage errors are distinct from invalid data', t => {
     ...['0', '-1', '01', '+1', '1.5', '1e2', '9007199254740992'].map(value => prepare.with(3, value)),
   ]) rejected(invoke(...args), 2);
   rejected(invoke(...review), 1);
+});
+
+test('a closed stdout pipe reports an output failure without a stack trace', async t => {
+  const { cwd, env } = session(t);
+  await registered(t, { root: cwd });
+  const cli = path.join(root, 'bin/cli.js');
+  const review = ['review', 'audit/review.jsonl', 'study', 'audit', 'evidence.json'];
+  for (const args of [review, ['--help']]) {
+    const child = spawn(cli, ['evaluation', ...args], { cwd, env });
+    const closed = once(child, 'close');
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    child.stdout.destroy();
+    assert.deepEqual(await closed, [1, null]);
+    assert.equal(stderr, 'evaluation: could not write output\n');
+  }
 });
 
 test('the installed CLI works offline from a separate corpus directory', async t => {

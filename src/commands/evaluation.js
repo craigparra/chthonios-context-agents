@@ -67,6 +67,25 @@ function diagnostic(error) {
   return 'invalid evaluation data or inaccessible files';
 }
 
+async function writeOutput(text) {
+  try {
+    await new Promise((resolve, reject) => {
+      process.stdout.once('error', reject);
+      process.stdout.write(text, error => {
+        // A failed write can emit 'error' after its callback. Keep the listener
+        // for that event, even when the callback has already rejected.
+        if (error) return reject(error);
+        process.stdout.off('error', reject);
+        resolve();
+      });
+    });
+    return 0;
+  } catch {
+    process.stderr.write('evaluation: could not write output\n');
+    return 1;
+  }
+}
+
 export async function run(argv) {
   let options;
   try {
@@ -78,14 +97,10 @@ export async function run(argv) {
     process.stderr.write(usage);
     return 2;
   }
-  if (options.help) {
-    process.stdout.write(usage);
-    return 0;
-  }
+  if (options.help) return writeOutput(usage);
   try {
     const result = await execute(options);
-    process.stdout.write(JSON.stringify(result) + '\n');
-    return 0;
+    return writeOutput(JSON.stringify(result) + '\n');
   } catch (error) {
     process.stderr.write('evaluation: ' + diagnostic(error) + '\n');
     return 1;
