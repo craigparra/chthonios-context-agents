@@ -9,7 +9,7 @@ import { outcomes } from '../../src/evaluation/outcomes.js';
 import { historyOf } from '../../src/trial/history.js';
 import { jsonBytes, readJson } from '../../src/trial/storage.js';
 import { inProcess } from '../benchmark/example.js';
-import { answer, consume, downstream, registered } from './consumers.js';
+import { answer, commission, consume, downstream, registered } from './consumers.js';
 import { extend } from './returns.js';
 
 function check({ audit, replay, batch }, latest, supplied = batch) {
@@ -168,6 +168,27 @@ test('a failed slot with a recorded answer makes a use shared even without a fin
   assert.equal(resolved(result).length, 0);
 });
 
+test('a consumer under another goal keeps the link without testing the forecast', async t => {
+  const fixture = await registered(t);
+  const { benchmark, snapshot } = fixture;
+  const slot = benchmark.slots.find(row => row.followUp?.status === 'issued' && !row.followUp.uses.length);
+  const inputs = [answer(slot.trial)];
+  const under = 'commission-other-goal';
+  const latest = await extend(snapshot, [
+    commission(under, inputs, { goal: 'D1' }),
+    ...consume('other-goal', inputs, { under, missed: null }), downstream('other-goal', 0, { goal: 'D1' }),
+  ]);
+  const result = check(fixture, latest);
+  const consumer = result.consumers.find(row => row.trial === 'other-goal');
+  assert.equal(consumer.authority.status, 'within');
+  assert.equal(consumer.links[0].slot, slot.number);
+  assert.equal(consumer.links[0].eligible, false);
+  assert.deepEqual(consumer.links[0].reasons, ['goal-mismatch']);
+  const prediction = result.predictions.find(row => row.slot === slot.number);
+  assert.deepEqual(prediction.uses, []);
+  assert.equal(prediction.result, 'noQualifyingResult');
+});
+
 test('missing outputs and absent expectations do not become forecasts', async t => {
   for (const status of ['none', 'output-missing']) {
     const fixture = await varying(t, (args, file) => {
@@ -181,6 +202,9 @@ test('missing outputs and absent expectations do not become forecasts', async t 
     assert.deepEqual(result.predictions, []);
     assert.deepEqual(result.retrospective, []);
     assert.equal(result.groups.flatMap(group => group.slots).find(slot => slot.slot === 5).status, status);
+    const [link] = result.consumers.find(row => row.trial === 'change-plan').links;
+    assert.equal(link.eligible, false);
+    assert.ok(link.reasons.includes(status === 'none' ? 'no-expectation' : 'output-mismatch'));
   }
 });
 
@@ -227,6 +251,7 @@ test('rechecks disputed applicability and outcomes separately without manufactur
   assert.equal(use('scope').condition.status, 'contested');
   assert.equal(use('scope').undisputed.condition.status, 'met');
   assert.equal(use('inapplicable').verdict, 'outside');
+  assert.ok(use('inapplicable').reasons.includes('outside-condition'));
   for (const trial of ['prior', 'conflict', 'scope', 'lost', 'lost-condition']) {
     assert.equal(use(trial).verdict, 'unresolved', trial);
   }

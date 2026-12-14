@@ -26,10 +26,10 @@ function consumerIndex(snapshot, audit, benchmark, batch) {
   const reserved = reservedUses(snapshot, audit, batch);
   const controlledTrials = new Set(audit.sets.flatMap(set => set.answers.map(answer => answer.trial)));
   const answers = new Map();
-  const expected = benchmark.registration.card.definition.expectation?.output;
+  const { expectation } = benchmark.registration.card.definition;
   for (const slot of benchmark.slots) {
     const requested = byId.get(slot.commission).requested;
-    for (const output of new Set([requested, expected])) {
+    for (const output of new Set([requested, expectation?.output])) {
       if (output !== undefined) answers.set(refKey({ trial: slot.trial, output }), slot);
     }
   }
@@ -47,10 +47,17 @@ function consumerIndex(snapshot, audit, benchmark, batch) {
       if (!slot) continue;
       const { primary } = slot;
       const timing = primary ? (start.pos > primary.pos ? 'subsequent' : 'prior') : null;
+      // The follow-up tracer only visits the named output under the exact goal.
+      const linkReasons = [...slot.reasons];
+      if (!expectation) linkReasons.push('no-expectation');
+      else {
+        if (goal !== expectation.goal) linkReasons.push('goal-mismatch');
+        if (ref.output !== expectation.output) linkReasons.push('output-mismatch');
+      }
       links.push({
         slot: slot.number, producer: slot.trial, output: ref.output, direct: direct.has(refKey(ref)),
         finding: primary?.id ?? null, verified: !!primary?.verified, status: primary?.prediction?.status ?? null,
-        issuedAt: primary?.at ?? null, timing, eligible: false, reasons: slot.reasons,
+        issuedAt: primary?.at ?? null, timing, eligible: false, reasons: linkReasons,
       });
     }
     if (!links.length && !exposure.length) continue;
@@ -134,6 +141,7 @@ function independent(use, remaining, context) {
     else if (!['met', 'missed'].includes(outcome.status)) reasons.push('unresolved-outcome');
   }
   const verdict = reasons.length ? 'unresolved' : remaining.verdict;
+  if (verdict === 'outside') reasons.push('outside-condition');
   const records = [...(condition?.rows ?? []), ...outcome.rows].filter(item => item.decision !== 'excluded');
   const evidenceBeforeRegistration = !!records.length && records.every(item => item.record.pos < registration.pos);
   const affected = disputes.affecting([...row.dependencies, ...consumer.dependencies, ...evidence.map(item => item.record.id)]);
