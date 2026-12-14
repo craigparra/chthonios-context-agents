@@ -27,10 +27,12 @@ Item options for publish DIR:
   --description TEXT    Default: main file's YAML description or previous description
   --main FILE           Default: SKILL.md or PERSONA.md. Required for a new handler
   --event EVENT         For handlers: ${EVENTS.join(', ')}
-  --matcher REGEX       Match tool names on PreToolUse or PostToolUse
+  --matcher REGEX       Match tool names on PreToolUse or PostToolUse. "" clears it
   --revises VERSION     Base version for edits. Repeat for merges
   --requires ITEM       Required skill name or Kind/name. Repeat for more
   --runtime PROGRAM     Required program. Repeat for more
+  --clear-requires      Remove all inherited item dependencies
+  --clear-runtime       Remove all inherited program requirements
 
 All commands:
   --profile NAME  Select a configured server profile
@@ -49,6 +51,7 @@ const repeated = { type: 'string', multiple: true };
 const itemOptions = {
   name: string, type: string, main: string, description: string, event: string, matcher: string,
   requires: repeated, runtime: repeated, revises: repeated, change: string,
+  'clear-requires': { type: 'boolean' }, 'clear-runtime': { type: 'boolean' },
 };
 const options = {
   publish: { ...itemOptions, 'dry-run': { type: 'boolean' } },
@@ -65,6 +68,9 @@ function validate(action, args, flags) {
     case 'publish':
       if (args.length > 1) return 'Publish takes one folder at a time.';
       if (!args.length && Object.keys(itemOptions).some(k => k in flags)) return 'Item options require a folder.';
+      for (const key of ['requires', 'runtime']) {
+        if (flags[key] && flags[`clear-${key}`]) return `Choose --${key} or --clear-${key}.`;
+      }
       if (args.length && (!flags['dry-run'] || flags.change !== undefined) && !flags.change?.trim()) {
         return 'Give --change for a new version, or preview with --dry-run.';
       }
@@ -110,15 +116,26 @@ function report({ name, action, before, version, detail }, headers) {
   process.stdout.write(line + '\n');
 }
 
+function showDefinition({ main, description, event, matcher, requires, runtime }, headers) {
+  const fields = { main, ...(event ? { event, matcher: matcher ?? '' } : {}),
+    requires: requires?.join(', '), runtime: runtime?.join(', '), description };
+  for (const [key, value] of Object.entries(fields)) {
+    process.stdout.write(`  ${key}=${value ? redact(value, headers) : '(none)'}\n`);
+  }
+}
+
 async function publish(store, dir, flags, dryRun, headers) {
-  const { name, type, description, main, change, event, matcher, requires, runtime, revises } = flags;
+  const { name, type, description, main, change, event, matcher, revises } = flags;
   const result = await store.publish({
     name: name ?? path.basename(path.resolve(dir)), kind: type, dir,
-    change: change ?? 'Preview', dryRun, main, description, event, matcher, requires, runtime, revises,
+    change: change ?? 'Preview', dryRun, review: true, main, description, event, matcher, revises,
+    requires: flags['clear-requires'] ? [] : flags.requires,
+    runtime: flags['clear-runtime'] ? [] : flags.runtime,
   });
   const state = result.released ? 'released' : result.released === false ? 'draft' : 'release unknown';
   process.stdout.write(`${result.type} ${result.name}  version=${result.version}  ${result.existing ? 'existing ' : ''}${state}\n`);
-  for (const file of result.changes ?? []) process.stdout.write(`  ${file.change}  ${file.path}\n`);
+  if (dryRun) showDefinition(result.definition, headers);
+  for (const file of result.changes ?? []) process.stdout.write(`  ${file.change}  ${redact(file.path, headers)}\n`);
   for (const file of result.ignored) process.stdout.write(`  ignored  ${redact(file, headers)}\n`);
 }
 
@@ -159,8 +176,9 @@ async function manage(action, args, flags, { profile, client, cache }) {
     return problems.length ? 1 : 0;
   }
 
-  const result = await kit.load({ name: first, version: flags.version, editDir: dir, requireComplete: true });
+  const result = await kit.load({ name: first, version: flags.version, editDir: dir, review: true });
   process.stdout.write(`${result.type} ${result.name}  ${result.source}  version=${result.version}  dir=${result.dir}\n`);
+  showDefinition(result.definition, profile.headers);
   if (result.note) warn(result.note);
   for (const warning of result.warnings) warn(warning);
   return 0;

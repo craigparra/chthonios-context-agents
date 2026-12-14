@@ -181,7 +181,7 @@ export class KitStore {
   }
 
   // Checks everything first, then writes. The Version goes last, so a failed publish leaves no version.
-  async publish({ name, kind: wanted, dir, change, dryRun, revises, ...given }) {
+  async publish({ name, kind: wanted, dir, change, dryRun, revises, review = false, ...given }) {
     const item = itemName(name);
     const { files, ignored } = readSource(dir, this);
     const existing = await this.item(item);
@@ -205,7 +205,11 @@ export class KitStore {
       name: item, type: kind, version: built.name, sequence: v?.sequence ?? sequence, existing: !!v,
       ...(isReleased === undefined ? {} : { released: isReleased }), ignored,
     });
-    if (dryRun) return { ...result(same), dryRun: true, ...(await diffFiles(revised[0] ?? same, files, async (f) => (await this.#file(revised[0] ?? same, f)).bytes)) };
+    if (dryRun) {
+      const base = revised[0] ?? same;
+      const diff = await diffFiles(base, files, async (f) => (await this.#file(base, f)).bytes);
+      return { ...result(same), dryRun: true, ...diff, ...(review ? { definition: def } : {}) };
+    }
     const { meanwhile, sent } = await this.#writeVersion({ kind, item, def, built, files, existing, same });
     if (same) return { ...result(same), ...(sent.length ? { restored: sent } : {}) };
     return result(meanwhile, meanwhile ? await this.#isReleased(item, built.name) : false);

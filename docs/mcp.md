@@ -162,7 +162,9 @@ chth-ctx kit publish ./review-api --revises review-api-0123456789ab --profile sh
 chth-ctx kit publish ./review-api --revises review-api-0123456789ab --profile shared --change "Check deprecated operations"
 ```
 
-Release the new version separately when reviewed. Repeat `--revises` to merge multiple versions. Repeat `--requires` for dependencies such as `ingest` or `PersonaProfile/reviewer`, and `--runtime` for programs your scripts need. Omitted metadata follows the same inheritance rules as `publish_skill`.
+Preview and pull show the effective description, main file, dependencies and any hook settings. Review these along with the files before releasing the version. Repeat `--revises` to merge multiple versions.
+
+Repeat `--requires` for dependencies such as `ingest` or `PersonaProfile/reviewer`, and `--runtime` for programs your scripts need. Each supplied list replaces the inherited list. Use `--clear-requires` or `--clear-runtime` to remove a list entirely, or `--matcher ""` to clear a hook matcher. Omitted metadata follows the same inheritance rules as `publish_skill`.
 
 The default type for new items is `Skill` with `SKILL.md`. A `PersonaProfile` defaults to `PERSONA.md`. A new `HookHandler` needs `--main`, `--event` and a description. Tool events also accept `--matcher`. Releasing a handler can run code with local user access on eligible clients at their next session start. Review [session hooks](#session-hooks) before release.
 

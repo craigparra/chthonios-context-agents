@@ -319,6 +319,8 @@ test('custom kit commands reject ambiguous or incomplete arguments before writin
     ['publish', '--change', 'missing folder'], ['publish', '--name', 'example', '--dry-run'],
     ['publish', '', '--dry-run'], ['publish', '.', '--change', '  '], ['publish', 'a', 'b', '--dry-run'],
     ['publish', '.', '--type', 'Other', '--dry-run'], ['publish', '.', '--name', 'a', '--name', 'b', '--dry-run'],
+    ['publish', '.', '--requires', 'ingest', '--clear-requires', '--dry-run'],
+    ['publish', '.', '--runtime', 'node', '--clear-runtime', '--dry-run'],
     ['release', 'review-api', '--reason', 'no version'], ['release', 'review-api-0123456789ab'],
     ['retire', 'review-api', '--reason', ' '], ['pull', 'a'], ['list', '--change', 'unexpected'],
   ]) {
@@ -355,6 +357,44 @@ test('hook handlers and personas use the same item definitions and explicit rele
   assert.ok(!hooks.includes(persona));
   assert.ok((await ok(run, 'pull', 'reviewer', 'out')).includes(persona));
   assert.ok(fs.existsSync(path.join(home, 'out/PERSONA.md')));
+});
+
+async function publishGuard(run, home) {
+  folder(home, 'guard', { 'guard.cjs': '// Do nothing' });
+  return versionIn(await ok(run, 'publish', 'guard', '--type', 'HookHandler', '--description', 'Review writes',
+    '--main', 'guard.cjs', '--event', 'PreToolUse', '--matcher', '^Write$', '--runtime', 'node',
+    '--requires', 'ingest', '--change', 'Initial'), 'guard');
+}
+
+test('preview and pull expose effective metadata even for a change with no file edits', async t => {
+  const { run, home, posts } = await setup(t);
+  const first = await publishGuard(run, home);
+  const before = posts().length;
+  const pulled = await ok(run, 'pull', 'guard', 'copy', '--version', first);
+  const preview = await ok(run, 'publish', 'guard', '--revises', first, '--event', 'PostToolUse', '--dry-run');
+  assert.match(pulled, /event=PreToolUse/);
+  assert.match(preview, /event=PostToolUse/);
+  for (const text of [pulled, preview]) {
+    for (const field of ['main=guard.cjs', 'matcher=^Write$', 'requires=Skill/ingest', 'runtime=node']) {
+      assert.ok(text.includes(field), text);
+    }
+  }
+  assert.match(preview, /same.*guard.cjs/);
+  assert.equal(posts().length, before);
+});
+
+test('revisions can clear the last inherited items, runtime programs and matcher', async t => {
+  const { run, home, fake } = await setup(t);
+  const first = await publishGuard(run, home);
+  const revised = versionIn(await ok(run, 'publish', 'guard', '--revises', first, '--clear-requires',
+    '--clear-runtime', '--matcher', '', '--change', 'Standalone'), 'guard');
+  const store = new KitStore(new Client({ baseUrl: fake.baseUrl }), { cacheDir: home, command: 'test' });
+  assert.notEqual(first, revised);
+  const { def } = await store.version(revised);
+  assert.equal(def.requires, undefined);
+  assert.equal(def.runtime, undefined);
+  assert.equal(def.matcher, undefined);
+  assert.equal(def.event, 'PreToolUse');
 });
 
 test('pull refuses an incomplete text export and all item commands respect base and the profile', async t => {
