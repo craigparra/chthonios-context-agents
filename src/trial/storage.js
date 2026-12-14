@@ -9,7 +9,8 @@ function checkPath(name) {
 }
 
 function fold(name) {
-  return name.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+  // Lowercase first so both ẞ and ß expand to SS.
+  return name.normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 }
 
 // Also check shared directories. A/x and a/y describe different trees on Linux and macOS.

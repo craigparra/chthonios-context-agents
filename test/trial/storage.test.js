@@ -85,6 +85,12 @@ test('logical paths cannot escape or collide even on a different filesystem', t 
   assert.deepEqual(fs.readdirSync(dir), ['source']);
 });
 
+test('capital sharp S collides with sharp S in files and shared directories', () => {
+  assert.throws(() => checkNames(['ẞ', 'ß']), /collision/);
+  assert.throws(() => checkNames(['ẞ/x', 'ß/x']), /collision/);
+  assert.throws(() => checkNames(['ẞ/x', 'ß/y']), /collision/);
+});
+
 test('existing destinations and overlapping trees remain untouched', t => {
   const { dir, root, file, out } = fixture(t);
   fs.mkdirSync(out);
