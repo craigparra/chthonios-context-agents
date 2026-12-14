@@ -39,14 +39,14 @@ function exclusion(record, test, context) {
   }
 }
 
-function observations(test, context, measure) {
+function observations(test, context, measure, key) {
   const { snapshot, trial } = context;
   const { entries, byId } = snapshot.history;
   const { goal } = snapshot.trials.get(trial);
   const direct = entry => entry?.kind === 'observation' &&
     entry.goal === goal && observationTrial(entry, byId) === trial;
   const rows = [];
-  for (const record of entries) {
+  for (const record of context.observationsFor?.(key) ?? entries) {
     if (record.measure !== measure || !direct(record)) continue;
     const reason = exclusion(record, test, context);
     if (reason) {
@@ -79,16 +79,16 @@ function statusOf(rows) {
   return pass && !decisions.has('gap') ? 'met' : 'unknown';
 }
 
-export function check(test, context) {
+export function check(test, context, key) {
   const measure = measureOf(test);
   const rows = test.kind === 'resource'
     ? (context.measurements ?? []).filter(record => record.measure === measure).map(record => compare(test, record))
-    : observations(test, context, measure);
+    : observations(test, context, measure, key);
   return { status: statusOf(rows), rows };
 }
 
 export function evaluate(criteria, context) {
-  const results = criteria.map(({ key, required, test }) => ({ key, required, ...check(test, context) }));
+  const results = criteria.map(({ key, required, test }) => ({ key, required, ...check(test, context, key) }));
   const required = results.filter(criterion => criterion.required);
   const statuses = new Set(required.map(criterion => criterion.status));
   const summary = ['missed', 'contested', 'unknown', 'met'].find(status => statuses.has(status));
