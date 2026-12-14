@@ -2,6 +2,7 @@ import { producers } from '../review/work.js';
 import { traceUses } from '../scorecard/follow.js';
 import { refKey } from '../trial/bindings.js';
 import { freshness } from './freshness.js';
+import { useType } from './preferences.js';
 
 // Use the same reference, digest and ancestry checks as the exposure report.
 // Later use matters here even when it does not change the original freshness.
@@ -108,7 +109,7 @@ function localEvidence({ history }, { assessment }) {
 }
 
 function independent(use, remaining, context) {
-  const { row, consumer, roles, disputes, registration, originalVerdict } = context;
+  const { snapshot, row, consumer, roles, disputes, registration, originalVerdict } = context;
   const { start, finish, beforeRegistration, authority, controlled, shared, attributed } = consumer;
   const link = consumer.links.find(item => item.slot === row.slot && item.output === row.expectation.output);
   const exclusions = [...new Set([...roles.keys(), start.actor])];
@@ -144,12 +145,22 @@ function independent(use, remaining, context) {
   if (verdict === 'outside') reasons.push('outside-condition');
   const records = [...(condition?.rows ?? []), ...outcome.rows].filter(item => item.decision !== 'excluded');
   const evidenceBeforeRegistration = !!records.length && records.every(item => item.record.pos < registration.pos);
+  const provenance = useType(snapshot, use.trial, exclusions, disputes);
+  // A condition or outcome cannot serve as its own provenance observation.
+  const measured = new Set(evidence.map(item => item.record.id));
+  if (provenance.evidence.some(item => measured.has(item.record.id))) {
+    provenance.type = 'unknown';
+    provenance.reasons.push('overlapping-provenance');
+  }
+  const typeBeforeRegistration = provenance.type !== 'unknown' && provenance.evidence
+    .filter(item => !item.reasons.length).every(item => item.record.pos < registration.pos);
   const affected = disputes.affecting([...row.dependencies, ...consumer.dependencies, ...evidence.map(item => item.record.id)]);
   const eligible = verdict === 'supports' || verdict === 'contradicts';
-  Object.assign(link, { verdict, eligible, reasons, retrospective: row.retrospective });
+  Object.assign(link, { verdict, eligible, type: provenance.type, reasons, retrospective: row.retrospective });
   return {
     ...use, slot: row.slot, finding: row.finding, producer: row.producer, retrospective: row.retrospective,
     start, finish, beforeRegistration, evidenceBeforeRegistration, direct: link.direct, shared, controlled,
+    type: provenance.type, typeEvidence: provenance.evidence, typeReasons: provenance.reasons, typeBeforeRegistration,
     attributed, authority, exclusions, overlaps, disputes: affected, reasons, originalVerdict, eligible,
     undisputed: { condition, outcome }, verdict,
   };
@@ -174,7 +185,7 @@ function trace(snapshot, audit, slot, application, consumers, disputes, undisput
     ? traceUses(snapshot, application, expectation, roles.keys(), undisputed) : all;
   const original = new Map(slot.followUp.uses.map(use => [use.trial, use.verdict]));
   const uses = all.uses.map((use, i) => independent(use, clean.uses[i], {
-    row, consumer: consumers.get(use.trial), roles, disputes, registration: audit.finding,
+    snapshot, row, consumer: consumers.get(use.trial), roles, disputes, registration: audit.finding,
     originalVerdict: original.get(use.trial) ?? null,
   }));
   const supported = uses.some(use => use.verdict === 'supports');
@@ -184,14 +195,18 @@ function trace(snapshot, audit, slot, application, consumers, disputes, undisput
   return { ...row, uses, unknownInputs: all.unknownInputs, result, noObservedUse: !uses.length };
 }
 
+function useCounts() {
+  const counts = () => ({ supports: 0, contradicts: 0, outside: 0, unresolved: 0 });
+  return { ...counts(), byType: { operational: counts(), simulated: counts(), unknown: counts() } };
+}
+
 function groupFor(groups, slot, scenario) {
   const { partition, configuration, family } = slot;
   const key = JSON.stringify([partition, scenario, configuration, family]);
   if (!groups.has(key)) groups.set(key, {
     partition, scenario, configuration, family, slots: [],
     predictions: { issued: 0, noQualifyingResult: 0, noObservedUse: 0, supportOnly: 0, contradictionOnly: 0, mixed: 0 },
-    uses: { supports: 0, contradicts: 0, outside: 0, unresolved: 0 },
-    retrospective: { supports: 0, contradicts: 0, outside: 0, unresolved: 0 },
+    uses: useCounts(), retrospective: useCounts(),
   });
   return groups.get(key);
 }
@@ -229,7 +244,11 @@ export function outcomes(snapshot, audit, benchmark, batch, disputes) {
     }
     // Shared and uncertain uses remain visible once in the consumer index.
     const counts = row.retrospective ? group.retrospective : group.uses;
-    for (const use of row.uses) if (use.attributed) counts[use.verdict]++;
+    for (const use of row.uses) {
+      if (!use.attributed) continue;
+      counts[use.verdict]++;
+      counts.byType[use.type][use.verdict]++;
+    }
   }
   return { predictions, consumers: [...consumers.values()], retrospective, groups: [...groups.values()] };
 }
