@@ -143,7 +143,8 @@ async function manage(action, args, flags, { profile, client, cache }) {
     const change = action === 'release' ? { name: versionItem(first), version: first } : { name: first, retire: true };
     process.stdout.write(`${action === 'release' ? 'Releasing on' : 'Retiring on'} ${profile.baseUrl}\n`);
     const [row] = await store.setReleases([change], flags.reason);
-    process.stdout.write(`${row.name} ${row.retired ? 'retired' : 'released'}  version=${row.after}${row.unchanged ? '  unchanged' : ''}\n`);
+    const state = row.retired ? 'retired' : `released  version=${row.after}`;
+    process.stdout.write(`${row.name} ${state}${row.unchanged ? '  unchanged' : ''}\n`);
     return 0;
   }
 

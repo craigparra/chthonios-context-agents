@@ -36,7 +36,10 @@ export class KitStore {
 
   #get(kind, name, decode) {
     // Decode successful bodies (even JSON null) before turning a 404 into absence.
-    return orNull(this.client.get(`/namespaces/${KIT_NAMESPACE}/${kind}/${enc(name)}`, { apiVersion: KIT_API }).then(decode));
+    return orNull(this.client.get(`/namespaces/${KIT_NAMESPACE}/${kind}/${enc(name)}`, { apiVersion: KIT_API }).then(resource => {
+      if (resource?.metadata?.name !== name) throw new Error(`The server returned a different ${kind} when asked for ${name}`);
+      return decode ? decode(resource) : resource;
+    }));
   }
 
   #remember(resource) {

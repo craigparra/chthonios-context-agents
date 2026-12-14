@@ -281,6 +281,38 @@ test('custom versions can be reviewed, released, revised, rolled back and retire
   assert.equal([...fake.store.values()].filter(r => r.kind === 'Version').length, 2);
 });
 
+test('release and pull reject a different valid version returned for the requested name', async t => {
+  const { run, home, fake, posts } = await setup(t);
+  folder(home, 'review-api', { 'SKILL.md': skill });
+  const first = versionIn(await ok(run, 'publish', 'review-api', '--change', 'First'), 'review-api');
+  folder(home, 'review-api', { 'SKILL.md': skill + 'Extra instructions.' });
+  const second = versionIn(await ok(run, 'publish', 'review-api', '--revises', first, '--change', 'Next'), 'review-api');
+  const versions = [...fake.store.values()].filter(r => r.kind === 'Version');
+  versions.find(r => r.metadata.name === first).toJSON = () => versions.find(r => r.metadata.name === second);
+  const before = posts().length;
+  for (const args of [['release', first, '--reason', 'Reviewed'], ['pull', 'review-api', 'out', '--version', first]]) {
+    const result = await run(args);
+    assert.equal(result.code, 1, result.stdout);
+    assert.match(result.stderr, /different Version/);
+  }
+  assert.equal(posts().length, before);
+  assert.equal(fs.existsSync(path.join(home, 'out')), false);
+});
+
+test('retirement does not print an unverified release reference', async t => {
+  const { run, fake, config } = await setup(t);
+  const data = JSON.parse(fs.readFileSync(config));
+  data.profiles.main.headers['X-Key'] = 'deadbeef1234';
+  fs.writeFileSync(config, JSON.stringify(data));
+  await ok(run, 'publish');
+  const release = [...fake.store.values()].find(r => r.kind === 'Release' && r.metadata.name === 'ingest');
+  release.spec.kit.releases.name = 'ingest-deadbeef1234';
+  const result = await run(['retire', 'ingest', '--reason', 'Broken release']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /ingest retired/);
+  assert.doesNotMatch(result.stdout + result.stderr, /deadbeef1234/);
+});
+
 test('custom kit commands reject ambiguous or incomplete arguments before writing', async t => {
   const { run, fake } = await setup(t);
   for (const args of [
