@@ -65,11 +65,11 @@ function check(caseId, trial, { readers }) {
   }));
 }
 
-export async function example(root, invoke) {
+export async function example(root, invoke, fixtureData = fixture()) {
   const file = name => path.join(root, name);
   const read = name => fs.readFileSync(file(name));
   const write = (name, value) => fs.writeFileSync(file(name), jsonBytes(value));
-  const { bytes, design, definition, files } = fixture();
+  const { bytes, design, definition, files } = fixtureData;
   definition.expectation = { goal: 'I1', output: 'answer', test: definition.criteria[1].test };
   fs.writeFileSync(file('review.jsonl'), bytes);
   write('definition.json', definition);
