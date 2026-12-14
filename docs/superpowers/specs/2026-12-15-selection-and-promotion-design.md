@@ -1,6 +1,6 @@
 # Phase 2.6 — Selection and promotion
 
-**Proposed 15 December 2026.** Which approach should the secretariat use for this goal in these circumstances? What evidence would justify changing its mind?
+**Approved 15 December 2026.** Which approach should the secretariat use for this goal in these circumstances? What evidence would justify changing its mind?
 
 The panel sets the outcome, limits and rule for changing course. An authorised agent can act on that rule, explain the choice to a successor and reverse it. The panel never has to mark an answer. This is the selection step in [the Chthonios vision](../../chthonios-vision.md#regenerate-the-work-and-compare-alternatives).
 
