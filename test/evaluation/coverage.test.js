@@ -152,17 +152,23 @@ test('partition checks cover family, scope, input and answer aliases', () => {
   ]) assert.throws(() => checkPartitions([left, { ...right, ...change }]));
 });
 
-test('a late attachment reveals an earlier benchmark answer under a different reference', async t => {
+async function withHarness(t, before, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evaluation-reuse-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const run = inProcess(root);
-  const fixture = await scenario(t, {
-    root, invoke(args) {
-      if (args[0] === 'trial' && args[1] === 'record' && args[4] === 'result-1.json') {
-        fs.writeFileSync(path.join(root, 'returned-1/answer.json'), jsonBytes({ readers: ['Broker'] }));
-      }
+  return scenario(t, {
+    ...options, root, invoke(args) {
+      before(args, name => path.join(root, name));
       return run(args);
     },
+  });
+}
+
+test('a late attachment reveals an earlier benchmark answer under a different reference', async t => {
+  const fixture = await withHarness(t, (args, file) => {
+    if (args[0] === 'trial' && args[1] === 'record' && args[4] === 'result-1.json') {
+      fs.writeFileSync(file('returned-1/answer.json'), jsonBytes({ readers: ['Broker'] }));
+    }
   });
   const { check, partial, snapshot, benchmark } = await register(fixture);
   assert.equal(check(snapshot, partial).status, 'unknown');
@@ -276,4 +282,54 @@ test('a run finishing after registration can bind an earlier input without backd
   const reused = reveal(set.inputs[0].sha256);
   assert.equal(reused.status, 'reused');
   assert.ok(reused.related.some(row => row.trial === trial && row.timing === 'prior'));
+});
+
+test('a nonmatching digest reported for an unbound source cannot establish freshness', async t => {
+  const ref = { source: 'split-1-report' };
+  const fixture = await withHarness(t, (args, file) => {
+    if (args[0] !== 'trial' || args[1] !== 'record' || args[4] !== 'result-1.json') return;
+    const name = file(args[4]);
+    const result = readJson(name);
+    result.inputs.push({ ref, sha256: 'a'.repeat(64) });
+    fs.writeFileSync(name, jsonBytes(result));
+  });
+  const { check, batch, audit, snapshot } = await register(fixture);
+  const trial = fixture.study.slots[0].request.trial;
+  const run = batch.runs.get(trial);
+  assert.ok(run.execution.use.gaps.some(gap => gap.reason === 'unverified' && gap.ref.source === ref.source));
+  const match = structuredClone(run.execution);
+  match.use.claims.at(-1).sha256 = audit.sets[0].inputs[0].sha256;
+  const runs = new Map(batch.runs).set(trial, { execution: match });
+  assert.equal(check(snapshot, { ...batch, runs }).status, 'reused');
+  assert.equal(check().status, 'unknown');
+});
+
+test('omitting an assessment cannot make its diagnostic or exposure-gap observers independent', async t => {
+  function observers(name, gap) {
+    const lines = fs.readFileSync(name, 'utf8').trimEnd().split('\n');
+    const [first, second] = lines.splice(-2).map(line => JSON.parse(line));
+    first.actor = 'incident-observer';
+    second.actor = 'downstream-observer';
+    if (gap) delete second.denominator;
+    fs.writeFileSync(name, [...lines, JSON.stringify(first), JSON.stringify(second), ''].join('\n'));
+  }
+  const fixture = await withHarness(t, (args, file) => {
+    if (args[0] !== 'scorecard' || args[1] !== 'assess' || args[2] !== 'checked-1.jsonl') return;
+    observers(file(args[2]), true);
+  }, {
+    historical: true, changeBenchmark(data) { data.definition.criteria[0].required = false; },
+  });
+  const { paths, study } = fixture;
+  observers(paths.review, false);
+  const { counts, snapshot, benchmark, batch } = await register(fixture);
+  const { primary } = benchmark.slots[0];
+  assert.deepEqual([...primary.supports, ...primary.refutes], []);
+  assert.equal(primary.criteria[0].required, false);
+  assert.equal(primary.criteria[1].rows[0].decision, 'gap');
+  const full = counts();
+  assert.equal(full.scenarios[3].operational.incidents, 0);
+  const partial = { ...batch, applications: batch.applications.slice(1) };
+  const missing = report(snapshot, study, partial, inventory(snapshot, study, partial));
+  assert.equal(missing.slots[0].primary.verified, false);
+  assert.deepEqual(counts(snapshot, missing).encounters, full.encounters);
 });

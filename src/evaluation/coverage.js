@@ -1,5 +1,6 @@
-import { timeKey } from '../review/corpus.js';
+import { observationTrial, timeKey } from '../review/corpus.js';
 import { methodDigests } from '../scorecard/finding.js';
+import { measureOf } from '../scorecard/protocol.js';
 
 function provenance({ measure, unit, value }) {
   return measure === 'evaluation/1/provenance' && unit === 'use' && ['operational', 'simulated'].includes(value)
@@ -64,11 +65,26 @@ function roles({ history }, { materials, sets }, benchmark) {
       for (const id of [...entry.supports, ...entry.refutes]) cited.add(id);
     }
   }
+  const missing = new Map();
   for (const slot of benchmark.slots) {
     for (const finding of [slot.primary, ...slot.otherFindings]) {
+      if (finding?.card === study.card.digest && !finding.verified) {
+        missing.set(slot.trial, Math.max(finding.pos, missing.get(slot.trial) ?? 0));
+      }
       for (const { rows } of finding?.criteria ?? []) {
         for (const { record } of rows) if (record.kind === 'observation') cited.add(record.id);
       }
+    }
+  }
+  // Findings omit diagnostics and gaps. Without the private cutoff, any
+  // direct observation matching the card before issue could have contributed.
+  if (missing.size) {
+    const measures = new Set(study.card.definition.criteria
+      .filter(({ test }) => test.kind !== 'resource').map(({ test }) => measureOf(test)));
+    for (const entry of history.entries) {
+      if (entry.kind !== 'observation' || entry.goal !== study.design.goal || !measures.has(entry.measure)) continue;
+      const trial = observationTrial(entry, history.byId);
+      if (entry.pos < (missing.get(trial) ?? 0)) cited.add(entry.id);
     }
   }
   for (const id of cited) {

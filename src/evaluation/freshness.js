@@ -117,11 +117,14 @@ function uses({ history }, { hashes, claims, slots }, batch, set, match, record)
     if (!inputs) witness({ origin: trial }, 'Unknown trial inputs', 'unknown');
     for (const input of inputs ?? []) {
       const { ref } = input;
-      const sha256 = (ref && hashes.get(refKey(ref))) ?? input.sha256 ?? null;
+      // A reported digest can reveal a match. Only a verified binding
+      // can rule out a match under an otherwise unrelated reference.
+      const verified = ref && hashes.get(refKey(ref));
+      const sha256 = verified ?? input.sha256 ?? null;
       const by = match({ ref, sha256 });
       const direct = { origin: trial, ref, sha256 };
       if (by) witness(direct, 'Recorded input ' + by);
-      else if (!ref || !sha256) witness(direct, 'Incomplete input attribution', 'unknown');
+      else if (!verified) witness(direct, 'Incomplete input attribution', 'unknown');
       const previous = ancestry.get(ref?.trial);
       if (previous) {
         const { status, ...origin } = previous;
