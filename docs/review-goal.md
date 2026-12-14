@@ -47,7 +47,7 @@ Use participant IDs for `actor`, `owner` and `recipient`. A versioned `persona` 
 | `grant` | `goal, recipient, actions[], from, until, maxTrials, mayDelegate, grant?` with a boolean delegation flag and optional parent grant |
 | `commission` | `goal, grant, recipient, task, permitted[], requested, maxTrials, until` with permitted input references |
 | `start` | `commission, inputs` with actual input references in an array, or `null` if unknown. The entry ID identifies the trial. |
-| `finish` | `trial, result, outputs[]` with `success` or `failure` and output names. Only the performer can finish, once. |
+| `finish` | `trial, result, outputs[]` with `success` or `failure`. Each output name must be unique within the finish. Different trials can reuse a name. Only the performer can finish, once. |
 | `claim` | `increment, goal, circumstances, counterexample` with a subordinate goal as the increment. Give the contribution argument in `reason`. |
 | `observation` | `goal, subject, trial?, source, circumstances, measure, value, unit, denominator?, period?` |
 | `finding` | `target, interpretation, method, uncertainty, proposal` with a versioned method and both evidence arrays required |
@@ -56,7 +56,9 @@ Use participant IDs for `actor`, `owner` and `recipient`. A versioned `persona` 
 | `resolution` | `challenge, verdict` with `uphold` or `dismiss` |
 | `correction` | `target, note` |
 
-An observation names the examined entry in `subject` and an input reference in `source`. If it names a trial, its goal must match the trial commission's exact revision. The value can be a number, string or boolean. Supply a nonnegative numeric denominator and a `{from, until}` period with increasing instants where applicable.
+An observation names the examined entry in `subject` and an input reference in `source`. When the subject is a start or finish, the reader uses that trial and rejects a conflicting `trial` ID. For other subjects, `trial` is optional. The reader never infers a trial from `source`. Whenever a trial is identified, `goal` must match the exact goal revision on its commission.
+
+The value can be a number, string or boolean. Supply a nonnegative numeric denominator and a `{from, until}` period with increasing instants where applicable.
 
 ## Understand the report
 
@@ -70,7 +72,7 @@ The object has the following fields. Lists of entries follow history order. Look
 | `decisions` | Array of `{id, atDecision, atCutoff, chain, reasons}` for directives, goals, grants, commissions, retirements and withdrawals. Directives and goals add `state` and `requiresJudgement`. The chain lists cited grant IDs from the root. Reasons are strings. |
 | `claims`, `findings` | Arrays of claim and finding entries respectively |
 | `trials` | Array of `{id, commission, goal, actor, status, reasons, inputs, outputs, result}`. Reasons and output names are arrays. Until completion, outputs are empty and result is `null`. |
-| `direct`, `downstream` | Arrays of observations on this revision and on work consuming its outputs respectively. Trial observations add `producers` (array of `{trial, output, goal}`) and `unknown` (array of trial IDs with unknown inputs). A zero denominator adds `rate: null`. |
+| `direct`, `downstream` | Arrays of observations on this revision and on work consuming its outputs respectively. Trial observations include the resolved `trial` ID, `producers` (array of `{trial, output, goal}`) and `unknown` (array of trial IDs with unknown inputs). A zero denominator adds `rate: null`. |
 | `disputes` | Challenge entries with `accountable, reviewer, responses, status, resolution, conflicts, remedies`. Accountable and reviewer identify participants. Reviewer and resolution may be `null`. Responses and effective remedies are ID arrays. Conflicts are `{id, reasons}` objects in an array, each with an array of reasons. |
 | `openQuestions` | The subset of disputes still open |
 | `records` | One array of referenced source declarations followed by relevant original entries, including corrections and ineffective attempts |
@@ -80,6 +82,8 @@ The object has the following fields. Lists of entries follow history order. Look
 Read `atDecision` for authority then and `atCutoff` for the later mandate check. Both use `within`, `outside` or `indeterminate`, as does trial `status` at start. Only decisions within authority take effect. Goal state is separate and can be `current`, `superseded`, `retired`, `reconsider` for stranded descendants or `ineffective` for a failed attempt.
 
 The panel controls directives and initial grants. Follow one explicit grant chain. The `manage-goals` action covers subordinate goals and `commission` allows commissioning in scope. Delegation requires `mayDelegate` and cannot extend scope, actions, time or limits. Windows include `from` and exclude `until`. A grantor or the panel can withdraw a grant. Reuse a goal's `key` and cite its latest effective revision in `revises`. A goal has one parent and ancestry must be acyclic. Replacement and retirement leave descendants awaiting explicit reconsideration. Corrections only annotate history.
+
+If a replacement attempt omits `revises`, the report for the latest effective revision with that `key` at the time of the attempt shows the failed decision and its reasons. The attempt grants no authority and brings no additional work into the review.
 
 Use a positive safe integer for `maxTrials` per commission. Every attempt by the recipient counts, even a failure. Starts recheck the entire chain and permitted inputs. Started work can finish after authority lapses. The reader flags budgets and prose constraints for human judgement. It cannot verify spending, authenticate participants or grant live permission.
 

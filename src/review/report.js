@@ -1,17 +1,23 @@
 import { authority } from './authority.js';
 import { challenges } from './challenges.js';
+import { observationTrial } from './corpus.js';
 import { producers, work } from './work.js';
 
 // Only exact parent links extend responsibility. A revision can replace a
 // member of the branch without bringing its new branch into this review.
-function select(entries, trials, revision) {
+function select({ entries, byId }, goals, trials, revision) {
   const branch = new Set([revision]);
+  const latest = new Map();
   const ids = new Set([revision]);
   const claims = [];
   const consumers = new Set();
   for (const entry of entries) {
     const { id, kind, goal, increment, parent } = entry;
     if (branch.has(parent)) branch.add(id);
+    // An ineffective replacement can omit revises. Show the attempt against
+    // the then-effective revision without adding its work to the branch.
+    if (goals.has(id)) latest.set(entry.key, id);
+    else if (entry.key && branch.has(latest.get(entry.key))) ids.add(id);
     if (branch.has(id) || branch.has(goal) || branch.has(increment)) {
       ids.add(id);
       if (kind === 'claim') claims.push(entry);
@@ -25,7 +31,7 @@ function select(entries, trials, revision) {
       }
       if (branch.has(trial.goal) || consumers.has(id)) ids.add(id);
     }
-    if (kind === 'observation' && consumers.has(entry.trial)) ids.add(id);
+    if (kind === 'observation' && consumers.has(observationTrial(entry, byId))) ids.add(id);
   }
   return { ids, claims, consumers };
 }
@@ -79,11 +85,12 @@ function trace({ entries, byId, header, participants }, ids, decisions) {
   return people;
 }
 
-function observation(entry, trials) {
+function observation(entry, trial, trials) {
   const projected = { ...entry };
   if (entry.denominator === 0) projected.rate = null;
-  if (entry.trial) {
-    const { outputs, unknown } = producers(trials, entry.trial);
+  if (trial) {
+    projected.trial = trial;
+    const { outputs, unknown } = producers(trials, trial);
     projected.producers = outputs.map(input => ({ ...input, goal: trials.get(input.trial).goal }));
     projected.unknown = unknown;
   }
@@ -97,7 +104,7 @@ export function reviewGoal(history, revision) {
   const challengesById = challenges(history, mandates, trials);
   if (!mandates.goals.has(revision)) throw new Error('Expected an effective goal revision at the cutoff');
 
-  const { ids, claims, consumers } = select(entries, trials, revision);
+  const { ids, claims, consumers } = select(history, mandates.goals, trials, revision);
   const people = trace(history, ids, mandates.decisions);
   const included = entry => ids.has(entry.id);
   const records = entries.filter(included);
@@ -126,8 +133,9 @@ export function reviewGoal(history, revision) {
         ? { ...decision, ...state(entry) } : decision);
     }
     if (entry.kind === 'observation') {
-      if (entry.goal === revision) direct.push(observation(entry, trials));
-      else if (consumers.has(entry.trial)) downstream.push(observation(entry, trials));
+      const trial = observationTrial(entry, byId);
+      if (entry.goal === revision) direct.push(observation(entry, trial, trials));
+      else if (consumers.has(trial)) downstream.push(observation(entry, trial, trials));
     }
     if (entry.kind === 'finding') findings.push(entry);
     if (entry.kind === 'challenge') disputes.push({ ...entry, ...challengesById.get(entry.id) });

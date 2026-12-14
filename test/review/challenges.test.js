@@ -114,6 +114,16 @@ test('a delivery attempt excludes both its actual and its assigned performer', a
   }
 });
 
+test('an independent participant without the appointment cannot settle a dispute', async () => {
+  const ds = replay(await amended(15, [resolve('RX', 'board-reviewer', 'H1')]));
+  const challenge = ds.get('H1');
+  assert.equal(challenge.reviewer, 'reviewer');
+  assert.equal(challenge.status, 'open');
+  assert.equal(challenge.resolution, null);
+  assert.deepEqual(challenge.conflicts.map(({ id }) => id), ['RX']);
+  assert.match(challenge.conflicts[0].reasons.join(' '), /appoint/i);
+});
+
 test('the first independent resolution settles the dispute and has its own review route', async () => {
   const ds = replay(await amended(15, [resolve('R0', 'secretariat', 'H1'),
     resolve('R1', 'reviewer', 'H1', 'dismiss'), resolve('R2', 'reviewer', 'H1'),

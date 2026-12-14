@@ -164,6 +164,13 @@ const recordRefs = {
   correction: { target: null },
 };
 
+export function observationTrial(entry, byId) {
+  const subject = byId.get(entry.subject);
+  if (subject.kind === 'start') return subject.id;
+  if (subject.kind === 'finish') return subject.trial;
+  return entry.trial;
+}
+
 function validateReferences(entry, location, { participants, sources, byId, outputs }) {
   function record(id, field, kinds) {
     const target = byId.get(id);
@@ -200,12 +207,16 @@ function validateReferences(entry, location, { participants, sources, byId, outp
 
   if (entry.kind === 'observation') {
     artefact(entry.source, 'source');
-    if (entry.trial !== undefined) {
-      const trial = byId.get(entry.trial);
-      if (entry.goal !== byId.get(trial.commission).goal) {
-        invalid(location, 'goal', 'must match the trial commission goal');
-      }
+    const trial = byId.get(observationTrial(entry, byId));
+    if (entry.trial !== undefined && entry.trial !== trial.id) {
+      invalid(location, 'trial', 'must match the trial identified by the subject');
     }
+    if (trial && entry.goal !== byId.get(trial.commission).goal) {
+      invalid(location, 'goal', 'must match the trial commission goal');
+    }
+  }
+  if (entry.kind === 'finish' && new Set(entry.outputs).size !== entry.outputs.length) {
+    invalid(location, 'outputs', 'duplicate output name');
   }
   if (entry.kind === 'goal') {
     for (let parent = byId.get(entry.parent); parent; parent = byId.get(parent.parent)) {

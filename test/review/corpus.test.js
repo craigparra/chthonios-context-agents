@@ -150,6 +150,27 @@ test('checks that references resolve to earlier records of the correct kind', as
   await assert.rejects(orders(13, entries => { entries[12].goal = 'S1'; }), /13.*goal.*commission/i);
 });
 
+for (const subject of ['TB1', 'FB1']) {
+  test(`observation of ${subject} cannot name a different trial with the same goal`, async () => {
+    await assert.rejects(orders(25, entries => {
+      Object.assign(entries[24], { subject, trial: 'TA1' });
+    }), /25.*trial.*subject/i);
+  });
+
+  test(`observation of ${subject} still requires its commission goal when trial is omitted`, async () => {
+    await assert.rejects(orders(25, entries => {
+      Object.assign(entries[24], { subject, trial: undefined, goal: 'D1' });
+    }), /25.*goal.*commission/i);
+  });
+}
+
+test('output names must be unique within a finish and can recur across trials', async () => {
+  await assert.rejects(orders(8, entries => { entries[7].outputs.push('graph'); }), /8.*outputs.*duplicate/i);
+  const history = await orders(20);
+  assert.deepEqual(history.byId.get('FA').outputs, ['graph']);
+  assert.deepEqual(history.byId.get('FB').outputs, ['graph']);
+});
+
 test('a goal cannot be revised under one of its descendants', async () => {
   await assert.rejects(orders(17, entries => {
     entries[16].key = entries[2].key;

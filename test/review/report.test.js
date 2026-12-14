@@ -83,6 +83,30 @@ test('a second claim changes neither responsibility nor evidence of use', async 
   assert.deepEqual(ids(reviewGoal(h, 'I1').claims), ['C1', 'C2']);
 });
 
+for (const subject of ['TB1', 'FB1']) {
+  test(`observation of ${subject} follows its trial even when the source cites a different trial`, async () => {
+    const h = await orders(25, entries => {
+      Object.assign(entries[24], { subject, trial: undefined, source: { trial: 'TA1', output: 'answer' } });
+    });
+    const direct = named(reviewGoal(h, 'I1').direct, 'OB1');
+    assert.equal(direct.trial, 'TB1');
+    assert.deepEqual(direct.producers, [{ trial: 'TB', output: 'graph', goal: 'S2' }]);
+    const b = reviewGoal(h, 'S2');
+    assert.deepEqual(b.downstream, [direct]);
+    assert.ok(!Object.hasOwn(named(b.records, 'OB1'), 'trial'));
+    assert.deepEqual(ids(reviewGoal(h, 'S1').downstream), ['OA1']);
+  });
+}
+
+test('an observation of a directive can cite a trial output without describing the trial', async () => {
+  const h = await orders(25, entries => {
+    Object.assign(entries[24], { subject: 'D1', goal: 'D1', trial: undefined,
+      source: { trial: 'TB1', output: 'answer' } });
+  });
+  assert.deepEqual(reviewGoal(h, 'D1').direct, [h.byId.get('OB1')]);
+  assert.deepEqual(reviewGoal(h, 'S2').downstream, []);
+});
+
 test('unknown actual inputs remain unattributed despite permission and a claim', async () => {
   const h = await orders(undefined, entries => {
     entries.length = 26;
@@ -183,6 +207,27 @@ test('withdrawal, invalid attempts and corrections remain explainable without gr
   assert.match(named(report.decisions, 'retry').reasons.join(' '), /withdrawn/);
   assert.equal(named(report.records, 'K').target, 'W');
   assert.throws(() => reviewGoal(h, 'bad'), /revision/i);
+});
+
+test('a replacement without revises appears only against the revision effective at that point', async () => {
+  const h = await orders(undefined, entries => {
+    entries.length = 4;
+    const attempt = { ...entries[0], actor: 'secretariat' };
+    append(entries, { ...attempt, id: 'early' });
+    append(entries, { ...entries[0], id: 'D2', revises: 'D1' });
+    append(entries, { ...attempt, id: 'late' });
+    append(entries, { ...attempt, id: 'unrelated', key: 'other' });
+    append(entries, { ...entries[1], id: 'invalid-grant', goal: 'late' });
+  });
+  const first = reviewGoal(h, 'D1');
+  assert.deepEqual(ids(first.decisions), ['D1', 'G1', 'I1', 'S1', 'early', 'D2']);
+  assert.equal(named(first.decisions, 'early').state, 'ineffective');
+  assert.match(named(first.decisions, 'early').reasons.join(' '), /panel/i);
+  const second = reviewGoal(h, 'D2');
+  assert.deepEqual(ids(second.records), ['D1', 'D2', 'late']);
+  assert.equal(second.goal.state, 'current');
+  assert.equal(named(second.decisions, 'late').atDecision, 'outside');
+  assert.throws(() => reviewGoal(h, 'late'), /revision/i);
 });
 
 test('a changed future cannot alter the earlier report', async () => {
