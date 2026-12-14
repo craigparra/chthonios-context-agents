@@ -1,6 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { define } from '../../src/benchmark/study.js';
 import { sha256 } from '../../src/kit/version.js';
+import { define as defineCard } from '../../src/scorecard/card.js';
+import { historyOf } from '../../src/trial/history.js';
 import { jsonBytes } from '../../src/trial/storage.js';
-import { impactDefinition } from '../scorecard/fixtures.js';
+import { impactDefinition, setupScorecard } from '../scorecard/fixtures.js';
 
 export function fixture() {
   const graphs = new Map([
@@ -89,4 +94,32 @@ export function fixture() {
   };
   const definition = impactDefinition({ corpus: 'impact', author: 'assessor', at }, true);
   return { bytes, design, definition, files };
+}
+
+export async function unregistered(t, {
+  changeReview, finalLF = true, changeDesign, changeDefinition,
+} = {}) {
+  const { bytes: original, design, definition, files } = fixture();
+  const records = original.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+  changeReview?.(records);
+  changeDesign?.(design);
+  changeDefinition?.(definition);
+  const normalized = Buffer.concat(records.map(jsonBytes));
+  const bytes = finalLF ? normalized : normalized.subarray(0, -1);
+  const setup = setupScorecard(t, { bytes, definition });
+  const card = await defineCard({ review: setup.review, definition: setup.definition, out: setup.out });
+  const paths = {
+    review: setup.review, card: setup.out,
+    design: setup.file('design.json'), out: setup.file('study'),
+  };
+  fs.writeFileSync(paths.design, jsonBytes(design));
+  return { bytes, design, definition, files, root: setup.root, file: setup.file, paths, card };
+}
+
+export async function registered(t, changes = {}) {
+  const prepared = await unregistered(t, changes);
+  const study = await define(prepared.paths);
+  const review = path.join(prepared.paths.out, 'review.jsonl');
+  const snapshot = await historyOf(fs.readFileSync(review));
+  return { ...prepared, study, review, snapshot };
 }

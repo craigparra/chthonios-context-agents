@@ -29,9 +29,9 @@ export async function bound(snapshot, prefix) {
 }
 
 export function publish(out, review, inputs, files) {
-  // A review handed off by a run or assessment also protects its containing record.
+  // A handed-off review also protects its containing record.
   const parent = path.dirname(review);
-  const containing = ['execution.json', 'assessment.json'].some(name =>
+  const containing = ['execution.json', 'assessment.json', 'benchmark.json'].some(name =>
     fs.lstatSync(parent + '/' + name, { throwIfNoEntry: false }));
   writeFresh(out, [review, ...inputs, containing ? parent : null], files);
 }
