@@ -6,7 +6,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 
 test('the package ships its code, skill sources, and no tests or docs', () => {
-  const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
+  const out = execFileSync('npm', ['pack', '--offline', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
   for (const want of [
     'bin/cli.js', 'src/install/engine.js', 'src/commands/extract.js', 'src/commands/kit.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js',
@@ -15,6 +15,9 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md',
     'src/commands/trial.js', 'src/trial/protocol.js', 'src/trial/bindings.js', 'src/trial/storage.js',
     'src/trial/history.js', 'src/trial/prepare.js', 'src/trial/record.js', 'src/trial/run.js', 'src/trial/compare.js',
+    'src/commands/scorecard.js', 'src/scorecard/protocol.js', 'src/scorecard/history.js', 'src/scorecard/card.js',
+    'src/scorecard/criteria.js', 'src/scorecard/assess.js', 'src/scorecard/finding.js', 'src/scorecard/replay.js',
+    'src/scorecard/follow.js', 'src/scorecard/review.js',
     'README.md', 'LICENSE',
     'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
@@ -23,7 +26,8 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
-  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') || /\/(receipt|execution|task)\.json$/.test(f)), []);
+  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') ||
+    /(?:^|\/)(receipt|execution|task|card|assessment)\.json$/.test(f)), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {

@@ -2,6 +2,8 @@
 
 One coordinator supplies the latest accepted [review history](review-goal.md) and keeps the private records. An agent works in its usual harness. The CLI handles only explicit local files. It never launches the agent, runs supplied code, loads a profile or contacts a service.
 
+To assess a captured run against versioned requirements and follow its predictions into later work, see [offline scorecards](scorecard.md). Use the latest accepted successor review when preparing another trial.
+
 ```text
 chth-ctx trial prepare REVIEW REQUEST --files DIR --out PREP [--from RUN]
 chth-ctx trial record REVIEW PREP RESULT --files DIR --out RUN

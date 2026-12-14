@@ -95,6 +95,18 @@ chth-ctx trial compare previous run
 
 For an initial trial, use the original review and omit `--from`. The CLI never launches an agent. See the [complete example and file formats](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/trial.md).
 
+## Reassess completed work offline
+
+Define an agent-authored scorecard against a specific goal revision, apply it to evidence from a finished trial and review its finding alongside other applications.
+
+```sh
+chth-ctx scorecard define run/review.jsonl definition.json --out card
+chth-ctx scorecard assess run/review.jsonl card request.json --run run --out assessment
+chth-ctx scorecard review assessment/review.jsonl assessment --run run
+```
+
+The commands use local files and preserve the evidence for each finding. A revised card can test the same trial and cutoff without rerunning the agent. See the [scorecard formats and runnable example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/scorecard.md).
+
 ## The service and profiles
 
 The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.

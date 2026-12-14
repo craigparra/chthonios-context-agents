@@ -4,6 +4,8 @@
 
 To prepare a workspace, capture an attempt and compare its reported conditions with another, see [offline trials](trial.md). Each run carries its successor review in this same format.
 
+To apply versioned requirements to a finished trial, use [offline scorecards](scorecard.md). An assessment appends an ordinary finding to a successor review. The same challenge, response and resolution records apply.
+
 ## Try a two-entry review
 
 Run this in a scratch directory with `chth-ctx` on your path. The board sets a target. A checker then questions how to measure it.
