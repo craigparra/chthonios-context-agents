@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { readReview } from '../../src/review/corpus.js';
 import { lines, orders } from './helpers.js';
 
@@ -19,6 +20,50 @@ test('an async reader does not request a line beyond the cutoff', async () => {
     assert.fail('requested a line past the cutoff');
   }
   assert.equal((await readReview(input(), { through: 13 })).entries.length, 13);
+});
+
+test('a completed cutoff does not wait for pending iterator cleanup', async () => {
+  const prefix = lines().slice(0, 14);
+  let release;
+  const cleanup = new Promise(resolve => { release = resolve; });
+  let closing = false;
+  async function* input() {
+    try {
+      yield* prefix;
+      assert.fail('requested a line past the cutoff');
+    } finally {
+      closing = true;
+      await cleanup;
+    }
+  }
+  const review = readReview(input(), { through: 13 });
+  try {
+    const stalled = Symbol('cutoff stalled');
+    const result = await Promise.race([review, setImmediate(stalled)]);
+    assert.notEqual(result, stalled);
+    assert.equal(result.cutoff.pos, 13);
+    await setImmediate();
+    assert.equal(closing, true);
+  } finally {
+    release();
+    await review;
+  }
+});
+
+test('rejected iterator cleanup does not replace a completed cutoff', async () => {
+  let closing = false;
+  async function* input() {
+    try {
+      yield* lines().slice(0, 14);
+      assert.fail('requested a line past the cutoff');
+    } finally {
+      closing = true;
+      throw new Error('cleanup rejected');
+    }
+  }
+  assert.equal((await readReview(input(), { through: 13 })).cutoff.pos, 13);
+  await setImmediate();
+  assert.equal(closing, true);
 });
 
 test('the complete records retain their own identities, links and cutoff', async () => {

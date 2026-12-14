@@ -216,6 +216,23 @@ function validateReferences(entry, location, { participants, sources, byId, outp
   }
 }
 
+function closeWithoutWaiting(lines) {
+  const iterator = lines[Symbol.asyncIterator]?.() ?? lines[Symbol.iterator]();
+  return {
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    next() {
+      return iterator.next();
+    },
+    return() {
+      // Iterator cleanup cannot delay or replace the review result.
+      void Promise.resolve().then(() => iterator.return?.()).catch(() => {});
+      return { done: true };
+    },
+  };
+}
+
 export async function readReview(lines, { through } = {}) {
   if (through !== undefined && !positive.safeParse(through).success) {
     invalid('cutoff', 'through', 'expected a positive safe integer');
@@ -225,7 +242,7 @@ export async function readReview(lines, { through } = {}) {
   const outputs = new Map();
   let context;
   let number = 0;
-  for await (const line of lines) {
+  for await (const line of closeWithoutWaiting(lines)) {
     number += 1;
     if (number === 1) {
       context = readHeader(line);
