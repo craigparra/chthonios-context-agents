@@ -1,6 +1,6 @@
 # Phase 2.3 — Versioned scorecards and reassessment
 
-**Proposed 14 December 2026.** The owner chose to make the scorecard an artefact with its own revisions, provenance and performance history. The commands, scoring rules and evidence boundaries below are design proposals.
+**Approved 14 December 2026.** Each scorecard has its own revisions, provenance and performance history.
 
 This phase builds on [goals and delegated authority](2026-12-14-goals-and-delegation-design.md) and [execution records](2026-12-14-execution-records-design.md). It implements the scorecard step in the [Chthonios vision](../../chthonios-vision.md#the-scorecard-is-subject-to-evaluation).
 
@@ -50,7 +50,7 @@ The last row is a new test case. Keep the existing fixtures unchanged. Reassessi
 
 ## Coordinator workflow
 
-Use ordinary files outside the performer's workspace. The following commands are proposed for the installed agents CLI.
+Use ordinary files outside the performer's workspace. The installed agents CLI will support the following workflow.
 
 ```sh
 chth-ctx scorecard define run-b/review.jsonl coverage.json --out card-1
