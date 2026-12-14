@@ -1,0 +1,65 @@
+export function refKey(ref) {
+  return JSON.stringify(ref.source === undefined ? [ref.trial, ref.output] : [ref.source]);
+}
+
+export function mergeIndex(prior, additions) {
+  const bindings = new Map();
+  for (const binding of [...prior, ...additions]) {
+    const key = refKey(binding.ref);
+    const existing = bindings.get(key);
+    if (!existing) bindings.set(key, binding);
+    else if (existing.sha256 !== binding.sha256) {
+      throw new Error(`Conflicting SHA-256 bindings for ${JSON.stringify(binding.ref)}`);
+    }
+  }
+  return [...bindings.values()];
+}
+
+function digestCheck(expected, reported) {
+  if (reported === null || expected === undefined) return 'unknown';
+  return expected === reported ? 'match' : 'mismatch';
+}
+
+export function assessUse(receipt, result) {
+  const gaps = [];
+  const task = {
+    sha256: result.taskSha256,
+    reporter: result.reporter,
+    check: digestCheck(receipt.taskSha256, result.taskSha256),
+  };
+  if (task.check !== 'match') gaps.push({ field: 'taskSha256', reason: task.check });
+  if (result.inputs === null) {
+    gaps.push({ field: 'inputs', reason: 'unknown' });
+    return { inputs: null, claims: [], task, gaps };
+  }
+
+  const hashes = new Map(receipt.index.map(item => [refKey(item.ref), item.sha256]));
+  const offers = new Map(receipt.request.inputs.map(({ ref }) => [refKey(ref), ref]));
+  const mentioned = new Set();
+  const claims = result.inputs.map(({ ref, sha256, reporter = result.reporter }) => {
+    if (ref === null) {
+      gaps.push({ field: 'inputs', ref, reason: 'unidentified' });
+      return { ref, sha256, reporter, offered: null, check: 'unknown' };
+    }
+    const key = refKey(ref);
+    mentioned.add(key);
+    const offered = offers.has(key);
+    const check = digestCheck(hashes.get(key), sha256);
+    if (!offered) gaps.push({ field: 'inputs', ref, reason: 'unoffered' });
+    if (check !== 'match') {
+      gaps.push({ field: 'inputs', ref, reason: sha256 !== null && check === 'unknown' ? 'unverified' : check });
+    }
+    return { ref, sha256, reporter, offered, check };
+  });
+
+  // A partial list cannot rule out use of any remaining offer.
+  const identified = claims.every(claim => claim.ref !== null);
+  if (identified) {
+    for (const [key, ref] of offers) {
+      if (!mentioned.has(key)) gaps.push({ field: 'inputs', ref, reason: 'unused' });
+    }
+  }
+  const inputs = identified && claims.every(claim => claim.check !== 'mismatch')
+    ? claims.map(claim => claim.ref) : null;
+  return { inputs, claims, task, gaps };
+}
