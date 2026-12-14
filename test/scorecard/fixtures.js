@@ -38,3 +38,20 @@ export function setupScorecard(t, {
   fs.writeFileSync(declaration, JSON.stringify(definition));
   return { root, file, review, definition: declaration, out: file('card') };
 }
+
+export function exampleObservation(id, changes = {}) {
+  return {
+    id, kind: 'observation', actor: 'checker', reason: 'Check the graph against the supplied mapping.',
+    goal: 'S1', subject: 'TA', source: { source: 'order-intake' }, measure: 'missed-subscribers',
+    circumstances: 'The two order subscriptions were inspected.', value: 0, unit: 'subscriptions',
+    denominator: 2, ...changes,
+  };
+}
+
+export function reviewWithObservations(...observations) {
+  const review = lines();
+  const last = JSON.parse(review.at(-1));
+  const entries = observations.map((observation, index) =>
+    JSON.stringify({ pos: last.pos + index + 1, at: last.at, ...observation }));
+  return Buffer.from([...review, ...entries].join('\n') + '\n');
+}
