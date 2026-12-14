@@ -238,6 +238,13 @@ test('custom publish previews only the chosen folder and leaves the version unre
   assert.equal(posts().length, count);
 });
 
+test('a piped preview includes the final file even after a large description', async t => {
+  const { run, home } = await setup(t);
+  folder(home, 'large', { 'SKILL.md': `---\ndescription: ${'x'.repeat(512 * 1024)}\n---\n`, 'z.md': 'last' });
+  const output = await ok(run, 'publish', 'large', '--dry-run');
+  assert.ok(output.endsWith('added  z.md\n'), `Only ${output.length} bytes received`);
+});
+
 test('custom versions can be reviewed, released, revised, rolled back and retired', async t => {
   const { run, home, fake, posts } = await setup(t);
   folder(home, 'review-api', { 'SKILL.md': skill, 'scripts/check.js': 'original' });

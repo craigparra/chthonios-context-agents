@@ -55,4 +55,5 @@ try {
   }
   throw e;
 }
-process.exit(await mod.run(args));
+// Let Node finish writing piped output, including long kit previews and lists.
+process.exitCode = await mod.run(args);
