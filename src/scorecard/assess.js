@@ -37,7 +37,9 @@ function executionFor(issue, evidence, trial, run) {
   }
   verifyPrefix(evidence, prefix);
   verifyPrefix(issue, snapshot.prefix);
-  const { settings, reporter, measurements = null } = result;
+  const { settings, reporter } = result;
+  const measurements = result.measurements?.map(measurement =>
+    Object.is(measurement.value, -0) ? { ...measurement, value: 0 } : measurement) ?? null;
   return { digest, authority, outputs, use, gaps, settings, reporter, measurements };
 }
 

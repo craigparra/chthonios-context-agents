@@ -159,6 +159,10 @@ test('retains failed execution, separate recorded authority and verified measure
     result: 'failure', outputs: [], measurements,
   });
   await record(args);
+  // A valid sealed run can use the other JSON spelling of zero.
+  const executionFile = args.out + '/execution.json';
+  const executionBytes = fs.readFileSync(executionFile, 'utf8');
+  fs.writeFileSync(executionFile, executionBytes.replace('"value":0', '"value":-0'));
   const review = args.out + '/review.jsonl';
   const definition = impactDefinition();
   definition.criteria.push({
@@ -171,6 +175,7 @@ test('retains failed execution, separate recorded authority and verified measure
   const request = impactRequest({ trial: 'A1', through: 29 });
   const run = await openRun(args.out);
   const assessment = await buildAssessment(await historyAt(review), card, request, run);
+  assert.equal(run.execution.result.measurements[0].value, -0);
   assert.equal(assessment.summary, 'unknown');
   assert.equal(assessment.trial.result, 'failure');
   assert.equal(assessment.trial.status, 'indeterminate');
