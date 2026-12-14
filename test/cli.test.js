@@ -24,7 +24,7 @@ test('cli unknown subcommand exits 2', () => {
 test('cli --help lists each command with one line', () => {
   const r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
-  for (const c of ['mcp', 'kit', 'terms', 'check', 'extract', 'review-goal', 'install', 'update', 'uninstall', 'status']) {
+  for (const c of ['mcp', 'kit', 'terms', 'check', 'extract', 'review-goal', 'trial', 'install', 'update', 'uninstall', 'status']) {
     assert.match(r.stdout, new RegExp(`^  ${c} +\\S.*$`, 'm'), c);
   }
 });

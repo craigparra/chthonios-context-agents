@@ -83,6 +83,18 @@ chth-ctx review-goal - I1 --through 26 < review.jsonl
 
 Omit `--through` for the full history. The command prints one JSON report and needs no service, profile or repository. See the [review format and runnable example](docs/review-goal.md).
 
+## Coordinate agent trials offline
+
+With a commissioned review, request and selected material, prepare a fresh workspace. Give only `prep/work/` to the performer in an isolated session. Collect a result declaration and returned files, then compare with an earlier run in the same history.
+
+```sh
+chth-ctx trial prepare previous/review.jsonl request.json --from previous --files material --out prep
+chth-ctx trial record previous/review.jsonl prep result.json --files returned --out run
+chth-ctx trial compare previous run
+```
+
+For an initial trial, use the original review and omit `--from`. The CLI never launches an agent. See the [complete example and file formats](docs/trial.md).
+
 ## The service and profiles
 
 The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.

@@ -10,6 +10,7 @@ const SUMMARY = {
   kit: 'list, pull, publish, release or retire skills, hook handlers and personas',
   extract: "inventory a local OpenAPI or WSDL contract and its schemas",
   'review-goal': 'replay a goal revision from a local review corpus or stdin',
+  trial: 'prepare, record and compare offline agent trials',
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
 };
@@ -20,7 +21,7 @@ const USAGE = `usage: chthonios-context-agents [command] [options]
 commands:
 ${COMMANDS.map((c) => `  ${c.padEnd(11)} ${SUMMARY[c]}`).join('\n')}
 
-With no command, runs install. install, update, uninstall, status, kit and review-goal take --help.
+With no command, runs install. install, update, uninstall, status, kit, review-goal and trial take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);

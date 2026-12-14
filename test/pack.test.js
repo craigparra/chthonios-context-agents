@@ -13,6 +13,8 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'src/hooks/dispatcher.cjs', 'src/commands/hooks.js', 'src/hooks/start.js', 'src/hooks/opencode.js',
     'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md',
     'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md',
+    'src/commands/trial.js', 'src/trial/protocol.js', 'src/trial/bindings.js', 'src/trial/storage.js',
+    'src/trial/history.js', 'src/trial/prepare.js', 'src/trial/record.js', 'src/trial/run.js', 'src/trial/compare.js',
     'README.md', 'LICENSE',
     'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
@@ -21,7 +23,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
-  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected')), []);
+  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') || /\/(receipt|execution|task)\.json$/.test(f)), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {

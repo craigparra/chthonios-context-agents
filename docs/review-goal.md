@@ -2,6 +2,8 @@
 
 `chth-ctx review-goal CORPUS GOAL_REVISION [--through N]` reconstructs who could act, what work followed and which challenges remained open. A review is a self-contained corpus. The command needs only a file or stdin. It never fetches a reference, runs an agent, loads a service profile or looks for a repository. The optional staging area `chthonios-context-bench` plays no role in replay. Keep expected answers outside the corpus and the measured agent's workspace.
 
+To prepare a workspace, capture an attempt and compare its reported conditions with another, see [offline trials](trial.md). Each run carries its successor review in this same format.
+
 ## Try a two-entry review
 
 Run this in a scratch directory with `chth-ctx` on your path. The board sets a target. A checker then questions how to measure it.
