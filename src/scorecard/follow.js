@@ -10,12 +10,15 @@ function verdictFor({ timing, completed, condition, outcome }) {
   return 'unresolved';
 }
 
-export function follow(snapshot, { assessment, finding }) {
-  const { card, request, trial, prediction } = assessment;
-  const { status, expectation } = prediction;
-  const report = { status, uses: [], unknownInputs: [] };
-  if (status !== 'issued') return report;
+export function follow(snapshot, application) {
+  const { status, expectation } = application.assessment.prediction;
+  if (status !== 'issued') return { status, uses: [], unknownInputs: [] };
+  return { status, ...traceUses(snapshot, application, expectation, [], () => true) };
+}
 
+export function traceUses(snapshot, { assessment, finding }, expectation, exclusions, observations) {
+  const { card, request, trial } = assessment;
+  const report = { uses: [], unknownInputs: [] };
   const { trials, history } = snapshot;
   const { entries, byId } = history;
   const { goal, output, test, when } = expectation;
@@ -23,7 +26,8 @@ export function follow(snapshot, { assessment, finding }) {
   const conditionTest = when ? { ...when, kind: 'value', op: 'eq', target: true } : null;
   const assessor = request.actor;
   // The criterion checker excludes the panel and the consuming performer.
-  const exclude = new Set([trial.actor, card.definition.author, assessor]);
+  const exclude = new Set([trial.actor, card.definition.author, assessor, ...exclusions]);
+  const evidence = entries.filter(entry => entry.kind === 'observation' && observations(entry));
 
   for (const consumer of trials.values()) {
     const { id, inputs, result } = consumer;
@@ -36,7 +40,7 @@ export function follow(snapshot, { assessment, finding }) {
       continue;
     }
 
-    const context = { snapshot, trial: id, assessor, measurements: null, exclude };
+    const context = { snapshot, trial: id, assessor, measurements: null, exclude, observationsFor: () => evidence };
     const use = {
       ...candidate, producers: outputs,
       timing: byId.get(id).pos > finding.pos ? 'subsequent' : 'prior',
