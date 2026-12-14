@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { sha256 } from '../../src/kit/version.js';
 import { successor } from '../../src/scorecard/finding.js';
-import { replay } from '../../src/scorecard/replay.js';
+import { replay, replayBatch } from '../../src/scorecard/replay.js';
+import { refKey } from '../../src/trial/bindings.js';
 import { historyOf } from '../../src/trial/history.js';
 import { record } from '../../src/trial/record.js';
 import { openRun } from '../../src/trial/run.js';
@@ -204,4 +205,18 @@ test('checks unbound reported digests against other runs even in a partial repor
   assert.equal((await replay(accepted, [first.dir], [b])).length, 1);
   assert.equal((await replay(accepted, [earlier.dir], [a])).length, 1);
   await assert.rejects(replay(accepted, [first.dir, earlier.dir], [a, b]), /Reported SHA-256.*graph.*TB/);
+});
+
+test('batch replay exposes runs by trial and hashes by reference', async t => {
+  const { a, b, first, second } = await assessmentPair(t);
+  const accepted = await historyAt(second.review);
+  const batch = await replayBatch(accepted, [first.dir], [b, a], new Set(['A1', 'B1']));
+
+  assert.deepEqual([...batch.runs.keys()].sort(), ['A1', 'B1']);
+  assert.equal(batch.runs.get('B1').digest, first.assessment.execution.digest);
+  assert.equal(batch.hashes.get(refKey({ trial: 'B1', output: 'answer' })), sha256(fs.readFileSync(b + '/outputs/answer.json')));
+  assert.deepEqual(batch.applications, await replay(accepted, [first.dir], [b]));
+  await assert.rejects(replayBatch(accepted, [first.dir], [b, a], null), /Unexpected supplied run/);
+  await assert.rejects(replayBatch(accepted, [first.dir], [b, a], new Set(['B1'])), /Unexpected supplied run.*A1/);
+  await assert.rejects(replayBatch(accepted, [first.dir], [b], new Set(['A1'])), /Unexpected assessment trial.*B1/);
 });

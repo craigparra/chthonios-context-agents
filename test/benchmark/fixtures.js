@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { define } from '../../src/benchmark/study.js';
 import { sha256 } from '../../src/kit/version.js';
+import { assess } from '../../src/scorecard/assess.js';
 import { define as defineCard } from '../../src/scorecard/card.js';
 import { historyOf } from '../../src/trial/history.js';
 import { record } from '../../src/trial/record.js';
 import { jsonBytes } from '../../src/trial/storage.js';
-import { impactDefinition, setupScorecard } from '../scorecard/fixtures.js';
+import { impactDefinition, impactRequest, setupScorecard } from '../scorecard/fixtures.js';
 
 export function fixture() {
   const graphs = new Map([
@@ -152,4 +153,26 @@ export async function captureAttempt(benchmark, options, receipt, changes = {}) 
     review: options.review, preparation: options.out, result: declaration, files: returned, out,
   });
   return { out, execution, review: path.join(out, 'review.jsonl') };
+}
+
+export async function assessAttempt(benchmark, review, trial, {
+  card = benchmark.paths.card, run, id = 'assessment-' + trial, ...changes
+} = {}) {
+  const { history, prefix } = await historyOf(fs.readFileSync(review));
+  const request = benchmark.file(id + '-request.json');
+  const dir = benchmark.file(id);
+  fs.writeFileSync(request, jsonBytes(impactRequest({
+    trial, id, actor: benchmark.design.assessor, at: history.cutoff.at, through: prefix.pos, ...changes,
+  })));
+  const assessment = await assess({ review, card, request, run, out: dir });
+  return { dir, assessment, review: path.join(dir, 'review.jsonl') };
+}
+
+export function writeEvidence(benchmark, name, runs = [], assessments = []) {
+  const file = benchmark.file(name + '.json');
+  const relative = dir => path.relative(path.dirname(file), dir);
+  fs.writeFileSync(file, jsonBytes({
+    format: 'chthonios-benchmark-evidence/1', runs: runs.map(relative), assessments: assessments.map(relative),
+  }));
+  return file;
 }
