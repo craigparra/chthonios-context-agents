@@ -79,11 +79,16 @@ function statusOf(rows) {
   return pass && !decisions.has('gap') ? 'met' : 'unknown';
 }
 
+function resources(test, context) {
+  const selected = context.measurementsFor?.(test.measure, test.unit) ??
+    (context.measurements ?? []).filter(record => record.measure === test.measure);
+  return selected.map(record => compare(test, record));
+}
+
 export function check(test, context, key) {
-  const measure = measureOf(test);
   const rows = test.kind === 'resource'
-    ? (context.measurements ?? []).filter(record => record.measure === measure).map(record => compare(test, record))
-    : observations(test, context, measure, key);
+    ? resources(test, context)
+    : observations(test, context, measureOf(test), key);
   return { status: statusOf(rows), rows };
 }
 

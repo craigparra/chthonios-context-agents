@@ -363,10 +363,12 @@ test('verified resources are replayed and pinned facts cannot fill missing assig
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const run = inProcess(root);
   const measurement = { measure: 'latency', value: 5, unit: 'ms', source: 'synthetic timer' };
+  const aud = { measure: 'cost', value: 3, unit: 'AUD', source: 'local invoice' };
+  const usd = { measure: 'cost', value: 6, unit: 'USD', source: 'overseas invoice' };
   function invoke(command) {
     if (command[1] === 'record' && command[4].startsWith('result-control-')) {
       const result = path.join(root, command[4]);
-      fs.writeFileSync(result, jsonBytes({ ...readJson(result), measurements: [measurement] }));
+      fs.writeFileSync(result, jsonBytes({ ...readJson(result), measurements: [measurement, aud, usd] }));
     }
     return run(command);
   }
@@ -374,14 +376,28 @@ test('verified resources are replayed and pinned facts cannot fill missing assig
     const card = readJson(fixture.file('false-positives-only.json'));
     const [criterion] = card.criteria;
     const count = { measure: 'submitted-readers', unit: 'names' };
+    const cost = { kind: 'resource', measure: 'cost', op: 'max', target: 4 };
     card.family = 'resources';
     card.criteria = [
       { ...criterion, key: 'time', test: { kind: 'resource', measure: 'latency', unit: 'ms', op: 'max', target: 8 } },
       { ...criterion, key: 'list', test: { kind: 'value', ...count, op: 'eq', target: 'Broker, Archive' } },
+      { ...criterion, key: 'local', test: { ...cost, unit: 'AUD' } },
+      { ...criterion, key: 'overseas', required: false, test: { ...cost, unit: 'USD' } },
     ];
     fixture.design.checkers[0].measurements.push(count);
     await addCard(fixture, card);
   }, { root, invoke });
+  const complete = await read(entries.map(entry => entry.measure === 'submitted-readers'
+    ? { ...entry, value: 'Broker, Archive' } : entry));
+  const original = complete.cards.find(row => row.evaluator.card === ids.at(-1));
+  assert.equal(original.summary, 'met');
+  assert.equal(original.eligible, true);
+  const [, , local, overseas] = original.criteria;
+  assert.deepEqual(local.rows.map(row => row.record), [aud]);
+  assert.deepEqual(overseas.rows.map(row => row.record), [usd]);
+  assert.equal(local.status, 'met');
+  assert.equal(overseas.status, 'missed');
+
   const records = entries.filter(entry => entry.measure !== 'submitted-readers');
   const { cards } = await read([...records, { ...entries[0], id: 'unsolicited', measure: 'latency', unit: 'ms', value: 9 }]);
   const resource = cards.find(row => row.evaluator.card === ids.at(-1));

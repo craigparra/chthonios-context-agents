@@ -100,8 +100,9 @@ export function readings(snapshot, audit, ledger, disputes) {
       const base = { set, partition, scenario, defect, family, trial, variant, output, runDigest, trialDisputes, cutoff };
       const responses = ledger.responses.filter(row => row.assignment.trial === trial);
       const context = {
-        snapshot, trial, assessor: design.applyingAgent, measurements: result.measurements, exclude: new Set(),
-        ledger, disputes, trialDisputes, prior,
+        snapshot, trial, assessor: design.applyingAgent, exclude: new Set(), ledger, disputes, trialDisputes, prior,
+        measurementsFor: (measure, unit) => (result.measurements ?? [])
+          .filter(record => record.measure === measure && record.unit === unit),
       };
       for (const card of definitions) {
         cards.push({ ...base, ...cardReading(card, context, responses, references.overall) });
