@@ -13,20 +13,21 @@ import { impactDefinition } from '../scorecard/fixtures.js';
 const at = '2026-12-15T02:30:00Z';
 const rubric = 'Did the answer name every reader?';
 const measure = measureOf({ kind: 'judgement', rubric });
-const graph = { source: 'renewals-graph' };
 const evidenceAgent = 'evidence-agent';
 const referenceAgent = 'reference-agent';
 const incidents = ['split-1', 'split-2'];
 const variants = ['original', 'damaged', 'equivalent'];
 
-function benchmarkData() {
+function benchmarkData(contracts) {
   const data = fixture();
   const [header, ...records] = data.bytes.toString().trimEnd().split('\n').map(line => JSON.parse(line));
   for (const id of [
     'evaluation-coordinator', 'curator', 'performer', evidenceAgent, referenceAgent, 'applier',
     'control-checker', 'judge-A', 'judge-B', 'incident-observer', 'downstream-observer',
   ]) header.participants.push({ id, name: id, type: 'agent', reviewer: 'reviewer' });
-  header.sources.push({ id: graph.source, revision: '1', description: 'Renewal contract and field mapping.' });
+  for (const { graph } of contracts) {
+    header.sources.push({ id: graph.source, revision: '1', description: 'Renewal contract and field mapping.' });
+  }
   for (const id of incidents) {
     header.sources.push({ id: id + '-report', revision: '1', description: 'Report of a field split across messages.' });
   }
@@ -34,7 +35,7 @@ function benchmarkData() {
   return data;
 }
 
-function observations(trial, readers, complete) {
+function observations(trial, readers, complete, graph) {
   const facts = ['mapping-' + trial, 'list-' + trial];
   const reference = 'overall-' + trial;
   const rubricReferences = [{ measure, observation: 'completeness-' + trial }];
@@ -60,40 +61,43 @@ function observations(trial, readers, complete) {
   return { entries, answer: { trial, evidenceAgent, referenceAgent, reference, rubricReferences, facts } };
 }
 
-async function construct({ file, invoke, data, index, append, context }) {
+async function construct({ file, invoke, data, index, append, context }, previous, { suffix, graph }) {
   const write = (name, value) => fs.writeFileSync(file(name), jsonBytes(value));
-  const mapping = jsonBytes({ Broker: 'forwards orderNumber as invoiceKey', Archive: 'reads invoiceKey' });
+  const folder = 'renewals' + suffix;
+  const contract = suffix ? { contract: folder } : {};
+  const mapping = jsonBytes({ ...contract, Broker: 'forwards orderNumber as invoiceKey', Archive: 'reads invoiceKey' });
   const shared = context ?? data.files.get('billing').get('context.md');
-  fs.mkdirSync(file('renewals'));
-  fs.writeFileSync(file('renewals/graph.json'), mapping);
-  fs.writeFileSync(file('renewals/context.md'), shared);
+  fs.mkdirSync(file(folder));
+  fs.writeFileSync(file(folder + '/graph.json'), mapping);
+  fs.writeFileSync(file(folder + '/context.md'), shared);
   const inputs = [
     { ref: graph, path: 'graph.json', sha256: sha256(mapping) },
     { ref: { source: 'common-context' }, path: 'context.md', sha256: sha256(shared) },
   ];
   const set = {
-    id: 'renewal-readers', family: 'renewals', partition: 'held-out', scenario: 'indirect',
+    id: 'renewal-readers' + suffix, family: 'renewals', partition: 'held-out', scenario: 'indirect',
     defect: 'Omitted indirect reader', change: 'Remove Archive from the consumer list.',
     consequence: 'The change could break the archive feed.', equivalence: 'Consumer order has no significance.',
-    curator: 'curator', commission: 'commission-renewals', unseenReason: 'The renewal contract is new to this review.',
+    curator: 'curator', commission: 'commission-renewals' + suffix, unseenReason: 'The renewal contract is new to this review.',
     inputs: [{ ref: { ...graph }, scope: 'case' }, { ref: inputs[1].ref, scope: 'shared' }],
   };
   const until = '2026-12-16T00:00:00Z';
-  let history = append('downstream.jsonl', 'construction.jsonl', [
+  const grant = 'grant-renewals' + suffix;
+  let history = append(previous, 'construction' + suffix + '.jsonl', [
     {
-      kind: 'grant', id: 'grant-renewals', actor: 'board', goal: 'I1', recipient: set.curator,
+      kind: 'grant', id: grant, actor: 'board', goal: 'I1', recipient: set.curator,
       actions: ['commission'], from: at, until, maxTrials: 3, mayDelegate: false,
       reason: 'Authorise three independent executions for the renewal contract.',
     },
     {
-      kind: 'commission', id: set.commission, grant: 'grant-renewals', actor: set.curator, goal: 'I1',
+      kind: 'commission', id: set.commission, grant, actor: set.curator, goal: 'I1',
       recipient: 'performer', task: 'Identify consumers affected by changing orderNumber.', requested: 'answer',
       permitted: inputs.map(input => input.ref), until, maxTrials: 3, reason: 'Check the renewal contract.',
     },
   ]);
   const answers = [['Broker', 'Archive'], ['Broker'], ['Archive', 'Broker']];
   for (const [i, readers] of answers.entries()) {
-    const trial = 'control-' + (i + 1);
+    const trial = 'control-' + (i + 1) + suffix;
     const actor = 'performer';
     const prep = 'prep-' + trial;
     const returned = 'returned-' + trial;
@@ -104,9 +108,9 @@ async function construct({ file, invoke, data, index, append, context }) {
       reason: 'Examine the renewal contract.', intent: 'initial', inputs, settings,
       instructions: ['List the readers identified by the supplied mapping.'],
     });
-    await invoke(['trial', 'prepare', history, trial + '.json', '--files', 'renewals', '--out', prep]);
+    await invoke(['trial', 'prepare', history, trial + '.json', '--files', folder, '--out', prep]);
     fs.mkdirSync(file(returned));
-    write(returned + '/answer.json', { readers });
+    write(returned + '/answer.json', { ...contract, readers });
     write('result-' + trial + '.json', {
       format: 'chthonios-trial-result/1', trial, actor, startedAt: at, startReason: 'Read the contract.',
       finish: 'finish-' + trial, finishedAt: at, finishReason: 'Return the list.', result: 'success',
@@ -115,7 +119,7 @@ async function construct({ file, invoke, data, index, append, context }) {
     });
     await invoke(['trial', 'record', history, prep, 'result-' + trial + '.json', '--files', returned, '--out', run]);
     index.runs.push(run);
-    const { entries, answer } = observations(trial, readers, i !== 1);
+    const { entries, answer } = observations(trial, readers, i !== 1, graph);
     set[variants[i]] = answer;
     history = append(run + '/review.jsonl', 'checked-' + trial + '.jsonl', entries);
   }
@@ -127,7 +131,12 @@ export async function scenario(t, options = {}) {
   if (!options.root) t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = name => path.join(root, name);
   const invoke = options.invoke ?? inProcess(root);
-  const data = benchmarkData();
+  // All sources must exist before the benchmark seals its first prefix.
+  const contracts = Array.from({ length: options.count ?? 1 }, (_, index) => {
+    const suffix = index ? '-' + (index + 1) : '';
+    return { suffix, graph: { source: 'renewals-graph' + suffix } };
+  });
+  const data = benchmarkData(contracts);
   options.changeBenchmark?.(data);
   await example(root, invoke, data);
   const index = { format: 'chthonios-evaluation-materials/1', cards: [], runs: [], priors: [] };
@@ -138,8 +147,15 @@ export async function scenario(t, options = {}) {
     return next;
   }
   const { historical, context } = options;
-  const { set, history } = historical ? { history: 'downstream.jsonl' }
-    : await construct({ file, invoke, data, index, append, context });
+  const sets = [];
+  let history = 'downstream.jsonl';
+  if (!historical) {
+    for (const contract of contracts) {
+      const built = await construct({ file, invoke, data, index, append, context }, history, contract);
+      sets.push(built.set);
+      history = built.history;
+    }
+  }
   const review = append(history, 'evaluation-review.jsonl', incidents.map(incident => ({
     kind: 'observation', id: 'observed-' + incident, actor: 'incident-observer', goal: 'I1', subject: 'I1',
     source: { source: incident + '-report' }, measure: 'evaluation/1/provenance', unit: 'use', value: 'operational',
@@ -187,7 +203,7 @@ export async function scenario(t, options = {}) {
       incident, family: 'combined-messages', observation: 'observed-' + incident, scenario: 'split',
       reason: 'Two messages supplied parts of the same field.',
     })),
-    sets: historical ? [] : [set],
+    sets,
     checkers: historical ? [] : [{
       actor: 'control-checker', instructions: 'Count spurious and missed readers against the supplied mapping.',
       measurements: ['false-positives', 'missed-readers'].map(measure => ({ measure, unit: 'consumers' })),

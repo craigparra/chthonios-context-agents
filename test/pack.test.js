@@ -21,6 +21,11 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'src/commands/benchmark.js', 'src/benchmark/protocol.js', 'src/benchmark/schedule.js', 'src/benchmark/sequence.js',
     'src/benchmark/exposure.js', 'src/benchmark/study.js', 'src/benchmark/prepare.js', 'src/benchmark/evidence.js',
     'src/benchmark/controls.js', 'src/benchmark/slots.js', 'src/benchmark/report.js', 'src/benchmark/review.js',
+    'src/commands/evaluation.js', 'src/evaluation/assignments.js', 'src/evaluation/audit.js', 'src/evaluation/changes.js',
+    'src/evaluation/contrasts.js', 'src/evaluation/controls.js', 'src/evaluation/coverage.js', 'src/evaluation/disputes.js',
+    'src/evaluation/freshness.js', 'src/evaluation/issue.js', 'src/evaluation/materials.js', 'src/evaluation/outcomes.js',
+    'src/evaluation/packet.js', 'src/evaluation/preferences.js', 'src/evaluation/protocol.js', 'src/evaluation/readings.js',
+    'src/evaluation/references.js', 'src/evaluation/responses.js', 'src/evaluation/review.js',
     'README.md', 'LICENSE',
     'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
@@ -30,7 +35,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
   assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') ||
-    /(?:^|\/)(receipt|execution|task|card|assessment|benchmark|design|evidence)\.json$/.test(f)), []);
+    /(?:^|\/)(receipt|execution|task|card|assessment|benchmark|design|evidence|evaluation|evaluation-result|materials)\.json$/.test(f)), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {

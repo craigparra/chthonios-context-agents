@@ -13,6 +13,7 @@ const SUMMARY = {
   trial: 'prepare, record and compare offline agent trials',
   scorecard: 'define, apply and review offline scorecards',
   benchmark: 'register, prepare and review repeated offline trials',
+  evaluation: 'check benchmark coverage, scorecards, judges and later outcomes offline',
   terms: 'search and look up vocabulary terms on the service',
   check: 'check Statement files against the service\'s schemas and vocabulary',
 };
@@ -23,7 +24,7 @@ const USAGE = `usage: chthonios-context-agents [command] [options]
 commands:
 ${COMMANDS.map((c) => `  ${c.padEnd(11)} ${SUMMARY[c]}`).join('\n')}
 
-With no command, runs install. install, update, uninstall, status, kit, review-goal, trial, scorecard and benchmark take --help.
+With no command, runs install. install, update, uninstall, status, kit, review-goal, trial, scorecard, benchmark and evaluation take --help.
 `;
 
 const [first, ...rest] = process.argv.slice(2);
