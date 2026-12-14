@@ -21,31 +21,38 @@ function findingReport(entry, assessment) {
   };
 }
 
-function reviewIndex({ history, mandates, trials }, study, order, applications) {
+function reviewIndex({ history, mandates, trials }, study, order, { applications, runs }) {
   const assessments = new Map(applications.map(({ finding, assessment }) => [finding.id, assessment]));
   const scheduled = new Set(study.slots.map(slot => slot.request.trial));
-  const work = new Set([...scheduled, ...order.extra]);
+  const extra = new Set(order.extra);
+  const extraOpenAt = new Map();
+  for (const { execution } of runs.values()) extraOpenAt.set(execution.receipt.prefix.pos, false);
+  let openExtras = 0;
   const findings = new Map();
   const finishes = new Map();
   const required = new Map();
   const consumed = new Map();
   const withdrawals = [];
-  let latestFinish = 0;
+  let latestScheduledFinish = 0;
   for (const entry of history.entries) {
     if (entry.kind === 'start') {
       const { commission } = entry;
       if (entry.actor === history.byId.get(commission).recipient) {
         consumed.set(commission, (consumed.get(commission) ?? 0) + 1);
       }
-      if (scheduled.has(entry.id)) required.set(entry.id, latestFinish);
-    } else if (entry.kind === 'finish' && work.has(entry.trial)) {
+      if (scheduled.has(entry.id)) required.set(entry.id, latestScheduledFinish);
+      if (extra.has(entry.id)) openExtras += 1;
+    } else if (entry.kind === 'finish' && (scheduled.has(entry.trial) || extra.has(entry.trial))) {
       finishes.set(entry.trial, entry);
-      latestFinish = entry.pos;
+      if (scheduled.has(entry.trial)) latestScheduledFinish = entry.pos;
+      else openExtras -= 1;
     } else if (entry.kind === 'withdraw') {
       withdrawals.push({ ...entry, decision: mandates.decisions.get(entry.id) });
     } else if (entry.kind === 'finding' && scheduled.has(entry.target)) {
       append(findings, entry.target, findingReport(entry, assessments.get(entry.id)));
     }
+    // A prefix includes its last entry. Only extra work still open there blocks preparation.
+    if (openExtras && extraOpenAt.has(entry.pos)) extraOpenAt.set(entry.pos, true);
   }
 
   const current = new Map();
@@ -67,7 +74,7 @@ function reviewIndex({ history, mandates, trials }, study, order, applications) 
     disputes.push(item);
     append(byTarget, dispute.target, item);
   }
-  return { current, findings, finishes, required, disputes, byTarget };
+  return { current, findings, finishes, required, extraOpenAt, disputes, byTarget };
 }
 
 function executionState(start, finish) {
@@ -101,7 +108,7 @@ export function inventory(accepted, study, batch) {
   const { design, card } = study;
   const order = sequence(accepted, study.slots);
   const material = exposure(accepted, study, order, batch.runs);
-  const index = reviewIndex(accepted, study, order, batch.applications);
+  const index = reviewIndex(accepted, study, order, batch);
   const registration = history.byId.get(design.id);
   const extra = order.extra.map(trial => {
     const start = history.byId.get(trial);
@@ -129,11 +136,13 @@ export function inventory(accepted, study, batch) {
     if (material.compromised.has(slot.number)) reasons.push('compromised-family');
     if (run) {
       // Replay already verified the receipt's exact bytes. Check its place in the
-      // accepted sequence independently of the start, including intervening extra work.
+      // accepted sequence independently of the start.
       const { pos } = run.execution.receipt.prefix;
       if (pos < registration.pos) reasons.push('preparation-before-registration');
       if (pos >= start.pos) reasons.push('preparation-after-start');
-      if (pos < index.required.get(trial)) reasons.push('preparation-before-required-finish');
+      if (pos < index.required.get(trial) || index.extraOpenAt.get(pos)) {
+        reasons.push('preparation-before-required-finish');
+      }
     }
     reasons.push(...assessmentReasons(primary, design.assessor, execution, disputes));
     return {

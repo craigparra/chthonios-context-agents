@@ -89,13 +89,13 @@ function material(root, inputs, prefix) {
 }
 
 export async function prepare({ review, request: file, files, out, baseline }) {
+  checkDirectory(files);
   const snapshot = await historyOf(readFile(review));
   const declared = requestSchema.parse(readJson(file));
   return prepareRequest({ snapshot, declared, files, out, baseline, protectedPaths: [review, file] });
 }
 
 export async function prepareRequest({ snapshot, declared, files, out, baseline, protectedPaths }) {
-  checkDirectory(files);
   const resolved = resolveRequest(declared, baseline, snapshot);
   const { receipt, bytes } = await proposal(snapshot, resolved.request, resolved.baseline, resolved.prior);
   const inputs = receipt.request.inputs;

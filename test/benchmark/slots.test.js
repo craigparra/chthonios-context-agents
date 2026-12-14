@@ -316,6 +316,32 @@ test('only independent dismissal of every direct dispute restores eligibility', 
   }
 });
 
+for (const alreadyOpen of [false, true]) {
+  test('a completed extra between preparation and start ' +
+      (alreadyOpen ? 'cannot hide earlier open work' : 'leaves the slot eligible'), async t => {
+    const benchmark = await registered(t);
+    const start = id => ({ kind: 'start', actor: 'analyst', id, commission: 'commission-indirect', inputs: [] });
+    const finish = trial => ({
+      kind: 'finish', actor: 'analyst', trial, id: 'finish-' + trial, result: 'success', outputs: [],
+    });
+    const review = alreadyOpen
+      ? await extendReview(benchmark, benchmark.review, 'open', [start('earlier')])
+      : benchmark.review;
+    const { options, receipt } = await preparation(benchmark, 1, review);
+    const finished = await extendReview(benchmark, review, 'closed', [
+      ...(alreadyOpen ? [finish('earlier')] : []), start('extra'), finish('extra'),
+    ]);
+    const run = await captureAttempt(benchmark, { ...options, review: finished }, receipt);
+    const checked = await observeAttempt(benchmark, run);
+    const issued = await assessAttempt(benchmark, checked, receipt.request.trial, { run: run.out });
+    const { slots, extra } = await report(benchmark, issued.review, [run], [issued]);
+    assert.equal(extra.at(-1).finish.id, 'finish-extra');
+    assert.equal(slots[4].authority.consumed, alreadyOpen ? 2 : 1);
+    assert.deepEqual(slots[0].reasons, alreadyOpen ? ['preparation-before-required-finish'] : []);
+    assert.equal(slots[0].eligible, !alreadyOpen);
+  });
+}
+
 test('an intervening extra finish must be in the preparation prefix', async t => {
   const benchmark = await registered(t);
   const review = await extendReview(benchmark, benchmark.review, 'open', [

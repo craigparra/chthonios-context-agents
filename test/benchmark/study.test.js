@@ -130,6 +130,7 @@ test('missing inputs in prior work leave exposure unknown', async t => {
   });
   const finding = snapshot.history.byId.get('B24');
   assert.match(finding.uncertainty, /Prior use is unknown where actual inputs are missing/);
+  assert.match(finding.uncertainty, /history alone cannot establish byte identity across unrelated references/i);
 });
 
 test('published records cannot be replaced by a resealed schedule or a different card', async t => {

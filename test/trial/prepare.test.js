@@ -52,6 +52,16 @@ test('empty selection is valid and copies no material', async t => {
   assert.deepEqual(fs.readdirSync(paths.out + '/work'), ['task.json']);
 });
 
+test('the files root is checked before reading the review or request', async t => {
+  const paths = setupTrial(t);
+  const invalid = { ...paths, files: paths.request };
+  writeRequest(paths, {});
+  await assert.rejects(prepare(invalid), /Expected a directory/);
+  fs.writeFileSync(paths.review, 'invalid review');
+  await assert.rejects(prepare(invalid), /Expected a directory/);
+  assert.equal(fs.existsSync(paths.out), false);
+});
+
 test('invalid proposals and unverifiable inputs leave no destination', async t => {
   const paths = setupTrial(t);
   for (const [change, error] of [

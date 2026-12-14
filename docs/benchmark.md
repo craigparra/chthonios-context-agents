@@ -163,7 +163,7 @@ The example measured each review once on Node v20.20.2, macOS arm64. Elapsed tim
 
 | Review | Elapsed | JSON bytes |
 |---|---:|---:|
-| 12 recorded runs, 11 assessments and later use | 149.0 ms | 130,376 |
-| 1,200 planned slots, empty index | 211.3 ms | 3,366,249 |
+| 12 recorded runs, 11 assessments and later use | 163.4 ms | 130,450 |
+| 1,200 planned slots, empty index | 235.6 ms | 3,366,323 |
 
 The larger schedule used 200 repetitions and 400 permitted attempts per commission. All 600 pairs remained unresolved. Allow enough space for the full report when capturing stdout. These measurements describe one machine and impose no timing threshold. Replay of thousands of full execution records remains unmeasured.

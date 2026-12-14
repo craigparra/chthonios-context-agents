@@ -4,7 +4,7 @@ import { timeKey } from '../review/corpus.js';
 import { historyOf } from '../trial/history.js';
 import { prepareRequest } from '../trial/prepare.js';
 import { requestSchema } from '../trial/protocol.js';
-import { readFile } from '../trial/storage.js';
+import { checkDirectory, readFile } from '../trial/storage.js';
 import { sequence } from './sequence.js';
 import { openStudy } from './study.js';
 
@@ -33,5 +33,6 @@ export async function prepare({ review, study, number, at, files, out }) {
   const parent = path.dirname(review);
   const containing = ['execution.json', 'assessment.json', 'benchmark.json'].some(name =>
     fs.lstatSync(path.join(parent, name), { throwIfNoEntry: false }));
+  checkDirectory(files);
   return prepareRequest({ snapshot, declared, files, out, protectedPaths: [review, study, containing ? parent : null] });
 }

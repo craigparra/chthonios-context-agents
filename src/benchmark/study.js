@@ -81,7 +81,8 @@ async function successor(snapshot, study) {
     method: 'benchmark/1/' + study.digest,
     interpretation: hypothesis,
     reason: beneficiary + '\n' + circumstances,
-    uncertainty: counterexample + '\nPrior use is unknown where actual inputs are missing or the work was never recorded.',
+    uncertainty: counterexample + '\nPrior use is unknown where actual inputs are missing or the work was never recorded.' +
+      ' History alone cannot establish byte identity across unrelated references.',
     proposal: 'Compare the baseline and each candidate on each case and repetition using the registered scorecard.',
     supports: [], refutes: [],
   };

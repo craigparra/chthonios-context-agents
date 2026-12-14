@@ -44,7 +44,10 @@ test('reject ambiguous or ineffective designs', () => {
   const oneRepeat = change(d => { d.repetitions = 1; });
   const splitFamily = change(d => { d.cases[1].family = 'billing'; });
   const noHoldout = change(d => { d.cases.forEach(c => { c.partition = 'development'; }); });
-  const sharedAlias = change(d => { d.cases[1].inputs[0] = { ...d.cases[0].inputs[0], scope: 'shared' }; });
+  const sharedAlias = change(d => {
+    d.cases[1].inputs.push({ ...d.cases[0].inputs[0], path: 'alias.json', scope: 'shared' });
+  });
+  assert.throws(() => plan(sharedAlias), /mix shared and case-specific scope/);
   const copiedBytes = change(d => { d.cases[1].inputs[0].sha256 = d.cases[0].inputs[0].sha256; });
   const duplicateCommission = change(d => { d.cases[1].commission = d.cases[0].commission; });
   const conflictingRef = change(d => { d.cases[1].inputs[1].sha256 = sha256('different context'); });
@@ -66,7 +69,7 @@ test('reject ambiguous or ineffective designs', () => {
   const wrongSeedCount = change(d => { d.runtimeSeeds = [5]; });
   const collidingNames = change(d => { d.cases[0].inputs[0].path = 'CONTEXT.md'; });
   for (const [name, bad] of Object.entries({
-    oneRepeat, splitFamily, noHoldout, sharedAlias, copiedBytes, duplicateCommission, conflictingRef,
+    oneRepeat, splitFamily, noHoldout, copiedBytes, duplicateCommission, conflictingRef,
     replacementLeak, noOpOnOneCase, unknownChange, missingPath, competingSeeds, wrongSeedCount, collidingNames,
   })) {
     assert.throws(() => schedule(designSchema.parse(bad), history), name);

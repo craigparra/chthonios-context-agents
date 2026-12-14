@@ -227,6 +227,10 @@ test('only the incompatible candidate loses its comparison, while a missing base
       inputs: study.slots[0].request.inputs.map(input => input.ref) },
     { kind: 'finish', id: 'repeated', trial: 'repeat', actor: 'analyst', result: 'success', outputs: ['answer'] },
   ]);
+  const complete = await review({ ...paths, review: repeat });
+  assert.deepEqual(complete.extra.map(row => row.trial), ['repeat']);
+  assert.deepEqual(complete.pairs, result.pairs);
+
   const missing = await review({ ...paths, review: repeat,
     evidence: writeEvidence(benchmark, 'missing', runs.filter(keep), assessments.filter(keep)) });
   assert.deepEqual(missing.extra.map(row => row.trial), ['repeat']);
