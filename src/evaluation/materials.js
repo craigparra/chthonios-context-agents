@@ -112,14 +112,18 @@ async function earlier(snapshot, dir) {
 }
 
 export async function loadMaterials(snapshot, study, declaration, indexPath) {
+  return loadIndex(snapshot, study, declaration, path.dirname(indexPath), readJson(indexPath));
+}
+
+export async function loadIndex(snapshot, study, declaration, root, document) {
   const design = designSchema.parse(declaration);
   const terms = checkRegistration(snapshot, design);
   checkStudy(snapshot, design, study);
-  const index = materialsSchema.parse(readJson(indexPath));
+  const index = materialsSchema.parse(document);
   checkNames([...index.cards, ...index.runs, ...index.priors]);
   const paths = [];
   const directory = name => {
-    const dir = path.dirname(indexPath) + '/' + name;
+    const dir = root + '/' + name;
     checkDirectory(dir);
     paths.push(dir);
     return dir;
