@@ -7,6 +7,7 @@ import { checkedInputs, mergeIndex, refKey } from '../trial/bindings.js';
 import { historyOf, verifyPrefix } from '../trial/history.js';
 import { inputSchema } from '../trial/protocol.js';
 import { checkDirectory, jsonBytes, readJson, readUnder, seal, unseal } from '../trial/storage.js';
+import { checkFindingId } from './protocol.js';
 
 const format = 'chthonios-evaluation-result/1';
 const text = z.string().refine(value => value.trim().length > 0 && value.isWellFormed(), 'expected nonblank text');
@@ -68,6 +69,7 @@ export async function issueFinding(context, declaration, report) {
   if (history.participants.get(actor)?.type !== 'agent') throw new Error('Finding requires a declared agent');
   if (timeKey(at) < timeKey(history.cutoff.at)) throw new Error('Finding precedes the review cutoff');
   if (!knownSubject(context, subject, report)) throw new Error('Unknown evaluation finding subject');
+  checkFindingId(context.study, id);
   if (audit.assignments.some(row => row.id === id || row.responses.some(response => response.id === id))) {
     throw new Error('Finding ID is reserved for an assignment or response');
   }

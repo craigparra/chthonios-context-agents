@@ -150,6 +150,14 @@ test('partition checks cover family, scope, input and answer aliases', () => {
     { inputs: [input('two', 'c')] }, { inputs: [input('two', 'b')] }, { inputs: [input('one', 'd', 'shared')] },
     { inputs: [input('two', 'a', 'shared')], partition: 'development' },
   ]) assert.throws(() => checkPartitions([left, { ...right, ...change }]));
+  const samePartition = { ...left, partition: right.partition };
+  checkPartitions([samePartition, right]);
+  checkPartitions([samePartition, { ...samePartition }]);
+  for (const change of [
+    { inputs: [input('one', 'd')] }, { inputs: [input('two', 'a')] },
+    { answers: [answer('x', 'e')] }, { answers: [answer('y', 'c')] },
+    { inputs: [input('two', 'c')] }, { answers: [answer('y', 'a')] },
+  ]) assert.throws(() => checkPartitions([samePartition, { ...right, ...change }]), /families/);
 });
 
 async function withHarness(t, before, options = {}) {
@@ -163,6 +171,18 @@ async function withHarness(t, before, options = {}) {
     },
   });
 }
+
+test('one answer cannot count for two held-out families under different trial names', async t => {
+  const { paths, design } = await withHarness(t, (args, file) => {
+    if (args[4] === 'result-control-1-2.json') {
+      fs.copyFileSync(file('returned-control-1/answer.json'), file('returned-control-1-2/answer.json'));
+    }
+  }, { count: 2 });
+  design.sets[1].family = 'separate-contract';
+  fs.writeFileSync(paths.design, jsonBytes(design));
+  await assert.rejects(define(paths), /families/);
+  assert.equal(fs.existsSync(paths.out), false);
+});
 
 test('a late attachment reveals an earlier benchmark answer under a different reference', async t => {
   const fixture = await withHarness(t, (args, file) => {
@@ -207,7 +227,7 @@ test('only the registered construction is exempt and later use at a tied time st
   assert.ok(reused.related.some(row => row.trial === 'child' && row.origin === 'parent'));
 });
 
-test('shared context, incomplete ancestry and missing prior registrations have distinct effects', async t => {
+test('shared context, unknown inputs and missing prior registrations have distinct effects', async t => {
   const fixture = await scenario(t);
   const { snapshot, paths, design, index, file } = fixture;
   const [set] = design.sets;
@@ -218,12 +238,6 @@ test('shared context, incomplete ancestry and missing prior registrations have d
   };
   const shared = await withHistory('shared', [start('shared-use', [set.inputs[1].ref])]);
   assert.equal(shared.check().status, 'fresh');
-  const unknown = await withHistory('unbound', [
-    start('other', [{ source: 'split-1-report' }]),
-    { kind: 'finish', id: 'end', trial: 'other', actor: 'performer', result: 'success', outputs: ['copy'], reason: 'Copy.' },
-    start('consumer', [{ trial: 'other', output: 'copy' }]),
-  ]);
-  assert.equal(unknown.check().status, 'unknown');
   assert.equal((await withHistory('unattributed', [start('unattributed', null)])).check().status, 'unknown');
   paths.review = file('shared/review.jsonl');
   paths.out = file('missing');
@@ -284,7 +298,7 @@ test('a run finishing after registration can bind an earlier input without backd
   assert.ok(reused.related.some(row => row.trial === trial && row.timing === 'prior'));
 });
 
-test('a nonmatching digest reported for an unbound source cannot establish freshness', async t => {
+test('an unbound source leaves both its consumer and descendants through verified outputs uncertain', async t => {
   const ref = { source: 'split-1-report' };
   const fixture = await withHarness(t, (args, file) => {
     if (args[0] !== 'trial' || args[1] !== 'record' || args[4] !== 'result-1.json') return;
@@ -293,15 +307,26 @@ test('a nonmatching digest reported for an unbound source cannot establish fresh
     result.inputs.push({ ref, sha256: 'a'.repeat(64) });
     fs.writeFileSync(name, jsonBytes(result));
   });
-  const { check, batch, audit, snapshot } = await register(fixture);
   const trial = fixture.study.slots[0].request.trial;
+  const via = { trial, output: 'answer' };
+  const before = await extend(fixture.snapshot, [start('consumer', [via])]);
+  fs.writeFileSync(fixture.paths.review, before.bytes);
+  const { check, batch, audit, snapshot } = await register(fixture);
   const run = batch.runs.get(trial);
+  assert.deepEqual(run.execution.outputs[0].ref, via);
   assert.ok(run.execution.use.gaps.some(gap => gap.reason === 'unverified' && gap.ref.source === ref.source));
   const match = structuredClone(run.execution);
   match.use.claims.at(-1).sha256 = audit.sets[0].inputs[0].sha256;
   const runs = new Map(batch.runs).set(trial, { execution: match });
   assert.equal(check(snapshot, { ...batch, runs }).status, 'reused');
-  assert.equal(check().status, 'unknown');
+  const current = check();
+  assert.equal(current.status, 'unknown');
+  const ancestry = current.related.filter(row => row.trial === 'consumer');
+  assert.equal(ancestry.length, 1);
+  assert.equal(ancestry[0].reason, 'Incomplete input ancestry');
+  assert.equal(ancestry[0].origin, trial);
+  assert.deepEqual(ancestry[0].ref, ref);
+  assert.deepEqual(ancestry[0].via, via);
 });
 
 test('omitting an assessment cannot make its diagnostic or exposure-gap observers independent', async t => {

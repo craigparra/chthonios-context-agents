@@ -157,6 +157,14 @@ test('a prior sample binds the exact scoped inputs and ordered answer identities
   }
   assert.deepEqual((await include({ inputs, answers })).priors[0].sets[0].answers, answers);
   await assert.rejects(include({ inputs, answers }, { applyingAgent: 'reviewer' }), /declared agent/);
+  for (const index of [0, 1]) {
+    const changed = structuredClone(inputs);
+    changed[index].sha256 = '0'.repeat(64);
+    await assert.rejects(include({ inputs: changed, answers }), /Conflicting SHA-256 bindings/);
+  }
+  const conflicting = structuredClone(answers);
+  conflicting[0].output.sha256 = '0'.repeat(64);
+  await assert.rejects(include({ inputs, answers: conflicting }), /Conflicting SHA-256 bindings/);
   for (const substituted of [
     [{ ...inputs[0], ref: { source: 'never-used' } }, inputs[1]], [...inputs].reverse(),
   ]) {

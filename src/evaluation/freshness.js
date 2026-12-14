@@ -6,19 +6,20 @@ function bindings({ inputs, answers }) {
 
 export function checkPartitions(sets) {
   const families = new Map(), refs = new Map(), hashes = new Map();
-  function check(index, key, scope, partition) {
+  function check(index, key, scope, { partition, family }) {
     const other = index.get(key);
     if (other && other.scope !== scope) throw new Error('Mixed shared and case-specific material');
     if (other && scope === 'case' && other.partition !== partition) throw new Error('Material split across partitions');
-    index.set(key, { scope, partition });
+    if (other && scope === 'case' && other.family !== family) throw new Error('Material split across families');
+    index.set(key, { scope, partition, family });
   }
   for (const set of sets) {
     const { family, partition } = set;
     if (families.has(family) && families.get(family) !== partition) throw new Error('Family split across partitions');
     families.set(family, partition);
     for (const { ref, sha256, scope } of bindings(set)) {
-      check(refs, refKey(ref), scope, partition);
-      check(hashes, sha256, scope, partition);
+      check(refs, refKey(ref), scope, set);
+      check(hashes, sha256, scope, set);
     }
   }
 }
@@ -40,10 +41,10 @@ function reserve(set) {
 
 // A binding may arrive after the actual use. Resolve it once for all starts,
 // using only recorded use for the edges, never a preparation's offered list.
-function materialIndex({ study, controls, priors }, batch) {
+export function materialIndex({ study, controls, priors }, scheduledRuns = []) {
   const declared = study.conditions.flatMap(condition => condition.inputs);
   const prior = priors.flatMap(item => item.sets.flatMap(bindings));
-  const runs = new Map([...controls.runs, ...batch.runs]);
+  const runs = new Map([...controls.runs, ...scheduledRuns]);
   const index = mergeIndex([...declared, ...prior], [...runs.values()].flatMap(run => run.execution.index));
   const hashes = new Map(index.map(({ ref, sha256 }) => [refKey(ref), sha256]));
   const claims = new Map();
@@ -87,9 +88,17 @@ function declarations({ history }, { materials, finding }, set, match, record) {
 }
 
 function uses({ history }, { hashes, claims, slots }, batch, set, match, record) {
-  const own = new Set(set.answers.map(answer => answer.trial));
+  const own = new Map(set.answers.map(answer => [answer.trial, answer.output]));
+  // Earlier overlap can invalidate freshness without disqualifying a real
+  // consumer. Activate inputs at construction start and each answer at finish.
+  const activeRefs = new Set(), activeHashes = new Set();
+  function activate({ ref, sha256 }) {
+    activeRefs.add(refKey(ref));
+    activeHashes.add(sha256);
+  }
   const ancestry = new Map();
   for (const entry of history.entries) {
+    if (entry.kind === 'finish' && own.has(entry.trial)) activate(own.get(entry.trial));
     if (entry.kind === 'finish' && slots.has(entry.trial)) {
       // Output availability follows the finish, even for a trial that was
       // already under way at registration.
@@ -107,12 +116,18 @@ function uses({ history }, { hashes, claims, slots }, batch, set, match, record)
     const { id: trial, pos } = entry;
     const row = { trial, pos, ...(slots.has(trial) ? { caseId: slots.get(trial) } : {}) };
     const exempt = own.has(trial) && entry.commission === set.commission;
+    if (exempt) {
+      for (const input of set.inputs) if (input.scope === 'case') activate(input);
+    }
     const inputs = claims.has(trial) ? claims.get(trial) : entry.inputs?.map(ref => ({ ref }));
-    // Inputs can only refer to earlier finishes. Keep one witness per
-    // producer for transitive use, preferring a known match over a gap.
+    // Carry the origin's classification through descendants. Prefer exposure
+    // to constructed material over an earlier match, and either over a gap.
     function witness(evidence, reason, status = 'reused') {
       if (!exempt) record({ ...row, ...evidence }, reason, status);
-      if (ancestry.get(trial)?.status !== 'reused') ancestry.set(trial, { ...evidence, status });
+      const prior = ancestry.get(trial);
+      if (prior?.status !== 'reused' || (!prior.controlled && evidence.controlled)) {
+        ancestry.set(trial, { ...evidence, status });
+      }
     }
     if (!inputs) witness({ origin: trial }, 'Unknown trial inputs', 'unknown');
     for (const input of inputs ?? []) {
@@ -123,8 +138,10 @@ function uses({ history }, { hashes, claims, slots }, batch, set, match, record)
       const sha256 = verified ?? input.sha256 ?? null;
       const by = match({ ref, sha256 });
       const direct = { origin: trial, ref, sha256 };
-      if (by) witness(direct, 'Recorded input ' + by);
-      else if (!verified) witness(direct, 'Incomplete input attribution', 'unknown');
+      if (by) {
+        const controlled = activeHashes.has(sha256) || (!!ref && activeRefs.has(refKey(ref)));
+        witness({ ...direct, controlled }, 'Recorded input ' + by);
+      } else if (!verified) witness(direct, 'Incomplete input attribution', 'unknown');
       const previous = ancestry.get(ref?.trial);
       if (previous) {
         const { status, ...origin } = previous;
@@ -135,7 +152,7 @@ function uses({ history }, { hashes, claims, slots }, batch, set, match, record)
 }
 
 export function freshness(snapshot, audit, batch) {
-  const index = materialIndex(audit.materials, batch);
+  const index = materialIndex(audit.materials, batch.runs);
   const results = new Map();
   for (const set of audit.sets) {
     const match = reserve(set);

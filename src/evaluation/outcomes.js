@@ -6,10 +6,9 @@ import { useType } from './preferences.js';
 
 // Use the same reference, digest and ancestry checks as the exposure report.
 // Later use matters here even when it does not change the original freshness.
-function reservedUses(snapshot, audit, batch) {
+function reservedUses(fresh) {
   const reserved = new Map();
-  if (!audit.sets.length) return reserved;
-  for (const [set, { related }] of freshness(snapshot, audit, batch)) {
+  for (const [set, { related }] of fresh) {
     for (const row of related) {
       if (!row.origin || row.status !== 'reused') continue;
       if (!reserved.has(row.trial)) reserved.set(row.trial, []);
@@ -21,10 +20,10 @@ function reservedUses(snapshot, audit, batch) {
 
 // An omitted attachment cannot make another answer solely responsible for a
 // shared use. Look up scheduled identities before consulting assessments.
-function consumerIndex(snapshot, audit, benchmark, batch) {
+function consumerIndex(snapshot, audit, benchmark, fresh) {
   const { history, trials } = snapshot;
   const { byId } = history;
-  const reserved = reservedUses(snapshot, audit, batch);
+  const reserved = reservedUses(fresh);
   const controlledTrials = new Set(audit.sets.flatMap(set => set.answers.map(answer => answer.trial)));
   const answers = new Map();
   const { expectation } = benchmark.registration.card.definition;
@@ -63,7 +62,7 @@ function consumerIndex(snapshot, audit, benchmark, batch) {
     }
     if (!links.length && !exposure.length) continue;
     const shared = new Set(links.map(link => link.slot)).size > 1;
-    const controlled = controlledTrials.has(id) || exposure.length > 0;
+    const controlled = controlledTrials.has(id) || exposure.some(row => row.controlled);
     const attributed = !!links.length && !shared && !controlled && !unknown.length;
     const dependencies = new Set([id]);
     if (finish) dependencies.add(finish.id);
@@ -211,8 +210,8 @@ function groupFor(groups, slot, scenario) {
   return groups.get(key);
 }
 
-export function outcomes(snapshot, audit, benchmark, batch, disputes) {
-  const consumers = consumerIndex(snapshot, audit, benchmark, batch);
+export function outcomes(snapshot, audit, benchmark, batch, disputes, fresh = freshness(snapshot, audit, batch)) {
+  const consumers = consumerIndex(snapshot, audit, benchmark, fresh);
   const applications = new Map(batch.applications.map(item => [item.finding.id, item]));
   const scenarios = new Map(audit.materials.design.cases.map(item => [item.caseId, item.scenario]));
   const predictions = [], retrospective = [], groups = new Map();

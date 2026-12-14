@@ -46,30 +46,32 @@ test('the three answers preserve scoped inputs, every output and the independent
 
 test('only successful authorised executions on a dedicated commission are comparable', async t => {
   const resolve = await sample(t);
-  for (const change of [
-    ({ execution }) => { execution('original').result.result = 'failure'; },
-    ({ execution }) => { execution('damaged').authority.status = 'outside'; },
-    ({ trials, set }) => { trials.get(set.equivalent.trial).goal = 'D1'; },
-    ({ trials, set }) => { trials.get(set.original.trial).commission = 'commission-billing'; },
-    ({ study, set }) => { study.slots[0].request.trial = set.original.trial; },
-    ({ study, set }) => { study.design.cases[0].commission = set.commission; },
-    ({ set }) => { set.equivalent = set.original; },
-    ({ execution }) => { execution('equivalent').outputs = []; },
-    ({ execution }) => { execution('damaged').outputs[0].sha256 = execution('original').outputs[0].sha256; },
-    ({ execution }) => { execution('original').result.actor = 'judge-A'; },
-    ({ execution }) => { execution('equivalent').result.taskSha256 = null; },
-    ({ execution }) => { execution('equivalent').result.taskSha256 = 'b'.repeat(64); },
-    ({ execution }) => { execution('original').receipt.request.instructions = ['Use a different method.']; },
-    ({ execution }) => { execution('damaged').use.claims.reverse(); },
-    ({ execution }) => { execution('equivalent').use.claims[0].sha256 = null; },
-    ({ execution }) => { execution('damaged').use.claims[1].sha256 = 'b'.repeat(64); },
-    ({ execution }) => { execution('damaged').result.inputs = null; },
-    ({ controls }) => { controls.hashes.delete(refKey({ source: 'common-context' })); },
-    ({ trials, set }) => { trials.get(set.damaged.trial).inputs = []; },
-    ({ execution }) => { execution('damaged').receipt.check.commission.requested = 'other'; },
-    ({ set }) => { set.inputs.reverse(); },
-    ({ set }) => { set.inputs.pop(); },
-  ]) assert.throws(() => resolve(change), Error, change.toString());
+  for (const [error, change] of [
+    [/authorised construction run/, ({ execution }) => { execution('original').result.result = 'failure'; }],
+    [/authorised construction run/, ({ execution }) => { execution('damaged').authority.status = 'outside'; }],
+    [/authorised trial/, ({ trials, set }) => { trials.get(set.equivalent.trial).goal = 'D1'; }],
+    [/authorised trial/, ({ trials, set }) => { trials.get(set.original.trial).commission = 'commission-billing'; }],
+    [/Repeated or scheduled/, ({ study, set }) => { study.slots[0].request.trial = set.original.trial; }],
+    [/dedicated construction/, ({ study, set }) => { study.design.cases[0].commission = set.commission; }],
+    [/Repeated or scheduled/, ({ set }) => { set.equivalent = set.original; }],
+    [/Missing requested/, ({ execution }) => { execution('equivalent').outputs = []; }],
+    [/distinct digests/, ({ execution }) => {
+      execution('damaged').outputs[0].sha256 = execution('original').outputs[0].sha256;
+    }],
+    [/changed: actor/, ({ execution }) => { execution('original').result.actor = 'judge-A'; }],
+    [/unknown: taskSha256/, ({ execution }) => { execution('equivalent').result.taskSha256 = null; }],
+    [/changed: taskSha256/, ({ execution }) => { execution('equivalent').result.taskSha256 = 'b'.repeat(64); }],
+    [/instructions differ/, ({ execution }) => { execution('original').receipt.request.instructions = ['Different.']; }],
+    [/changed: inputRefs/, ({ execution }) => { execution('damaged').use.claims.reverse(); }],
+    [/verified input or answer/, ({ execution }) => { execution('equivalent').use.claims[0].sha256 = null; }],
+    [/Reported SHA-256 mismatch/, ({ execution }) => { execution('damaged').use.claims[1].sha256 = 'b'.repeat(64); }],
+    [/verified input or answer/, ({ execution }) => { execution('damaged').result.inputs = null; }],
+    [/Missing verified binding/, ({ controls }) => { controls.hashes.delete(refKey({ source: 'common-context' })); }],
+    [/ordered declaration/, ({ trials, set }) => { trials.get(set.damaged.trial).inputs = []; }],
+    [/instructions differ/, ({ execution }) => { execution('damaged').receipt.check.commission.requested = 'other'; }],
+    [/ordered declaration/, ({ set }) => { set.inputs.reverse(); }],
+    [/ordered declaration/, ({ set }) => { set.inputs.pop(); }],
+  ]) assert.throws(() => resolve(change), error, change.toString());
 });
 
 test('unknown settings are disclosed and never hide drift between known settings', async t => {
@@ -112,31 +114,37 @@ test('reference and evidence agents are independent across the entire controlled
 
 test('each reference cites earlier direct facts grounded in verified inputs for this answer', async t => {
   const resolve = await sample(t);
-  for (const change of [
-    ({ set }) => { set.original.facts[0] = set.damaged.facts[0]; },
-    ({ set }) => { set.original.facts.pop(); },
-    ({ byId }) => { byId.get('mapping-control-1').at = '2026-12-15T03:00:00.00001Z'; },
-    ({ byId }) => { byId.get('mapping-control-1').source = { trial: 'control-2', output: 'answer' }; },
-    ({ byId }) => { byId.get('mapping-control-1').source = { source: 'billing-graph' }; },
-    ({ byId }) => { byId.get('mapping-control-1').actor = 'control-checker'; },
-    ({ byId }) => { byId.get('list-control-1').measure = 'judgement/other'; },
-    ({ byId }) => { byId.get('list-control-1').measure = 'evaluation/1/reference'; },
-    ({ byId }) => { byId.get('list-control-1').measure = 'score'; },
-    ({ byId }) => { byId.get('overall-control-1').source = { source: 'renewals-graph' }; },
-    ({ byId }) => { byId.get('overall-control-1').actor = 'judge-A'; },
-    ({ byId }) => { byId.get('overall-control-1').goal = 'D1'; },
-    ({ byId }) => { byId.get('overall-control-1').unit = 'other'; },
-    ({ byId }) => { byId.get('overall-control-1').value = 'true'; },
-    ({ byId }) => { byId.get('overall-control-2').value = true; },
-    ({ byId }) => { byId.get('overall-control-3').value = false; },
-    ({ byId }) => { byId.get('overall-control-1').supports = ['list-control-1']; },
-    ({ byId }) => { byId.get('overall-control-1').refutes = ['mapping-control-2']; },
-    ({ byId }) => { byId.get('overall-control-1').pos = byId.get('mapping-control-1').pos; },
-    ({ byId }) => { byId.get('completeness-control-1').measure = 'evaluation/1/reference'; },
-    ({ byId }) => { byId.get('completeness-control-1').supports = []; },
-    ({ set }) => { set.original.rubricReferences = []; },
-    ({ cards }) => { cards[0].definition.criteria[0].test.measure = 'evaluation/1/reference'; },
-  ]) assert.throws(() => resolve(change), Error, change.toString());
+  for (const [error, change] of [
+    [/prior direct observation/, ({ set }) => { set.original.facts[0] = set.damaged.facts[0]; }],
+    [/earlier pinned fact/, ({ set }) => { set.original.facts.pop(); }],
+    [/prior direct observation/, ({ byId }) => { byId.get('mapping-control-1').at = '2026-12-15T03:00:00.00001Z'; }],
+    [/verified input or answer/, ({ byId }) => {
+      byId.get('mapping-control-1').source = { trial: 'control-2', output: 'answer' };
+    }],
+    [/verified input or answer/, ({ byId }) => { byId.get('mapping-control-1').source = { source: 'billing-graph' }; }],
+    [/prior direct observation/, ({ byId }) => { byId.get('mapping-control-1').actor = 'control-checker'; }],
+    [/fact without a reference/, ({ byId }) => { byId.get('list-control-1').measure = 'judgement/other'; }],
+    [/fact without a reference/, ({ byId }) => { byId.get('list-control-1').measure = 'evaluation/1/reference'; }],
+    [/fact without a reference/, ({ byId }) => { byId.get('list-control-1').measure = 'score'; }],
+    [/Invalid reference decision/, ({ byId }) => {
+      byId.get('overall-control-1').source = { source: 'renewals-graph' };
+    }],
+    [/prior direct observation/, ({ byId }) => { byId.get('overall-control-1').actor = 'judge-A'; }],
+    [/prior direct observation/, ({ byId }) => { byId.get('overall-control-1').goal = 'D1'; }],
+    [/Invalid reference decision/, ({ byId }) => { byId.get('overall-control-1').unit = 'other'; }],
+    [/Invalid reference decision/, ({ byId }) => { byId.get('overall-control-1').value = 'true'; }],
+    [/Contradictory overall reference/, ({ byId }) => { byId.get('overall-control-2').value = true; }],
+    [/Contradictory overall reference/, ({ byId }) => { byId.get('overall-control-3').value = false; }],
+    [/requires a supporting fact/, ({ byId }) => { byId.get('overall-control-1').supports = ['list-control-1']; }],
+    [/earlier pinned fact/, ({ byId }) => { byId.get('overall-control-1').refutes = ['mapping-control-2']; }],
+    [/earlier pinned fact/, ({ byId }) => { byId.get('overall-control-1').pos = byId.get('mapping-control-1').pos; }],
+    [/Invalid reference decision/, ({ byId }) => {
+      byId.get('completeness-control-1').measure = 'evaluation/1/reference';
+    }],
+    [/requires a supporting fact/, ({ byId }) => { byId.get('completeness-control-1').supports = []; }],
+    [/one reference per rubric/, ({ set }) => { set.original.rubricReferences = []; }],
+    [/reserved reference/, ({ cards }) => { cards[0].definition.criteria[0].test.measure = 'evaluation/1/reference'; }],
+  ]) assert.throws(() => resolve(change), error, change.toString());
 });
 
 test('one raw reference per exact rubric survives opposite targets but conflicting units are invalid', async t => {

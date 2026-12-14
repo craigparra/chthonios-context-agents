@@ -5,11 +5,11 @@ import { reviewGoal } from '../review/report.js';
 import { verifyCard } from '../scorecard/card.js';
 import { bound } from '../scorecard/history.js';
 import { replayBatch } from '../scorecard/replay.js';
-import { checkedInputs, mergeIndex, refKey } from '../trial/bindings.js';
 import { verifyPrefix } from '../trial/history.js';
 import { inputSchema } from '../trial/protocol.js';
 import { checkDirectory, checkNames, readJson, unseal } from '../trial/storage.js';
-import { constructionTrials, designSchema, materialsSchema, registrationSchema } from './protocol.js';
+import { materialIndex } from './freshness.js';
+import { checkFindingId, constructionTrials, designSchema, materialsSchema, registrationSchema } from './protocol.js';
 
 function checkRegistration({ history }, design) {
   if (design.corpus !== history.header.corpus) throw new Error('Review corpus mismatch');
@@ -23,6 +23,7 @@ function checkRegistration({ history }, design) {
 
 function checkStudy(snapshot, design, study) {
   const { history } = snapshot;
+  checkFindingId(study, design.id);
   if (history.participants.has(design.id) || history.header.corpus === design.id ||
       history.header.sources.some(source => source.id === design.id) || history.byId.has(design.id)) {
     throw new Error('Evaluation ID is already in use');
@@ -53,17 +54,6 @@ async function cardsFor(snapshot, design, study, dirs) {
     if (timeKey(design.at) < timeKey(definition.at)) throw new Error('Registration precedes a card definition');
   }
   return [study.card, ...design.alternativeDigests.map(digest => cards.get(digest))];
-}
-
-async function runsFor(snapshot, design, study, dirs) {
-  const trials = new Set(constructionTrials(design.sets));
-  const controls = await replayBatch(snapshot, [], dirs, trials);
-  if (controls.runs.size !== trials.size) throw new Error('Missing construction run');
-  const runs = [...controls.runs.values()];
-  const bindings = mergeIndex(study.conditions.flatMap(row => row.inputs), runs.flatMap(run => run.execution.index));
-  const hashes = new Map(bindings.map(({ ref, sha256 }) => [refKey(ref), sha256]));
-  for (const { execution } of runs) checkedInputs(execution, hashes);
-  return controls;
 }
 
 function checkPriorSets({ history, trials }, design, sets) {
@@ -129,10 +119,13 @@ export async function loadIndex(snapshot, study, declaration, root, document) {
     return dir;
   };
   const cards = await cardsFor(snapshot, design, study, index.cards.map(directory));
-  const controls = await runsFor(snapshot, design, study, index.runs.map(directory));
+  const trials = new Set(constructionTrials(design.sets));
+  const controls = await replayBatch(snapshot, [], index.runs.map(directory), trials);
+  if (controls.runs.size !== trials.size) throw new Error('Missing construction run');
   const priors = [];
   for (const dir of index.priors.map(directory)) priors.push(await earlier(snapshot, dir));
   priors.sort((a, b) => a.prefix.pos - b.prefix.pos);
   if (new Set(priors.map(prior => prior.digest)).size !== priors.length) throw new Error('Duplicate prior evaluation');
+  materialIndex({ study, controls, priors });
   return { design, study, cards, controls, priors, terms, paths };
 }

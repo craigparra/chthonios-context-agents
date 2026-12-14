@@ -5,7 +5,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { evidence } from '../../src/benchmark/evidence.js';
 import { disputes } from '../../src/evaluation/disputes.js';
+import { freshness } from '../../src/evaluation/freshness.js';
 import { outcomes } from '../../src/evaluation/outcomes.js';
+import { measureOf } from '../../src/scorecard/protocol.js';
 import { historyOf } from '../../src/trial/history.js';
 import { jsonBytes, readJson } from '../../src/trial/storage.js';
 import { inProcess } from '../benchmark/example.js';
@@ -148,6 +150,86 @@ async function varying(t, before) {
     return run(args);
   } });
 }
+
+test('a local judge and the author of a cited fact cannot independently verify the outcome', async t => {
+  const judgement = { kind: 'judgement', rubric: 'Did the answer name every reader?', target: true, unit: 'decision' };
+  const fixture = await varying(t, async (args, file) => {
+    if (args[3] === 'definition.json') {
+      const definition = readJson(file(args[3]));
+      definition.criteria.push({
+        ...definition.criteria[0], key: 'complete', question: judgement.rubric, required: false, test: judgement,
+      });
+      fs.writeFileSync(file(args[3]), jsonBytes(definition));
+    }
+    if (args[4] !== 'request-5.json') return;
+    const request = readJson(file(args[4]));
+    const before = await historyOf(fs.readFileSync(file(args[2])));
+    const after = await extend(before, [
+      downstream(request.trial, 'Ledger', { id: 'cited', actor: 'evidence-agent', measure: 'indirect-reader', unit: 'name' }),
+      downstream(request.trial, true, { id: 'vote', actor: 'judge-A', measure: measureOf(judgement),
+        unit: judgement.unit, supports: ['cited'] }),
+    ]);
+    fs.writeFileSync(file(args[2]), after.bytes);
+    fs.writeFileSync(file(args[4]), jsonBytes({ ...request, through: after.prefix.pos }));
+  });
+  const later = await extend(fixture.snapshot, [
+    downstream('change-plan', 1, { id: 'recheck-judge', actor: 'judge-A' }),
+    downstream('change-plan', 1, { id: 'recheck-fact', actor: 'evidence-agent' }),
+  ]);
+  const [use] = uses(check(fixture, later));
+  assert.equal(use.originalVerdict, 'contradicts');
+  assert.equal(use.verdict, 'unresolved');
+  assert.deepEqual(use.overlaps.slice(1), [
+    { observation: 'recheck-judge', actor: 'judge-A', reasons: ['Local judgement'] },
+    { observation: 'recheck-fact', actor: 'evidence-agent', reasons: ['Local measurement'] },
+  ]);
+});
+
+test('a later control cannot disqualify earlier uses or their descendants by matching the same bytes', async t => {
+  const graph = { source: 'renewals-graph' };
+  const fixture = await varying(t, async (args, file) => {
+    if (args[3] !== 'control-1.json' && args[4] !== 'result-control-1.json') return;
+    const original = readJson(file('architect.json')).inputs[0].ref;
+    const name = file(args[2]);
+    const before = await historyOf(fs.readFileSync(name));
+    if (args[1] === 'prepare') {
+      fs.writeFileSync(name, (await extend(before, consume('early-input', [original, graph]))).bytes);
+      return;
+    }
+    // All three consumers have the construction timestamp. Only the input is
+    // already in use when the second and third consumers start.
+    const result = readJson(file(args[4]));
+    const during = await extend(before, [
+      { kind: 'start', id: result.trial, commission: 'commission-renewals', actor: result.actor,
+        reason: result.startReason, inputs: result.inputs.map(item => item.ref) },
+      ...consume('early-answer', [original]), ...consume('reserved-input', [original, graph]),
+    ]);
+    fs.writeFileSync(name, during.bytes);
+    fs.writeFileSync(file('returned-control-1/answer.json'), jsonBytes({ readers: ['Distributor', 'Ledger'] }));
+  });
+  const { snapshot, audit, batch } = fixture;
+  const [original] = snapshot.trials.get('change-plan').inputs;
+  const later = await extend(snapshot, [
+    downstream('change-plan', 1), ...consume('earlier-origin', [answer('early-answer')]),
+    ...consume('later-match', [original]), ...consume('later-origin', [answer('reserved-input')]),
+  ]);
+  const [set] = freshness(later, audit, batch).values();
+  assert.equal(set.status, 'reused');
+  assert.ok(set.related.some(row => row.trial === 'change-plan' && row.reason === 'Recorded input digest'));
+  const result = check(fixture, later);
+  const use = trial => uses(result).find(row => row.trial === trial);
+  const prior = result.consumers.find(row => row.trial === 'earlier-origin').exposure;
+  assert.ok(prior.some(row => row.origin === 'early-answer' && row.controlled === false));
+  assert.equal(use('change-plan').verdict, 'contradicts');
+  for (const trial of ['early-input', 'early-answer', 'earlier-origin']) {
+    assert.equal(use(trial).verdict, 'supports', trial);
+    assert.equal(use(trial).controlled, false, trial);
+  }
+  for (const trial of ['reserved-input', 'later-match', 'later-origin']) {
+    assert.equal(use(trial).controlled, true, trial);
+    assert.ok(use(trial).reasons.includes('controlled-material'), trial);
+  }
+});
 
 test('a failed slot with a recorded answer makes a use shared even without a finding', async t => {
   const fixture = await varying(t, (args, file) => {

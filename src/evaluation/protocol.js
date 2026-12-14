@@ -50,6 +50,10 @@ export function constructionTrials(sets) {
   return sets.flatMap(({ original, damaged, equivalent }) => [original.trial, damaged.trial, equivalent.trial]);
 }
 
+export function checkFindingId(study, id) {
+  if (study.slots.some(slot => slot.request.trial === id)) throw new Error('ID reserved for a scheduled benchmark trial');
+}
+
 export const designSchema = z.strictObject({
   format: z.literal('chthonios-evaluation-design/1'),
   id: text, corpus: text, goal: text, coordinator: text, applyingAgent: text, at: instant, closesAt: instant,

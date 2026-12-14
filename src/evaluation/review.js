@@ -89,7 +89,7 @@ export function buildReport(snapshot, audit, study, batch) {
   const covered = coverage(snapshot, audit, benchmark, challenges);
   const results = readings(snapshot, audit, ledger, challenges);
   const comparisons = contrasts(results, fresh);
-  const followed = outcomes(snapshot, audit, benchmark, batch, challenges);
+  const followed = outcomes(snapshot, audit, benchmark, batch, challenges, fresh);
   const observations = snapshot.history.entries.filter(entry => entry.kind === 'observation').map(({ id, pos }) => ({ id, pos }));
   const findings = snapshot.history.entries.filter(entry => entry.kind === 'finding' && entry.target === audit.finding.id);
   return {

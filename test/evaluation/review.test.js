@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { review as benchmarkReview } from '../../src/benchmark/review.js';
+import { define } from '../../src/evaluation/audit.js';
 import { issueFinding } from '../../src/evaluation/issue.js';
 import { buildReport, review } from '../../src/evaluation/review.js';
 import { historyOf } from '../../src/trial/history.js';
@@ -11,6 +12,7 @@ import { record as capture } from '../../src/trial/record.js';
 import { jsonBytes, readJson, seal, unseal } from '../../src/trial/storage.js';
 import { inProcess } from '../benchmark/example.js';
 import { downstream, registered } from './consumers.js';
+import { scenario } from './fixtures.js';
 import { boundary, extend, observations } from './returns.js';
 
 function write(file, value) {
@@ -44,6 +46,28 @@ async function close({ snapshot, audit }) {
   return extend(snapshot, [...observations(audit.registration), boundary(audit.registration)]);
 }
 
+test('a registration cannot occupy a scheduled benchmark trial before the first start', async t => {
+  const { paths, study, design, file } = await scenario(t, { historical: true });
+  const id = study.slots[0].request.trial;
+  write(paths.design, { ...design, encounters: [], id });
+  await assert.rejects(define({ ...paths, review: file('study/review.jsonl') }), /scheduled benchmark trial/);
+  assert.equal(fs.existsSync(paths.out), false);
+});
+
+test('an issued finding cannot occupy an unstarted benchmark trial', async t => {
+  const fixture = await scenario(t, { historical: true });
+  const { paths, study, design, file } = fixture;
+  write(paths.design, { ...design, encounters: [] });
+  await define({ ...paths, review: file('study/review.jsonl') });
+  write(paths.evidence, { format: 'chthonios-benchmark-evidence/1', runs: [], assessments: [] });
+  const out = file('result');
+  const issue = write(file('finding.json'), request({
+    id: study.slots.at(-1).request.trial, subject: { kind: 'benchmark', id: study.design.id }, supports: [],
+  }));
+  await assert.rejects(review({ ...pathsFor(fixture), issue, out }), /scheduled benchmark trial/);
+  assert.equal(fs.existsSync(out), false);
+});
+
 test('a partial review preserves the complete benchmark and all scheduled decisions', async t => {
   const fixture = await registered(t);
   const { root, file, benchmark, snapshot, study, audit, batch } = fixture;
@@ -75,13 +99,37 @@ test('a partial review preserves the complete benchmark and all scheduled decisi
   assert.ok(!encoded.includes('manifest'));
   assert.deepEqual(report.cutoff, { ...closed.prefix, at: closed.history.cutoff.at });
   assert.equal(snapshot.prefix.pos, provisional.cutoff.pos);
+});
+
+test('a post-issue registration dispute suspends independent conclusions until dismissal', async t => {
+  const fixture = await registered(t);
+  const { file } = fixture;
+  const args = pathsFor(fixture);
+  const closed = await extend(await close(fixture), [downstream('change-plan', 1)]);
+  const out = file('result');
+  const original = await review({
+    ...args, review: write(file('closed.jsonl'), closed.bytes), issue: write(file('finding.json'), request()), out,
+  });
+  const after = await historyOf(fs.readFileSync(file('result/review.jsonl')));
+  const follow = snapshot => review({ ...args, review: write(file('latest.jsonl'), snapshot.bytes), from: out });
+  const verdict = report => report.outcomes.predictions.flatMap(row => row.uses)[0].verdict;
+  assert.equal(verdict(original), 'contradicts');
+  assert.ok(original.contrasts.decisions.some(row => row.independent));
   for (const target of ['E25', 'B24']) {
-    const disputed = await extend(closed, [downstream('change-plan', 1), challenge(target)]);
-    const suspended = buildReport(disputed, audit, study, batch);
+    const disputed = await extend(after, [challenge(target)]);
+    const { issued, current: suspended } = await follow(disputed);
+    assert.deepEqual(issued, original);
     assert.equal(suspended.coverage.representativeness, 'unknown');
     assert.ok(suspended.contrasts.decisions.every(row => !row.independent));
-    assert.equal(suspended.outcomes.predictions.flatMap(row => row.uses)[0].verdict, 'unresolved');
-    assert.deepEqual(suspended.readings.votes.map(row => row.decision), report.readings.votes.map(row => row.decision));
+    assert.equal(verdict(suspended), 'unresolved');
+    assert.deepEqual(suspended.readings.votes.map(row => row.decision), original.readings.votes.map(row => row.decision));
+    const restored = await follow(await extend(disputed, [{
+      kind: 'resolution', id: 'dismissed', actor: 'reviewer', challenge: 'challenge-' + target,
+      verdict: 'dismiss', reason: 'The registered evidence verifies the mapping.',
+    }]));
+    assert.deepEqual(restored.issued, original);
+    assert.deepEqual(restored.current.contrasts.decisions, original.contrasts.decisions);
+    assert.equal(verdict(restored.current), 'contradicts');
   }
 });
 
