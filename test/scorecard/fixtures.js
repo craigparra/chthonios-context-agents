@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { assess } from '../../src/scorecard/assess.js';
 import { define } from '../../src/scorecard/card.js';
+import { replay } from '../../src/scorecard/replay.js';
+import { historyOf } from '../../src/trial/history.js';
 import { lines } from '../review/helpers.js';
 import { completedPair } from '../trial/fixtures.js';
 
@@ -132,4 +134,109 @@ export async function assessmentPair(t, { definitions = {}, executions } = {}) {
   const request2 = impactRequest({ id: 'second-impact-finding', at: '2026-12-14T01:00:35Z' });
   const second = await assessAt(first.review, card2Dir, request2, 'second', pair.b);
   return { ...pair, file, original, defineAt, assessAt, card1, card1Dir, card2, card2Dir, first, second };
+}
+
+export const graphExpectation = {
+  output: 'graph', goal: 'I1', when: { measure: 'full-mapping', unit: 'boolean' },
+  test: { kind: 'value', measure: 'false-positives', unit: 'consumers', op: 'eq', target: 0, exposure: true },
+};
+
+export async function predictionHistory(t, expectation = graphExpectation) {
+  const records = lines().slice(0, 10).map(line => JSON.parse(line));
+  records.find(record => record.id === 'FA').outputs.push('alternate', 'unused');
+  let pos = 9;
+  let at = records.at(-1).at;
+  let entries = [];
+  const add = record => entries.push({ pos: ++pos, at, reason: 'Record the synthetic consumer trial.', ...record });
+  const ref = (trial, output = 'answer') => ({ trial, output });
+  const graph = ref('TA', 'graph');
+  const start = (id, inputs, { goal = 'I1', permitted = inputs ?? [graph] } = {}) => {
+    const commission = 'commission-' + id;
+    add({ id: commission, kind: 'commission', actor: 'secretariat', goal, grant: 'G1',
+      recipient: 'analyst-a', task: 'Check the order mapping.', permitted, requested: 'answer',
+      maxTrials: 1, until: '2026-12-15T00:00:00Z' });
+    add({ id, kind: 'start', actor: 'analyst-a', commission, inputs });
+  };
+  const finish = (trial, output = 'answer') => add({ id: 'finish-' + trial, kind: 'finish',
+    actor: 'analyst-a', trial, result: 'success', outputs: [output] });
+  const observe = (trial, value, changes) => add({ id: `outcome-${trial}`, kind: 'observation',
+    actor: 'checker', goal: 'I1', trial, subject: trial, source: graph, circumstances: 'Check named consumers.',
+    measure: 'false-positives', unit: 'consumers', value, denominator: 2, ...changes });
+  const condition = (trial, value, changes) => add({ id: `condition-${trial}`, kind: 'observation',
+    actor: 'checker', goal: 'I1', trial, subject: trial, source: graph, circumstances: 'Check access to the mapping.',
+    measure: 'full-mapping', unit: 'boolean', value, ...changes });
+  const completed = (id, inputs = [graph], options) => {
+    start(id, inputs, options);
+    finish(id);
+  };
+
+  start('early', [graph]);
+  const bytes = Buffer.from([...records, ...entries].map(record => JSON.stringify(record)).join('\n') + '\n');
+  const definition = exampleDefinition({ at, author: 'analyst-b', expectation: expectation ?? undefined });
+  const setup = setupScorecard(t, { bytes, definition });
+  await define({ review: setup.review, definition: setup.definition, out: setup.out });
+  const request = setup.file('request.json');
+  const out = setup.file('assessment');
+  at = '2026-12-14T01:00:12Z';
+  fs.writeFileSync(request, JSON.stringify(exampleRequest({ at })));
+  const assessment = await assess({ review: setup.review, card: setup.out, request, out });
+  const issued = await historyOf(fs.readFileSync(path.join(out, 'review.jsonl')));
+  pos = issued.prefix.pos;
+  entries = [];
+
+  finish('early');
+  condition('early', true);
+  observe('early', 0);
+  completed('later-A');
+  condition('later-A', true);
+  observe('later-A', 1);
+  at = '2026-12-14T01:00:13Z';
+  completed('later-B');
+  condition('later-B', true);
+  observe('later-B', 0);
+  completed('unchecked');
+  observe('unchecked', 0);
+  completed('wrong-scope');
+  condition('wrong-scope', false);
+  observe('wrong-scope', 1);
+  completed('disputed-condition');
+  condition('disputed-condition', true);
+  condition('disputed-condition', false, { id: 'condition-disagrees', actor: 'board-reviewer' });
+  observe('disputed-condition', 0);
+  completed('disputed-outcome');
+  condition('disputed-outcome', true);
+  observe('disputed-outcome', 0);
+  observe('disputed-outcome', 1, { id: 'outcome-disagrees', actor: 'board-reviewer' });
+  completed('zero-exposure');
+  condition('zero-exposure', true);
+  observe('zero-exposure', 0, { denominator: 0 });
+  for (const actor of ['integration', 'analyst-a', 'analyst-b', 'reviewer', 'board']) {
+    condition('later-B', false, { id: `condition-by-${actor}`, actor });
+    observe('later-B', 1, { id: `outcome-by-${actor}`, actor });
+  }
+
+  completed('left', [graph], { goal: 'S1' });
+  completed('right', [graph], { goal: 'S1' });
+  completed('unknown-parent', null, { goal: 'S1' });
+  completed('diamond', [ref('left'), ref('right'), ref('unknown-parent')]);
+  condition('diamond', true);
+  observe('diamond', 0);
+  start('partial', [graph]);
+  condition('partial', true);
+  observe('partial', 0);
+  completed('null-inputs', null);
+  condition('null-inputs', true);
+  observe('null-inputs', 0);
+  completed('unknown-ancestor', [ref('unknown-parent')]);
+  start('different-graph', [], { goal: 'S1' });
+  finish('different-graph', 'graph');
+  completed('unrelated', [ref('different-graph', 'graph')]);
+  observe('unrelated', 0);
+  completed('different-output', [ref('TA', 'alternate')]);
+  observe('different-output', 0);
+  completed('permission-only', [], { permitted: [graph, ref('TA', 'unused')] });
+
+  const latest = await historyOf(appendReview(issued.bytes, ...entries));
+  const [application] = await replay(latest, [out], []);
+  return { latest, application, assessment };
 }
