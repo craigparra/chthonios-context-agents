@@ -9,7 +9,7 @@ const indexSchema = z.strictObject({
   assessments: z.array(z.string()),
 });
 
-export async function evidence(accepted, study, file) {
+export function evidenceDirectories(file) {
   const { runs, assessments } = indexSchema.parse(readJson(file));
   checkNames([...runs, ...assessments]);
 
@@ -19,8 +19,11 @@ export async function evidence(accepted, study, file) {
     checkDirectory(dir);
     return dir;
   };
-  const runDirs = runs.map(directory);
-  const assessmentDirs = assessments.map(directory);
+  return { runDirs: runs.map(directory), assessmentDirs: assessments.map(directory) };
+}
+
+export async function evidence(accepted, study, file) {
+  const { runDirs, assessmentDirs } = evidenceDirectories(file);
   const allowedTrials = new Set(study.slots.map(({ request }) => request.trial));
   return replayBatch(accepted, assessmentDirs, runDirs, allowedTrials);
 }
