@@ -34,8 +34,8 @@ async function example({ alias = false, replacement = false } = {}) {
   const { slots } = plan;
 
   // Sparse positions with tied times force comparisons to use review order.
-  const read = records => historyOf(Buffer.concat([original.bytes, ...records.map((row, index) =>
-    jsonBytes({ at: design.at, reason: 'Record the experiment history.', ...row, pos: 10 + index * 2 }),
+  const read = (records, base = original) => historyOf(Buffer.concat([base.bytes, ...records.map((row, index) =>
+    jsonBytes({ at: design.at, reason: 'Record the experiment history.', ...row, pos: base.prefix.pos + 4 + index * 2 }),
   )]));
   const finding = {
     kind: 'finding', id: design.id, actor: design.author, target: design.goal, interpretation: design.hypothesis,
@@ -279,4 +279,59 @@ test('a reserved material read on the wrong commission is unplanned', async () =
   const report = exposure(snapshot, plan, order);
   assert.deepEqual(report.events.map(event => event.trial), [slots[4].request.trial]);
   assert.deepEqual([...report.compromised], [6]);
+});
+
+test('a history-only consumer exposes held-out bytes in a verified non-answer output', async t => {
+  const { plan, slots, read, finding, through, commission, outside, completed } = await example();
+  const before = await read([finding, ...through(4)]);
+  const { request } = slots[4];
+  const { trial, actor, inputs, settings } = request;
+  const { at } = plan.design;
+  const { files: graphs } = fixture();
+  const reserved = graphs.get('uncertain').get('graph.json');
+  const expectedHash = plan.design.cases.find(item => item.id === 'uncertain').inputs[0].sha256;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-verified-output-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = name => path.join(root, name);
+  const review = file('review.jsonl');
+  const declaration = file('request.json');
+  const result = file('result.json');
+  const files = file('files');
+  const prep = file('prep');
+  const run = file('run');
+  fs.mkdirSync(files);
+  fs.writeFileSync(review, before.bytes);
+  for (const [name, bytes] of graphs.get('indirect')) fs.writeFileSync(path.join(files, name), bytes);
+  fs.writeFileSync(path.join(files, 'answer.txt'), reserved);
+  fs.writeFileSync(path.join(files, 'filtered.json'), reserved);
+  fs.writeFileSync(declaration, jsonBytes({ ...request, at }));
+  const receipt = await prepare({ review, request: declaration, files, out: prep });
+  fs.writeFileSync(result, jsonBytes({
+    format: 'chthonios-trial-result/1', trial, actor, startedAt: at, startReason: 'Read the assigned mapping.',
+    finishedAt: at, finish: 'end-fifth', finishReason: 'Return the analysis and a separate mapping.', result: 'success',
+    reporter: 'harness', taskSha256: receipt.taskSha256, settings,
+    inputs: inputs.map(({ ref, sha256 }) => ({ ref, sha256 })),
+    outputs: [{ name: 'answer', path: 'answer.txt' }, { name: 'filtered', path: 'filtered.json' }],
+  }));
+  await record({ review, preparation: prep, result, files, out: run });
+  const verified = await openRun(run);
+  const runs = new Map([[trial, verified]]);
+  const answer = output(trial);
+  const filtered = output(trial, 'filtered');
+  const remaining = slots.slice(5).flatMap(slot => completed(slot.number));
+  const viaAnswer = await read([commission([answer, filtered]), outside('consumer', [answer]), ...remaining],
+    verified.snapshot);
+  assert.deepEqual(exposure(viaAnswer, plan, sequence(viaAnswer, slots), runs).events, []);
+
+  const viaFilter = await read([commission([answer, filtered]), outside('consumer', [answer, filtered]), ...remaining],
+    verified.snapshot);
+  const order = sequence(viaFilter, slots);
+  assert.deepEqual([...exposure(viaFilter, plan, order).compromised], [6, 11, 12]);
+  const report = exposure(viaFilter, plan, order, runs);
+  assert.deepEqual([...report.compromised], [6, 7, 8, 9, 10, 11, 12]);
+  const unexpected = report.events.find(event => event.family === 'uncertain');
+  assert.equal(unexpected.trial, 'consumer');
+  assert.deepEqual(unexpected.evidence, [{
+    origin: 'consumer', ref: filtered, sha256: expectedHash, path: [filtered],
+  }]);
 });

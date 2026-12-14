@@ -26,7 +26,7 @@ function useOf(start, runs) {
 }
 
 function trace(start, planned, context) {
-  const { history, answers, byRef, byHash, runs } = context;
+  const { history, answers, byRef, byHash, outputHashes, runs } = context;
   const families = new Map();
   const unknown = new Set();
   const visited = new Set();
@@ -49,12 +49,14 @@ function trace(start, planned, context) {
   follow(start, null);
   while (pending.length) {
     const step = pending.pop();
-    const { claim: { ref, sha256 }, origin, parent } = step;
+    const { claim, origin, parent } = step;
+    const { ref } = claim;
     // Stop only this path. Another input can reach the same producer through
     // an output other than the assigned answer.
     if (ref?.trial !== undefined && answers.get(ref.trial) === ref.output) continue;
     if (ref === null) unknown.add(origin);
     const key = ref === null ? null : refKey(ref);
+    const sha256 = outputHashes.get(key) ?? claim.sha256;
     const expected = planned.get(key);
     const assigned = parent === null && expected !== undefined && (sha256 === null || sha256 === expected);
     const matches = new Set([byRef.get(key), byHash.get(sha256)]);
@@ -84,7 +86,11 @@ export function exposure({ history }, plan, order, runs = new Map()) {
   const byTrial = new Map(slots.map(slot => [slot.request.trial, slot]));
   const answers = new Map(slots.map(({ request }) =>
     [request.trial, history.byId.get(request.commission).requested]));
-  const context = { history, answers, ...reserve(plan), runs };
+  const outputHashes = new Map();
+  for (const { execution } of runs.values()) {
+    for (const { ref, sha256 } of execution.outputs) outputHashes.set(refKey(ref), sha256);
+  }
+  const context = { history, answers, ...reserve(plan), outputHashes, runs };
   const events = [];
   const unknown = [];
   const firstExposure = new Map();
