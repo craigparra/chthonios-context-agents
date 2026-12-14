@@ -41,7 +41,9 @@ function rejected(result, status) {
 test('invalid evidence and usage are distinct', t => {
   const { invoke } = session(t);
   const run = (...args) => invoke(['benchmark', ...args]);
-  for (const args of [['--help'], ['define', '-h'], ['prepare', '--help'], ['review', '--help']]) {
+  for (const args of ['--help', '-h'].flatMap(flag => [
+    [flag], ['define', flag], ['prepare', flag], ['review', flag],
+  ])) {
     const help = run(...args);
     assert.equal(help.status, 0, help.stderr);
     assert.equal(help.stderr, '');
@@ -53,6 +55,7 @@ test('invalid evidence and usage are distinct', t => {
   const prepare = ['prepare', 'review', 'study', '1', '--at', '2026-12-15T01:00:00Z', '--files', '.', '--out', 'prep'];
   const review = ['review', 'review', 'study', 'PRIVATE'];
   for (const args of [
+    ['review', '--out', 'extra', '--help'], ['unknown', '--help'], ['--help', 'review'], ['prepare', 'PRIVATE', '-h'],
     [], ['PRIVATE'], ['-h', '--help'], [...review, '--profile', 'PRIVATE'], [...review, '--out', 'study'], review.slice(0, -1),
     [...review, 'extra'], ['review', 'review', '', 'index'], [...define, '--files', 'PRIVATE'],
     [...define, '--out=again'], define.slice(0, -2), [...define.slice(0, -1), ' '],

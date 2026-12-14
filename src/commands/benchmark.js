@@ -19,7 +19,12 @@ function parse(args) {
   });
   const flags = tokens.filter(token => token.kind === 'option');
   if (new Set(flags.map(flag => flag.name)).size !== flags.length) return;
-  if (values.help) return { help: true };
+  if (values.help) {
+    if (args.length === 1 || (args.length === 2 && ['define', 'prepare', 'review'].includes(args[0]))) {
+      return { help: true };
+    }
+    return;
+  }
   if (positionals.length !== 4 || !positionals.every(value => value.trim())) return;
   if (tokens.some((token, index) => token.kind !== (index < 4 ? 'positional' : 'option'))) return;
   const [command, review, second, third] = positionals;
