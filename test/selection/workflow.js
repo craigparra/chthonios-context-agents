@@ -1,11 +1,14 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prepare } from '../../src/evaluation/audit.js';
-import { sha256 } from '../../src/kit/version.js';
+import { compareText, sha256 } from '../../src/kit/version.js';
 import { loadView } from '../../src/selection/evidence.js';
 import { decide, define, register, review } from '../../src/selection/review.js';
 import { historyOf } from '../../src/trial/history.js';
-import { jsonBytes } from '../../src/trial/storage.js';
+import { jsonBytes, readJson, readUnder, unseal } from '../../src/trial/storage.js';
+import { inProcess } from '../benchmark/example.js';
 import { extend } from '../evaluation/returns.js';
 import { at } from './fixtures.js';
 import { benefitSample, pilotRequest } from './pilot.js';
@@ -81,7 +84,8 @@ export function adoptionRequest(setup) {
 export async function workflow(t, options = {}) {
   const { invoke, stop } = options;
   const prepared = await prospective(t, {
-    ...options, publish: args => publish(invoke, 'define', args),
+    ...options, invoke: invoke ?? (options.root && verified(options.root, inProcess(options.root))),
+    publish: args => publish(invoke, 'define', args),
     defineAudit: invoke && (({ review, study, design, materials, out }) => invoke([
       'evaluation', 'define', ...relative(path.dirname(out), review, study, design, materials), '--out', 'audit',
     ])),
@@ -167,7 +171,7 @@ export async function later(setup, trial, options = {}) {
   const report = {
     ...observation, actor: 'incident-observer', subject: 'A26', id: trial + '-report',
     measure: 'selection/1/incident', value: 'adverse', unit: 'use', supports: [outcome.id],
-    circumstances: 'selection/1/' + JSON.stringify(link) + '\nChecked the plan against the answer.',
+    circumstances: 'selection/1/' + JSON.stringify(link) + '\nChecked the synthetic plan against the answer.',
   };
   return { ...setup, view, snapshot: after, review: file(run + '/review.jsonl'), index: updated, indexPath, outcome, provenance, report, link };
 }
@@ -189,4 +193,97 @@ export async function rollback(setup) {
     target: 'A26', reason: 'A later plan missed a required reader.', refutes: [setup.report.id],
     proposal: 'Investigate the omission and retain the previous research kit.',
   }));
+}
+
+// Use the installed binary outside the checkout. The caller owns the temporary
+// home and can measure a single process, including output capture, before parsing.
+export function session(home, name, cli, measure) {
+  const root = path.join(home, name);
+  fs.mkdirSync(root);
+  const config = path.join(home, '.config/chthonios-mcp/config.json');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, '{PRIVATE');
+  const env = { HOME: home, CHTHONIOS_MCP_CONFIG: config, PATH: process.env.PATH };
+  function invoke(args) {
+    const start = performance.now();
+    const bytes = execFileSync(cli, args, { cwd: root, env, stdio: 'pipe', maxBuffer: 128 * 1024 * 1024 });
+    measure?.(args, start, performance.now(), bytes.length);
+    return JSON.parse(bytes);
+  }
+  return { root, invoke };
+}
+
+// Check each isolated handoff before allowing the harness to write a return.
+// An evaluation assignment has its own registered manifest. Benchmark and
+// ordinary trial work share the trial receipt's exact task and input hashes.
+function verified(root, invoke) {
+  return async args => {
+    const result = await invoke(args);
+    if (args[1] !== 'prepare') return result;
+    const dir = path.join(root, args.at(-1));
+    const work = path.join(dir, 'work');
+    const names = fs.readdirSync(work, { recursive: true }).filter(name => !fs.lstatSync(path.join(work, name)).isDirectory());
+    const actual = names.sort(compareText).map(name => [name, sha256(readUnder(work, name))]);
+    const receipt = readJson(path.join(dir, 'receipt.json'));
+    if (args[0] === 'evaluation') {
+      const audit = readJson(path.join(root, args[3], 'evaluation.json'));
+      const { number, id, digest, manifest, aliases, responses } = audit.assignments[Number(args[4]) - 1];
+      assert.deepEqual(result, { number, id, digest });
+      assert.deepEqual(receipt, { number, id, digest, manifest, aliases, responses });
+      assert.deepEqual(actual, manifest);
+      assert.equal(sha256(jsonBytes(actual)), digest);
+    } else {
+      const { request, taskSha256 } = unseal(receipt, 'chthonios-trial-preparation/1');
+      const expected = request.inputs.map(({ path, sha256 }) => ['inputs/' + path, sha256]);
+      expected.push(['task.json', taskSha256]);
+      assert.deepEqual(actual, expected.sort(([a], [b]) => compareText(a, b)));
+    }
+    return result;
+  };
+}
+
+// Synthetic evidence throughout, including the fixture for reported operational
+// use. The simulated control changes only the provenance of those same plans.
+export async function selectionExample(root, invoke, { provenance = 'operational' } = {}) {
+  const simulated = provenance === 'simulated';
+  const setup = await workflow(null, {
+    root, invoke: verified(root, invoke), provenance, stop: simulated ? 'observed' : undefined,
+  });
+  const current = await inspect(setup);
+  const [{ qualification, benefit: trial }] = current.rounds;
+  if (simulated) {
+    assert.equal(trial.status, 'blocked');
+    assert.ok(trial.reasons.includes('simulated-provenance'));
+    assert.deepEqual(current.adoptions, []);
+    const original = fs.readFileSync(setup.review);
+    await assert.rejects(act(setup, 'choice', adoptionRequest(setup)), error =>
+      error.status === 1 && error.stdout.length === 0 && /selection authority or eligibility denied/.test(error.stderr));
+    assert.deepEqual(fs.readFileSync(setup.review), original);
+    assert.equal(fs.existsSync(setup.file('choice')), false);
+    return { qualification, trial, adopted: null, held: null, comparison: null, rollback: null };
+  }
+  const use = await incident(setup);
+  const held = await inspect(use);
+  const comparison = await inspect(use, 'A26');
+  const restored = await inspect(await rollback(use));
+  return { qualification, trial, adopted: current, held, comparison, rollback: restored };
+}
+
+// Scale the unstarted benchmark only. The three control constructions are real
+// fixture records and still count against the synthetic policy's start budget.
+export function plannedExample(root) {
+  return workflow(null, {
+    root, stop: 'round',
+    changeBenchmark(data) {
+      data.design.repetitions = 200;
+      const entries = data.bytes.toString().trimEnd().split('\n').map(line => JSON.parse(line));
+      for (const entry of entries) {
+        if (entry.kind === 'commission' || entry.id === 'G1') entry.maxTrials = 400;
+      }
+      data.bytes = Buffer.concat(entries.map(jsonBytes));
+    },
+    changePolicy(policy) {
+      policy.maximum.attempts = 1240;
+    },
+  });
 }

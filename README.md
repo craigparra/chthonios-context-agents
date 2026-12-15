@@ -131,6 +131,23 @@ chth-ctx evaluation review checked.jsonl study audit evidence.json
 
 Keep the audit, receipts and reports private. Give each isolated session only its verified `work/` tree. See the [evaluation guide and installed example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/evaluation.md) for the response format, independent evidence, challenges and replay of issued findings.
 
+## Choose a method for a specific goal offline
+
+A panel can authorise agents to compare work configurations, scorecards or judges. Register one challenger before collecting results. A qualifying comparison can earn a bounded trial. Adoption also needs evidence that the next agent benefited in fresh cases.
+
+```sh
+chth-ctx selection define review.jsonl index.json policy.json --out mandate
+# Carry the successor forward, register a study and audit, and update the index.
+chth-ctx selection register audit/review.jsonl index.json comparison.json --out round
+# Collect and index the reserved evidence before opening a trial.
+chth-ctx selection review checked.jsonl index.json P26
+chth-ctx selection decide checked.jsonl index.json pilot.json --out pilot
+# After a later adoption A26, compare it with the latest evidence.
+chth-ctx selection review incident.jsonl index.json P26 --from A26
+```
+
+Keep one accepted history and a private index. Add each new event directory and continue from its `review.jsonl`. Check `reliance.preferred` at the reported cutoff before using a preference. Commissioning, deployment and kit release still need their own authority. See the [selection guide and installed example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/selection.md) for approvals, deadlines, incidents and rollback.
+
 ## The service and profiles
 
 The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
