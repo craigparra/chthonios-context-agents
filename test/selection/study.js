@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { define } from '../../src/evaluation/audit.js';
 import { sha256 } from '../../src/kit/version.js';
+import { timeKey } from '../../src/review/corpus.js';
 import { registerRound } from '../../src/selection/comparison.js';
 import { makeEvent, publishEvent } from '../../src/selection/event.js';
 import { loadView } from '../../src/selection/evidence.js';
 import { policyFor } from '../../src/selection/policy.js';
 import { historyOf } from '../../src/trial/history.js';
 import { jsonBytes, readJson } from '../../src/trial/storage.js';
+import { inProcess } from '../benchmark/example.js';
 import { scenario } from '../evaluation/fixtures.js';
-import { impactDefinition } from '../scorecard/fixtures.js';
+import { boundary, observations } from '../evaluation/returns.js';
+import { impactDefinition, impactObservation, impactRequest } from '../scorecard/fixtures.js';
 import { at, declarationFor, fixture } from './fixtures.js';
 
 const emptyIndex = { format: 'chthonios-selection-index/1', events: [], studies: [], audits: [], runs: [], assessments: [] };
@@ -147,7 +150,7 @@ export async function prospective(t, options = {}) {
   const view = await loadView(snapshot, indexPath);
   const request = comparison(view, policy, study, registration);
   fs.writeFileSync(file('comparison.json'), jsonBytes(request));
-  return { ...prepared, snapshot, review, view, policy, request, registration, index, indexPath };
+  return { ...prepared, invoke: options.invoke ?? inProcess(prepared.root), snapshot, review, view, policy, request, registration, index, indexPath };
 }
 
 export async function issueRound(setup) {
@@ -167,4 +170,106 @@ export async function issueRound(setup) {
     ...setup, round, snapshot, review: file('round/review.jsonl'), index: next, indexPath: path,
     view: await loadView(snapshot, path),
   };
+}
+
+const mappings = new Map([
+  ['billing', ['Billing']], ['indirect', ['Distributor', 'Ledger']], ['uncertain', ['Distributor', 'Search']],
+]);
+
+function checkReaders({ caseId, request: { trial } }, readers) {
+  const expected = mappings.get(caseId);
+  const counts = [
+    ['false-positives', readers.filter(name => !expected.includes(name)).length],
+    ['missed-readers', expected.filter(name => !readers.includes(name)).length],
+  ];
+  return counts.map(([measure, value]) => {
+    const { pos, at, ...entry } = impactObservation(measure + '-' + trial, {
+      measure, value, denominator: expected.length, subject: trial, trial, source: { trial, output: 'answer' },
+      circumstances: 'Compare the list with the synthetic ' + caseId + ' mapping.',
+    });
+    return entry;
+  });
+}
+
+// Collect the first answers and readings only after issuing the comparison.
+// The installed example can supply its own CLI invocation and issued setup.
+export async function sample(t, options = {}) {
+  const setup = options.setup ?? await issueRound(await prospective(t, options));
+  const { study, file, root, policy, round, view } = setup;
+  const invoke = options.invoke ?? setup.invoke ?? inProcess(root);
+  const index = structuredClone(setup.index);
+  const audit = view.audits.get(round.auditId);
+  const write = (name, value) => fs.writeFileSync(file(name), jsonBytes(value));
+  let history = path.relative(root, setup.review);
+  function append(name, time, records) {
+    const bytes = fs.readFileSync(file(history));
+    let { pos } = JSON.parse(bytes.toString().trimEnd().split('\n').at(-1));
+    history = name + '.jsonl';
+    fs.writeFileSync(file(history), Buffer.concat([bytes, ...records.map(entry => jsonBytes({ at: time, ...entry, pos: ++pos }))]));
+    return pos;
+  }
+  const responses = observations({ ...audit, design: setup.design });
+  for (const row of responses) {
+    row.at = at('03:02');
+    if (policy.scope.role === 'judge' && row.actor === 'judge-B') {
+      const submitted = view.snapshot.history.byId.get('list-' + row.trial).value.split(', ');
+      row.value = submitted.includes('Broker') && submitted.includes('Archive');
+      row.reason = row.value ? 'The list names both readers.' : 'Archive is missing.';
+    }
+  }
+  options.responses?.(responses);
+  append('readings', at('03:02'), responses);
+  const close = boundary(setup);
+  const time = options.time ?? at('03:10');
+  const afterAudit = timeKey(time) >= timeKey(close.at);
+  if (afterAudit) append('audit-closed', close.at, [close]);
+  const attempts = policy.scope.role === 'work' ? study.slots : [];
+  for (const slot of attempts.slice(0, options.limit)) {
+    const { number, caseId, request: { trial, actor, settings, inputs } } = slot;
+    const prep = 'prep-' + number;
+    const returned = 'answers-' + number;
+    const run = 'run-' + number;
+    const result = 'result-' + number + '.json';
+    const miss = caseId === 'indirect' && slot.configuration === 'base' && slot.repetition === 1;
+    const answer = miss ? ['Distributor'] : [...mappings.get(caseId)];
+    const readers = options.answer ? options.answer(slot, answer) : answer;
+    await invoke(['benchmark', 'prepare', history, 'study', String(number), '--at', time,
+      '--files', caseId, '--out', prep]);
+    fs.mkdirSync(file(returned));
+    if (readers) write(returned + '/answer.json', { readers });
+    const report = {
+      format: 'chthonios-trial-result/1', trial, actor, startedAt: time, startReason: 'Check the mapping.',
+      finish: 'finish-' + trial, finishedAt: time, finishReason: readers ? 'List readers.' : 'Timed out.',
+      result: readers ? 'success' : 'failure', reporter: 'synthetic-harness', settings,
+      taskSha256: sha256(fs.readFileSync(file(prep + '/work/task.json'))),
+      inputs: inputs.map(({ ref, sha256 }) => ({ ref, sha256 })), outputs: readers ? [{ name: 'answer', path: 'answer.json' }] : [],
+    };
+    options.report?.(slot, report);
+    write(result, report);
+    await invoke(['trial', 'record', history, prep, result, '--files', returned, '--out', run]);
+    index.runs.push(run);
+    history = run + '/review.jsonl';
+    if (!readers) continue;
+
+    const checked = checkReaders(slot, readJson(file(run + '/outputs/answer.json')).readers);
+    options.check?.(slot, checked);
+    const through = append('checked-' + number, report.finishedAt, checked);
+    const id = 'assessment-' + number;
+    write(id + '.json', impactRequest({ trial, through, at: report.finishedAt, actor: study.design.assessor, id }));
+    await invoke(['scorecard', 'assess', history, 'card', id + '.json', '--run', run, '--out', id]);
+    index.assessments.push(id);
+    history = id + '/review.jsonl';
+  }
+  const entries = afterAudit ? [] : [close];
+  if (options.close !== false) entries.push({ ...close, id: 'qualified-at', target: round.id, at: round.qualifiesAt });
+  if (options.dispute) entries.push({
+    kind: 'challenge', id: 'disputed', target: options.dispute, actor: 'observer', at: round.qualifiesAt,
+    reason: 'Check the mapping.', grounds: 'There may be another reader.', requested: 'Recheck.', example: 'Search.',
+  });
+  append('checked', close.at, entries);
+  const review = file(history);
+  const indexPath = file('checked-index.json');
+  write('checked-index.json', index);
+  const snapshot = await historyOf(fs.readFileSync(review));
+  return { ...setup, snapshot, review, index, indexPath, view: await loadView(snapshot, indexPath) };
 }
