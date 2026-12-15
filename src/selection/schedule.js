@@ -220,8 +220,13 @@ export function schedulePilot(view, policy, round, declaration) {
   const { id, at, prefix, pilot: plan } = request;
   const rounds = previousRounds(view);
   const registered = rounds.find(item => item.id === round.id);
-  if (!registered || registered.pilot || request.round !== round.id || request.policy !== policy.id ||
-      round.policy !== policy.id || request.previous !== view.events.get(round.id).record.digest ||
+  // An unrelated retirement may follow registration without closing this
+  // round. Bind the latest verified event in this scope, even in that case.
+  let latest;
+  for (const { record } of view.events.values()) if (record.scope === policy.key) latest = record.digest;
+  if (!registered || registered.pilot || !isDeepStrictEqual(registered, round) ||
+      view.events.get(round.id).record.scope !== policy.key || request.previous !== latest ||
+      request.round !== round.id || request.policy !== policy.id || round.policy !== policy.id ||
       !isDeepStrictEqual(prefix, snapshot.prefix) || authority(snapshot, policy, request).status !== 'within') {
     throw new Error('Expected an authorised trial on the registered comparison');
   }
