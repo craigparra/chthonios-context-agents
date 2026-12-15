@@ -178,15 +178,15 @@ function attribution(view, policy, adoption, trial, link) {
     }
     matches = decision.matches;
   }
-  if (!reasons.length) {
+  if (reasons.every(reason => reason === 'disputed-attribution')) {
     if (producer.receipt.check.commission.goal !== policy.scope.goal ||
         terms.task !== policy.consumer.task || terms.requested !== policy.consumer.requested) {
-      result.status = 'outside';
+      if (!reasons.length) result.status = 'outside';
       reasons.push('outside-scope');
     } else if (!matches) {
-      result.status = 'different';
+      if (!reasons.length) result.status = 'different';
       reasons.push('different-method');
-    } else result.status = 'matched';
+    } else result.status = reasons.length ? 'disputed' : 'matched';
   }
   result.ceilings = limits(policy, [producer, use], reasons);
   return result;
@@ -218,6 +218,18 @@ function exclusions(view, adoption, trial) {
   }
   for (const actor of dependencies(view.snapshot, decisions).actors) actors.add(actor);
   return actors;
+}
+
+// A later challenge or contrary reading can make a previously established
+// breach uncertain. Retain the hold while that evidence is unresolved.
+function unresolvedBreach(use, link) {
+  if (!['matched', 'disputed'].includes(link.status)) return false;
+  if (use.applicability && !use.applicability.rows.some(row => row.decision === 'pass')) return false;
+  const operational = use.provenance.evidence.some(row => row.record.value === 'operational' &&
+    row.reasons.every(reason => reason === 'disputed-provenance'));
+  const failed = reading => reading.rows.some(row => row.decision === 'fail');
+  return operational && (failed(use.outcome) || use.safeguards.some(failed) ||
+    link.ceilings.some(row => row.status === 'exceeded'));
 }
 
 function investigate(view, policy, adoption, trial, records, challenges) {
@@ -259,7 +271,10 @@ function investigate(view, policy, adoption, trial, records, challenges) {
         continue;
       }
     }
-    if (!account.discredited && account.record.value === 'adverse') {
+    if (unresolvedBreach(use, link)) {
+      held.push(account.record.id);
+      reasons.add('unresolved-breach');
+    } else if (!account.discredited && account.record.value === 'adverse') {
       held.push(account.record.id);
       reasons.add('unresolved-adverse');
     }

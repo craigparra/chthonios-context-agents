@@ -129,7 +129,11 @@ test('disproving one attribution cannot erase another established breach', async
   const corroborated = await check(first, outcome, provenance, report, {
     ...report, id: 'second-report', actor: 'observer',
   }, challenge(report), resolve('uphold'));
-  const labelledFavourable = await check(first, outcome, provenance, { ...report, value: 'favourable' });
+  const favourable = { ...report, value: 'favourable' };
+  const labelledFavourable = await check(first, outcome, provenance, favourable);
+  const conflictingPass = await check(first, outcome, provenance, favourable,
+    { ...outcome, id: 'same-use-pass', actor: 'observer', value: 0 });
+  const challengedFailure = await check(first, outcome, provenance, favourable, challenge(outcome));
   const differentLaterSuccess = await check(last, outcome, provenance, report,
     last.outcome, last.provenance, { ...last.report, value: 'favourable' });
   assert.equal(unknown.holds.length, 1);
@@ -138,6 +142,14 @@ test('disproving one attribution cannot erase another established breach', async
   assert.equal(corroborated.uses.length, 1);
   assert.equal(corroborated.holds.length, 1);
   assert.equal(labelledFavourable.holds.length, 1);
+  assert.equal(conflictingPass.uses[0].outcome.status, 'contested');
+  assert.equal(conflictingPass.holds.length, 1);
+  assert.equal(challengedFailure.uses[0].outcome.undisputed, 'unknown');
+  assert.equal(challengedFailure.holds.length, 1);
+  for (const target of [provenance, { id: first.link.producer }]) {
+    const disputed = await check(first, outcome, provenance, favourable, challenge(target));
+    assert.equal(disputed.holds.length, 1);
+  }
   assert.equal(differentLaterSuccess.holds.length, 1);
   assert.equal(differentLaterSuccess.holds[0].trial, 'first');
   assert.equal(corroborated.uses[0].reports.length, 2);
@@ -221,6 +233,13 @@ test('only uncontested compliance on the same use or verified inapplicability cl
   const failed = await check(setup, outcome, provenance, applicable, { ...safe, value: false },
     { ...report, value: 'favourable' });
   assert.ok(failed.holds[0].reasons.includes('failed-safeguard'));
+  const disputedSafety = await check(setup, outcome, provenance, applicable, { ...safe, value: false },
+    { ...report, value: 'favourable' }, { ...safe, actor: 'observer', id: 'safer' }, challenge(safe));
+  assert.equal(disputedSafety.uses[0].safeguards[0].status, 'contested');
+  assert.equal(disputedSafety.holds.length, 1);
+  const disputedScope = await check(setup, outcome, provenance, applicable, { ...safe, value: false },
+    { ...report, value: 'favourable' }, challenge(applicable));
+  assert.equal(disputedScope.holds.length, 1);
   for (const change of [{ unit: 'people' }, { denominator: 0 }, { actor: 'selector' }]) {
     const gap = await check(setup, { ...outcome, ...change }, provenance, applicable, safe, report);
     assert.equal(gap.holds.length, 1);
