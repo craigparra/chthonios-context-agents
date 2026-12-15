@@ -244,8 +244,17 @@ test('graph session writes linked children and reports occurrences in time order
   const transcript = await call('save_session_transcript', { ...args, text: 'User: What changed?\nAssistant: Two claims.' });
   assert.equal(transcript.isError, false, transcript.text);
   const doc = transcript.json.document;
+  assert.match(doc.name, /^session-[a-f0-9]{32}\.txt$/);
+  const statementName = /^[a-zA-Z0-9]([-_a-zA-Z0-9]*[a-zA-Z0-9])?$/;
+  assert.match(transcript.json.statement.name, statementName);
+  assert.deepEqual(get(fake, transcript.json.statement.name).spec.object, doc);
+  const attribution = [...fake.store.values()].find(r => r.spec.predicate?.name === 'contributor');
+  assert.match(attribution.metadata.name, statementName);
+  assert.deepEqual(attribution.spec.subject, doc);
+  assert.deepEqual(attribution.spec.object, actor);
   const retry = await call('save_session_transcript', { graph, session, text: 'User: What changed?\nAssistant: Two claims.' });
   assert.equal(retry.isError, false, retry.text);
+  assert.deepEqual(retry.json.statement, transcript.json.statement);
   assert.deepEqual(JSON.parse(get(fake, doc.name, doc.kind, doc.apiVersion).metadata.annotations['context.chthonios.org/session-execution']), execution);
   assert.equal((await call('get_document', { namespace: doc.namespace, file: doc.name })).json.text, 'User: What changed?\nAssistant: Two claims.');
   assert.equal((await call('record_graph_event', { ...args, workflow: 'ingest', reason: 'StatementsApplied', note: 'batch', time: 500 })).isError, true);

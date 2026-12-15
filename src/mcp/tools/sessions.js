@@ -38,8 +38,8 @@ async function readExisting(client, ref) {
   }
 }
 
-async function link(ctx, graph, object, predicate) {
-  const ref = { namespace: graph.namespace, apiVersion: CONTEXT_API, kind: 'Statement', name: object.name + '-link' };
+async function link(ctx, graph, object, predicate, stem = object.name) {
+  const ref = { namespace: graph.namespace, apiVersion: CONTEXT_API, kind: 'Statement', name: stem + '-link' };
   await ctx.client.post('/resources', {}, document(ref, { subject: graph, predicate, object, context: graph }, graph));
   return ref;
 }
@@ -70,19 +70,19 @@ export function register(server, ctxFor) {
     await get(ctx.client, graph);
     const predicate = await ctx.resolver.ref('dcterms:hasPart');
     const contributor = actor && await ctx.resolver.ref('dcterms:contributor');
-    const name = 'session-' + digest(refToKey(graph), session) + '.txt';
-    const ref = { namespace: graph.namespace, kind: 'Document', apiVersion: CORE, name };
+    const stem = 'session-' + digest(refToKey(graph), session);
+    const ref = { namespace: graph.namespace, kind: 'Document', apiVersion: CORE, name: stem + '.txt' };
     // Upload can replace Document metadata. Keep previously recorded settings on a legacy retry.
     const previous = await readExisting(ctx.client, ref);
     const recorded = execution ? JSON.stringify(execution) : previous?.metadata?.annotations?.[EXECUTION];
-    const { url } = await ctx.client.uploadBytes(graph.namespace, name, text, 'text/plain');
+    const { url } = await ctx.client.uploadBytes(graph.namespace, ref.name, text, 'text/plain');
     // The parent-upload route infers the parent's API group from kind alone.
     await ctx.client.post(resourcePath(ref) + '/-/annotations', { apiVersion: CORE }, { [PARENT]: refToKey(graph), ...(recorded && { [EXECUTION]: recorded }) });
     const saved = await get(ctx.client, ref);
     if (saved.metadata?.annotations?.[PARENT] !== refToKey(graph)) throw new Error('Uploaded transcript has an unexpected parent');
-    const statement = await link(ctx, graph, ref, predicate);
+    const statement = await link(ctx, graph, ref, predicate, stem);
     if (actor) {
-      const attribution = { ...statement, name: name + '-actor-' + digest(refToKey(actor)) };
+      const attribution = { ...statement, name: stem + '-actor-' + digest(refToKey(actor)) };
       await ctx.client.post('/resources', {}, document(attribution, { subject: ref, predicate: contributor, object: actor, context: graph }, graph));
     }
     return { document: ref, url, statement };
