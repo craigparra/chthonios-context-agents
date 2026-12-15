@@ -22,11 +22,13 @@ test('planned capacity covers every producer and consumer, even before an output
   assert.equal(advice.starts.length, 12);
   assert.deepEqual(work.cases.map(c => c.first), ['incumbent', 'challenger', 'incumbent', 'challenger']);
   assert.equal(total.used + total.planned, 31);
+  const duplicate = structuredClone(request);
+  duplicate.pilot.cases[0].consumer.id = duplicate.pilot.cases[0].producer.id;
+  assert.throws(() => schedule(setup, duplicate), /Reserved pilot ID/);
   for (const change of [
     ({ cases }) => { cases[0].family = cases[1].family; },
     ({ cases }) => { cases[0].family = 'billing'; },
     ({ cases }) => { cases[0].id = 'P26'; },
-    ({ cases }) => { cases[0].consumer = cases[0].producer; },
     ({ cases }) => { cases.push(cases[0]); },
     ({ cases }) => { cases.pop(); },
     pilot => { pilot.closesAt = at('10:01'); },
@@ -34,6 +36,29 @@ test('planned capacity covers every producer and consumer, even before an output
     const bad = structuredClone(request);
     change(bad.pilot);
     assert.throws(() => schedule(setup, bad));
+  }
+});
+
+test('a fixed schedule rejects conflicts between contributors, evaluators and observers', async t => {
+  const setup = await sample(t);
+  for (const changes of [
+    { observer: 'analyst' }, { observer: 'architect' }, { observer: 'assessor' }, { observer: 'checker' },
+    { observer: 'card-author' }, { checker: 'analyst' }, { checker: 'board' },
+    { assessor: 'checker' }, { assessor: 'architect' }, { assessor: 'analyst' }, { assessor: 'card-author' },
+  ]) {
+    const request = pilotRequest(setup);
+    Object.assign(request.pilot.cases[0], changes);
+    assert.throws(() => schedule(setup, request), /independent/, JSON.stringify(changes));
+  }
+  const allowed = pilotRequest(setup);
+  allowed.pilot.cases[0].observer = 'coordinator';
+  assert.equal(schedule(setup, allowed).cases[0].consumers[0].observer, 'coordinator');
+
+  const judge = await sample(t, { role: 'judge' });
+  for (const changes of [{ checker: 'judge-A' }, { observer: 'judge-B' }, { observer: 'assessor' }]) {
+    const request = pilotRequest(judge);
+    Object.assign(request.pilot.cases[0], changes);
+    assert.throws(() => schedule(judge, request), /independent/, JSON.stringify(changes));
   }
 });
 

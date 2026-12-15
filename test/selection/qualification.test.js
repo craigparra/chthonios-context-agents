@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { measureOf } from '../../src/scorecard/protocol.js';
 import { familyGate } from '../../src/selection/families.js';
 import { qualify } from '../../src/selection/qualification.js';
 import { loadView } from '../../src/selection/evidence.js';
@@ -236,6 +237,39 @@ test('registration, required observations and references carry disputes independ
     assert.ok(clean.actors.includes(actor));
   }
   assert.ok(!clean.actors.includes('selector'));
+});
+
+test('a required judgement on work needs a controlled judge and correct individual control votes', async t => {
+  const rubric = 'Did the answer name every reader?';
+  const judgement = { kind: 'judgement', rubric, unit: 'decision', target: true };
+  const options = {
+    changeBenchmark({ definition }) {
+      definition.criteria.push({ ...definition.criteria[0], key: 'complete', question: rubric, test: judgement, required: true });
+    },
+    responses(rows) {
+      for (const row of rows) if (row.measure === measureOf(judgement)) row.value = row.trial !== 'control-2';
+    },
+    check(slot, rows) {
+      const { denominator, ...observation } = rows[1];
+      rows.push({ ...observation, id: 'vote-' + slot.number, actor: 'judge-A',
+        measure: measureOf(judgement), value: observation.value === 0, unit: 'decision', supports: [observation.id] });
+    },
+  };
+  const correct = gateOf(await sample(t, options));
+  assert.equal(correct.status, 'passed');
+  assert.ok(correct.actors.includes('judge-B'));
+  const uncontrolled = gateOf(await sample(t, { ...options, check(slot, rows) {
+    options.check(slot, rows);
+    if (slot.number === 12) rows.at(-1).actor = 'observer';
+  } }));
+  assert.equal(uncontrolled.status, 'blocked');
+  assert.ok(uncontrolled.reasons.includes('uncontrolled-judge'));
+  const inaccurate = gateOf(await sample(t, { ...options, responses(rows) {
+    options.responses(rows);
+    rows.find(row => row.actor === 'judge-B' && row.trial === 'control-2').value = true;
+  } }));
+  assert.equal(inaccurate.status, 'blocked');
+  assert.ok(inaccurate.reasons.includes('incorrect-control'));
 });
 
 test('a judge comparison checks raw answers, exact identities and independent families per defect', async t => {

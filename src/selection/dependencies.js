@@ -1,4 +1,22 @@
 import { disputes } from '../evaluation/disputes.js';
+import { measureOf } from '../scorecard/protocol.js';
+
+// A judge comparison relies on every registered card that defines the rubric.
+// Other comparisons rely only on the pinned card or the two compared cards.
+export function cardAuthors(audit, policy, round) {
+  const { cards } = audit.materials;
+  const { role, rubricDigest } = policy.scope;
+  const digests = role === 'work' ? [policy.cardDigest] : [round.incumbent.digest, round.challenger.digest];
+  return cards.filter(card => role === 'judge'
+    ? card.definition.criteria.some(({ test }) => measureOf(test) === 'judgement/' + rubricDigest)
+    : digests.includes(card.digest)).map(card => card.definition.author);
+}
+
+// Both sides share the same producer and recipient assignments. Keep the
+// known exclusions identical when reserving roles and checking actual facts.
+export function contributionExclusions(panel, producer, consumer, checker, authors) {
+  return { checker: [panel, producer], decision: [producer, consumer, checker, ...authors] };
+}
 
 // Follow both directions of evidence, never unrelated observations on the
 // same subject. A participant's persona does not change who supplied a fact.

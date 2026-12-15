@@ -2,10 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { sha256 } from '../kit/version.js';
 import { observationTrial, timeKey } from '../review/corpus.js';
 import { methodDigests } from '../scorecard/finding.js';
-import { measureOf } from '../scorecard/protocol.js';
 import { checkedInputs } from '../trial/bindings.js';
 import { jsonBytes } from '../trial/storage.js';
-import { dependencies, independence } from './dependencies.js';
+import { cardAuthors, contributionExclusions, dependencies, independence } from './dependencies.js';
 
 const citations = record => [...(record.supports ?? []), ...(record.refutes ?? [])];
 const beforeClose = (record, pilot) => timeKey(record.at) < timeKey(pilot.closesAt);
@@ -99,9 +98,9 @@ function judgeReading({ snapshot }, policy, item, common, decision, reasons) {
   };
 }
 
-function checkFacts(view, policy, item, common, cutoff, authors, reasons) {
+function checkFacts(view, policy, item, common, cutoff, authors, excluded, reasons) {
   const { slot, execution, round, pilot } = common;
-  const { byId, header } = view.snapshot.history;
+  const { byId } = view.snapshot.history;
   const rubrics = view.audits.get(round.auditId).materials.design.rubrics;
   const sources = [...slot.inputs.map(row => row.ref), ...execution.outputs.map(row => row.ref)];
   for (const id of slot.facts) {
@@ -127,7 +126,7 @@ function checkFacts(view, policy, item, common, cutoff, authors, reasons) {
           !rubric?.judges.some(row => row.actor === fact.actor && row.persona === fact.persona)) {
         reasons.push('uncontrolled-judge');
       }
-    } else if (fact.actor !== item.checker || [header.panel, slot.actor].includes(fact.actor) ||
+    } else if (fact.actor !== item.checker || excluded.includes(fact.actor) ||
         /^(evaluation\/1\/reference|(evaluation\/1\/)?score)(\/|$)/.test(fact.measure)) {
       reasons.push('invalid-fact');
     }
@@ -171,18 +170,11 @@ export function adviceFor(view, policy, item, common, side) {
       reasons.push('decision-outside-window');
     }
   }
-  const { cards } = view.audits.get(round.auditId).materials;
-  const authors = cards.filter(card => {
-    if (judge) {
-      const measure = 'judgement/' + policy.scope.rubricDigest;
-      return card.definition.criteria.some(({ test }) => measureOf(test) === measure);
-    }
-    return [policy.cardDigest, round.incumbent.digest, round.challenger.digest].includes(card.digest);
-  }).map(card => card.definition.author);
+  const authors = cardAuthors(view.audits.get(round.auditId), policy, round);
   if (author) authors.push(author);
-  checkFacts(view, policy, item, common, cutoff, authors, reasons);
-  const excluded = [slot.actor, consumer.actor, item.checker, ...authors];
-  reasons.push(...independence(snapshot, decision.actor, excluded, slot.facts));
+  const excluded = contributionExclusions(snapshot.history.header.panel, slot.actor, consumer.actor, item.checker, authors);
+  checkFacts(view, policy, item, common, cutoff, authors, excluded.checker, reasons);
+  reasons.push(...independence(snapshot, decision.actor, excluded.decision, slot.facts));
   const ids = [...execution.dependencies, ...slot.facts, decision.id, ...(details.votes ?? [])];
   if (record) ids.push(record.id);
   const evidence = dependencies(snapshot, ids);

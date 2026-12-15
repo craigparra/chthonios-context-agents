@@ -94,10 +94,18 @@ export async function workflow(t, options = {}) {
   if (stop === 'prospective') return setup;
   const registered = await act(setup, 'round', setup.request, 'register');
   if (stop === 'round') return registered;
-  for (const [i] of registered.registration.assignments.entries()) {
-    const out = 'packet-' + (i + 1);
-    if (invoke) await invoke(['evaluation', 'prepare', 'round/review.jsonl', 'audit', String(i + 1), '--out', out]);
-    else await prepare({ review: registered.review, audit: setup.file('audit'), number: i + 1, out: setup.file(out) });
+  for (const assignment of registered.registration.assignments) {
+    const { number, id, digest, manifest, aliases, responses } = assignment;
+    const out = 'packet-' + number;
+    const dir = setup.file(out);
+    if (invoke) {
+      const result = await invoke(['evaluation', 'prepare', 'round/review.jsonl', 'audit', String(number), '--out', out]);
+      assert.deepEqual(result, { number, id, digest });
+    } else await prepare({ review: registered.review, audit: setup.file('audit'), number, out: dir });
+    const { actual, receipt } = handoff(dir);
+    assert.deepEqual(receipt, { number, id, digest, manifest, aliases, responses });
+    assert.deepEqual(actual, manifest);
+    assert.equal(sha256(jsonBytes(actual)), digest);
   }
   const checked = await sample(t, { ...options.qualification, setup: registered });
   if (stop === 'checked') return checked;
@@ -216,28 +224,22 @@ export function session(home, name, cli, measure) {
 // Check each isolated handoff before allowing the harness to write a return.
 // An evaluation assignment has its own registered manifest. Benchmark and
 // ordinary trial work share the trial receipt's exact task and input hashes.
+function handoff(dir) {
+  const work = path.join(dir, 'work');
+  const names = fs.readdirSync(work, { recursive: true }).filter(name => !fs.lstatSync(path.join(work, name)).isDirectory());
+  const actual = names.sort(compareText).map(name => [name, sha256(readUnder(work, name))]);
+  return { actual, receipt: readJson(path.join(dir, 'receipt.json')) };
+}
+
 function verified(root, invoke) {
   return async args => {
     const result = await invoke(args);
-    if (args[1] !== 'prepare') return result;
-    const dir = path.join(root, args.at(-1));
-    const work = path.join(dir, 'work');
-    const names = fs.readdirSync(work, { recursive: true }).filter(name => !fs.lstatSync(path.join(work, name)).isDirectory());
-    const actual = names.sort(compareText).map(name => [name, sha256(readUnder(work, name))]);
-    const receipt = readJson(path.join(dir, 'receipt.json'));
-    if (args[0] === 'evaluation') {
-      const audit = readJson(path.join(root, args[3], 'evaluation.json'));
-      const { number, id, digest, manifest, aliases, responses } = audit.assignments[Number(args[4]) - 1];
-      assert.deepEqual(result, { number, id, digest });
-      assert.deepEqual(receipt, { number, id, digest, manifest, aliases, responses });
-      assert.deepEqual(actual, manifest);
-      assert.equal(sha256(jsonBytes(actual)), digest);
-    } else {
-      const { request, taskSha256 } = unseal(receipt, 'chthonios-trial-preparation/1');
-      const expected = request.inputs.map(({ path, sha256 }) => ['inputs/' + path, sha256]);
-      expected.push(['task.json', taskSha256]);
-      assert.deepEqual(actual, expected.sort(([a], [b]) => compareText(a, b)));
-    }
+    if (args[1] !== 'prepare' || args[0] === 'evaluation') return result;
+    const { actual, receipt } = handoff(path.join(root, args.at(-1)));
+    const { request, taskSha256 } = unseal(receipt, 'chthonios-trial-preparation/1');
+    const expected = request.inputs.map(({ path, sha256 }) => ['inputs/' + path, sha256]);
+    expected.push(['task.json', taskSha256]);
+    assert.deepEqual(actual, expected.sort(([a], [b]) => compareText(a, b)));
     return result;
   };
 }

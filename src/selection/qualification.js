@@ -4,7 +4,7 @@ import { timeKey } from '../review/corpus.js';
 import { check } from '../scorecard/criteria.js';
 import { measureOf } from '../scorecard/protocol.js';
 import { registrationIssues } from './comparison.js';
-import { dependencies } from './dependencies.js';
+import { cardAuthors, dependencies } from './dependencies.js';
 import { restrictBatch } from './evidence.js';
 import { familyGate } from './families.js';
 import { freshness } from './freshness.js';
@@ -246,11 +246,8 @@ export function qualify(view, policy, round) {
   const required = dependencies(snapshot, [policy.id, round.studyId, round.auditId, round.id, ...decisive.ids]);
   if (required.disputes.length) reasons.push('disputed-dependency');
   const actors = new Set(decisive.actors);
-  if (policy.scope.role !== 'judge') {
-    actors.add(audit.materials.design.applyingAgent);
-    const cards = work ? [policy.cardDigest] : [round.incumbent.digest, round.challenger.digest];
-    for (const card of audit.materials.cards) if (cards.includes(card.digest)) actors.add(card.definition.author);
-  }
+  if (policy.scope.role !== 'judge') actors.add(audit.materials.design.applyingAgent);
+  for (const author of cardAuthors(audit, policy, round)) actors.add(author);
   const { families, wins } = policy.minimum;
   const gate = familyGate(rows, { minimum: families, wins, closed: !!closing, reasons });
   const { benchmark, coverage, outcomes: forecasts, preferences } = report;

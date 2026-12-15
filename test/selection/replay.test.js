@@ -267,6 +267,54 @@ test('trial and adoption both enforce personal independence, including cited fac
   assert.ok(!fs.existsSync(observed.file('self')));
 });
 
+test('the author of the selected rubric cannot open a judge trial', async t => {
+  const checked = await workflow(t, {
+    role: 'judge', stop: 'checked',
+    changePolicy(policy) {
+      policy.appointments.push({ ...policy.appointments[0], actor: 'assessor' });
+    },
+  });
+  const report = await inspect(checked);
+  const { actions } = report.actions.find(row => row.actor === 'assessor');
+  assert.ok(actions.find(row => row.action === 'trial').reasons.includes('dependent-actor'));
+  await assert.rejects(act(checked, 'self', { ...pilotRequest(checked), actor: 'assessor' }), /dependent-actor/);
+  assert.ok(!fs.existsSync(checked.file('self')));
+});
+
+test('another delegate cannot adopt on an operational fact supplied by the trial opener', async t => {
+  const observed = await workflow(t, {
+    stop: 'observed',
+    changePolicy(policy) {
+      policy.appointments.push({ ...policy.appointments[0], actor: 'curator' });
+    },
+    readings(slot, rows) {
+      if (slot.trial !== 'op-1-challenger-plan') return;
+      rows.push({ ...rows[0], id: 'independent-outcome', actor: 'downstream-observer' });
+      rows.unshift({ ...rows[0], id: 'opener-fact', measure: 'reader-count', actor: 'selector', value: 2 });
+      rows[1].supports = ['opener-fact'];
+    },
+  });
+  const report = await inspect(observed);
+  const [{ benefit }] = report.rounds;
+  assert.ok(benefit.dependencies.includes('opener-fact'));
+  assert.equal(benefit.status, 'blocked');
+  const { actions } = report.actions.find(row => row.actor === 'curator');
+  assert.ok(actions.find(row => row.action === 'adopt').reasons.includes('dependent-actor'));
+  await assert.rejects(act(observed, 'choice', { ...adoptionRequest(observed), actor: 'curator' }), /dependent-actor/);
+  assert.ok(!fs.existsSync(observed.file('choice')));
+
+  // If the cited fact is disputed, the independent observation still
+  // corroborates the same verdict without relying on the opener.
+  const disputed = await append(observed, 'disputed', [{
+    kind: 'challenge', actor: 'independent-reviewer', id: 'question-count', target: 'opener-fact',
+    reason: 'Check the count.', example: 'Another reader.', grounds: 'Unverified list.', requested: 'Recount.',
+  }]);
+  const [{ benefit: corroborated }] = (await inspect(disputed)).rounds;
+  assert.equal(corroborated.status, 'passed');
+  assert.ok(corroborated.dependencies.includes('independent-outcome'));
+  assert.ok(!corroborated.actors.includes('selector'));
+});
+
 test('the completed historical benchmark cannot support a retrospective registration', async t => {
   const setup = await workflow(t, { completed: true, stop: 'prospective' });
   await assert.rejects(act(setup, 'round', setup.request, 'register'), /policy, study, audit and comparison in order/);

@@ -7,6 +7,7 @@ import { refKey } from '../trial/bindings.js';
 import { inputSchema, settingsSchema } from '../trial/protocol.js';
 import { checkNames } from '../trial/storage.js';
 import { budget } from './budget.js';
+import { cardAuthors, contributionExclusions } from './dependencies.js';
 import { freshness } from './freshness.js';
 import { authority } from './policy.js';
 import { commonFields, identitySchema, instant, text } from './protocol.js';
@@ -91,7 +92,7 @@ function adviceFor(role, advice) {
   });
 }
 
-function checkCase({ history }, policy, request, item) {
+function checkCase({ history }, policy, request, item, round, authors) {
   const { role, circumstance } = policy.scope;
   if (item.circumstance !== circumstance || Boolean(item.common) !== (role !== 'work') ||
       Boolean(item.assessor) !== (role !== 'judge') ||
@@ -104,6 +105,12 @@ function checkCase({ history }, policy, request, item) {
         Boolean(slot.consumer.applicability) !== Boolean(policy.when) ||
         slot.consumer.safeguards.length !== policy.safeguards.length) throw new Error('Incomplete pair reservations');
   }
+  const { panel } = history.header;
+  const excluded = contributionExclusions(panel, item.producer.recipient, item.consumer.recipient, item.checker, authors);
+  const evaluators = role === 'judge' ? [round.incumbent.actor, round.challenger.actor] : [item.assessor];
+  const excludedObservers = [panel, round.actor, ...excluded.decision, ...evaluators];
+  if (excluded.checker.includes(item.checker) || evaluators.some(actor => excluded.decision.includes(actor)) ||
+      excludedObservers.includes(item.observer)) throw new Error('Expected independent trial assignments');
   const actors = [item.producer.recipient, item.consumer.recipient, item.checker, item.observer];
   if (item.assessor) actors.push(item.assessor);
   for (const id of actors) {
@@ -247,8 +254,9 @@ export function schedulePilot(view, policy, round, declaration) {
     throw new Error('Expected complete recipient settings');
   }
   const sources = new Set(snapshot.history.header.sources.map(row => row.id));
+  const authors = cardAuthors(view.audits.get(round.auditId), policy, round);
   const cases = plan.cases.map((item, index) => {
-    checkCase(snapshot, policy, request, item);
+    checkCase(snapshot, policy, request, item, round, authors);
     const pair = scheduleCase(item, index, { request, policy, round, common, advice });
     for (const { ref } of pair.inputs) {
       if (ref.source && !sources.has(ref.source)) throw new Error('Expected declared pilot sources');

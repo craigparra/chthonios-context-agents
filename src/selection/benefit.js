@@ -53,6 +53,10 @@ export function benefit(view, policy, round, pilot) {
   const capacity = attempts(view, policy);
   const required = dependencies(snapshot, [policy.id, round.id, pilot.id, ...rows.flatMap(row => row.dependencies)]);
   const reasons = [...capacity.reasons];
+  // A different delegate cannot adopt on decisive measurements or cited
+  // facts supplied by the opener after the trial was authorised.
+  const opener = view.events.get(pilot.id).record.request.actor;
+  if (actors.has(opener)) reasons.push('dependent-actor');
   if (required.disputes.length) reasons.push('disputed-dependency');
   if (new Set(rows.map(row => row.family)).size !== rows.length) reasons.push('repeated-operational-family');
   const { operationalFamilies: minimum, operationalWins: wins } = policy.minimum;

@@ -56,7 +56,7 @@ test('a mandate requires a fresh name, exact prefix and verified approval', asyn
   const { prefix, appointments: [appointment], consumer, scope, maximum } = declaration;
   for (const changes of [
     { approval: { ...approval, revision: '2' } }, { approval: { directive: 'I1' } },
-    { id: 'D1' }, { id: 'board' }, { id: 'common-context' }, { id: 'impact' },
+    { id: '-P26' }, { id: 'P\0X' }, { id: 'D1' }, { id: 'board' }, { id: 'common-context' }, { id: 'impact' },
     { prefix: { ...prefix, sha256: '0'.repeat(64) } }, { prefix: { ...prefix, pos: 2 } },
     { scope: { ...scope, corpus: 'other' } }, { consumer: { ...consumer, goal: 'missing' } },
     { appointments: [{ ...appointment, actor: 'reviewer' }] }, { appointments: [appointment, appointment] },
@@ -107,6 +107,25 @@ test('the work allowance covers both benchmark partitions and all pinned repetit
   assert.equal(define(31).maximum.attempts, 31);
   assert.throws(() => define(36, [11, 12, 13]), /attempt limit/);
   assert.equal(define(37, [11, 12, 13]).maximum.attempts, 37);
+});
+
+test('the minimum construction budget covers each defect class before applying evaluator minima', async t => {
+  const { snapshot, declaration } = await setup(t);
+  const { cardDigest, expectation, ...base } = declaration;
+  const card = { ...base, question: 'Which readers?', changes: ['card'], scope: { ...base.scope, role: 'card' },
+    starting: { role: 'card', digest: cardDigest } };
+  const defects = [...base.defects, { id: 'Invented reader', consequence: 'Unnecessary work.' }];
+  const define = (policy, attempts, families) => policyFor(snapshot, {
+    ...policy, defects, minimum: { ...policy.minimum, families }, maximum: { ...policy.maximum, attempts },
+  });
+  // Two triples of construction starts, plus 12 benchmark and 16 operational starts for work.
+  assert.throws(() => define(declaration, 31, 2), /attempt limit/);
+  assert.equal(define(declaration, 34, 2).maximum.attempts, 34);
+  // Evaluators need 12 operational starts and the greater of the two construction requirements.
+  assert.throws(() => define(card, 17, 1), /attempt limit/);
+  assert.equal(define(card, 18, 1).maximum.attempts, 18);
+  assert.throws(() => define(card, 20, 3), /attempt limit/);
+  assert.equal(define(card, 21, 3).maximum.attempts, 21);
 });
 
 test('card and judge mandates pin the complete card or one exact rubric and judge', async t => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { timeKey } from '../../src/review/corpus.js';
 import { benefit } from '../../src/selection/benefit.js';
 import { budget } from '../../src/selection/budget.js';
 import { registerRound } from '../../src/selection/comparison.js';
@@ -24,7 +25,7 @@ function current(view, key) {
   for (const round of state.rounds) {
     const gate = close => ({
       status: 'passed', reasons: [], rows: [], counts: {}, actors: ['performer'], dependencies: [round.id],
-      boundary: view.snapshot.history.entries.find(entry => entry.at >= close) ?? null,
+      boundary: view.snapshot.history.entries.find(entry => timeKey(entry.at) >= timeKey(close)) ?? null,
     });
     checks.rounds.set(round.id, {
       qualification: gate(round.qualifiesAt), benefit: round.pilot ? gate(round.trialClosesAt) : null,

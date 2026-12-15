@@ -22,7 +22,8 @@ const settingNames = Object.keys(settingsSchema.shape);
 const workFields = ['instructions', 'inputs', 'runtimeSeeds', ...settingNames.map(name => 'settings.' + name)];
 
 export const commonFields = {
-  id: text, actor: text, at: instant, reason: text,
+  id: text.refine(id => !id.startsWith('-') && !id.includes('\0'), 'expected a CLI-addressable selection ID'),
+  actor: text, at: instant, reason: text,
   prefix: z.strictObject({ pos: positive, length: positive, sha256: digest }),
   previous: digest.nullable(),
 };
@@ -118,7 +119,8 @@ export const policySchema = z.strictObject({
   }
   // Each control family needs three construction starts. Evaluators qualify
   // on those same controls, and share one producer in each operational pair.
-  const controls = work ? minimum.controls : Math.max(minimum.controls, minimum.families);
+  const defectSets = minimum.controls * policy.defects.length;
+  const controls = work ? defectSets : Math.max(defectSets, minimum.families);
   const operational = minimum.operationalFamilies * (work ? 4 : 3);
   // Work also needs a development family alongside the held-out families,
   // with both configurations run at least twice or once per pinned seed.

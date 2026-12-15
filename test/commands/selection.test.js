@@ -66,6 +66,11 @@ test('selection reports data failures privately and waits for complete output', 
   assert.equal(partial.rounds[0].qualification.status, 'pending');
 
   const request = decision(setup, 'retain', 'C26', { round: 'R26' });
+  for (const id of ['-C26', 'C\0X']) {
+    fs.writeFileSync(file('invalid-id.json'), jsonBytes({ ...request, id }));
+    rejected(run(['selection', 'decide', review[2], review[3], 'invalid-id.json', '--out', 'invalid-id']), 1);
+    assert.equal(fs.existsSync(file('invalid-id')), false);
+  }
   fs.writeFileSync(file('PRIVATE.json'), jsonBytes({ ...request, actor: 'coordinator', reason: 'PRIVATE' }));
   const forbidden = ['selection', 'decide', review[2], review[3], 'PRIVATE.json', '--out', 'PRIVATE'];
   rejected(run(forbidden), 1);
