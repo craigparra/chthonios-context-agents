@@ -61,6 +61,31 @@ function investigations(rounds, current, budget) {
   return { gaps, investigations: targets };
 }
 
+// Keep the follow-up evidence visible without changing the closed qualification
+// sample or treating every diagnostic observation as a veto on reliance.
+function forecastEvidence({ forecasts, protectedUses }, ids) {
+  function readings(rows) {
+    for (const { record } of rows ?? []) ids.add(record.id);
+  }
+  for (const consumer of forecasts.consumers) {
+    ids.add(consumer.start.commission);
+    for (const id of consumer.dependencies) ids.add(id);
+  }
+  for (const forecast of [...forecasts.predictions, ...forecasts.retrospective]) {
+    for (const id of forecast.dependencies) ids.add(id);
+    for (const input of forecast.unknownInputs) ids.add(input.trial);
+    for (const use of forecast.uses) {
+      readings(use.typeEvidence);
+      readings(use.condition?.rows);
+      readings(use.outcome.rows);
+    }
+  }
+  for (const use of protectedUses) {
+    readings(use.condition?.rows);
+    for (const test of use.tests) readings(test.rows);
+  }
+}
+
 function report(view, { events, state, checks, current }) {
   const { snapshot } = view;
   const { policy, head, incumbent, descriptor, adoptions, retirements, withdrawal, open } = state;
@@ -81,6 +106,7 @@ function report(view, { events, state, checks, current }) {
     for (const stage of [qualification, benefit, incidents]) {
       for (const id of stage?.dependencies ?? []) ids.add(id);
     }
+    forecastEvidence(qualification, ids);
     return { id: comparison.id, comparison, qualification, benefit, incidents };
   });
   const evidence = dependencies(snapshot, ids);
@@ -112,8 +138,8 @@ function report(view, { events, state, checks, current }) {
 // report ordering. Group repeated pairs by family without discarding rows.
 function rows(view, report) {
   const index = new Map();
-  function add(section, id, value, family = null) {
-    index.set(JSON.stringify([section, id, family]), { section, id, family, value });
+  function add(section, id, value, family = null, reasons = null) {
+    index.set(JSON.stringify([section, id, family]), { section, id, family, value, reasons });
   }
   for (const name of ['status', 'replacement', 'cutoff', 'head', 'budget', 'reliance', 'actions']) {
     add(name, report.policy.id, report[name]);
@@ -139,6 +165,16 @@ function rows(view, report) {
     }
     add('controls', id, qualification.controls);
     add('freshness', id, qualification.freshness);
+    const { forecasts, protectedUses, benchmark } = qualification;
+    const families = new Map(benchmark.slots.map(row => [row.trial, row.family]));
+    for (const row of [...forecasts.predictions, ...forecasts.retrospective]) {
+      const reasons = row.uses.flatMap(use => [use.verdict, ...use.reasons, ...use.typeReasons]);
+      add('forecast', row.finding, row, families.get(row.producer), [...row.reasons, ...reasons]);
+    }
+    for (const use of protectedUses) {
+      const reasons = use.breach ? ['protected-breach'] : use.adverse ? ['unresolved-adverse-outcome'] : [];
+      add('protected-use', use.trial, use, families.get(use.producer), reasons);
+    }
     for (const use of benefit?.laterUses ?? []) add('later-use', use.trial, use);
     for (const use of incidents?.uses ?? []) {
       for (const report of use.reports) add('incident', report, use);
@@ -153,7 +189,7 @@ function changes(before, after) {
     const { section, id, family } = after.get(key) ?? before.get(key);
     const old = before.get(key)?.value ?? null, value = after.get(key)?.value ?? null;
     if (isDeepStrictEqual(old, value)) continue;
-    const reasons = value?.reasons ?? value?.holds?.flatMap(row => row.reasons) ??
+    const reasons = after.get(key)?.reasons ?? value?.reasons ?? value?.holds?.flatMap(row => row.reasons) ??
       (Array.isArray(value) ? value.flatMap(row => row.reasons ?? []) : []);
     changes.push({ section, id, family, old, new: value,
       reasons: reasons.length ? [...new Set(reasons)] : [old === null ? 'added' : 'changed'] });

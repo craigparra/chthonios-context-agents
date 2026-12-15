@@ -289,3 +289,48 @@ test('an expiry replacement ends all earlier actions, including panel withdrawal
   assert.equal(old.open, null);
   assert.equal(old.rounds.length, 1);
 });
+
+test('a later contradiction traces the benchmark forecast, protected use and its observations', async t => {
+  const adopted = await workflow(t, {
+    changePolicy(policy) {
+      policy.when = { measure: 'routine', unit: 'use' };
+      policy.safeguards = [{ kind: 'value', measure: 'safe', unit: 'plan', op: 'eq', target: true }];
+    },
+  });
+  const { qualification } = adopted.adoption.record.result.checks.rounds[0];
+  const win = qualification.rows.find(row => row.result === 'win');
+  const prediction = qualification.forecasts.predictions.find(row => row.slot === win.candidateSlot);
+  const input = { trial: prediction.producer, output: 'answer' };
+  const trial = 'observed-plan', commission = 'subsequent-plan';
+  const { terms } = adopted.pilot.cases[0].consumers[0];
+  const observation = {
+    kind: 'observation', subject: trial, trial, goal: 'I1', actor: 'observer', source: { trial, output: 'plan' },
+    reason: 'Check the later plan.', circumstances: 'The architect used the benchmark answer.',
+  };
+  const later = await append(adopted, 'contradiction', [
+    { ...terms, id: commission, permitted: [input], at: at('11:00'), until: at('18:00'), maxTrials: 1 },
+    { kind: 'start', id: trial, actor: 'architect', commission, inputs: [input], reason: 'Read the answer.' },
+    { kind: 'finish', id: 'plan-finished', trial, actor: 'architect', result: 'success', outputs: ['plan'],
+      reason: 'Return a plan.' },
+    { ...observation, id: 'plan-assessment', measure: 'missed-readers', value: 1, unit: 'consumers', denominator: 2 },
+    { ...observation, id: 'plan-type', measure: 'evaluation/1/provenance', unit: 'use', value: 'operational' },
+    { ...observation, id: 'routine-plan', measure: 'routine', unit: 'use', value: true },
+    { ...observation, id: 'safe-plan', measure: 'safe', unit: 'plan', value: false },
+  ]);
+  const { current, changes } = await inspect(later, 'A26');
+  assert.equal(current.reliance.preferred, null);
+  assert.ok(current.rounds[0].qualification.reasons.includes('protected-breach'));
+  for (const id of [trial, 'plan-finished', 'plan-assessment', 'plan-type', 'routine-plan', 'safe-plan']) {
+    assert.ok(current.dependencies.includes(id), 'missing dependency ' + id);
+    assert.ok(changes.some(row => row.section === 'evidence' && row.id === id && row.new.id === id));
+  }
+  const forecast = changes.find(row => row.section === 'forecast' && row.id === prediction.finding);
+  assert.deepEqual(forecast.old, prediction);
+  assert.equal(forecast.new.result, 'contradictionOnly');
+  assert.ok(forecast.reasons.includes('contradicts'));
+  const protectedUse = changes.find(row => row.section === 'protected-use' && row.id === trial);
+  assert.equal(protectedUse.old, null);
+  assert.equal(protectedUse.new.breach, true);
+  assert.equal(protectedUse.new.producer, prediction.producer);
+  assert.ok(protectedUse.reasons.includes('protected-breach'));
+});
