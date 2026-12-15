@@ -155,7 +155,10 @@ export async function pilotSample(t, options = {}) {
     fs.mkdirSync(file(files));
     fs.mkdirSync(file(results));
     const material = [...slot.inputs];
-    if (slot.advice) material.push(slot.advice[recommendation]);
+    if (slot.advice) {
+      const selected = options.adviceInputs?.(slot, recommendation) ?? [slot.advice[recommendation]];
+      material.push(...selected);
+    }
     const inputs = material.map(({ ref, path }) => {
       const bytes = ref.source ? sources.get(ref.source) : returned.get(ref.trial);
       fs.writeFileSync(file(files + '/' + path), bytes);
@@ -196,6 +199,9 @@ export async function pilotSample(t, options = {}) {
     const advice = new Map();
     for (const decision of item.decisions.filter(row => row.trial === slot.trial)) {
       const { trial, actor, side, id } = decision;
+      if (options.omitDecision?.(decision)) continue;
+      const additional = options.beforeDecision?.(decision, facts);
+      if (additional?.length) append('before-' + id, additional);
       if (decision.kind === 'vote') {
         const judge = round[side];
         const vote = {
@@ -213,7 +219,8 @@ export async function pilotSample(t, options = {}) {
         const request = impactRequest({ trial, id, actor, through, at: now });
         options.assess?.(decision, request);
         write(id + '.json', request);
-        await invoke(['scorecard', 'assess', history, card, id + '.json', '--run', 'run-' + trial, '--out', id]);
+        const execution = options.withoutRun?.(decision) ? [] : ['--run', 'run-' + trial];
+        await invoke(['scorecard', 'assess', history, card, id + '.json', ...execution, '--out', id]);
         index.assessments.push(id);
         history = id + '/review.jsonl';
         const { summary } = readJson(file(id + '/assessment.json'));
