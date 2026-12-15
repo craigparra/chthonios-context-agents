@@ -17,15 +17,19 @@ import { at, declarationFor, fixture } from './fixtures.js';
 
 const emptyIndex = { format: 'chthonios-selection-index/1', events: [], studies: [], audits: [], runs: [], assessments: [] };
 
-async function issuePolicy(file, review, snapshot, request) {
-  const policy = policyFor(snapshot, request);
-  const event = await makeEvent(snapshot, {
-    scope: policy.scope, action: 'define', target: policy.scope.goal, request, bindings: [], result: policy,
-  });
+async function issuePolicy(file, review, snapshot, request, publish) {
   const index = file('empty.json');
   const input = file('policy.json');
   fs.writeFileSync(index, jsonBytes(emptyIndex));
   fs.writeFileSync(input, jsonBytes(request));
+  if (publish) {
+    await publish({ review, index, input, out: file('mandate') });
+    return readJson(file('mandate/selection.json')).result;
+  }
+  const policy = policyFor(snapshot, request);
+  const event = await makeEvent(snapshot, {
+    scope: policy.scope, action: 'define', target: policy.scope.goal, request, bindings: [], result: policy,
+  });
   publishEvent(event, { review, input, index, paths: [], out: file('mandate') });
   return policy;
 }
@@ -65,7 +69,7 @@ async function declare(root, invoke, data, options) {
     }
   }
   options.changePolicy?.(request);
-  const policy = await issuePolicy(file, file('review.jsonl'), snapshot, request);
+  const policy = await issuePolicy(file, file('review.jsonl'), snapshot, request, options.publish);
   await invoke(['benchmark', 'define', 'mandate/review.jsonl', 'card', 'design.json', '--out', 'study']);
   return policy;
 }
@@ -130,7 +134,8 @@ export async function prospective(t, options = {}) {
     options.changeAudit?.(design);
     fs.writeFileSync(paths.design, jsonBytes(design));
   }
-  const registration = await define(paths);
+  if (options.defineAudit) await options.defineAudit(paths);
+  const registration = options.defineAudit ? readJson(file('audit/evaluation.json')) : await define(paths);
   let review = file('audit/review.jsonl');
   if (options.completed) {
     // Even a real mandate issued now cannot turn completed work into a prospective comparison.
@@ -138,7 +143,7 @@ export async function prospective(t, options = {}) {
     const proposed = declarationFor(prior, study.design, study.card);
     proposed.appointments[0].actor = 'coordinator';
     proposed.at = proposed.from = proposed.appointments[0].from = design.at;
-    policy = await issuePolicy(file, review, prior, proposed);
+    policy = await issuePolicy(file, review, prior, proposed, options.publish);
     review = file('mandate/review.jsonl');
   }
   const snapshot = await historyOf(fs.readFileSync(review));

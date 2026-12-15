@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import test from 'node:test';
-import { sha256 } from '../../src/kit/version.js';
 import { benefit } from '../../src/selection/benefit.js';
 import { makeEvent } from '../../src/selection/event.js';
-import { loadView } from '../../src/selection/evidence.js';
 import { incidents } from '../../src/selection/incidents.js';
 import { identityKey } from '../../src/selection/policy.js';
-import { historyOf } from '../../src/trial/history.js';
-import { jsonBytes } from '../../src/trial/storage.js';
 import { extend } from '../evaluation/returns.js';
 import { at } from './fixtures.js';
 import { benefitSample } from './pilot.js';
+import { later } from './workflow.js';
 
 async function adopted(t, options) {
   const setup = await benefitSample(t, options);
@@ -28,74 +24,6 @@ async function adopted(t, options) {
     result: { after, monitoring, pilot: pilot.id },
   });
   return { ...setup, adoption, snapshot: adoption.next };
-}
-
-// Commission a separate session on the retained answer after adoption. None
-// of the new starts or observations is part of the closed operational pair.
-async function later(setup, trial, options = {}) {
-  const { pilot, policy, file, invoke, snapshot, index } = setup;
-  const item = pilot.cases[0];
-  const side = options.side ?? 'challenger';
-  const slot = item.consumers.find(row => row.side === side);
-  const { instructions, settings, actor, output } = slot;
-  const now = at('11:00');
-  const write = (name, value) => fs.writeFileSync(file(name), jsonBytes(value));
-  const input = slot.inputs[0];
-  const producer = input.ref.trial;
-  const bytes = fs.readFileSync(file('run-' + producer + '/outputs/answer.json'));
-  const files = trial + '-files', prep = trial + '-prep', run = trial + '-run';
-  fs.mkdirSync(file(files));
-  fs.writeFileSync(file(files + '/' + input.path), bytes);
-  const inputs = [{ ...input, sha256: sha256(bytes) }];
-  if (slot.advice) {
-    const label = options.label ?? (side === 'challenger' ? 'investigate' : 'accept');
-    fs.writeFileSync(file(files + '/advice.txt'), label + '\n');
-    inputs.push(slot.advice[label]);
-  }
-  const commission = {
-    ...slot.terms, id: trial + '-commission', maxTrials: 1, at: now, until: at('17:00'),
-    permitted: inputs.map(row => row.ref), ...options.terms,
-  };
-  const before = await extend(snapshot, [commission]);
-  const history = trial + '.jsonl';
-  fs.writeFileSync(file(history), before.bytes);
-  write(trial + '.json', {
-    format: 'chthonios-trial-request/1', corpus: 'impact', trial, actor, commission: commission.id, at: now,
-    reason: 'Plan another change.', intent: 'initial', instructions, settings, inputs,
-  });
-  await invoke(['trial', 'prepare', history, trial + '.json', '--files', files, '--out', prep]);
-  const result = {
-    format: 'chthonios-trial-result/1', trial, actor, settings, reporter: 'synthetic-harness',
-    startedAt: now, finishedAt: now, startReason: 'Read the answer.', finishReason: 'Submit the plan.',
-    result: 'success', finish: 'finish-' + trial, outputs: [output],
-    inputs: inputs.map(({ ref, sha256 }) => ({ ref, sha256 })),
-    taskSha256: sha256(fs.readFileSync(file(prep + '/work/task.json'))),
-  };
-  options.result?.(result);
-  write(trial + '-result.json', result);
-  write(files + '/' + output.path, { readers: options.success ? ['Dispatch', 'Courier'] : ['Dispatch'] });
-  await invoke(['trial', 'record', history, prep, trial + '-result.json', '--files', files, '--out', run]);
-  const updated = { ...index, runs: [...index.runs, run] };
-  const indexPath = file(trial + '-index.json');
-  fs.writeFileSync(indexPath, jsonBytes(updated));
-  const after = await historyOf(fs.readFileSync(file(run + '/review.jsonl')));
-  const view = await loadView(after, indexPath);
-  const observation = {
-    kind: 'observation', actor: 'downstream-observer', trial, subject: trial, goal: policy.consumer.goal,
-    source: { trial, output: output.name }, reason: 'Check the retained plan.', circumstances: 'Synthetic mapping.',
-  };
-  const outcome = { ...observation, id: trial + '-outcome', measure: 'missed-readers', value: options.success ? 0 : 1,
-    unit: 'consumers', denominator: 2 };
-  const provenance = { ...observation, id: trial + '-type', measure: 'evaluation/1/provenance', value: 'operational',
-    unit: 'use', reason: 'Test fixture representing reported provenance.' };
-  const decision = slot.advice ? item.decisions.find(row => row.side === side).id : null;
-  const link = { producer, decision, circumstance: policy.scope.circumstance };
-  const report = {
-    ...observation, actor: 'incident-observer', subject: 'A26', id: trial + '-report',
-    measure: 'selection/1/incident', value: 'adverse', unit: 'use', supports: [outcome.id],
-    circumstances: 'selection/1/' + JSON.stringify(link) + '\nChecked the plan against the answer.',
-  };
-  return { ...setup, view, snapshot: after, index: updated, outcome, provenance, report, link };
 }
 
 function challenge(report) {
