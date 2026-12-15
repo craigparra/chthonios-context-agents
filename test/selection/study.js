@@ -1,0 +1,170 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { define } from '../../src/evaluation/audit.js';
+import { sha256 } from '../../src/kit/version.js';
+import { registerRound } from '../../src/selection/comparison.js';
+import { makeEvent, publishEvent } from '../../src/selection/event.js';
+import { loadView } from '../../src/selection/evidence.js';
+import { policyFor } from '../../src/selection/policy.js';
+import { historyOf } from '../../src/trial/history.js';
+import { jsonBytes, readJson } from '../../src/trial/storage.js';
+import { scenario } from '../evaluation/fixtures.js';
+import { impactDefinition } from '../scorecard/fixtures.js';
+import { at, declarationFor, fixture } from './fixtures.js';
+
+const emptyIndex = { format: 'chthonios-selection-index/1', events: [], studies: [], audits: [], runs: [], assessments: [] };
+
+async function issuePolicy(file, review, snapshot, request) {
+  const policy = policyFor(snapshot, request);
+  const event = await makeEvent(snapshot, {
+    scope: policy.scope, action: 'define', target: policy.scope.goal, request, bindings: [], result: policy,
+  });
+  const index = file('empty.json');
+  const input = file('policy.json');
+  fs.writeFileSync(index, jsonBytes(emptyIndex));
+  fs.writeFileSync(input, jsonBytes(request));
+  publishEvent(event, { review, input, index, paths: [], out: file('mandate') });
+  return policy;
+}
+
+async function declare(root, invoke, data, options) {
+  const { bytes, design, definition, files } = data;
+  const file = name => path.join(root, name);
+  fs.writeFileSync(file('review.jsonl'), bytes);
+  fs.writeFileSync(file('definition.json'), jsonBytes(definition));
+  fs.writeFileSync(file('design.json'), jsonBytes(design));
+  for (const [id, entries] of files) {
+    fs.mkdirSync(file(id));
+    for (const [name, content] of entries) fs.writeFileSync(file(id + '/' + name), content);
+  }
+  await invoke(['scorecard', 'define', 'review.jsonl', 'definition.json', '--out', 'card']);
+  const snapshot = await historyOf(bytes);
+  const card = readJson(file('card/card.json'));
+  const request = declarationFor(snapshot, design, card);
+  const { role = 'work' } = options;
+  if (role !== 'work') {
+    delete request.cardDigest;
+    delete request.expectation;
+    request.changes = [role];
+    request.scope.role = role;
+    request.minimum.families = 1;
+    request.question = 'Did the answer name every reader?';
+    if (role === 'card') {
+      const base = impactDefinition({ corpus: 'impact', author: 'card-author', family: 'false-positives-only', at: at('01:00') });
+      fs.writeFileSync(file('initial.json'), jsonBytes(base));
+      await invoke(['scorecard', 'define', 'review.jsonl', 'initial.json', '--out', 'initial']);
+      request.starting = { role, digest: readJson(file('initial/card.json')).digest };
+    } else {
+      const rubricDigest = sha256(Buffer.from(request.question));
+      request.scope.rubricDigest = rubricDigest;
+      request.starting = { role, actor: 'judge-A', persona: null, rubricDigest, unit: 'decision' };
+      request.target = true;
+    }
+  }
+  options.changePolicy?.(request);
+  const policy = await issuePolicy(file, file('review.jsonl'), snapshot, request);
+  await invoke(['benchmark', 'define', 'mandate/review.jsonl', 'card', 'design.json', '--out', 'study']);
+  return policy;
+}
+
+function comparison(view, policy, study, registration) {
+  const { design } = study;
+  const { starting, scope: { role } } = policy;
+  const { cases, sets } = registration.design;
+  const mapped = new Set(cases.filter(item => item.scenario === 'indirect').map(item => item.caseId));
+  const families = new Set([...design.cases.filter(item => mapped.has(item.id)),
+    ...sets.filter(item => item.scenario === 'indirect')].filter(item => item.partition === 'held-out').map(item => item.family));
+  let challenger;
+  if (role === 'work') {
+    const { instructions, settings } = design.candidates[0];
+    challenger = { ...starting, instructions: instructions ?? starting.instructions, settings: { ...starting.settings, ...settings } };
+  } else if (role === 'card') challenger = { role, digest: study.card.digest };
+  else challenger = { ...starting, actor: 'judge-B' };
+  return {
+    format: 'chthonios-selection-comparison/1', id: 'R26', actor: policy.appointments[0].actor, at: at('03:01'),
+    prefix: view.snapshot.prefix, previous: view.events.get(policy.id).record.digest,
+    reason: 'Test the proposed change before choosing a method.', policy: policy.id,
+    study: { id: design.id, digest: study.digest }, audit: { id: registration.design.id, digest: registration.digest },
+    incumbent: starting, challenger, explored: [],
+    nomination: 'Nominate one change that could prevent missing an indirect reader.',
+    hypothesis: 'The new method identifies the omitted reader.', counterexample: 'The new method misses a mapped reader.',
+    scenarios: registration.design.scenarios.map(({ id, reason }) => ({ id, circumstance: id, reason })),
+    attestations: [...families].map(family => ({
+      family, reason: 'The reserved mapping is new to this comparison and isolated from development.',
+    })),
+    representativeness: 'Two forwarded identifiers and one controlled omission test the mapping risk.',
+    limitations: 'The sample omits critical migrations and does not measure prevalence.',
+    uncovered: ['Readers combining two messages.'],
+    qualifiesAt: at('05:00'), trialClosesAt: at('10:00'), reviewAt: at('18:00'),
+  };
+}
+
+// Leave the comparison unissued so tests can vary the request and the accepted prefix.
+export async function prospective(t, options = {}) {
+  let policy;
+  const prepared = await scenario(t, {
+    root: options.root, invoke: options.invoke, count: options.count,
+    ...(!options.completed && {
+      changeBenchmark(data) {
+        fixture(data);
+        options.changeBenchmark?.(data);
+      },
+      async begin(root, invoke, data) {
+        policy = await declare(root, invoke, data, options);
+        return 'study/review.jsonl';
+      },
+    }),
+  });
+  const { file, paths, study, design, index: materials } = prepared;
+  if (!options.completed) {
+    design.id = 'E26';
+    design.cases.find(item => item.caseId === 'uncertain').scenario = 'indirect';
+    if (options.role === 'card') {
+      materials.cards[0] = 'initial';
+      design.alternativeDigests[0] = policy.starting.digest;
+      fs.writeFileSync(paths.materials, jsonBytes(materials));
+    }
+    options.changeAudit?.(design);
+    fs.writeFileSync(paths.design, jsonBytes(design));
+  }
+  const registration = await define(paths);
+  let review = file('audit/review.jsonl');
+  if (options.completed) {
+    // Even a real mandate issued now cannot turn completed work into a prospective comparison.
+    const prior = await historyOf(fs.readFileSync(review));
+    const proposed = declarationFor(prior, study.design, study.card);
+    proposed.appointments[0].actor = 'coordinator';
+    proposed.at = proposed.from = proposed.appointments[0].from = design.at;
+    policy = await issuePolicy(file, review, prior, proposed);
+    review = file('mandate/review.jsonl');
+  }
+  const snapshot = await historyOf(fs.readFileSync(review));
+  const index = {
+    ...structuredClone(emptyIndex), events: ['mandate'], studies: ['study'], audits: ['audit'],
+  };
+  const indexPath = file('selection-index.json');
+  fs.writeFileSync(indexPath, jsonBytes(index));
+  const view = await loadView(snapshot, indexPath);
+  const request = comparison(view, policy, study, registration);
+  fs.writeFileSync(file('comparison.json'), jsonBytes(request));
+  return { ...prepared, snapshot, review, view, policy, request, registration, index, indexPath };
+}
+
+export async function issueRound(setup) {
+  const { view, policy, request, file, index, indexPath } = setup;
+  const round = registerRound(view, policy, policy.starting, request);
+  const event = await makeEvent(view.snapshot, {
+    scope: policy.scope, action: 'register', target: policy.id, request, bindings: view.bindings, result: round,
+  });
+  publishEvent(event, {
+    review: setup.review, input: file('comparison.json'), index: indexPath, paths: view.paths, out: file('round'),
+  });
+  const next = { ...index, events: [...index.events, 'round'] };
+  const path = file('round-index.json');
+  fs.writeFileSync(path, jsonBytes(next));
+  const snapshot = event.next;
+  return {
+    ...setup, round, snapshot, review: file('round/review.jsonl'), index: next, indexPath: path,
+    view: await loadView(snapshot, path),
+  };
+}

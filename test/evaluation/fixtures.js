@@ -138,7 +138,9 @@ export async function scenario(t, options = {}) {
   });
   const data = benchmarkData(contracts);
   options.changeBenchmark?.(data);
-  await example(root, invoke, data);
+  let history = 'downstream.jsonl';
+  if (options.begin) history = await options.begin(root, invoke, data);
+  else await example(root, invoke, data);
   const index = { format: 'chthonios-evaluation-materials/1', cards: [], runs: [], priors: [] };
   function append(current, next, entries) {
     const bytes = fs.readFileSync(file(current));
@@ -148,7 +150,6 @@ export async function scenario(t, options = {}) {
   }
   const { historical, context } = options;
   const sets = [];
-  let history = 'downstream.jsonl';
   if (!historical) {
     for (const contract of contracts) {
       const built = await construct({ file, invoke, data, index, append, context }, history, contract);
