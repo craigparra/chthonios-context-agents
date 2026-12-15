@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256 } from '../../src/kit/version.js';
+import { timeKey } from '../../src/review/corpus.js';
 import { makeEvent, publishEvent } from '../../src/selection/event.js';
 import { loadView } from '../../src/selection/evidence.js';
 import { schedulePilot } from '../../src/selection/schedule.js';
@@ -249,8 +250,10 @@ export async function pilotSample(t, options = {}) {
     commission(item.consumers[0]);
     for (const slot of item.consumers) {
       const readers = slot.side === 'incumbent' && i < 2 ? expected.slice(0, 1) : [...expected];
-      const plan = await execute(slot, { readers }, advice.get(slot.side));
-      if (plan && options.observe) append('observed-' + slot.trial, options.observe(slot, plan, expected));
+      const response = { readers };
+      options.plan?.(slot, response, expected);
+      const plan = await execute(slot, response, advice.get(slot.side));
+      if (plan && options.observe) append('observed-' + slot.trial, options.observe(slot, plan, expected, policy));
     }
   }
   if (options.more) append('later-pilot', options.more(pilot));
@@ -259,4 +262,45 @@ export async function pilotSample(t, options = {}) {
   write('operational-index.json', index);
   const snapshot = await historyOf(read(history));
   return { ...setup, snapshot, review, index, indexPath, view: await loadView(snapshot, indexPath) };
+}
+
+// Synthetic provenance exercises the operational branch of the selection
+// rule. These fixtures make no claim about use outside this example.
+export function benefitSample(t, options = {}) {
+  return pilotSample(t, {
+    ...options,
+    observe(slot, plan, expected, policy) {
+      const { trial, observer, output } = slot;
+      const observation = {
+        kind: 'observation', actor: observer, goal: policy.consumer.goal, trial, subject: trial,
+        source: { trial, output: output.name }, circumstances: 'Synthetic account for one isolated planning session.',
+        reason: 'Check the retained plan against the synthetic mapping.',
+      };
+      const rows = [
+        { ...observation, id: slot.outcome, measure: 'missed-readers', unit: 'consumers',
+          value: expected.filter(name => !plan.readers.includes(name)).length, denominator: expected.length },
+        { ...observation, id: slot.provenance, measure: 'evaluation/1/provenance', unit: 'use',
+          value: options.provenance ?? 'operational', reason: 'Test fixture representing reported provenance.' },
+      ];
+      if (policy.when) rows.push({ ...observation, ...policy.when, id: slot.applicability, value: true });
+      for (const [i, { measure, unit, target }] of policy.safeguards.entries()) {
+        rows.push({ ...observation, id: slot.safeguards[i], measure, unit, value: target, denominator: expected.length });
+      }
+      options.readings?.(slot, rows);
+      return rows;
+    },
+    more(pilot) {
+      const entries = options.more?.(pilot) ?? [];
+      if (options.close !== false) {
+        const index = entries.findIndex(row => row.at && timeKey(row.at) >= timeKey(pilot.closesAt));
+        entries.splice(index < 0 ? entries.length : index, 0, {
+          kind: 'finding', id: 'operational-close', actor: 'coordinator', target: pilot.id, at: pilot.closesAt,
+          method: 'Review cutoff', interpretation: 'The operational interval has ended.',
+          reason: 'Close the comparison as scheduled.', uncertainty: 'Some sessions may not have returned.',
+          proposal: 'Review all reserved outcomes.', supports: [], refutes: [],
+        });
+      }
+      return entries;
+    },
+  });
 }
