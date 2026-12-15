@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contributions } from '../../src/selection/contribution.js';
-import { pilotSample } from './pilot.js';
+import { pilotRequest, pilotSample } from './pilot.js';
 import { sample } from './study.js';
 
 function pair({ view, policy, round, pilot }, index = 0) {
@@ -224,4 +224,33 @@ test('a prior vote preempts a reserved return and a disputed fact affects both j
   assert.deepEqual(row.incumbent.disputes, ['dispute']);
   assert.deepEqual(row.challenger.disputes, ['dispute']);
   assert.ok(row.reasons.includes('disputed-contribution'));
+});
+
+test('comparative advice follows a missed summary even with a contested criterion', async t => {
+  const study = await sample(t, { role: 'card' });
+  const request = pilotRequest(study);
+  const [first, second] = request.pilot.cases;
+  for (const item of [first, second]) item.common.facts.push('additional-check-' + item.id);
+  const setup = await pilotSample(t, {
+    setup: study, request, limit: 2,
+    answer(slot, answer) {
+      if (slot.trial === first.common.trial) answer.readers.push('Unrelated');
+    },
+    facts(slot, facts) {
+      facts.push({ ...facts[1], id: slot.facts[2], value: 0, reason: 'A second check found no missing reader.' });
+    },
+  });
+  const missed = pair(setup);
+  assert.deepEqual(missed.challenger.criteria, [
+    { key: 'false-positives', status: 'missed' }, { key: 'missed-readers', status: 'contested' },
+  ]);
+  assert.equal(missed.challenger.summary, 'missed');
+  assert.equal(missed.challenger.recommendation, 'investigate');
+  assert.ok(first.common.facts.every(id => missed.dependencies.includes(id)));
+  assert.deepEqual(missed.reasons, []);
+  const contested = pair(setup, 1);
+  assert.equal(contested.challenger.summary, 'contested');
+  assert.equal(contested.challenger.recommendation, null);
+  assert.ok(contested.challenger.reasons.includes('unresolved-summary'));
+  assert.equal(contested.status, 'unresolved');
 });

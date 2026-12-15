@@ -43,8 +43,12 @@ function cardReading(view, policy, item, common, decision, reasons) {
     if (!execution.run || assessment.execution?.digest !== execution.run.digest) reasons.push('unbound-assessment');
     checkPrefix(view, item, common, side, assessment, reasons);
     if (assessment.overlaps.author) reasons.push('assessor-authored-card');
+    // A comparative card recommends investigation on a verified miss even
+    // when another requirement is contested. Work must pass every check.
+    const work = policy.scope.role === 'work';
+    if (!work && !['met', 'missed'].includes(assessment.summary)) reasons.push('unresolved-summary');
     for (const criterion of required) {
-      if (!['met', 'missed'].includes(criterion.status)) reasons.push('unresolved-criterion');
+      if (work && !['met', 'missed'].includes(criterion.status)) reasons.push('unresolved-criterion');
       for (const { record, decision } of criterion.rows) {
         if (decision === 'gap') reasons.push('incomplete-criterion');
         if (record.kind === 'observation' && decision !== 'excluded' && !slot.facts.includes(record.id)) {
