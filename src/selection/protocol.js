@@ -120,8 +120,12 @@ export const policySchema = z.strictObject({
   // on those same controls, and share one producer in each operational pair.
   const controls = work ? minimum.controls : Math.max(minimum.controls, minimum.families);
   const operational = minimum.operationalFamilies * (work ? 4 : 3);
-  if (3 * controls + operational > maximum.attempts) {
-    issue('maximum', 'attempt limit cannot fit the minimum controls and operational sample');
+  // Work also needs a development family alongside the held-out families,
+  // with both configurations run at least twice or once per pinned seed.
+  const repetitions = starting.runtimeSeeds?.length ?? 2;
+  const benchmark = work ? 2 * repetitions * (1 + minimum.families) : 0;
+  if (3 * controls + benchmark + operational > maximum.attempts) {
+    issue('maximum', 'attempt limit cannot fit the minimum comparison and operational sample');
   }
   const from = timeKey(policy.from);
   const until = timeKey(policy.until);

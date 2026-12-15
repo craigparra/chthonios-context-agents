@@ -96,12 +96,27 @@ test('work identities pin known settings, shared inputs and the seed schedule', 
   ]) assert.throws(() => identityKey({ ...starting, ...changes }));
 });
 
+test('the work allowance covers both benchmark partitions and all pinned repetitions', async t => {
+  const { snapshot, declaration } = await setup(t);
+  const define = (attempts, runtimeSeeds = null) => policyFor(snapshot, {
+    ...declaration, maximum: { ...declaration.maximum, attempts }, starting: { ...declaration.starting, runtimeSeeds },
+  });
+  // 3 construction + 16 operational starts leave 12 for two configurations
+  // on a development family and two held-out families, twice each.
+  for (const attempts of [19, 30]) assert.throws(() => define(attempts), /attempt limit/);
+  assert.equal(define(31).maximum.attempts, 31);
+  assert.throws(() => define(36, [11, 12, 13]), /attempt limit/);
+  assert.equal(define(37, [11, 12, 13]).maximum.attempts, 37);
+});
+
 test('card and judge mandates pin the complete card or one exact rubric and judge', async t => {
   const { snapshot, declaration } = await setup(t);
   const { cardDigest, expectation, ...base } = declaration;
   const question = 'Did the answer name every reader?';
   const rubricDigest = sha256(Buffer.from(question));
   base.minimum = { ...base.minimum, families: 1 };
+  // Evaluators qualify on the controls without running the parent benchmark.
+  base.maximum = { ...base.maximum, attempts: 15 };
   const card = { ...base, question, changes: ['card'], scope: { ...base.scope, role: 'card' },
     starting: { role: 'card', digest: cardDigest } };
   const judge = { ...base, question, target: true, changes: ['judge'], scope: { ...base.scope, role: 'judge', rubricDigest },
