@@ -26,6 +26,12 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'src/evaluation/freshness.js', 'src/evaluation/issue.js', 'src/evaluation/materials.js', 'src/evaluation/outcomes.js',
     'src/evaluation/packet.js', 'src/evaluation/preferences.js', 'src/evaluation/protocol.js', 'src/evaluation/readings.js',
     'src/evaluation/references.js', 'src/evaluation/responses.js', 'src/evaluation/review.js',
+    'src/commands/selection.js', 'src/selection/advice.js', 'src/selection/benefit.js', 'src/selection/budget.js',
+    'src/selection/comparison.js', 'src/selection/contribution.js', 'src/selection/dependencies.js',
+    'src/selection/event.js', 'src/selection/evidence.js', 'src/selection/execution.js', 'src/selection/families.js',
+    'src/selection/freshness.js', 'src/selection/incidents.js', 'src/selection/policy.js', 'src/selection/protocol.js',
+    'src/selection/qualification.js', 'src/selection/reliance.js', 'src/selection/replay.js', 'src/selection/review.js',
+    'src/selection/schedule.js', 'src/selection/state.js', 'src/selection/uses.js',
     'README.md', 'LICENSE',
     'src/commands/review-goal.js', 'src/review/corpus.js', 'src/review/authority.js',
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
@@ -34,8 +40,9 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   }
   const stray = files.filter((f) => f.startsWith('test/') || f.startsWith('docs/') || f.startsWith('.superpowers/') || f.startsWith('scripts/'));
   assert.deepEqual(stray, []);
-  assert.deepEqual(files.filter(f => f.endsWith('.jsonl') || f.includes('expected') ||
-    /(?:^|\/)(receipt|execution|task|card|assessment|benchmark|design|evidence|evaluation|evaluation-result|materials)\.json$/.test(f)), []);
+  // All indexes and private documents, including selection.json and successor histories, stay local.
+  assert.deepEqual(files.filter(f => f.endsWith('.json') || f.endsWith('.jsonl')), ['package.json']);
+  assert.deepEqual(files.filter(f => f.includes('expected') || /(?:^|\/)(corpus|corpora)\//.test(f)), []);
 });
 
 test('package.json describes the package and names its repository, with an MIT license', async () => {
