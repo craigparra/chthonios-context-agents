@@ -1,22 +1,71 @@
 # @chthonios/context-agents
 
-Skills and an MCP server for agents that turn a corpus into curated, scored chthonios context Statements, or read a context graph back. They need a chthonios service with the context pack (`chthonios-context`) loaded, and for scoring, its eval deployment.
+Use Chthonios to build and query context graphs, then measure whether an agent’s work helped the next person make a decision.
 
-The package installs one entry point, `chth-ctx-skills`, and registers the MCP server `chthonios-context` for Claude Code, Codex and OpenCode. The packaged skills use the commands `extract`, `terms` and `check`. They need Node 20 or later on macOS or Linux. On Windows, use WSL.
+- **[Measure agent work offline](#measure-agent-work-offline)** with the `chth-ctx` CLI. Review decisions, compare trials and check what happened when someone used the results. You need only local files.
+- **[Work with a context graph](#work-with-a-context-graph)** in Claude Code, Codex or OpenCode. The skills and MCP server use a Chthonios service with the `chthonios-context` pack loaded. Evidence scoring also needs the site’s eval deployment.
 
-Ask the agent to ingest a document, map an API contract, compare a new snapshot with a baseline or answer a question from a graph. The entry point guides it through `find_skills` and `load_skill`. The package includes `chth-ctx-ingest`, `chth-ctx-ingest-api`, `chth-ctx-reconcile` and `chth-ctx-research` as fallbacks when the server is unavailable or has no release. Graph operations still need the service. See [The kit](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#the-kit) for trust settings and how to improve a skill.
+Both paths require Node.js 20 or later on macOS or Linux. On Windows, use WSL.
+
+**New in 0.1.11** · [Six offline workflows and a fix for saving session transcripts](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/releases/0.1.11.md). The examples use npm’s `next` tag. Check the version with `npx @chthonios/context-agents@next --version`.
+
+## Measure agent work offline
+
+Suppose an analyst identifies every application that reads an order number. Did the architect include all of them in the change plan? The CLI keeps the assessment of the analyst’s answer separate from evidence about the final plan.
+
+You can use the CLI without installing an agent integration. Try the [two-entry review](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/review-goal.md#try-a-two-entry-review) in an empty directory. Save its sample as `review.jsonl`, then compare the same directive before and after a challenge.
+
+```sh
+npx @chthonios/context-agents@next review-goal review.jsonl D1 --through 1
+npx @chthonios/context-agents@next review-goal review.jsonl D1
+```
+
+The first JSON report has an empty `openQuestions` list. The second includes challenge `H1` about when to start measuring delivery time. You can also pass `-` in place of the filename to read from stdin.
+
+### Choose a workflow
+
+Each guide includes a worked example. If you use `npx`, replace `chth-ctx` in the guide’s CLI commands with `npx @chthonios/context-agents@next`.
+
+| Command and guide | Subcommands | What you can learn |
+|---|---|---|
+| [`review-goal`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/review-goal.md) | — | Who had authority to act, what they decided and which questions remained open at a given point. |
+| [`trial`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/trial.md) | `prepare`, `record`, `compare` | Which inputs the agent received, what it reported using and how two attempts differed. |
+| [`scorecard`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/scorecard.md) | `define`, `assess`, `review` | How revised criteria change the assessment of a completed trial without rerunning it. |
+| [`benchmark`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/benchmark.md) | `define`, `prepare`, `review` | How two configurations compare across repeated trials on development and held-out cases. |
+| [`evaluation`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/evaluation.md) | `define`, `prepare`, `review` | Whether scorecards and judges catch defects and whether their forecasts match later outcomes. |
+| [`selection`](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/selection.md) | `define`, `register`, `decide`, `review` | When a panel’s policy supports a limited trial, a preference for a particular task or a rollback. |
+
+These six commands read explicit local inputs. They never start an agent, run supplied content, load a service profile or contact a service. Run each participant in a fresh session and give them only the verified `work/` directory. Keep the accepted history, evidence and assessment records private.
+
+A preference applies only within its recorded scope. Check `reliance.preferred` at the current cutoff before using it. Commissioning work, changing an evaluator, granting access, deploying software and releasing a kit item each require separate authority.
+
+## Work with a context graph
+
+[Install the integration](#install) and [configure the service](#the-service-and-profiles), then start a fresh session.
+
+Ask the agent to ingest a document, map an API contract, compare a new snapshot with a baseline or answer a question from a graph. The `chth-ctx-skills` entry point guides it through `find_skills` and `load_skill`. The package includes `chth-ctx-ingest`, `chth-ctx-ingest-api`, `chth-ctx-reconcile` and `chth-ctx-research` as fallbacks when the server is unavailable or has no release. The skills use `extract` for local contracts, `terms` for service vocabulary and `check` to validate Statements against the service. See [The kit](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#the-kit) for trust settings and how to improve a skill.
 
 Document and API ingestion default to evidence scoring when eval is configured. Ask for full ontologist review to have a person decide on every Statement. That mode needs no eval credentials. The corpus plan records the mode so a resumed run follows the same choice. If the agent cannot verify scoring, it reports the issue and offers full review or a pause.
 
+### Integration contract extraction
+
+For a corpus tracked across revisions, record a baseline during initial ingestion. Ask the agent to load `chth-ctx-reconcile` with the graph reference and a later snapshot to review requirements drift against that baseline.
+
+Load `chth-ctx-ingest-api` for OpenAPI 3.0/3.1 and WSDL 1.1 contracts. From the corpus root, `chth-ctx extract source/orders.wsdl` prints a JSON inventory with source locations and local schema dependencies. The skill uses the existing MCP vocabulary and curation tools to turn the inventory and integration evidence into Statements.
+
+## The service and profiles
+
+The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
+
 ## Install
 
-**Session hooks and custom kit commands require 0.1.10 or later.** Check `npx @chthonios/context-agents@next --version` before upgrading. Each install pins that package version for startup, so the version must also be available to `npx`.
+For a project installation, run the installer from the project root. It adds the `chth-ctx-skills` entry point and registers the `chthonios-context` MCP server and session hooks. Startup uses the installed package version, which must remain available to `npx`.
 
 ```sh
 npx @chthonios/context-agents@next
 ```
 
-It asks which harnesses (`claude`, `codex`, `opencode`) and which scope, shows the plan, and applies it after you confirm. The same without prompts:
+Choose your harnesses and scope, then review and confirm the plan. To install for Claude Code and Codex without prompts, run the following command.
 
 ```sh
 npx @chthonios/context-agents@next install --harness claude,codex --scope project --yes
@@ -31,14 +80,16 @@ npx @chthonios/context-agents@next install --harness claude,codex --scope projec
 | `--adopt` | Overwrite skill folders or entries that exist but are not in the manifest, and record them |
 | `--dry-run` | Print the plan and change nothing |
 
-Non-interactively (or with `--yes`), `--harness` and `--scope` are required, unless the project's `.chthonios-context.json` is committed: then `install` uses its harnesses and profile (an interactive install with no flags, run where the default scope is global, also follows the global manifest if one exists), so a teammate who clones the repository runs `npx @chthonios/context-agents@next install --yes`. If that manifest was written by another version, `install` runs that version (`npx -y @chthonios/context-agents@<version>`); use `update` to move to the current one. A global install has no such pin: it installs the running version.
+For an unattended install, supply `--harness` and `--scope`. If the project includes a committed `.chthonios-context.json`, run `npx @chthonios/context-agents@next install --yes` to reuse its harnesses, profile and pinned package version. Use `update` to advance the pin.
+
+An interactive install with no flags also follows the global manifest when the default scope is global and the manifest exists. A global install uses the running package version.
 
 ### Project scope
 
-A project install writes, in the project, and you commit all of it:
+Commit all the files and registrations the installer writes to the project.
 
 - `.claude/skills/chth-ctx-skills` for Claude Code and `.agents/skills/chth-ctx-skills` for Codex. OpenCode shares the first available folder or gets `.opencode/skills/chth-ctx-skills` when installed alone.
-- `.mcp.json` (Claude), `.codex/config.toml` (Codex; a managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/context-agents@<version> mcp`, plus `--profile <name>` if given)
+- `.mcp.json` (Claude), `.codex/config.toml` (Codex, managed block), `opencode.json` or `opencode.jsonc` (OpenCode), each with the entry `chthonios-context` (`npx -y @chthonios/context-agents@<version> mcp`, plus `--profile <name>` if given)
 - A dispatcher under each selected harness's `hooks/` directory and its [hook registration](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#session-hooks)
 - `.chthonios-context.json`, the manifest of installed folders, files and registrations
 
@@ -52,7 +103,7 @@ The installer writes `chth-ctx-skills` under `~/.claude/skills`, `~/.agents/skil
 
 ### Session hooks
 
-The installer registers hooks alongside MCP for Claude Code, Codex and OpenCode 2. A managed project hook takes precedence over its global counterpart. At session start the dispatcher lists released skills and checks whether it can run released handlers. For later events the dispatcher reads local files only. The package seeds no handlers.
+Session hooks and custom kit commands require 0.1.10 or later. The installer registers hooks alongside MCP for Claude Code, Codex and OpenCode 2. A managed project hook takes precedence over its global counterpart. At session start the dispatcher lists released skills and checks whether it can run released handlers. For later events the dispatcher reads local files only. The package seeds no handlers.
 
 **Handlers run with your local user access.** Review the selected MCP profile before installing or upgrading. A profile with an explicit `baseUrl`, effective `kit: "full"` (the loopback default) and verified release and role protection can run released code automatically. To disable handlers, set `kit` to `text` for discovery only or `off` for no kit service requests at startup. Restart the harness and begin a fresh session. See [Session hooks](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#session-hooks) for the development exception, host checks and a handler example.
 
@@ -64,93 +115,13 @@ npx @chthonios/context-agents@next uninstall          # remove what the manifest
 npx @chthonios/context-agents@next status             # per entry: ok, modified or missing
 ```
 
-**Upgrading from 0.1.9?** Preview `npx @chthonios/context-agents@next update --scope project --dry-run` from the project root, review the hook files and registrations, then repeat without `--dry-run`. Use `--scope global` for a user installation. A project `install` follows the old manifest pin. Use `update` to advance it. Check `status`, commit the entire project installation and start a fresh session.
+**Upgrading an existing installation?** Preview `npx @chthonios/context-agents@next update --scope project --dry-run` from the project root, review the files and registrations, then repeat without `--dry-run`. Use `--scope global` for a user installation. A project `install` follows the old manifest pin. Use `update` to advance it. Check `status`, commit the entire project installation and start a fresh session.
 
-For older installations, `update` also replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
+For installations predating 0.1.10, `update` also replaces unchanged folders listed in the manifest with `chth-ctx-skills`. This includes the six skills shipped in 0.1.8. The new kit covers ingestion, API contracts, reconciliation and research. Graph view and Neo4j export have no replacements in this release.
 
 The installer asks before removing an edited old folder. Decline or run unattended to keep the edits and their manifest entries. Check `status` for retained folders, which a harness may still load directly. Commit the whole project installation, including removed files and the updated manifest.
 
 `update` and `uninstall` take `--scope`, `--yes` and `--dry-run`. Use `update --adopt` only to overwrite and record an unmanaged bootstrap, server entry or hook file. Resolve edited managed scripts or ambiguous hook registrations before updating. Uninstall preserves unrelated config and keeps edited folders and scripts unless you approve removal. `status` lists all installed scopes.
-
-## Review a goal offline
-
-With `chth-ctx` on your path, replay a review corpus from any directory. These commands show goal revision `I1` through position 26, including the decisions, observations and open challenges at that point.
-
-```sh
-chth-ctx review-goal review.jsonl I1 --through 26
-chth-ctx review-goal - I1 --through 26 < review.jsonl
-```
-
-Omit `--through` for the full history. The command prints one JSON report and needs no service, profile or repository. See the [review format and runnable example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/review-goal.md).
-
-## Coordinate agent trials offline
-
-With a commissioned review, request and selected material, prepare a fresh workspace. Give only `prep/work/` to the performer in an isolated session. Collect a result declaration and returned files, then compare with an earlier run in the same history.
-
-```sh
-chth-ctx trial prepare previous/review.jsonl request.json --from previous --files material --out prep
-chth-ctx trial record previous/review.jsonl prep result.json --files returned --out run
-chth-ctx trial compare previous run
-```
-
-For an initial trial, use the original review and omit `--from`. The CLI never launches an agent. See the [complete example and file formats](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/trial.md).
-
-## Reassess completed work offline
-
-Define an agent-authored scorecard against a specific goal revision, apply it to evidence from a finished trial and review its finding alongside other applications.
-
-```sh
-chth-ctx scorecard define run/review.jsonl definition.json --out card
-chth-ctx scorecard assess run/review.jsonl card request.json --run run --out assessment
-chth-ctx scorecard review assessment/review.jsonl assessment --run run
-```
-
-The commands use local files and preserve the evidence for each finding. A revised card can test the same trial and cutoff without rerunning the agent. See the [scorecard formats and runnable example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/scorecard.md).
-
-## Compare repeated trials offline
-
-Register cases, configurations and a scorecard before the first attempt. Review any partial or complete schedule to see how often each alternative met the requirements and what happened when another agent used an answer.
-
-```sh
-chth-ctx benchmark define review.jsonl card design.json --out study
-chth-ctx benchmark review study/review.jsonl study evidence.json
-chth-ctx benchmark prepare study/review.jsonl study 1 --at 2026-12-15T01:01:00Z --files billing --out prep-1
-```
-
-See the [benchmark guide and runnable example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/benchmark.md) for the evidence index, session isolation and separate development and held-out results.
-
-## Evaluate benchmarks, scorecards and judges offline
-
-Check which situations a benchmark covers and how cards and judges respond to a known defect and an equivalent answer. Follow the original forecasts separately to see what happened when someone used the work.
-
-```sh
-chth-ctx evaluation define evaluation-review.jsonl study evaluation-design.json materials.json --out audit
-chth-ctx evaluation prepare audit/review.jsonl audit 1 --out packet-1
-chth-ctx evaluation review checked.jsonl study audit evidence.json
-```
-
-Keep the audit, receipts and reports private. Give each isolated session only its verified `work/` tree. See the [evaluation guide and installed example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/evaluation.md) for the response format, independent evidence, challenges and replay of issued findings.
-
-## Choose a method for a specific goal offline
-
-A panel can authorise agents to compare work configurations, scorecards or judges. Register one challenger before collecting results. A qualifying comparison can earn a bounded trial. Adoption also needs evidence that the next agent benefited in fresh cases.
-
-```sh
-chth-ctx selection define review.jsonl index.json policy.json --out mandate
-# Carry the successor forward, register a study and audit, and update the index.
-chth-ctx selection register audit/review.jsonl index.json comparison.json --out round
-# Collect and index the reserved evidence before opening a trial.
-chth-ctx selection review checked.jsonl index.json P26
-chth-ctx selection decide checked.jsonl index.json pilot.json --out pilot
-# After a later adoption A26, compare it with the latest evidence.
-chth-ctx selection review incident.jsonl index.json P26 --from A26
-```
-
-Keep one accepted history and a private index. Add each new event directory and continue from its `review.jsonl`. Check `reliance.preferred` at the reported cutoff before using a preference. Commissioning, deployment and kit release still need their own authority. See the [selection guide and installed example](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/selection.md) for approvals, deadlines, incidents and rollback.
-
-## The service and profiles
-
-The MCP server and service commands read base URLs and auth headers from `~/.config/chthonios-mcp/config.json` (or `$CHTHONIOS_MCP_CONFIG`). Interactive install offers to create a missing config and asks once about [kit trust](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md#the-kit) for a remote profile with no saved choice. Without a config, the base URL is `http://localhost:8080/iac`. The commands also take `--base` or `CHTHONIOS_BASE`. They send a profile's headers only to its own `baseUrl`.
 
 ## Publish your own skill
 
@@ -190,10 +161,6 @@ Run `npm install && npm test`. For development only, `npm run dev:skills` render
 
 ## Publishing locally
 
-Set the next available package version with `npm version patch --no-git-tag-version`. Run `npm test` and `npm pack`, then publish the resulting tarball with `npm publish ./chthonios-context-agents-<version>.tgz --access public --tag next`.
+Check `npm view @chthonios/context-agents dist-tags` and the version in `package.json`. If the patch version still needs advancing, run `npm version patch --no-git-tag-version` once. Update the release notes and README, run `npm test`, then build the tarball with `npm pack`.
 
-### Integration contract extraction
-
-For a corpus tracked across revisions, record a baseline during initial ingestion. Ask the agent to load `chth-ctx-reconcile` with the graph reference and a later snapshot to review requirements drift against that baseline.
-
-Load `chth-ctx-ingest-api` for OpenAPI 3.0/3.1 and WSDL 1.1 contracts. From the corpus root, `chth-ctx extract source/orders.wsdl` prints a JSON inventory with source locations and local schema dependencies. The skill uses the existing MCP vocabulary and curation tools to turn the inventory and integration evidence into Statements.
+Verify the tarball in a clean installation. Push the matching source and guides before publishing so the README links work. Publish the verified archive with `npm publish ./chthonios-context-agents-<version>.tgz --access public --tag next`. Check the published version with `npx @chthonios/context-agents@next --version`.
