@@ -10,9 +10,13 @@ Chthonios remembers the goal, the choices people and agents made, the circumstan
 
 Agents are first-class participants alongside the expert panel. They can hold delegated authority, exercise judgement, commission work and challenge decisions. A decision carries the identity of its maker, the authority under which they acted and the reasons for acting. The delegation itself can be challenged.
 
-The **expert panel**, acting as the governance board, is responsible for outcomes. It sets intent, priorities, constraints, resource budgets and the rules for delegation and promotion. It writes guidance on what good work should achieve. It leaves the scoring of individual results to the evaluation process.
+The **platform constitution** establishes the standing offices through which Chthonios operates. It defines who can make which decisions, the procedures and rules of order they must follow, how decisions can be challenged and how the constitution can be amended. Expect the set of standing agents to evolve during the platform’s initial development and to remain fairly stable thereafter.
 
-The **agent secretariat** negotiates between the panel and those doing the work. It turns directives into achievable increments, commissions experiments, organises independent evaluation and brings the evidence back. Within its mandate it can create, revise and retire subordinate goals without seeking permission for every decision. It can challenge the panel's instructions and ask the panel to resolve a conflict in priorities.
+Each **expert panel** is responsible for the outcomes of its programme. Within the constitution it sets intent, priorities, constraints, resource budgets and the rules for delegation and promotion. It writes guidance on what good work should achieve. It leaves the scoring of individual results to the evaluation process.
+
+The **Secretariat** is a standing office established by the constitution. The same Secretariat can serve several panels, each with its own mandate, permissions and budget. A panel can withdraw its mandate. The Secretariat retains its identity, its outstanding obligations and its responsibilities to other panels.
+
+The Secretariat negotiates between each panel and those doing the work. It turns directives into achievable increments, commissions experiments, organises independent evaluation and brings the evidence back. Within its mandate it can create, revise and retire subordinate goals without seeking permission for every decision. It can challenge the panel's instructions and ask the panel to resolve a conflict in priorities.
 
 | Responsibility | Contribution |
 |---|---|
@@ -96,7 +100,7 @@ Under the agreed rules, a variant may be retained, revised, promoted, rolled bac
 
 ## How we get there
 
-The server-hosted kit gives us versioned skills, scripts, handlers and persona profiles. The next project is measurement. We can start with ordinary agent sessions and give persistent personas the same responsibilities when the agent server arrives.
+The server-hosted kit gives us versioned skills, scripts, handlers and persona profiles. The offline measurement tools let us review work across ordinary agent sessions. Phase 3 extends that work to participants who retain responsibilities across sessions.
 
 | Phase | What it makes possible |
 |---|---|
@@ -106,8 +110,54 @@ The server-hosted kit gives us versioned skills, scripts, handlers and persona p
 | 2.4 — Benchmarks | Compare configurations on repeated, independent trials and relate the results to use in the field. |
 | 2.5 — Evaluation of evaluators | Test whether the benchmarks, scorecards and judges recognise improvements that matter. |
 | 2.6 — Selection and promotion | Adopt a better approach where the evidence supports it, under a rule agreed in advance. |
-| 3 — Persistent agents | Give the secretariat and other personas continuity, individual credentials and the ability to act on events and schedules. |
+| 3 — Persistent agents | Give the secretariat and other agents continuity, individual credentials and the ability to act on events and schedules. |
 | 4 — Continuous improvement | Turn experience into experiments, revisions, selection and renewed 360° review. |
+
+## The agent server
+
+The [agent server](../../chthonios-agent-server/README.md) is versioned independently of the toolkit and context pack. Its TypeScript prototype uses Node.js workers for agent execution and Fastify for asynchronous HTTP delivery. Links to other repositories here assume adjacent checkouts.
+
+An agent class builds on a persona profile. The profile describes how the agent approaches its work. The class adds the [operating conditions](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#from-persona-to-agent) that let it take responsibility for work over time. Each instance has its own identity and answers for its actions. The [logical resource model](superpowers/specs/2026-12-15-agent-resource-model.md) links those identities to their memory, authority and work.
+
+Each agent instance has its own [memory graph](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#the-lifetime-of-an-instance) stored as resources in Chthonios for its lifetime. The agent server can release computing resources between executions. When work resumes, it selects the relevant, authorised context for that task. The agent retains its history and obligations across sessions, model changes and server restarts.
+
+Each class also has a [memory graph of its own](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#class-memory). It accumulates experience across instances, even when every previous instance has been archived. A new analyst can learn which techniques helped its predecessors, where they failed and what evidence supports each conclusion. We expect millions of observations. The amount of context needed to answer one question should stay small as that history grows.
+
+For routine work, the persona guides judgement and the skills supply methods for finding and using evidence. An agent can call on the [Librarian](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#the-librarian) on demand when selecting context becomes a substantial task of its own. The [Curator](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#knowledge-curation) maintains the quality of knowledge across the graphs entrusted to it.
+
+The agent server acknowledges valid HTTP events immediately. Delivery is best effort and events can be dropped. Its [deterministic dispatcher](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#deterministic-event-dispatch) then uses a local copy of routing rules maintained on the main Chthonios server. An event describes what happened. The rules determine which agents receive it. Routing requires no model call.
+
+Chthonios owns the execution loop. A disposable worker process carries out one attempt on behalf of an appointed agent. The agent server checks permissions, mediates access to models and tools, accounts for resources and preserves the execution record when the worker exits.
+
+When the work calls for judgement, the server applies the agent class’s default and selection policy to [choose the first model deterministically](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#choosing-a-model). The agent can change models within its mandate and resource budget. It can use evidence from comparable work to judge when a more capable model justifies the extra cost. Changing models preserves the agent’s identity, persona and obligations.
+
+The agent server supports [two kinds of agent](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#two-kinds-of-agent). Each **standing** class has a single instance within a server. Its role, mandate and commission can continue across many assignments. A **temporary** class is a prototype for many individually accountable agents. Each instance has a narrow role, a bounded mandate and a finite commission. When its work ends, we archive the instance and its history.
+
+Keep each agent’s scope as small as the responsibility allows. Prefer several specialists working together through delegation, events and messages over one agent handling the whole problem alone. The underlying Chthonios server provides the publish-subscribe backbone. We can measure whether the narrower context improves results enough to justify the cost of coordination.
+
+Separate the authority to [define a class, instantiate it and commission work](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#who-can-create-an-agent). Defining a class shapes every future instance, so it requires greater authority than appointing one agent. Let agents define temporary classes within delegated limits so they can try new divisions of work quickly. Creating or changing a standing class changes the organisation’s enduring responsibilities and warrants the highest scrutiny.
+
+The following sequence sets the direction for Phase 3. Each increment must respect the agent’s authority, access and resource limits from the outset.
+
+| Phase | What it makes possible |
+|---|---|
+| 3.1 — Agent identity and lifecycle | Give each class and each instance its own memory graph. Preserve the links between them through suspension, retirement and archive. |
+| 3.2 — Agent execution | Carry out a commission in isolation and account for the model, tools, skills, inputs and results of each attempt. |
+| 3.3 — Memory and continuity | Recover obligations, share lessons across instances and select relevant evidence from millions of observations within a task’s context budget. |
+| 3.4 — Events and scheduling | Route knowledge events deterministically to subscribers and resume work when evidence arrives, a deadline approaches or a recurring review falls due. |
+| 3.5 — Commissioning and coordination | Delegate work through messages, follow each commission and establish who produced and reviewed each result. |
+| 3.6 — The secretariat | Coordinate goals, experiments, independent evaluation and decisions using the Phase 2 workflows. |
+| 3.7 — Operational governance | Give people oversight of the organisation, its resource use and failures, with ways to intervene and recover. |
+
+The agent server can coordinate a registered comparison while the original evidence remains reviewable offline. Automatically generating alternatives and repeatedly selecting among them belongs to Phase 4.
+
+### Where Phase 3 stands
+
+The prototype demonstrates identity and lifecycle (3.1), supervised execution (3.2) and the HTTP dispatch part of 3.4 against a controlled service. Scheduling remains open. Chthonios separately demonstrates [policy-controlled publication](../../chthonios/docs/iac/knative.md) to HTTP endpoints. Connecting the publisher to the agent listener and persisting agent records in a live service are separate integration steps.
+
+The context pack now defines [Recollection and five uses of memory](../../chthonios-context/memory/index.md) (3.3a). A policy can record an acceptance without expressing a judgement. A participant can later interpret it, and an overseer can challenge one particular claim. These are independent accounts of the same occurrence.
+
+Next comes **3.3b — Memory formation and reconciliation**. The [Ledger walkthrough](../../chthonios-agent-server/docs/architecture.md) traces one duty through a lost notification and a change of worker. The committed duty tells us what the Secretariat owes. Its recollections explain what it retained and why. Current authority determines what it may do next.
 
 ## Institutional memory
 
@@ -119,6 +169,6 @@ The graph can hold both of these claims.
 
 Each claim can accumulate supporting and refuting evidence. Each can be revised as circumstances change. An agent inheriting a decision can recover the alternatives, the reasons for the choice, the authority behind it and the eventual outcome.
 
-This is the purpose of persistent agent personas. They can follow a decision beyond a single session, return when its consequences become observable and reopen the question when the evidence changes.
+This is the purpose of persistent agents. They can follow a decision beyond a single session, return when its consequences become observable and reopen the question when the evidence changes.
 
 **The organisation learns how to do the work, how to recognise good work and when to ask for better direction.**
