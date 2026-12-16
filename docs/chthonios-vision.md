@@ -149,15 +149,23 @@ The following sequence sets the direction for Phase 3. Each increment must respe
 | 3.6 — The secretariat | Coordinate goals, experiments, independent evaluation and decisions using the Phase 2 workflows. |
 | 3.7 — Operational governance | Give people oversight of the organisation, its resource use and failures, with ways to intervene and recover. |
 
-The agent server can coordinate a registered comparison while the original evidence remains reviewable offline. Automatically generating alternatives and repeatedly selecting among them belongs to Phase 4.
+In 3.6 the Secretariat will coordinate registered comparisons while the original evidence remains reviewable offline. Automatically generating alternatives and repeatedly selecting among them belongs to Phase 4.
 
 ### Where Phase 3 stands
 
-The prototype demonstrates identity and lifecycle (3.1), supervised execution (3.2) and the HTTP dispatch part of 3.4 against a controlled service. Scheduling remains open. Chthonios separately demonstrates [policy-controlled publication](../../chthonios/docs/iac/knative.md) to HTTP endpoints. Connecting the publisher to the agent listener and persisting agent records in a live service are separate integration steps.
+**Next is 3.3d — [Class memory](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#class-memory).** After the Ledger analyst retires, another analyst should be able to learn when tracing an alias helped and when it led to a false match. The original analyst’s working notes stay private. The [agent-server roadmap](../../chthonios-agent-server/docs/architecture.md#memory-and-continuity) follows that lesson through preservation and curation (3.3e) and live integration and scale (3.3f).
 
-The context pack now defines [Recollection and five uses of memory](../../chthonios-context/memory/index.md) (3.3a). A policy can record an acceptance without expressing a judgement. A participant can later interpret it, and an overseer can challenge one particular claim. These are independent accounts of the same occurrence.
+The prototype demonstrates [identity and lifecycle](../../chthonios-agent-server/docs/identity-and-lifecycle.md) (3.1) and [supervised execution](../../chthonios-agent-server/docs/execution.md) (3.2). The memory rehearsals use real worker processes, scripted model choices and an in-memory service.
 
-Next comes **3.3b — Memory formation and reconciliation**. The [Ledger walkthrough](../../chthonios-agent-server/docs/architecture.md) traces one duty through a lost notification and a change of worker. The committed duty tells us what the Secretariat owes. Its recollections explain what it retained and why. Current authority determines what it may do next.
+| Increment | What we can demonstrate |
+| --- | --- |
+| 3.3a — [Memory vocabulary](../../chthonios-context/memory/index.md) | Several participants can recall the same occurrence and challenge individual interpretations. |
+| 3.3b — [Formation and reconciliation](../../chthonios-agent-server/docs/memory.md) | A replacement client recovers an analyst’s interpretation and a separate account of a failed attempt after a lost notification. The committed duty remains discoverable independently of either recollection. |
+| 3.3c — [Bounded retrieval and attention](../../chthonios-agent-server/docs/retrieval.md) | The Secretariat commissions the Librarian, resumes with private notes and reconsiders a recommendation. A new Ledger refutation prevents stale approval even when its notification is lost. An unrelated Billing change leaves approval eligible. |
+
+Two parts of later increments came forward. The [HTTP dispatcher](../../chthonios-agent-server/docs/agent-dispatch.md) handles events (3.4), and the Librarian rehearsal exercises one bounded delegation (3.5). Scheduling and general commissioning remain open.
+
+The context pack defines [commitments and their history](../../chthonios-context/commitment/index.md). Chthonios separately implements [policy-controlled publication](../../chthonios/docs/iac/knative.md) and [conditional operations over resource scopes](../../chthonios/docs/iac/resource-scope-contract.md). Live verification still needs to connect these capabilities to the agent server, recover records after service restarts and measure retrieval quality and cost at scale.
 
 ## Institutional memory
 
