@@ -119,7 +119,7 @@ The [agent server](../../chthonios-agent-server/README.md) is versioned independ
 
 An agent class builds on a persona profile. The profile describes how the agent approaches its work. The class adds the [operating conditions](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#from-persona-to-agent) that let it take responsibility for work over time. Each instance has its own identity and answers for its actions. The [logical resource model](superpowers/specs/2026-12-15-agent-resource-model.md) links those identities to their memory, authority and work.
 
-Each agent instance has its own [memory graph](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#the-lifetime-of-an-instance) stored as resources in Chthonios for its lifetime. The agent server can release computing resources between executions. When work resumes, it selects the relevant, authorised context for that task. The agent retains its history and obligations across sessions, model changes and server restarts.
+Each agent instance has its own [memory graph](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#the-lifetime-of-an-instance) for its lifetime. The agent server can release computing resources between executions. When work resumes, it selects the relevant, authorised context for that task. Storing the graph as resources in Chthonios should preserve history and obligations across sessions, model changes and service restarts.
 
 Each class also has a [memory graph of its own](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#class-memory). It accumulates experience across instances, even when every previous instance has been archived. A new analyst can learn which techniques helped its predecessors, where they failed and what evidence supports each conclusion. We expect millions of observations. The amount of context needed to answer one question should stay small as that history grows.
 
@@ -153,7 +153,7 @@ In 3.6 the Secretariat will coordinate registered comparisons while the original
 
 ### Where Phase 3 stands
 
-**Next is 3.3d — [Class memory](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#class-memory).** After the Ledger analyst retires, another analyst should be able to learn when tracing an alias helped and when it led to a false match. The original analyst’s working notes stay private. The [agent-server roadmap](../../chthonios-agent-server/docs/architecture.md#memory-and-continuity) follows that lesson through preservation and curation (3.3e) and live integration and scale (3.3f).
+**Next is 3.3e — preservation and curation.** An authorised reviewer should be able to follow a citation to Ledger mapping revision 7 after revision 8 becomes current. Routine searches should stay out of the archive. If the cited revision is unavailable, the reviewer should see the gap. The [archive access decisions](../../chthonios-agent-server/docs/superpowers/notes/2026-12-16-memory-model.md#agreed-archive-access) also cover wider research by the Librarian and restoration by the Curator.
 
 The prototype demonstrates [identity and lifecycle](../../chthonios-agent-server/docs/identity-and-lifecycle.md) (3.1) and [supervised execution](../../chthonios-agent-server/docs/execution.md) (3.2). The memory rehearsals use real worker processes, scripted model choices and an in-memory service.
 
@@ -162,10 +162,13 @@ The prototype demonstrates [identity and lifecycle](../../chthonios-agent-server
 | 3.3a — [Memory vocabulary](../../chthonios-context/memory/index.md) | Several participants can recall the same occurrence and challenge individual interpretations. |
 | 3.3b — [Formation and reconciliation](../../chthonios-agent-server/docs/memory.md) | A replacement client recovers an analyst’s interpretation and a separate account of a failed attempt after a lost notification. The committed duty remains discoverable independently of either recollection. |
 | 3.3c — [Bounded retrieval and attention](../../chthonios-agent-server/docs/retrieval.md) | The Secretariat commissions the Librarian, resumes with private notes and reconsiders a recommendation. A new Ledger refutation prevents stale approval even when its notification is lost. An unrelated Billing change leaves approval eligible. |
+| 3.3d — [Class memory and shared lessons](../../chthonios-agent-server/docs/class-memory.md) | After two Orders analysts retire, a Billing analyst learns their alias technique without seeing their private notes. A false match prompts the Curator to trace affected decisions and propose a correction. Billing verifies the dependency against the contract. An authorised decision adopts the revised lesson. |
+
+**In parallel,** the [lesson vocabulary handoff](../../chthonios-agent-server/docs/superpowers/notes/2026-12-17-lesson-vocabulary.md) carries the Ledger example into `chthonios-context`. A shared lesson has its own history. Each class records how it adopts a particular revision. Ordinary Statements can support a lesson directly. The vocabulary work will explore how to represent a Claim when a proposition needs independent assessment across several assertions.
 
 Two parts of later increments came forward. The [HTTP dispatcher](../../chthonios-agent-server/docs/agent-dispatch.md) handles events (3.4), and the Librarian rehearsal exercises one bounded delegation (3.5). Scheduling and general commissioning remain open.
 
-The context pack defines [commitments and their history](../../chthonios-context/commitment/index.md). Chthonios separately implements [policy-controlled publication](../../chthonios/docs/iac/knative.md) and [conditional operations over resource scopes](../../chthonios/docs/iac/resource-scope-contract.md). Live verification still needs to connect these capabilities to the agent server, recover records after service restarts and measure retrieval quality and cost at scale.
+The context pack defines [commitments and their history](../../chthonios-context/commitment/index.md). Chthonios separately implements [policy-controlled publication](../../chthonios/docs/iac/knative.md) and [conditional operations over resource scopes](../../chthonios/docs/iac/resource-scope-contract.md). The [agent-server roadmap](../../chthonios-agent-server/docs/architecture.md#memory-and-continuity) reserves **3.3f — live integration and scale** for connecting these capabilities, verifying recovery across service restarts and measuring retrieval quality and cost as the history grows to millions of observations.
 
 ## Institutional memory
 
