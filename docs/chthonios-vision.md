@@ -2,6 +2,8 @@
 
 **Chthonios becomes a goal-directed, continuously improving organisation of agents, with an institutional memory of what works, under what circumstances, and why.**
 
+**The next milestone is a working agent people can use.** Run a real model through the AI SDK, let a Chthonios event trigger useful work, then talk to a persistent Secretary in the terminal. Each increment should leave someone able to run the software and inspect what happened. See the [live delivery plan](../../chthonios-agent-server/docs/live-agents.md).
+
 The measure of the organisation is what it helps people and agents achieve. A goal may be as broad as delivering business change safely or as narrow as identifying which consumers depend on a particular field. The same question applies at every scale. **What became possible, safer or more reliable for whoever depended on the work?**
 
 Chthonios remembers the goal, the choices people and agents made, the circumstances in which they made them, and what happened afterwards. It keeps enough evidence for a future participant to challenge an old conclusion, try another approach and explain why the organisation changed its mind.
@@ -14,6 +16,8 @@ The **platform constitution** establishes the standing offices through which Cht
 
 Each **expert panel** is responsible for the outcomes of its programme. Within the constitution it sets intent, priorities, constraints, resource budgets and the rules for delegation and promotion. It writes guidance on what good work should achieve. It leaves the scoring of individual results to the evaluation process.
 
+The **Secretary** is the standing agent you speak to in an interactive CLI session. Its persona shapes the conversation. Its identity and memory persist after you close the terminal. You can ask it to arrange work, pick up a previous request or explain a result. It represents the Secretariat to you and identifies who actually did the work.
+
 The **Secretariat** is a standing office established by the constitution. The same Secretariat can serve several panels, each with its own mandate, permissions and budget. A panel can withdraw its mandate. The Secretariat retains its identity, its outstanding obligations and its responsibilities to other panels.
 
 The Secretariat negotiates between each panel and those doing the work. It turns directives into achievable increments, commissions experiments, organises independent evaluation and brings the evidence back. Within its mandate it can create, revise and retire subordinate goals without seeking permission for every decision. It can challenge the panel's instructions and ask the panel to resolve a conflict in priorities.
@@ -23,6 +27,7 @@ The Secretariat negotiates between each panel and those doing the work. It turns
 | Delivery | Use skills, models and other resources to produce an outcome. Report uncertainty and obstacles. |
 | Evaluation | Examine the work independently, test its downstream effects and record evidence for and against claims of success. |
 | Improvement | Explain failures, propose alternatives and test whether a change helps. |
+| Secretary | Keep the conversation going across sessions. Take requests to the Secretariat and bring back progress, findings and outstanding questions. |
 | Secretariat | Coordinate the work, review every contributor, account for decisions and act on findings within delegated authority. |
 | Governance | Decide what matters, which trade-offs are acceptable and where authority begins and ends. Respond to challenges. |
 
@@ -110,7 +115,7 @@ The server-hosted kit gives us versioned skills, scripts, handlers and persona p
 | 2.4 — Benchmarks | Compare configurations on repeated, independent trials and relate the results to use in the field. |
 | 2.5 — Evaluation of evaluators | Test whether the benchmarks, scorecards and judges recognise improvements that matter. |
 | 2.6 — Selection and promotion | Adopt a better approach where the evidence supports it, under a rule agreed in advance. |
-| 3 — Persistent agents | Give the secretariat and other agents continuity, individual credentials and the ability to act on events and schedules. |
+| 3 — Persistent agents | Give the Secretary and other agents continuity, individual credentials and the ability to act on events and schedules. |
 | 4 — Continuous improvement | Turn experience into experiments, revisions, selection and renewed 360° review. |
 
 ## The agent server
@@ -137,7 +142,7 @@ Keep each agent’s scope as small as the responsibility allows. Prefer several 
 
 Separate the authority to [define a class, instantiate it and commission work](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#who-can-create-an-agent). Defining a class shapes every future instance, so it requires greater authority than appointing one agent. Let agents define temporary classes within delegated limits so they can try new divisions of work quickly. Creating or changing a standing class changes the organisation’s enduring responsibilities and warrants the highest scrutiny.
 
-The following sequence sets the direction for Phase 3. Each increment must respect the agent’s authority, access and resource limits from the outset.
+The following phases describe capabilities. Bring forward the smallest pieces of dispatch, delegation and conversation needed for a working service. Use the existing authority, access and spending limits. Extend them when live work exposes a specific gap.
 
 | Phase | What it makes possible |
 |---|---|
@@ -146,14 +151,21 @@ The following sequence sets the direction for Phase 3. Each increment must respe
 | 3.3 — Memory and continuity | Recover obligations, share lessons across instances and select relevant evidence from millions of observations within a task’s context budget. |
 | 3.4 — Events and scheduling | Route knowledge events deterministically to subscribers and resume work when evidence arrives, a deadline approaches or a recurring review falls due. |
 | 3.5 — Commissioning and coordination | Delegate work through messages, follow each commission and establish who produced and reviewed each result. |
-| 3.6 — The secretariat | Coordinate goals, experiments, independent evaluation and decisions using the Phase 2 workflows. |
+| 3.6 — The Secretariat | Extend the work people can request through the Secretary. Coordinate goals, experiments, independent evaluation and decisions using the Phase 2 workflows. |
 | 3.7 — Operational governance | Give people oversight of the organisation, its resource use and failures, with ways to intervene and recover. |
 
 In 3.6 the Secretariat will coordinate registered comparisons while the original evidence remains reviewable offline. Automatically generating alternatives and repeatedly selecting among them belongs to Phase 4.
 
 ### Where Phase 3 stands
 
-**Next is 3.3e — preservation and curation.** An authorised reviewer should be able to follow a citation to Ledger mapping revision 7 after revision 8 becomes current. Routine searches should stay out of the archive. If the cited revision is unavailable, the reviewer should see the gap. The [archive access decisions](../../chthonios-agent-server/docs/superpowers/notes/2026-12-16-memory-model.md#agreed-archive-access) also cover wider research by the Librarian and restoration by the Curator.
+**Next is [3.3f — live agents and the interactive Secretary](../../chthonios-agent-server/docs/live-agents.md).** The first deliverable is a terminal command that gets a genuine model response through the agent server’s AI SDK adapter. Use an API key supplied at runtime and a low-cost open-weight model through OpenCode Go. Allow an explicit switch to Claude for harder reasoning.
+
+Then demonstrate the following on a running deployment.
+
+1. A Chthonios ingest completion triggers an analyst. Its persona and skill come from the service. The analyst reads real evidence and records a cited finding that another process can retrieve.
+2. Ask the Secretary to arrange the check. Close the CLI, let the work run, then reconnect and ask what happened. The same Secretary can identify the analyst, show the evidence and account for unfinished work.
+
+Keep the rich vocabulary and the existing tests. Judge progress by what a person can run, ask and verify. Take up further modelling only where a missing capability blocks that work.
 
 The prototype demonstrates [identity and lifecycle](../../chthonios-agent-server/docs/identity-and-lifecycle.md) (3.1) and [supervised execution](../../chthonios-agent-server/docs/execution.md) (3.2). The memory rehearsals use real worker processes, scripted model choices and an in-memory service.
 
@@ -163,12 +175,13 @@ The prototype demonstrates [identity and lifecycle](../../chthonios-agent-server
 | 3.3b — [Formation and reconciliation](../../chthonios-agent-server/docs/memory.md) | A replacement client recovers an analyst’s interpretation and a separate account of a failed attempt after a lost notification. The committed duty remains discoverable independently of either recollection. |
 | 3.3c — [Bounded retrieval and attention](../../chthonios-agent-server/docs/retrieval.md) | The Secretariat commissions the Librarian, resumes with private notes and reconsiders a recommendation. A new Ledger refutation prevents stale approval even when its notification is lost. An unrelated Billing change leaves approval eligible. |
 | 3.3d — [Class memory and shared lessons](../../chthonios-agent-server/docs/class-memory.md) | After two Orders analysts retire, a Billing analyst learns their alias technique without seeing their private notes. A false match prompts the Curator to trace affected decisions and propose a correction. Billing verifies the dependency against the contract. An authorised decision adopts the revised lesson. |
+| 3.3e — [Preservation and curation](../../chthonios-agent-server/docs/preservation.md) | After the analyst retires, routine search finds revision 8 and a permitted historical citation recovers revision 7. The rehearsal distinguishes failed preservation from authorised destruction. |
 
-**In parallel,** the [lesson vocabulary handoff](../../chthonios-agent-server/docs/superpowers/notes/2026-12-17-lesson-vocabulary.md) carries the Ledger example into `chthonios-context`. A shared lesson has its own history. Each class records how it adopts a particular revision. Ordinary Statements can support a lesson directly. The vocabulary work will explore how to represent a Claim when a proposition needs independent assessment across several assertions.
+**In parallel,** the [lesson vocabulary handoff](../../chthonios-agent-server/docs/superpowers/notes/2026-12-17-lesson-vocabulary.md) carries the Ledger example into `chthonios-context`. A shared lesson has its own history. Each class records how it adopts a particular revision. Ordinary Statements can support a lesson directly. The Context project has approved designs for shared foundations, Claims and Lessons. A Claim can bring several attributable assertions together for independent assessment of a proposition.
 
 Two parts of later increments came forward. The [HTTP dispatcher](../../chthonios-agent-server/docs/agent-dispatch.md) handles events (3.4), and the Librarian rehearsal exercises one bounded delegation (3.5). Scheduling and general commissioning remain open.
 
-The context pack defines [commitments and their history](../../chthonios-context/commitment/index.md). Chthonios separately implements [policy-controlled publication](../../chthonios/docs/iac/knative.md) and [conditional operations over resource scopes](../../chthonios/docs/iac/resource-scope-contract.md). The [agent-server roadmap](../../chthonios-agent-server/docs/architecture.md#memory-and-continuity) reserves **3.3f — live integration and scale** for connecting these capabilities, verifying recovery across service restarts and measuring retrieval quality and cost as the history grows to millions of observations.
+The context pack defines [commitments and their history](../../chthonios-context/commitment/index.md). Chthonios separately implements [policy-controlled publication](../../chthonios/docs/iac/knative.md) and [conditional operations over resource scopes](../../chthonios/docs/iac/resource-scope-contract.md). After the first live demonstrations, the [agent-server roadmap](../../chthonios-agent-server/docs/architecture.md#memory-and-continuity) continues 3.3f with deeper integration, recovery across Chthonios restarts and measurements of retrieval quality and cost as the history grows to millions of observations.
 
 ## Institutional memory
 
