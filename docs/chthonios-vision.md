@@ -158,7 +158,7 @@ In 3.6 the Secretariat will coordinate registered comparisons while the original
 
 ### Where Phase 3 stands
 
-**Next is [3.3f — live agents and the interactive Secretary](../../chthonios-agent-server/docs/live-agents.md).** The first deliverable is a terminal command that gets a genuine model response through the agent server’s AI SDK adapter. Use an API key supplied at runtime and a low-cost open-weight model through OpenCode Go. Allow an explicit switch to Claude for harder reasoning.
+**Next is [3.3f — live agents and the interactive Secretary](../../chthonios-agent-server/docs/live-agents.md).** The first deliverable is a terminal command that gets a genuine model response through the agent server’s AI SDK adapter. The [first live call](../../chthonios-agent-server/docs/superpowers/plans/2026-12-18-first-live-agent.md) uses a provider profile and a key supplied at runtime. Keep agents independent of the provider. For example, choose an open-weight model through OpenCode Go for routine work and switch explicitly to Claude for harder reasoning.
 
 Then demonstrate the following on a running deployment.
 
