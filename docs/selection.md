@@ -1,43 +1,99 @@
-# Choose and reconsider a method offline
+# Select a method
 
-Which research kit should an analyst use to find indirect readers of a changed field? A panel can authorise agents to compare the answers and decide whether a change helped the architect who used them. The same process can compare two scorecards or two judges answering one question.
+`chth-ctx selection` helps a panel decide whether to adopt a new method, and when to go back to the old one. The panel
+writes a policy first. Named agents then act within it, and every decision can be rebuilt from the evidence it used.
 
-A preference applies to the next matching commission under one policy. Check the **corpus, exact producer goal revision, circumstance and role**, including the rubric digest for a judge. Read the circumstance definition, exclusions, beneficiary and consuming goal before applying it. Refer uncertain or overlapping cases to the panel. Never infer a wider preference or credit a parent goal with a child's result.
+```text
+chth-ctx selection define REVIEW INDEX POLICY --out DIR
+chth-ctx selection register REVIEW INDEX COMPARISON --out DIR
+chth-ctx selection decide REVIEW INDEX REQUEST --out DIR
+chth-ctx selection review REVIEW INDEX POLICY_ID
+chth-ctx selection review REVIEW INDEX POLICY_ID --from DECISION_ID
+```
 
-Read `cutoff.at` and `reliance.preferred` together. A digest identifies the exact preferred configuration, card or judge at that point in the accepted history. A null value means there is no actionable preference. `reliance.recorded` can still name a suspended choice. A stale file cannot tell you what is safe to use today.
+- [How it works](#how-it-works)
+- [Check a preference before you use it](#check-a-preference-before-you-use-it)
+- [Run the example](#run-the-example)
+- [Replay the commands](#replay-the-commands)
+- [Maintain the private history and index](#maintain-the-private-history-and-index)
+- [Define the mandate](#define-the-mandate)
+- [Register before results](#register-before-results)
+- [Read qualification](#read-qualification)
+- [Run the trial in real use](#run-the-trial-in-real-use)
+- [Decide, monitor and reverse](#decide-monitor-and-reverse)
+- [Review the chain](#review-the-chain)
+- [Measured cost](#measured-cost)
+
+Read [Measure agent work offline](offline.md) first for the shared words, file rules and exit codes. You also need to know
+[benchmarks](benchmark.md) and [evaluations](evaluation.md), because a selection uses one of each.
+
+## How it works
+
+The method in use is the **incumbent**. The proposed one is the **challenger**. They can be two agent configurations, two
+scorecards or two judges for one question.
+
+1. **Define.** The panel sets the scope, the limits, the thresholds and who may act.
+2. **Register.** A delegate names one challenger, before any results exist.
+3. **Qualify.** The challenger must win on held-out cases.
+4. **Trial.** Both methods are used in real work on new cases. The incumbent stays preferred.
+5. **Adopt.** If the trial passes, the challenger becomes the preference.
+6. **Monitor.** If something goes wrong, reliance stops until somebody decides. They can roll back.
+
+The result is a **preference**: a record that one method is the choice for a particular kind of work.
+
+## Check a preference before you use it
+
+Run `selection review` on the latest history and read these together.
+
+| Field | Holds |
+|---|---|
+| `cutoff.at` | The time the answer is good for |
+| `reliance.preferred` | The digest of the method to use, or null if there is none to rely on |
+| `reliance.recorded` | The last recorded choice. It may be suspended |
+
+> **An old report does not tell you what is safe today.** Use `preferred`, not `recorded`.
+
+A preference covers one corpus, one exact goal revision, one circumstance and one role, plus the rubric if the role is
+judge. Read the policy's definition, exclusions, beneficiary and consuming goal. If a case is unclear or fits two
+definitions, ask the panel. Never stretch a preference, or credit a parent goal with a child's result.
+
+A preference gives no permission to commission work, change access, deploy, change a shared evaluator or release a kit
+item.
 
 ## Run the example
 
-In the [earlier benchmark](benchmark.md#run-the-example) the revised kit won both development pairs. On held-out cases each side won once, both passed once and one pair was unresolved. Of [seven forecasts](evaluation.md#run-the-example), six had no observed use. The one independently confirmed contradiction was a plan missing Ledger even though the analysis named it. A second observer checking the same omission adds evidence about that plan. We still lack a paired use of the other kit, and we already know the results. Keep the incumbent, investigate the handover and design a new comparison. A policy issued today cannot qualify that old work retrospectively.
-
-From the repository root with Node 20, installed dependencies and a populated offline npm cache, run the [driver](../scripts/selection-example.js). The commands below create a temporary installation. The driver uses a separate corpus and an unusable profile. Both are removed on exit.
+Run this from a checkout of the repository, after `npm install`. It takes under a minute and removes its own files.
 
 ```sh
-(
-  set -eu
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  archive=$(npm pack --offline --ignore-scripts --silent --pack-destination "$tmp")
-  npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp/install" "$tmp/$archive"
-  node scripts/selection-example.js "$tmp/install/node_modules/.bin/chth-ctx"
-)
+node scripts/selection-example.js bin/cli.js
 ```
 
-**All evidence is synthetic.** The first example exercises reported `operational` provenance. No model ran and no real use or benefit was observed. Policy `P26` compares `research-0123456789ab` with `research-abcdef012345` on routine indirect mappings for `impact`, goal `I1`. Critical migrations are excluded. Only the kit changes.
+> **All the evidence is made up.** No model ran. The first sample reports its use as `operational` only to exercise that
+> path.
 
-| Stage | What the example records |
+Policy `P26` compares two revisions of the research kit for finding indirect readers in routine mappings. Critical
+migrations are excluded.
+
+| Stage | What happens |
 |---|---|
-| Qualification | Billing stays in development. Across two held-out families with two repetitions each the challenger wins one family and ties one. The fixed card detects an omitted indirect reader on a separate control family. |
-| Trial | In four fresh families both local answers pass. Two plans meet the architect's goal only with the challenger. Both plans meet it in each of the other two families. |
-| Choice | The agent adopts the challenger in `A26`. Three construction starts, twelve benchmark starts and sixteen trial starts consume 31 of 40 attempts. |
-| Follow-up | A separately commissioned plan misses a reader. The incident suspends reliance. Decision `K26` rolls back to the original kit. |
-| Negative control | The same plans with `simulated` provenance leave all four pairs unresolved. The attempted adoption fails and preserves the original history. |
+| Qualification | On two held-out families, the challenger wins one and ties one. On a separate control, the card detects a missing reader |
+| Trial | On four new families, both methods pass locally. Two plans meet the architect's goal only with the challenger. Both plans meet it in the other two families |
+| Choice | Decision `A26` adopts the challenger. It has used 31 of 40 attempts: 3 for controls, 12 for the benchmark and 16 for the trial |
+| Incident | A later plan misses a reader. Reliance stops |
+| Reversal | Decision `K26` returns to the original kit |
+| Second sample | The same plans, marked `simulated`, leave all four pairs unresolved. Adoption is refused and the history is unchanged |
 
-A local pass predicts that the architect will name every reader. A handover can lose one even when both answers pass. The operational trial tests that prediction independently without changing the original scorecards, forecasts or benchmark results. The counts support a decision under this policy alone. They establish neither causation nor statistical confidence.
+A good list can still lose a reader on its way into a plan. The trial exists to test that step.
 
-## Replay the five command forms
+The earlier [benchmark](benchmark.md#run-the-example) and [evaluation](evaluation.md#run-the-example) could not support
+this decision. Their results were known before any policy, one held-out pair was unresolved, and nobody used the two kits
+in comparable work. Keep the incumbent in that position, look into the handover and plan a new comparison. A policy
+issued today cannot qualify old work.
 
-To examine the strict inputs, start from the repository root with `chth-ctx` on your path. The first block builds the synthetic histories and indexes in process and moves the issued selection directories aside. The second block reissues just the selection events with the installed CLI. Use both blocks in the same shell. The directory remains private for inspection.
+## Replay the commands
+
+This builds the example's files and then issues each selection event again with the CLI. Start from the repository root,
+with `chth-ctx` [on your path](cli.md#run-it). Use both blocks in one shell. The private folder stays for you to look at.
 
 ```sh
 corpus=$(mktemp -d)
@@ -65,25 +121,47 @@ chth-ctx selection review rollback/review.jsonl rollback-index.json P26 > restor
 cmp original-rollback/review.jsonl rollback/review.jsonl
 ```
 
-The final `cmp` is silent when the entire history matches. `P26` is a policy ID. `--from` takes a decision ID under that policy. Successful commands print one JSON line and exit 0, including pending, blocked or suspended reviews. Invalid data, inaccessible files, denied writes and output errors exit 1. Usage errors exit 2. If a receipt fails to reach stdout, check for the fresh output directory and verify it before retrying.
+The last command prints nothing, because the rebuilt history is identical. `P26` is a policy ID. `--from` takes the ID of
+a decision under it.
+
+If a write succeeds but its output is lost, look for the new folder and check it before you try again.
 
 ## Maintain the private history and index
 
-Prepare one [accepted review](review-goal.md). Declare participants, reviewers and source revisions in the header before sealing anything. Keep original bytes, including whitespace and line endings. Start `empty.json` with all five arrays present.
+You keep two things: the latest [review](review-goal.md), and an index of the folders that hold the evidence. Declare every
+participant, reviewer and source in the review's first line before you seal anything. Start the index with all five lists.
 
 ```json
 {"format":"chthonios-selection-index/1","events":[],"studies":[],"audits":[],"runs":[],"assessments":[]}
 ```
 
-For new work, carry each successor forward. A selection write returns `{id,action,digest,policy}` and publishes `selection.json` and `review.jsonl` together in a fresh private directory. Keep both. The history appends an ordinary finding whose method includes the action, scope digest and record digest. Only the verified record and its evidence establish the decision.
+| After you | Add to | Continue on |
+|---|---|---|
+| Define a policy | `events` | Its `review.jsonl`. Use it to define the [benchmark](benchmark.md) and then the [evaluation](evaluation.md) |
+| Define the benchmark and the evaluation | `studies` and `audits` | The audit's `review.jsonl`. The audit already holds its controlled runs, so do not list them again |
+| Register the comparison | `events` | Its `review.jsonl`. Collect the work on it |
+| Record or assess work | `runs` and `assessments` | The latest review. Keep failed work too |
+| Make a decision | `events` | Its `review.jsonl`. Add monitoring runs later |
 
-1. Add `mandate` to `events` and use `mandate/review.jsonl` for the new [benchmark](benchmark.md). Register the study, construct controls on its successor, then register the [evaluation](evaluation.md). Add `study` to `studies` and `audit` to `audits`. The audit already retains its construction runs. Listing them again creates duplicate identities.
-2. Register on `audit/review.jsonl`. Add `round` to `events`, then collect work on its successor. For each [trial](trial.md) and [scorecard](scorecard.md) add the recorded execution directory to `runs` and each assessment directory to `assessments`. Retain failed work and earlier findings. Append observations and challenges to the latest successor.
-3. After each decision add its directory to `events` and continue on its `review.jsonl`. Include later monitoring runs. Keep prior index snapshots if you want direct reads at earlier cutoffs.
+Each write creates `selection.json` and `review.jsonl`. Keep them together. It prints `id`, `action`, `digest` and
+`policy`.
 
-Index entries are disjoint relative directories under the index's parent. Use regular files without symlinks, with fresh output directories under existing parents outside the inputs. Moving the tree or reordering lists preserves logical bindings. Replay rejects conflicting content, duplicate identities, stale predecessors and missing bound records. A missing return in an open round is a gap. A listed attachment that cannot be read is an error. Keep trusted digests separately and serialise acceptance. Offline review cannot choose between separately maintained histories.
+- List each folder once, relative to the index. Order does not matter, and you can move the whole set.
+- A missing result in an open comparison is a gap. A listed folder that cannot be read is an error.
+- Keep older copies of the index if you want to look directly at earlier points.
 
-Use strict UTF-8 JSON without extra fields, UTC instants ending in `Z` and full lowercase SHA-256. All three write declarations include `format`, a fresh `id`, `actor`, `at`, `reason`, `prefix` and `previous`. Selection event IDs must not begin with `-` or contain a NUL character so the CLI can address them. The prefix object records the last entry's `pos`, total byte `length` and `sha256` of the exact supplied review. `previous` is the latest selection event digest in this scope, null only for the first. Use `head` and the three matching fields of `cutoff` from the latest report, or compute a prefix locally before the first write.
+### Fields every write needs
+
+| Field | Holds |
+|---|---|
+| `format` | The format of that file |
+| `id` | A new ID. It cannot start with `-` |
+| `actor`, `at`, `reason` | Who, when and why |
+| `prefix` | The last entry's `pos`, and the `length` and `sha256` of the whole review you pass |
+| `previous` | The digest of the last selection event in this scope, or null for the first |
+
+Take `prefix` from `cutoff` and `previous` from `head` in the latest report. Before the first write, work out `prefix`
+yourself.
 
 ```sh
 node --input-type=module - review.jsonl <<'JS'
@@ -97,127 +175,252 @@ JS
 
 ## Define the mandate
 
-Use `policy.json` from the example for the complete [policy declaration](../src/selection/protocol.js). The fields below supplement the common fields. Empty arrays are explicit. The panel chooses the limits. There are no default thresholds.
+The policy's format is `chthonios-selection-policy/1`. The panel writes it and chooses every limit. Nothing has a default.
+The example writes a complete `policy.json`, and [the schema](../src/selection/protocol.js) has the exact types. Give empty
+lists as `[]`.
 
-| Field group | Required contents |
+| Group | Fields |
 |---|---|
-| Identity | `format: "chthonios-selection-policy/1"`, the review panel as `actor`, `approval` naming an earlier effective panel `directive` or a header `source` and `revision`, and `scope` with `corpus`, `goal`, `circumstance` and `role`. Add `rubricDigest` for judge scope. |
-| Starting assumption | `starting` is the full incumbent descriptor. Explain it in `rationale`. Set `circumstances` with `definition`, `inclusions` and `exclusions`. |
-| Intended use | `beneficiary` and `consumer` with `goal`, `task` and `requested`. Set `outcome` and `safeguards` using [value or proportion tests](scorecard.md). Optional `when` names a distinct measure and unit requiring a true observation. |
-| Protection | `changes` lists allowed fields. `protected` lists fixed setting names. Set `defects` with an `id` and `consequence` per required defect, `safety`, `stop`, `ceilings` with `measure,unit,source,maximum` per execution and `constraints` with `id,text` for conditions requiring judgement. |
-| Authority | `from`, `until`, `reviewAt` and `appointments`, each with `actor,actions,from,until`. Use named agents, no further delegation. |
-| Thresholds | `minimum` contains `families,wins,controls,operationalFamilies,operationalWins`. `controls` counts independent families per defect. `maximum` contains `comparisons,operationalFamilies,attempts`. All are positive integers. |
+| Who and where | `actor`: the review's panel. `approval`: an earlier directive in force, or a declared `source` and `revision`. `scope`: `corpus`, `goal`, `circumstance`, `role`, and `rubricDigest` for a judge |
+| Starting point | `starting`: the incumbent in full. `rationale`: why. `circumstances`: `definition`, `inclusions`, `exclusions` |
+| Intended use | `beneficiary`. `consumer`: `goal`, `task`, `requested`. `outcome` and `safeguards`: [value or proportion tests](scorecard.md#criteria). `when?`: a condition that must be true |
+| Protection | `changes`: what may change. `protected`: settings that may not. `defects`: `id` and `consequence` for each defect an evaluator must catch. `safety`, `stop`. `ceilings`: `measure, unit, source, maximum` for each run. `constraints`: `id, text` for conditions a person must judge |
+| Authority | `from`, `until`, `reviewAt`. `appointments`: `actor, actions, from, until` |
+| Thresholds | `minimum`: `families, wins, controls, operationalFamilies, operationalWins`. `controls` counts independent families for each defect. `maximum`: `comparisons, operationalFamilies, attempts` |
 
-Use the same lowercase `role` in the scope and descriptor. It determines the additional policy fields.
+### Describe the method
 
-- **Work** uses `{role,instructions,settings,inputs,runtimeSeeds}`. Resolve all [trial settings](trial.md), including version, persona, tools and kit revisions. List ordered shared `{ref,path,sha256}` bindings, keeping case material separate. Use a seed schedule or null. Pin `cardDigest` and the card's `expectation` with `output,goal,test` and any `when`. The example changes only `settings.kit` and requires zero missed readers with positive exposure.
-- **Card** uses `{role,digest}` with the sealed card digest. Set `changes` to `["card"]` and supply `question`.
-- **Judge** uses `{role,actor,persona,rubricDigest,unit}` with the declared persona or null. Set `changes` to `["judge"]`. Supply `question` and boolean `target`. Hash the question's exact UTF-8 bytes for `rubricDigest`.
+The role decides how you describe the incumbent and the challenger.
 
-Only the verified policy delegates `register`, `trial`, `adopt`, `close`, `rollback` and `retire`. Only one comparison may be open in a scope. The panel alone can withdraw. These offline records cannot authenticate the claimed actors or approvals. Keep the trial and adoption delegates independent of both sides' performers, authors, assessors, judges and decisive evidence suppliers, including cited facts. A new persona gives the same actor no extra independence. Appointment windows lie within policy validity and include the start but exclude the end. Expiry prevents new acts by that delegate. Earlier actions remain recorded.
+| Role | Description | The policy also needs |
+|---|---|---|
+| `work` | `{role, instructions, settings, inputs, runtimeSeeds}`. Give every [setting](trial.md#settings) a value or mark it as not applicable. `inputs` lists only shared files. `runtimeSeeds` may be null | `cardDigest`, and that card's `expectation` |
+| `card` | `{role, digest}` | `question`, and `changes` set to `["card"]` |
+| `judge` | `{role, actor, persona, rubricDigest, unit}`. `persona` may be null | `question`, whose text hashes to `rubricDigest`, a boolean `target`, and `changes` set to `["judge"]` |
 
-Ordinary grants to commission or manage goals carry no selection rights. Every actual trial still needs [ordinary authority](review-goal.md#authority-and-review), including a valid assignment and permission at the start. Spending, changing access, deploying, publishing or releasing a kit and changing a shared evaluator require their separate approvals. These commands read only explicit local files. They never execute supplied content, launch agents, fetch references, consult profiles or look up answer keys. Statement evidence scoring remains with chthonios through `similar` and `rescore`, or the corresponding [MCP tools](mcp.md).
+### Who may act
+
+- The policy can appoint agents to `register`, `trial`, `adopt`, `close`, `rollback` and `retire`. They cannot pass this
+  on. Only the panel can withdraw the policy.
+- Whoever opens a trial or adopts must be independent of the performers, authors, assessors and judges on both sides, and
+  of whoever supplied the deciding evidence. A new persona does not make the same agent independent.
+- An appointment includes its start and excludes its end. What was done before it ended still stands.
+- An ordinary grant gives no right to select. Each trial still needs [ordinary authority](review-goal.md#authority-and-review).
 
 ## Register before results
 
-Use one fresh study and audit for one challenger against the current uncontested incumbent. The order on 15 December 2026 UTC is important.
+Use one new benchmark, one new evaluation and one challenger. Only one comparison can be open in a scope. The order
+matters. This is the example's timeline on 15 December 2026, in UTC.
 
 | Time | Event |
 |---|---|
-| 01:00 | Define the fixed card and issue `P26`. |
-| 02:00 to 03:00 | Register `B26`, construct the independent controls at 02:30 and register `E26` with its references. |
-| 03:01 | Register `R26` before benchmark preparations, starts, assessments or reserved responses. |
-| 04:00 and 05:00 | Close audit responses, then qualification. |
-| 05:01 to 10:00 | Open `T26` and collect paired uses strictly before the trial closes. |
-| 10:01 and 11:00 | Adopt in `A26`. A subsequent incident leads to rollback `K26`. |
-| 18:00 and 20:00 | Review would be due at 18:00. Policy authority ends at 20:00. |
+| 01:00 | Define the card and issue policy `P26` |
+| 02:00 to 03:00 | Register benchmark `B26`, build the controlled answers and register evaluation `E26` |
+| 03:01 | Register comparison `R26`, before any attempt is prepared or answer collected |
+| 04:00, 05:00 | The evaluation closes, then qualification |
+| 05:01 to 10:00 | Open the trial `T26` and collect paired uses |
+| 10:01 | Adopt in `A26` |
+| 11:00 | An incident leads to the rollback `K26` |
+| 18:00, 20:00 | The review is due. The policy ends |
 
-Use `comparison.json` with `format` set to `chthonios-selection-comparison/1`. Set `policy` to the ID string `P26`. Give both `study` and `audit` as `{id,digest}` and include full `incumbent` and `challenger` descriptors. Include `explored` entries with `alternative,studies,reason`, `nomination`, `hypothesis` and `counterexample`. Map every audit scenario exactly once in `scenarios` with `id,circumstance,reason`. Provide `attestations` with `family,reason` for every relevant reserved case and control family, plus `representativeness`, `limitations` and an `uncovered` list.
+### Write the comparison
 
-Set `qualifiesAt` at or after audit close, then a later `trialClosesAt` and a still later `reviewAt` within policy limits. Collection ends at the first accepted entry at or after its deadline. An ordinary dated finding can establish that boundary. Positions order tied times. A result exactly at close is late. Supply a closed history before requesting advancement. A later request timestamp alone cannot close a sample. The CLI never uses the wall clock to advance the history.
+The format is `chthonios-selection-comparison/1`.
 
-Keep development, held-out confirmation and operational cases independent. Use every relevant reserved item. Keep variants of a case in one family. Preserve other circumstances, operational encounters and uncovered risks separately. A new label, path or round cannot make exposed bytes fresh. Prior registrations, references, hashes, reported inputs and ancestry matter. Off-record exposure, semantic duplication and session leakage still require human checks.
-
-Commission IDs are dedicated across rounds. The entire next stage must fit the remaining budget before registration or trial opening. Charge every distinct start on those commissions, including development, construction, consumers, extra starts, failures and unauthorised attempts. Votes and assessments without a start cost no attempt. Closing frees unused capacity but preserves every start and the comparison place. A new comparison needs fresh reserved families. Limits continue across rounds until a new policy. They never prevent protective action by an authorised actor.
-
-## Read qualification and run the trial
-
-Inspect each round's `qualification` and `benefit` separately. `pending` means the sample is still open. A closed sample can be `blocked` or `passed`. Use `rows` for the scheduled evidence, `families` for repetitions within each family, `counts` for totals and thresholds, and `reasons` and `dependencies` for what to investigate. Missing or invalid required returns remain unresolved. A second attempt or new late response cannot fill the reserved place. A diagnostic gap alone need not invalidate a required comparison.
-
-For **work**, compare exactly two configurations with the same reusable change across cases. The first finding with the fixed card must be eligible for each required held-out slot. Verify actual settings, use, required criteria and ceilings. The independent controls must establish that the card accepts both valid forms and rejects the damaged one. Verify any judges required by the card against their own rubric references. Check `forecasts`, `preferences` and `protectedUses` separately. An independent breach by the challenger can block a trial even when local marks look good.
-
-For **cards or judges**, compare independent decisions on each original, damaged and equivalent answer against its own reference. Judges need both reference values. Agreement can still be wrong. The parent benchmark remains visible but its configuration runs need not be collected. Only the reserved controls qualify the evaluator.
-
-In either case the challenger must pass throughout. Correcting an incumbent miss wins a pair. If both pass, it ties. A loss, two misses or any unresolved required pair blocks advancement. A family earns at most one win even after repeated improvements. A family with both improvements and adverse results is mixed and blocks advancement. Keep absolute counts and never compute a rate from zero exposure.
-
-### Freeze the operational work
-
-A `trial` decision reserves a new sample while the incumbent stays preferred. See `pilot.json` and its [complete schedule builder](../test/selection/pilot.js). Supply `pilot` with `closesAt` matching the registration, `first` set to `incumbent` or `challenger`, `producerPath`, `consumer` containing `instructions,settings,answerPath,outputPath`, and `cases`. The starting side alternates by family.
-
-- Reserve one case per fresh family. Give each `id,family,rationale,circumstance,attestation`, case `inputs` with header sources, paths and hashes, `checker`, `observer` and an `assessor` unless comparing judges. Give `producer` and `consumer` commissions `id,actor,grant,recipient,reason`. Add `task,requested` to the producer.
-- Reserve `incumbent` and `challenger` sides. For work, each has a `producer` with `trial,finish,facts`. For evaluators, place one `common` producer on the case instead. Each side names an `assessment` or, for judges, a `vote`. Each side's `consumer` reserves `trial,finish,outcome,provenance,safeguards` plus `applicability` when required. Use fresh IDs for all reservations.
-- Issue actual commissions and follow the terms in `pilot/selection.json` under `result.pilot.cases`. Issue the consuming commission only after the output exists. Retain the exact bytes and verify their hashes against the named outputs. Observe the scheduled order and first returns. Permit refusal of unsafe work. Leave the missing slot visible.
-
-Verify every prepared `work/` tree before handoff. For trials and benchmark attempts check `task.json` and every `inputs/` path against the private receipt's `taskSha256` and `request.inputs`. For evaluation packets check the entire registered manifest and digest. Reject missing, extra or changed files. Use a separate isolated session each time, controlling access to prior work. Give only that session's `work/` tree. Keep receipts, assignments, labels, other returns, references, indexes and reports private.
-
-### Deliver and check both sides
-
-Use the same recipient, task, instructions, ordered inputs, settings and filenames except for the contribution being tested. Verify the retained preparation **and** reported actual use for each of two distinct successful consuming trials under the same commission.
-
-| Role | What reaches the recipient |
+| Field | Holds |
 |---|---|
-| Work | Each side's own named output, after both local first findings meet the requirements and issue the pinned expectation. Never hand over a known unsafe answer to improve a comparison. |
-| Card | The same common answer followed by one neutral advice file. The same independent assessor applies both cards consecutively at one evidence cutoff. Preserve the second application's retrospective flag. `met` maps to accept and `missed` to investigate. |
-| Judge | The same common answer followed by one neutral advice file. Get separate independent votes on the pinned rubric with units, personas, factual citations and session accounts. A vote matching `target` maps to accept, otherwise investigate. |
+| `policy` | The policy's ID |
+| `study`, `audit` | `{id, digest}` for each |
+| `incumbent`, `challenger` | Full descriptions |
+| `explored[]` | `{alternative, studies, reason}`: what else was looked at |
+| `nomination`, `hypothesis`, `counterexample` | Why this challenger, what you expect, and what would prove you wrong |
+| `scenarios[]` | `{id, circumstance, reason}` for every scenario in the evaluation, once |
+| `attestations[]` | `{family, reason}` for every reserved case and control family |
+| `representativeness`, `limitations`, `uncovered[]` | What the sample does and does not show |
+| `qualifiesAt`, `trialClosesAt`, `reviewAt` | In that order, within the policy. `qualifiesAt` is at or after the evaluation closes |
 
-For evaluators, declare `pilot.advice.accept` and `pilot.advice.investigate` as separate `{ref,path,sha256}` bindings to distinct header sources. Both use `advice.txt`. Hash exactly the UTF-8 bytes `accept\n` and `investigate\n` respectively, including one LF. Give each recipient only the applicable file. Check which recommendation was actually delivered against the issued assessment or vote. Reusable advice bytes alone never prove exposure.
+### Deadlines
 
-After each plan finishes, an independent observer cites the retained plan and records the outcome, safeguards, applicability if required and a separate `evaluation/1/provenance` observation with unit `use`. Require operational provenance on both sides. Simulated, unknown, conflicting, disputed or untraceable uses earn no operational credit. Keep all counterevidence. A missing observation leaves the outcome unknown.
+A sample closes at the first entry at or after its deadline. An ordinary finding can mark that point. A result exactly at
+the deadline is late. The clock on your machine is never used, and a later time on a request does not close a sample.
 
-Require one eligible direct use per side. A second applicable use started before close can invalidate attribution even if an attachment reveals it later. A genuinely later use starting at or after close stays outside the sample. Follow it separately. If identical work bytes or identical advice yield different outcomes the pair is unresolved, even if other families already meet the win threshold. Every scheduled pair must resolve, both sides must meet the safeguards and ceilings, and the challenger must meet every beneficiary requirement. Savings cannot compensate for a breach.
+### Budget and freshness
+
+- The whole next stage must fit the attempts that are left before you register or open a trial.
+- Every start on a comparison's commissions counts: development, controls, use, extras, failures and unauthorised work.
+  A vote or an assessment costs nothing. Use new commissions for each comparison.
+- Closing a comparison frees what it did not use. It still counts as one comparison.
+- Each comparison needs new reserved families. Keep development, held-out and trial cases apart, and variants of one case
+  together. A new name or path does not make seen material fresh.
+- A person must look for exposure that was never recorded, cases that mean the same, and leaks between sessions.
+
+Limits carry on until a new policy. They never block a protective action by somebody who may take it.
+
+## Read qualification
+
+Each comparison has a `qualification` and a `benefit`. Each is `pending` while its sample is open, then `passed` or
+`blocked`. For detail, read `rows`, `families`, `counts`, `reasons` and `dependencies`.
+
+### What is compared
+
+- **Work:** two configurations with one reusable change across all cases. The first finding with the fixed card must count
+  in every held-out slot. Settings, use, required criteria and ceilings are checked. The controls must show that the card
+  accepts both valid answers and rejects the damaged one. Any judge the card needs is checked against its own reference.
+- **Cards or judges:** each decides on every original, damaged and equivalent answer, against an independent reference. A
+  judge needs references for true and for false. Two judges who agree can both be wrong. The benchmark's own runs are not
+  needed.
+
+### How it is counted
+
+| In a pair | Result |
+|---|---|
+| The challenger is right and the incumbent wrong | Win |
+| Both are right | Tie |
+| The challenger is wrong, or a required result is missing or invalid | Blocks |
+
+A family counts as one win at most. A family with both a gain and a problem is mixed, which blocks. A second attempt or a
+late response cannot fill a place. A gap in a diagnostic check alone does not block. For work, also read `forecasts`,
+`preferences` and `protectedUses`. A breach by the challenger in real use can block the trial even when its local results
+are good.
+
+## Run the trial in real use
+
+A `trial` decision reserves new cases and keeps the incumbent preferred. See `pilot.json` and the
+[code that builds it](../test/selection/pilot.js).
+
+### Reserve the cases
+
+`pilot` holds `closesAt` (the registered `trialClosesAt`), `first`, `producerPath`, `consumer` and `cases`.
+
+| Part | Holds |
+|---|---|
+| `first` | `incumbent` or `challenger`. The starting side alternates by family |
+| `consumer` | `instructions, settings, answerPath, outputPath` |
+| Each case | `id, family, rationale, circumstance, attestation, inputs, checker, observer`, and an `assessor` unless you compare judges |
+| `producer` and `consumer` commissions | `id, actor, grant, recipient, reason`. The producer adds `task, requested` |
+| `incumbent` and `challenger` | The IDs each side will use, below |
+
+| Role | Each side reserves |
+|---|---|
+| Work | A `producer` with `trial, finish, facts`, an `assessment` and a `consumer` |
+| Card | An `assessment` and a `consumer`. The case has one `common` producer |
+| Judge | A `vote` and a `consumer`. The case has one `common` producer |
+
+Each side's `consumer` reserves `trial, finish, outcome, provenance, safeguards`, and `applicability` if the policy has a
+condition. Use one case for each new family, and new IDs throughout.
+
+### Do the work
+
+1. Commission the first piece of work, following the terms in `pilot/selection.json` under `result.pilot.cases`.
+2. Check every prepared `work/` folder against its private receipt before you hand it over. Compare `taskSha256` and each
+   input. For an evaluation packet, [check the whole list](evaluation.md#hand-over-a-packet).
+3. Give each participant one `work/` folder, in a session of its own.
+4. Commission the use only after the answer exists. Check its hash against the named output.
+5. Keep to the scheduled order and the first result. Anyone may refuse unsafe work. Leave that slot empty and visible.
+
+### Give both sides the same task
+
+The recipient, task, instructions, inputs, settings and file names are the same on both sides. Only the thing being tested
+differs. Each side needs its own successful trial, under one commission.
+
+| Role | The recipient gets |
+|---|---|
+| Work | That side's own answer. Both answers must first pass the card and make its prediction. Never hand over an answer you know is unsafe |
+| Card | The same answer, and one advice file. One independent assessor applies both cards in turn to the same evidence. `met` gives "accept" and `missed` gives "investigate" |
+| Judge | The same answer, and one advice file. Two independent judges vote separately. A vote that matches `target` gives "accept", otherwise "investigate" |
+
+For cards and judges, declare `pilot.advice.accept` and `pilot.advice.investigate` as `{ref, path, sha256}`, each with its
+own source. Both use the path `advice.txt`. Their contents are exactly `accept` or `investigate` and one newline. Give
+only the one that applies, and check it against the assessment or vote.
+
+### Observe the results
+
+After each use finishes, an independent observer cites the result and records the outcome, the safeguards and the
+condition if there is one. A separate observation records how real the use was, with the measure
+`evaluation/1/provenance` and the unit `use`. Both sides must be `operational`.
+
+The trial passes only when all of these are true.
+
+- Every scheduled pair is resolved, with exactly one direct use on each side.
+- Both sides meet every safeguard and ceiling.
+- The challenger meets every requirement of the beneficiary.
+- Enough families are won.
+
+If the same answer or advice leads to different outcomes, the pair is unresolved. A second use that started before the
+close can undo a result, even if you learn of it later. A use that starts at or after the close is outside the sample, so
+follow it separately. Saving money never makes up for a breach.
 
 ## Decide, monitor and reverse
 
-Use `chthonios-selection-decision/1` with the common fields plus `policy,action,uncertainty,alternative,proposal,supports,refutes`. The last two arrays cite distinct earlier observation IDs. Optionally name an effective independent `resolution`. For `trial` and `adopt` give one `{id,reason}` in `constraints` for every prose constraint. The CLI recomputes the checks. No declaration supplies a score or overrides failed evidence.
+The format is `chthonios-selection-decision/1`. Add `policy, action, uncertainty, alternative, proposal, supports,
+refutes` to the common fields. `supports` and `refutes` cite different earlier observations. You may name an independent
+`resolution`. For `trial` and `adopt`, give an `{id, reason}` in `constraints` for each of the policy's constraints.
 
-| Action | Additional fields and effect |
-|---|---|
-| `trial` | `round` and `pilot`. Open once after qualification passes and before trial close. |
-| `adopt` | `round` and `monitoring` with independent `observer`, `instructions` and a future `reviewAt` no later than the registered date. Both stages must still pass after trial close. Close the round, prefer the challenger and bind the displaced incumbent as fallback. |
-| `retain` or `revise` | `round`. Use the `close` right to end the comparison without changing the choice, even if eligible. A revision needs a new comparison. |
-| `rollback` | `target` is the latest standing adoption, including a suspended one. End it and any open comparison. Restore the direct predecessor only if eligible. Never skip a retired fallback. |
-| `retire` | `target` is the policy for the starting assumption, or the registration or adoption for a challenger. Remove it and close an affected comparison. To retire the incumbent, first roll back or include `stop: true` to leave no preference. |
-| `withdraw` | The panel targets the policy ID in `target` and ends the mandate and any open comparison. |
+The command works out every check itself. Nothing you write can override failed evidence.
 
-The example's `choice.json` and `rollback.json` show the different requests. A delegate may decline to advance. Protective decisions require their own authority but no demonstration of a fresh winner. When no fallback remains, refer the gap to the panel. A goal change or stranded ancestor can end reliance. Replacing terms, delegates or the circumstance definition in the same scope requires a new policy naming `replaces` with `policy,state,reason` after the prior policy is `withdrawn` or `expired`. A new revision needs its own mandate. Earlier wins never transfer.
+| Action | Also needs | Effect |
+|---|---|---|
+| `trial` | `round`, `pilot` | Opens the trial, once, after qualification passes |
+| `adopt` | `round`, `monitoring` with an independent `observer`, `instructions` and `reviewAt` | Prefers the challenger and keeps the incumbent as the fallback. Both stages must still pass after the trial closes |
+| `retain` or `revise` | `round` | Ends the comparison and keeps the incumbent, even if the challenger could be adopted. Uses the `close` permission |
+| `rollback` | `target`: the latest adoption in force, even if suspended | Ends it and any open comparison. Returns to the method just before, if that is still eligible |
+| `retire` | `target`: the policy for the starting method, or the registration or adoption of a challenger | Removes that method. To retire the incumbent, roll back first, or add `stop: true` to leave no preference |
+| `withdraw` | `target`: the policy | Ends the mandate and any open comparison. Panel only |
+
+`monitoring.reviewAt` is in the future, and no later than the registered date. A rollback never skips past a retired
+method. If no method is left, ask the panel.
+
+To change the terms, delegates or circumstance in the same scope, issue a new policy. Its `replaces` gives the old
+`policy`, its `state` (`withdrawn` or `expired`) and a `reason`. A new goal revision needs its own policy. Earlier wins do
+not carry over.
 
 ### Report an incident
 
-Follow the adopted method in later work. First record the later consuming trial, its retained result, independent outcome evidence, provenance and applicable checks. Then append an ordinary observation targeting the adoption as `subject`. The example's synthetic report is one JSON Lines entry.
+After adoption, keep recording later uses. First record the work, its result, the outcome and how real the use was. Then
+add one observation about the adoption.
 
 ```json
 {"kind":"observation","id":"later-report","pos":195,"at":"2026-12-15T11:00:00Z","actor":"incident-observer","goal":"I1","trial":"later","subject":"A26","source":{"trial":"later","output":"plan"},"measure":"selection/1/incident","unit":"use","value":"adverse","supports":["later-outcome"],"reason":"Check the retained plan.","circumstances":"selection/1/{\"producer\":\"op-1-challenger-answer\",\"decision\":null,\"circumstance\":\"indirect\"}\nChecked the synthetic plan against the answer."}
 ```
 
-Use `adverse` or `favourable`. Cite direct outcome evidence. The first line of `circumstances` is `selection/1/` followed by compact JSON naming the producer trial, `decision` and circumstance key. For work the decision is null. For advice give the assessment finding or vote ID. Add LF and a nonblank account. Use the appointed observer or another independent agent. Each consuming trial counts once even with several reports.
+- `value` is `adverse` or `favourable`. Cite the observation of the outcome in `supports`.
+- The first line of `circumstances` is `selection/1/` and compact JSON: the trial that produced the answer, the
+  `decision` and the circumstance. For work, `decision` is null. For advice, it is the assessment's finding or the vote.
+  Then add a newline and an account of what you saw.
+- The reporter is the appointed observer or another independent agent.
+- Each use counts once, however many reports it has.
 
-An unresolved adverse report or a verified breach suspends reliance. Even a favourable report can reveal a breach. Verification can show the use fell outside scope, involved another method or met all requirements without conflict. An independent reviewer can uphold a challenge to attribution. Preserve the account and recheck all remaining evidence. A separate verified breach persists. A later success or response alone cannot clear it.
+An adverse report that is not settled, or a verified breach, suspends reliance. A favourable report can reveal a breach
+too. Checking can show that the use was out of scope, used another method or met every requirement. A later success does
+not clear an incident, and neither does a reply.
 
-### Review the chain
+## Review the chain
 
-Use [ordinary challenges and independent resolutions](review-goal.md#authority-and-review). Target the policy finding `P26` to contest the rule, `R26` for the comparison, `T26` or `A26` for the decision, or the exact grant, registration, observation or incident ID in dispute. A grant challenge appears under `mandateDisputes`. Only the ordinary authority rules can alter its effect.
+To dispute something, add an ordinary [challenge](review-goal.md#authority-and-review) to it.
 
-Open or upheld disputes on necessary evidence can suspend every dependent choice, including later adoptions that relied on the disputed incumbent. Trace the observation citations. Independent corroboration may still support a result. Removing disputed evidence cannot turn conflict into a win. Check `reliance.holds`, `reliance.fallback`, `gaps`, `investigations` and each actor's `actions`. No automatic switch occurs. Dismissal can restore reliance only after all checks pass. It cannot undo a rollback, retirement or policy end. At the review deadline the adoption goes on hold. Silence never renews it.
+| To dispute | Target |
+|---|---|
+| The rule | The policy, such as `P26` |
+| The comparison | The registration, such as `R26` |
+| A decision | `T26` or `A26` |
+| Authority or evidence | The grant, registration, observation or incident. Grant disputes appear under `mandateDisputes` |
 
-Plain review reconstructs each event from its original prefix and exact evidence bindings before computing current eligibility. Compare the actor's authority at issue and now in `history`. With `--from A26`, inspect `issued.record` and `issued.finding` alongside `current` and `changes`. Follow differences by section, ID, family, old and new values and reasons. Later attachments and observations can change current reliance while the decision as issued remains intact.
+An open or upheld dispute can suspend every choice that depends on that evidence, including later adoptions. Independent
+evidence may still support the result. Removing disputed evidence never turns a conflict into a win.
+
+Look at `reliance.holds`, `reliance.fallback`, `gaps`, `investigations` and each participant's `actions`. Nothing switches
+by itself. If the dispute is dismissed, reliance returns only when every other check passes. A dismissal does not undo a
+rollback, a retirement or the end of a policy. At the review date the adoption goes on hold until somebody decides.
+
+Every review rebuilds each event from the evidence it had. `history` shows each participant's authority then and now. With
+`--from A26`, compare `issued.record` and `issued.finding` with `current`, and read `changes`. Later evidence can change
+what you may rely on now. It does not change the decision as it was made.
 
 ## Measured cost
 
-The [installed driver](../scripts/selection-example.js) measures fixture generation up to each first selection review. The timed review includes process startup, verification and stdout capture. It excludes parsing in the driver, the later incident, comparison and rollback, and the denied adoption in the simulated control. Bytes include the final LF. The first two samples use the installed CLI throughout.
+The [example script](../scripts/selection-example.js) times one review, including startup.
 
-The larger fixture generates the schedule in process before running one installed review. It sets 200 repetitions across three cases and two configurations, 400 attempts per benchmark commission and parent grant, and a policy limit of 1,240 before sealing. Three construction starts are charged. All **1,200 benchmark slots are pending** with zero starts or returns. Of 600 unresolved pairs, 400 are held out in two families. This measures replay of a schedule. It does not measure 1,200 completed executions.
-
-| Host, Node v20.20.2 arm64 | Synthetic sample | Starts | Generation | Review | JSON bytes |
+| Host, Node v20.20.2 arm64 | Sample | Starts | Setup | Review | JSON bytes |
 |---|---|---:|---:|---:|---:|
 | macOS | Adopted | 31 | 10,299 ms | 450 ms | 311,751 |
 | macOS | Simulated, blocked | 31 | 8,975 ms | 406 ms | 310,879 |
@@ -226,4 +429,5 @@ The larger fixture generates the schedule in process before running one installe
 | Linux container | Simulated, blocked | 31 | 12,275 ms | 521 ms | 310,879 |
 | Linux container | Pending schedule | 3 | 1,201 ms | 553 ms | 4,173,530 |
 
-Allow space for the full JSON output. These are individual runs on one machine with a temporary offline installation. Generation and replay depend on host load, file access, evidence volume and the depth of the history. These samples establish no performance guarantee.
+The pending sample has 1,200 benchmark slots and no results, so it does not measure 1,200 completed runs. These are single
+runs on one machine, not a guarantee.

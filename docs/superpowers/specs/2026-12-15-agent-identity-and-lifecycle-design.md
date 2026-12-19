@@ -1,6 +1,6 @@
 # Phase 3.1 — Agent identity and lifecycle
 
-**Platform model · 15 December 2026.** For the running prototype, see the adjacent agent server’s [identity and lifecycle guide](../../../../chthonios-agent-server/docs/identity-and-lifecycle.md). The [Phase 3 sequence](../../chthonios-vision.md#the-agent-server), the two kinds of agent, the preference for narrow scope and coordination through Chthonios pub-sub are agreed. The distinction between defining, instantiating and commissioning is agreed. The specific grants, lifecycle details and examples below are proposals.
+**Platform model · 15 December 2026.** For the running prototype, see the adjacent agent server’s [identity and lifecycle guide](../../../../chthonios-context-agents-server/docs/identity-and-lifecycle.md). The [Phase 3 sequence](../../chthonios-vision.md#the-agent-server), the two kinds of agent, the preference for narrow scope and coordination through Chthonios pub-sub are agreed. The distinction between defining, instantiating and commissioning is agreed. The specific grants, lifecycle details and examples below are proposals.
 
 The companion [logical resource model](2026-12-15-agent-resource-model.md) defines the proposed relationships, ownership and versioning rules. Its [worked example](2026-12-15-agent-resource-model.md#walk-through-the-ledger-example) shows how to replay an existing grant, commission and execution after authority changes.
 
@@ -182,7 +182,7 @@ The agent server receives incoming knowledge events at a single logical entry po
 
 **Asynchronous HTTP.** Acknowledge a valid POST immediately with HTTP 202. Match subscriptions and run agents asynchronously in memory. Chthonios currently provides no event windowing or replay. Dropped events are acceptable for the first implementation.
 
-**Phase 3.4 prototype.** A class revision selects independently approved subscriptions by label. A binding identifies the eligible appointment, programme, mandate and permitted response. The dispatcher builds a local routing table from a complete snapshot. See [selecting a response](../../../../chthonios-agent-server/docs/agent-dispatch.md#select-a-response).
+**Phase 3.4 prototype.** A class revision selects independently approved subscriptions by label. A binding identifies the eligible appointment, programme, mandate and permitted response. The dispatcher builds a local routing table from a complete snapshot. See [selecting a response](../../../../chthonios-context-agents-server/docs/agent-dispatch.md#select-a-response).
 
 | Step | Example |
 |---|---|
@@ -196,7 +196,7 @@ A temporary class can have many instances. For example, two analysts waiting for
 
 **Changing the rules.** Refresh the local table as a complete revision so each dispatch uses one consistent snapshot. Test rule changes with sample events and compare the selected recipients.
 
-A subscription grants no access to the underlying material. The [HTTP contract](../../../../chthonios-agent-server/docs/agent-dispatch.md#send-a-publication) covers the raw resource body, CloudEvents headers and sender checks. The dispatcher can record an observation, request commissioning or resume an authorised wait. Only resumption can launch a worker. The existing [graph activity records](../../mcp.md#graph-sessions) describe workflow outcomes.
+A subscription grants no access to the underlying material. The [HTTP contract](../../../../chthonios-context-agents-server/docs/agent-dispatch.md#send-a-publication) covers the raw resource body, CloudEvents headers and sender checks. The dispatcher can record an observation, request commissioning or resume an authorised wait. Only resumption can launch a worker. The existing [graph activity records](../../mcp.md#graph-sessions) describe workflow outcomes.
 
 ### Following a change across sessions
 

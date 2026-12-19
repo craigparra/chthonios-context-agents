@@ -1,16 +1,25 @@
-# Review a goal offline
+# Review a goal
 
-`chth-ctx review-goal CORPUS GOAL_REVISION [--through N]` reconstructs who could act, what work followed and which challenges remained open. A review is a self-contained corpus. The command needs only a file or stdin. It never fetches a reference, runs an agent, loads a service profile or looks for a repository. The optional staging area `chthonios-context-bench` plays no role in replay. Keep expected answers outside the corpus and the measured agent's workspace.
+`chth-ctx review-goal` replays a goal from a local history file. It shows who could act, what work followed, and which
+challenges were still open at a point you choose.
 
-To prepare a workspace, capture an attempt and compare its reported conditions with another, see [offline trials](trial.md). Each run carries its successor review in this same format.
+```text
+chth-ctx review-goal CORPUS GOAL_REVISION [--through N]
+```
 
-To apply versioned requirements to a finished trial, use [offline scorecards](scorecard.md). An assessment appends an ordinary finding to a successor review. The same challenge, response and resolution records apply.
+- [Try a two-entry review](#try-a-two-entry-review)
+- [Choose what to replay](#choose-what-to-replay)
+- [Write a corpus](#write-a-corpus)
+- [Understand the report](#understand-the-report)
+- [Authority and review](#authority-and-review)
+- [Outcomes and attribution](#outcomes-and-attribution)
 
-A [repeated benchmark](benchmark.md) registers its schedule as a finding on the goal before any attempt. Keep that finding in the accepted history when recording work and challenges.
+The other [offline workflows](offline.md) all add to this same file.
 
 ## Try a two-entry review
 
-Run this in a scratch directory with `chth-ctx` on your path. The board sets a target. A checker then questions how to measure it.
+Run this in an empty folder. If `chth-ctx` is not [on your path](cli.md#run-it), put `npx @chthonios/context-agents@next`
+in its place. The board sets a target. A checker then questions how to measure it.
 
 ```sh
 cat > review.jsonl <<'JSON'
@@ -22,77 +31,168 @@ chth-ctx review-goal review.jsonl D1 --through 1
 chth-ctx review-goal - D1 < review.jsonl
 ```
 
-At position 1, `openQuestions` is empty. In the second report it contains `H1` with `reviewer: null` and a conflict explaining the missing appointment. The directive stays current.
+The first command stops at position 1, so `openQuestions` is empty. The second reads the same file from stdin, to the
+end. Its `openQuestions` holds the challenge `H1`, with `reviewer: null` and a conflict that says nobody was appointed to
+review it. The directive stays in force. A challenge does not cancel a decision.
 
-## Select a history
+## Choose what to replay
 
-- Supply a caller-relative or absolute file path, or `-` for stdin. Select a directive or goal by the **entry ID** of a revision that took effect by the cutoff. An older revision remains reviewable after replacement or retirement.
-- Give `--through` at most once. Use a decimal integer from 1 to 9007199254740991 without leading zeros. That position must exist. The reader validates every entry through it, ignores later bytes and returns immediately when the cutoff line ends. Send a newline if the writer will stay open. Omit the option to read through EOF.
-- Exit 0 produces one newline-terminated JSON object on stdout, even for a disputed history or a failed authority check. Help (`--help` or `-h`) prints usage and exits 0. Unreadable input, invalid history, a missing position or an unavailable revision exits 1. Argument errors exit 2. Errors go to stderr with no partial report.
+- **The file:** give a path, or `-` for stdin.
+- **The goal:** give the entry ID of a directive or goal that took effect by the cutoff. You can still review an old
+  revision after it is replaced or retired.
+- **The cutoff:** `--through N` stops after position N, which must exist. N is a whole number from 1 to
+  9007199254740991, without leading zeros. Leave it out to read everything.
+
+With `--through`, the command checks every entry up to the cutoff and ignores the rest. It returns as soon as that line
+ends, so a program that keeps stdin open must send the newline.
+
+Exit codes are the [same for all offline commands](offline.md#results-and-exit-codes). A disputed history still exits
+with 0. An invalid history, a missing position or an unknown goal exits with 1.
 
 ## Write a corpus
 
-Use UTF-8 JSON Lines with one object per line, no blank lines or extra fields. In the shapes below, `?` marks an optional field and brackets mark arrays. Unless specified, values are nonblank strings. IDs are case-sensitive. Give the corpus, each participant, each source revision and every entry distinct, stable IDs. Renaming or moving the file preserves its identity.
+A corpus is a JSON Lines file. The first line describes it. Every other line is one entry, in order. The
+[rules for every file](offline.md#rules-for-every-file) apply. There are no blank lines, and IDs are case-sensitive.
+Renaming or moving the file does not change its identity.
 
-The first object declares `{format, corpus, panel, participants, sources}`.
+Below, `?` marks an optional field and `[]` an array. Other values are text unless the page says otherwise.
 
-- `format` is `"chthonios-review/1"`. The author assigns `corpus`. The `panel` ID names a declared organisation.
-- `participants` contains `{id, type, name, reviewer}` objects. Use `person`, `agent` or `organisation` for `type`. The reviewer is another participant ID or `null` for no appointment. Self-review conflicts stay visible.
-- `sources` contains `{id, revision, description}` objects. Each ID identifies one exact external revision.
+### The first line
 
-Follow with at least one entry. Each has `{pos, at, id, actor, kind, reason, persona?, supports?, refutes?, remedies?}` plus the fields for its kind. Use increasing positive safe integers for `pos`. Use UTC ISO 8601 timestamps ending in `Z` throughout. Times may tie but never decrease. Position breaks ties. The last included entry supplies the cutoff time.
+| Field | Holds |
+|---|---|
+| `format` | `"chthonios-review/1"` |
+| `corpus` | The ID you give this corpus |
+| `panel` | The ID of the organisation that sets goals |
+| `participants[]` | `{id, type, name, reviewer}`. `type` is `person`, `agent` or `organisation`. `reviewer` is another participant's ID, or `null` if nobody is appointed |
+| `sources[]` | `{id, revision, description}`. Each ID stands for one exact revision of something outside the file |
 
-Use participant IDs for `actor`, `owner` and `recipient`. A versioned `persona` describes how a participant acted and has no authority. Record references always name earlier entries by ID. Both `supports` and `refutes` are arrays of observation IDs. The optional `remedies` names a resolution. An input reference is either `{source}` with a declared source ID or `{trial, output}` with a start ID and an output name from its earlier finish.
+Give every participant, source and entry its own ID and never reuse one. If somebody reviews their own work, the report
+shows the conflict.
+
+### Entries
+
+Every entry has these fields, plus those for its kind.
+
+| Field | Holds |
+|---|---|
+| `pos` | A positive whole number, larger than the one before |
+| `at` | The time. It may repeat but never go back. `pos` breaks ties |
+| `id`, `actor`, `kind`, `reason` | Its ID, the participant who acted, its kind and why |
+| `persona?` | A versioned description of how the actor worked. It gives no authority |
+| `supports?[]`, `refutes?[]` | IDs of observations |
+| `remedies?` | The ID of a resolution this entry acts on |
+
+An entry can refer only to earlier ones.
 
 | Kind | Additional fields |
 |---|---|
 | `directive` | `key, effect, beneficiary, scope, priorities[], constraints[], budget, guidance, revises?` |
 | `goal` | `key, parent, effect, beneficiary, scope, owner, signal, constraints[], grant, revises?` |
-| `retire` | `target, grant?` for a directive or goal |
-| `withdraw` | `target, grant?` for a grant |
-| `grant` | `goal, recipient, actions[], from, until, maxTrials, mayDelegate, grant?` with a boolean delegation flag and optional parent grant |
-| `commission` | `goal, grant, recipient, task, permitted[], requested, maxTrials, until` with permitted input references |
-| `start` | `commission, inputs` with actual input references in an array, or `null` if unknown. The entry ID identifies the trial. |
-| `finish` | `trial, result, outputs[]` with `success` or `failure`. Each output name must be unique within the finish. Different trials can reuse a name. Only the performer can finish, once. |
-| `claim` | `increment, goal, circumstances, counterexample` with a subordinate goal as the increment. Give the contribution argument in `reason`. |
+| `retire` | `target, grant?`. The target is a directive or goal |
+| `withdraw` | `target, grant?`. The target is a grant |
+| `grant` | `goal, recipient, actions[], from, until, maxTrials, mayDelegate, grant?`. `mayDelegate` is a boolean. `grant` is the parent grant |
+| `commission` | `goal, grant, recipient, task, permitted[], requested, maxTrials, until`. `permitted` lists input references |
+| `start` | `commission, inputs`. `inputs` is an array of the references really used, or `null` if unknown. The entry's ID is the trial's ID |
+| `finish` | `trial, result, outputs[]`. `result` is `success` or `failure`. Output names are unique within the trial. Only the performer can finish, once |
+| `claim` | `increment, goal, circumstances, counterexample`. `increment` is a subordinate goal. `reason` argues how it contributes |
 | `observation` | `goal, subject, trial?, source, circumstances, measure, value, unit, denominator?, period?` |
-| `finding` | `target, interpretation, method, uncertainty, proposal` with a versioned method and both evidence arrays required |
-| `challenge` | `target, grounds, requested, example?` with an example or at least one evidence link |
+| `finding` | `target, interpretation, method, uncertainty, proposal`. Needs a versioned method and both `supports` and `refutes` |
+| `challenge` | `target, grounds, requested, example?`. Needs an example or at least one evidence link |
 | `response` | `challenge, answer` |
-| `resolution` | `challenge, verdict` with `uphold` or `dismiss` |
+| `resolution` | `challenge, verdict`. `verdict` is `uphold` or `dismiss` |
 | `correction` | `target, note` |
 
-An observation names the examined entry in `subject` and an input reference in `source`. When the subject is a start or finish, the reader uses that trial and rejects a conflicting `trial` ID. For other subjects, `trial` is optional. The reader never infers a trial from `source`. Whenever a trial is identified, `goal` must match the exact goal revision on its commission.
+**Input references.** Write `{source}` with a declared source ID, or `{trial, output}` with a start ID and an output name
+from its finish.
 
-The value can be a number, string or boolean. Supply a nonnegative numeric denominator and a `{from, until}` period with increasing instants where applicable.
+**Observations.** `subject` names the entry that was examined. `source` is an input reference.
+
+- If the subject is a start or a finish, the trial comes from it, and a different `trial` is an error. For any other
+  subject, `trial` is optional. It is never guessed from `source`.
+- If there is a trial, `goal` must be the exact goal revision on its commission.
+- `value` is a number, text or a boolean. `denominator` is a number, zero or more. `period` is `{from, until}`, with
+  `until` later.
 
 ## Understand the report
 
-The object has the following fields. Lists of entries follow history order. Look up IDs in `records` for the original reasons, guidance and evidence.
+Lists follow the order of the history. Look up an ID in `records` for the original reasons and evidence.
 
-| Field | Shape and meaning |
+| Field | Holds |
 |---|---|
-| `corpus`, `cutoff` | Author's corpus ID and `{pos, at}` |
-| `goal`, `ancestors` | Selected entry and an array from the root to its parent. Each adds `state` and boolean `requiresJudgement`. |
-| `participants` | Relevant participant declarations in declaration order, including reviewers |
-| `decisions` | Array of `{id, atDecision, atCutoff, chain, reasons}` for directives, goals, grants, commissions, retirements and withdrawals. Directives and goals add `state` and `requiresJudgement`. The chain lists cited grant IDs from the root. Reasons are strings. |
-| `claims`, `findings` | Arrays of claim and finding entries respectively |
-| `trials` | Array of `{id, commission, goal, actor, status, reasons, inputs, outputs, result}`. Reasons and output names are arrays. Until completion, outputs are empty and result is `null`. |
-| `direct`, `downstream` | Arrays of observations on this revision and on work consuming its outputs respectively. Trial observations include the resolved `trial` ID, `producers` (array of `{trial, output, goal}`) and `unknown` (array of trial IDs with unknown inputs). A zero denominator adds `rate: null`. |
-| `disputes` | Challenge entries with `accountable, reviewer, responses, status, resolution, conflicts, remedies`. Accountable and reviewer identify participants. Reviewer and resolution may be `null`. Responses and effective remedies are ID arrays. Conflicts are `{id, reasons}` objects in an array, each with an array of reasons. |
-| `openQuestions` | The subset of disputes still open |
-| `records` | One array of referenced source declarations followed by relevant original entries, including corrections and ineffective attempts |
+| `corpus`, `cutoff` | The corpus ID, and the last entry read as `{pos, at}` |
+| `goal`, `ancestors` | The goal, and its parents from the root down. Each has `state` and `requiresJudgement` |
+| `participants` | The participants involved, with their reviewers |
+| `decisions` | `{id, atDecision, atCutoff, chain, reasons}` for each directive, goal, grant, commission, retirement and withdrawal. Directives and goals add `state` and `requiresJudgement`. `chain` lists the grants relied on, from the root |
+| `claims`, `findings` | Those entries |
+| `trials` | `{id, commission, goal, actor, status, reasons, inputs, outputs, result}`. Until a trial finishes, `outputs` is empty and `result` is `null` |
+| `direct` | Observations on this goal revision |
+| `downstream` | Observations on work that used its outputs |
+| `disputes` | Challenges, with `accountable, reviewer, responses, status, resolution, conflicts, remedies`. `conflicts` is an array of `{id, reasons}` |
+| `openQuestions` | The disputes still open |
+| `records` | The sources and original entries involved, including corrections and attempts that had no effect |
 
-### Authority and review
+In `direct` and `downstream`, an observation of a trial also has its `trial` ID, the `producers` of its inputs as
+`{trial, output, goal}`, and `unknown`, the trials whose inputs are not known. A denominator of zero gives `rate: null`.
 
-Read `atDecision` for authority then and `atCutoff` for the later mandate check. Both use `within`, `outside` or `indeterminate`, as does trial `status` at start. Only decisions within authority take effect. Goal state is separate and can be `current`, `superseded`, `retired`, `reconsider` for stranded descendants or `ineffective` for a failed attempt.
+## Authority and review
 
-The panel controls directives and initial grants. Follow one explicit grant chain. The `manage-goals` action covers subordinate goals and `commission` allows commissioning in scope. Delegation requires `mayDelegate` and cannot extend scope, actions, time or limits. Windows include `from` and exclude `until`. A grantor or the panel can withdraw a grant. Reuse a goal's `key` and cite its latest effective revision in `revises`. A goal has one parent and ancestry must be acyclic. Replacement and retirement leave descendants awaiting explicit reconsideration. Corrections only annotate history.
+### Was the decision allowed?
 
-If a replacement attempt omits `revises`, the report for the latest effective revision with that `key` at the time of the attempt shows the failed decision and its reasons. The attempt grants no authority and brings no additional work into the review.
+`atDecision` answers for the time it was made. `atCutoff` answers for the cutoff. Both, and a trial's `status`, are one of
+`within`, `outside` or `indeterminate`. Only a decision that was within authority takes effect.
 
-Use a positive safe integer for `maxTrials` per commission. Every attempt by the recipient counts, even a failure. Starts recheck the entire chain and permitted inputs. Started work can finish after authority lapses. The reader flags budgets and prose constraints for human judgement. It cannot verify spending, authenticate participants or grant live permission.
+A goal's `state` is separate.
 
-A dispute stays `open` until an independent reviewer appointed for the accountable actor resolves it as `upheld` or `dismissed`. A challenger, accountable actor or assigned performer cannot settle it. Responses alone leave it open. A challenge does not withdraw a mandate. A resolution, an authorised remedy and later evidence of improvement are separate records.
+| State | Means |
+|---|---|
+| `current` | In force |
+| `superseded` | Replaced by a later revision |
+| `retired` | Ended |
+| `reconsider` | Its parent was replaced or retired, so somebody must decide again |
+| `ineffective` | The attempt to set it failed |
 
-Follow exact consumed outputs across trials to see exposure. An empty input array means known absence, while `null` leaves attribution unknown. Matching output names, shared goals and claims cannot establish use or causation. A missing observation leaves the outcome unknown. A measured zero with no exposure gives no rate. Child results never count as parent outcomes.
+### How authority passes down
+
+- The panel controls directives and the first grants. Each later decision cites one chain of grants.
+- `manage-goals` allows subordinate goals. `commission` allows commissioning work.
+- A grant can be passed on only with `mayDelegate`. It can never widen the scope, actions, time or limits.
+- A time window includes `from` and excludes `until`.
+- The grantor or the panel can withdraw a grant.
+- `maxTrials` is a positive whole number for each commission. Every attempt counts, even a failed one.
+- A start is checked against the whole chain and the permitted inputs. Work that has started may finish after the
+  authority ends.
+
+### How goals change
+
+To revise a goal, reuse its `key` and name its latest effective revision in `revises`. A goal has one parent, and goals
+cannot form a loop. When a goal is replaced or retired, the goals below it wait for a new decision. A correction adds a
+note and changes nothing.
+
+If a replacement leaves out `revises`, it fails. The report on the revision then in force shows the failed attempt and
+why. It grants no authority.
+
+### How a dispute ends
+
+A dispute is `open` until the reviewer appointed for the accountable participant resolves it as `upheld` or `dismissed`.
+That reviewer must be independent. The challenger, the accountable participant and the performer cannot settle it. A
+response alone does not.
+
+A resolution, the remedy for it and later evidence that things improved are three separate records.
+
+## Outcomes and attribution
+
+The report links an outcome to earlier work only through recorded use of an exact output.
+
+- An empty `inputs` array means nothing was used. `null` means nobody knows.
+- The same output name, a shared goal or a claim does not show use.
+- A missing observation leaves the outcome unknown.
+- A measurement of zero with nothing exposed gives no rate.
+- A result for a child goal never counts as a result for its parent.
+
+The report marks budgets and prose constraints for a person to judge. [What these records cannot
+show](offline.md#what-these-records-cannot-show) lists the other limits.
+
+## Next
+
+[Run a trial](trial.md) to capture an agent's attempt in this same file.

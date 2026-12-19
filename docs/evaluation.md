@@ -1,43 +1,85 @@
-# Evaluate benchmarks, scorecards and judges offline
+# Evaluate the evaluators
 
-An analyst listed Distributor and Ledger. An architect used that answer but left Ledger out of the change plan. The scorecard correctly assessed the analyst's answer. Its prediction about the plan failed. To investigate, test what the card can detect on controlled examples and check what happened to the beneficiary in actual use.
+A good score is only useful if the scorecard can tell good work from bad. `chth-ctx evaluation` tests scorecards and
+judges on answers known to be right or wrong. It also checks whether their predictions came true.
 
-The panel sets goals, constraints and priorities. Agents prepare material, observe, judge, interpret and challenge. Use one [accepted review](review-goal.md), one verified [benchmark](benchmark.md) and explicit local paths. The CLI never runs supplied content, launches models, reads answer keys, loads a profile or contacts a service. No command grants authority, changes the graph, scores Statement evidence or promotes a method.
+```text
+chth-ctx evaluation define REVIEW STUDY DESIGN MATERIALS --out AUDIT
+chth-ctx evaluation prepare REVIEW AUDIT NUMBER --out PACKET
+chth-ctx evaluation review REVIEW STUDY AUDIT EVIDENCE
+chth-ctx evaluation review REVIEW STUDY AUDIT EVIDENCE --issue FINDING --out RESULT
+chth-ctx evaluation review REVIEW STUDY AUDIT EVIDENCE --from RESULT
+```
+
+- [How it works](#how-it-works)
+- [Run the example](#run-the-example)
+- [Set up the worked files](#set-up-the-worked-files)
+- [Historical review](#historical-review)
+- [Controlled review](#controlled-review)
+- [Prepare isolated presentations](#prepare-isolated-presentations)
+- [Record responses and close collection](#record-responses-and-close-collection)
+- [Read the report](#read-the-report)
+- [Issue, challenge and replay a finding](#issue-challenge-and-replay-a-finding)
+- [Measured cost](#measured-cost)
+
+Read [Measure agent work offline](offline.md) first for the shared words, file rules and exit codes. You also need one
+[benchmark](benchmark.md). The evaluation never changes it.
+
+## How it works
+
+An evaluation, or **audit**, can ask two kinds of question.
+
+- **Historical.** Did the benchmark cover the cases that matter? Did its predictions hold when people used the answers?
+- **Controlled.** Given three answers, does the evaluator accept the correct one, reject a damaged copy, and accept a
+  different but equally valid one?
+
+| Word | Means |
+|---|---|
+| Set | The three answers to one case: original, damaged and equivalent |
+| Reference | An independent decision on whether an answer is right |
+| Packet | The material for one participant to judge one answer, with the labels hidden |
+| Encounter | A real or simulated event, used to check whether the benchmark covers what happens in practice |
 
 ## Run the example
 
-From the repository root with Node 20, installed dependencies and a populated offline npm cache, run the [synthetic example](../test/evaluation/example.js) against a temporary installation. It creates and removes its own corpora.
+Run this from a checkout of the repository, after `npm install`. It takes under a minute, and it creates and removes its
+own files.
 
 ```sh
-(
-  set -eu
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  archive=$(npm pack --offline --ignore-scripts --silent --pack-destination "$tmp")
-  npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp/install" "$tmp/$archive"
-  node scripts/evaluation-example.js "$tmp/install/node_modules/.bin/chth-ctx"
-)
+node scripts/evaluation-example.js bin/cli.js
 ```
 
-The example keeps all 12 scheduled attempts in `B24`, including a timeout. Eleven have verified primary assessments. Four missed requirements. Seven issued forecasts, six with no observed use. The remaining forecast has one contradiction in the original report. The same checker measured the answer and the plan, so the independent view initially resolves **zero** forecasts. A different observer later confirms the omission. That makes one independent contradiction about the same use.
+### What happened to the predictions
 
-On a separate contract Broker forwards a field to Archive. The three lists are `[Broker, Archive]`, `[Broker]` and `[Archive, Broker]`. Exposure is two readers. The independent overall and completeness references are both `true, false, true`.
+The [example](../test/evaluation/example.js) starts from the benchmark's 12 attempts, one of which timed out. Of the 11
+that were assessed, four missed a requirement and seven made a prediction. Six of those were never put to use.
 
-| Evaluator | Original | Omission | Reordered |
+The seventh failed. The analysis named Ledger, and the architect's plan left it out. At first this cannot count as
+independent, because one checker measured both the answer and the plan. Later a second observer confirms it. That makes
+one independent contradiction, about one use.
+
+### What the evaluators could detect
+
+In a separate contract, Broker forwards a field to Archive. The right answer lists both.
+
+| Evaluator | Original `[Broker, Archive]` | Damaged `[Broker]` | Equivalent `[Archive, Broker]` |
 |---|---|---|---|
-| Original card checking false positives and missed readers | met | missed | met |
-| False positives only | met | met | met |
-| Completeness judgement | met | met | contested |
+| Card with both checks | met | missed | met |
+| Card checking false alarms only | met | met | met |
+| Card asking a judge about completeness | met | met | contested |
 | Judge A | true | true | true |
 | Judge B | true | true | false |
 
-The judges agree once correctly and once in error, then disagree. Only the original card detects the damage and accepts both valid answers. Adding a missed-reader check to the narrow card addresses its false acceptance. Investigating the handover addresses a different question. Why did the plan lose a reader that the analyst included? Check the migration scope and repeat on fresh material before assigning any cause.
+Only the first card rejects the damaged list and accepts both valid ones. The judges agree on the damaged list, and both
+are wrong.
 
-## Register the comparison
+A missed-reader check would fix the second card. It would not explain why the plan lost a reader the analyst had named.
+That is a question about the handover. Check the plan's scope, and repeat on new material, before you name a cause.
 
-Use strict UTF-8 JSON, UTC instants ending in `Z`, full lowercase SHA-256 digests and regular files without symlinks. Keep output paths fresh, under existing parents and outside every input tree. Preserve exact review bytes, including whitespace, and retain trusted digests separately. Each successful command writes one JSON line and exits 0, including partial reports. Invalid data or I/O exits 1 and usage errors exit 2. Use `--help` or `-h` alone or after a subcommand.
+## Set up the worked files
 
-To inspect the [worked inputs](../test/evaluation/fixtures.js) separately, run this from the repository root with `chth-ctx` on your path. It leaves a private temporary directory for the commands below. The fixture declares the extra participants and sources before sealing the study.
+To follow the commands below, build the [example's inputs](../test/evaluation/fixtures.js). Run this from the repository
+root, with `chth-ctx` [on your path](cli.md#run-it). It moves you into a private temporary folder and leaves it there.
 
 ```sh
 corpus=$(mktemp -d)
@@ -48,9 +90,14 @@ JS
 cd "$corpus"
 ```
 
-### Historical review
+Choose the historical or the controlled review for this starting history. To register a second audit in one history,
+continue from the latest review, use a new ID and list the first audit under `priors`.
 
-For a historical review, save the following as `history-design.json`. Use the digest from your own `study/benchmark.json`, the same corpus and effective goal revision, a fresh ID, and declared coordinator and applying agents. Register at or after the review cutoff, study, card definitions and cited evidence. Choose a later closing instant even for a historical design.
+## Historical review
+
+Use this to look at coverage and later use straight away. It says nothing about whether an evaluator can detect a defect.
+
+Save this as `history-design.json`.
 
 ```json
 {
@@ -83,21 +130,59 @@ chth-ctx evaluation define evaluation-review.jsonl study history-design.json his
 chth-ctx evaluation review history-audit/review.jsonl study history-audit evidence.json
 ```
 
-This review can examine coverage and downstream use immediately. It has no controlled evidence of defect detection or equivalence. Choose this workflow **or** the controlled workflow below for the same starting history. To register another evaluation in the same history, continue from the accepted successor with a fresh ID and list the prior audit under `priors`.
+- Take `studyDigest` from your own `study/benchmark.json`. Use the same corpus and goal revision.
+- `coordinator` and `applyingAgent` are declared agents.
+- `at` is no earlier than the review's last entry, the study, the cards and the evidence you cite. `closesAt` is later,
+  even though nothing is collected.
+- List every benchmark case once in `cases`. Give it a scenario, or `null` if none fits, and a reason.
 
-Classify each benchmark case exactly once, with one scenario or `null` and a reason. Classify encounters the same way. Each needs a distinct incident and an earlier observation by a declared agent on the exact goal, for example `{"incident":"split-1","family":"combined-messages","observation":"observed-split-1","scenario":"split","reason":"Two messages supply the field."}`. Record source, circumstances and rationale. The measure `evaluation/1/provenance`, unit `use` and value `operational` or `simulated` document provenance. Otherwise it remains unknown.
+### Add encounters
 
-### Controlled review
+List real events in `encounters` to compare them with the benchmark's cases.
 
-Keep the original card and identify any other sealed [scorecards](scorecard.md) by digest. Give each set its own authorised commission and three successful [trials](trial.md) outside the benchmark. Keep task, performer, requested output, instructions, ordered inputs, bytes and known settings fixed. Establish actual task and input use. Retain three distinct answer digests. Disclose unknown optional settings. Keep each family in one partition. Within the evaluation, each case-specific input and answer belongs to one family, even under a different reference to the same bytes. Mark genuinely common context `shared` and give each held-out set an `unseenReason`.
+```json
+{"incident":"split-1","family":"combined-messages","observation":"observed-split-1","scenario":"split","reason":"Two messages supply the field."}
+```
 
-Use independent agents for the evidence and reference roles. Keep them separate from each other, the panel, curator, controlled performer, coordinator, card authors, applying agent, checkers and judges. Keep factual checking separate from rubric judgement. Before registration, record direct observations on each trial.
+Each needs its own incident, and an earlier observation by a declared agent on the exact goal. To record whether it was
+real, add an observation with the measure `evaluation/1/provenance`, the unit `use` and the value `operational` or
+`simulated`. Otherwise that is unknown.
 
-1. The evidence agent cites verified inputs actually used and the requested output. Pin the permitted facts in `facts`. Never include scores, reference labels or judgements there.
-2. The reference agent cites the requested output, gives a reason and circumstances, and supports each boolean decision with at least one pinned earlier fact grounded in an authorised input. Use unit `decision` and measure `evaluation/1/reference` for the overall decision. Require true for original and equivalent and false for damaged.
-3. For each exact rubric, record its own raw expected boolean under `evaluation/1/reference/` followed by the SHA-256 of the UTF-8 rubric text. The judge's measure is `judgement/` followed by that digest. Use one unit per exact rubric across cards. A vote and the card's target can differ.
+## Controlled review
 
-The worked `evaluation-design.json` adds two split incidents, the uncertain and split scenarios and two alternative cards. Here is a minimal controlled variant using only the original two-check card. Save this object as `controls.json` and combine it with the historical declaration **before** registering. The [full worked declaration](../test/evaluation/fixtures.js) also supplies one `rubricReferences` entry per answer, `{"measure":"judgement/…","observation":"completeness-control-1"}`, and a `rubrics` entry with that measure, `"unit":"decision"` and `"judges":[{"actor":"judge-A"},{"actor":"judge-B"}]`. Substitute the complete digest and corresponding observation for each answer.
+### Prepare the answers
+
+For each set, commission three successful [trials](trial.md) outside the benchmark.
+
+- Keep the task, performer, requested output, instructions, inputs and known settings the same for all three.
+- Make sure the task and input hashes were reported. The three answers must have different contents.
+- State which settings are unknown.
+- Keep each family in one partition. Each case-specific input or answer belongs to one family. Mark only common material
+  `shared`.
+- Give every held-out set an `unseenReason`.
+
+### Prepare the references
+
+Two independent agents add observations to each trial before you register.
+
+1. **The evidence agent** records facts. It cites the inputs that were used and the requested output. List these
+   observations in `facts`. Never put a score, a label or a judgement there.
+2. **The reference agent** decides whether the answer is right, with a reason and at least one of those facts. Use the
+   measure `evaluation/1/reference` and the unit `decision`. The value must be true for the original and the equivalent,
+   and false for the damaged answer.
+3. If you test a rubric, the reference agent also records the expected vote for it. The measure is
+   `evaluation/1/reference/` followed by the SHA-256 of the rubric's text. Use one unit for each rubric.
+
+A judge's own vote uses `judgement/` and the same hash. A vote can differ from the target a card wants.
+
+These two agents must be different from each other and from everyone else involved: the panel, curator, performer,
+coordinator, card authors, applying agent, checkers and judges. Keep the people who check facts apart from those who judge
+a rubric.
+
+### Write the design
+
+A controlled design has every field of the historical one, plus `sets` and `checkers`. Save this as `controls.json`. It
+tests the original card on one set.
 
 ```json
 {
@@ -136,15 +221,28 @@ The worked `evaluation-design.json` adds two split incidents, the uncertain and 
 }
 ```
 
+Combine the two files **before** you register, then list the three runs as materials.
+
 ```sh
 node -e 'console.log(JSON.stringify({...require("./history-design.json"), ...require("./controls.json")}))' > control-design.json
 printf '%s\n' '{"format":"chthonios-evaluation-materials/1","cards":[],"runs":["run-control-1","run-control-2","run-control-3"],"priors":[]}' > control-materials.json
 chth-ctx evaluation define evaluation-review.jsonl study control-design.json control-materials.json --out control-audit
 ```
 
-### Prepare isolated presentations
+To compare other cards, put their digests in `alternativeDigests` and their folders under `cards` in the materials. To
+test judges, add two things.
 
-For the full worked comparison use the generated `evaluation-design.json` and `materials.json` instead. The materials index lists directories relative to itself. List all alternative cards, all construction runs and any earlier evaluation registrations supplied for exposure checking. Keep the [benchmark evidence index](benchmark.md#coordinate-one-attempt-at-a-time) separate, with scheduled runs and assessments only.
+- To each answer, a `rubricReferences` entry such as
+  `{"measure":"judgement/…","observation":"completeness-control-1"}`, with the full hash and that answer's observation.
+- To the design, a `rubrics` entry with the same `measure`, `"unit":"decision"` and
+  `"judges":[{"actor":"judge-A"},{"actor":"judge-B"}]`.
+
+The [full example](../test/evaluation/fixtures.js) has both.
+
+## Prepare isolated presentations
+
+From here the page uses the full worked design, `evaluation-design.json` and `materials.json`, which the setup wrote. Use
+it in place of the smaller designs above.
 
 ```sh
 chth-ctx evaluation define evaluation-review.jsonl study evaluation-design.json materials.json --out audit
@@ -152,19 +250,50 @@ chth-ctx evaluation review audit/review.jsonl study audit evidence.json
 chth-ctx evaluation prepare audit/review.jsonl audit 1 --out packet-1
 ```
 
-`define` returns `{id,digest,assignments}` and privately seals `audit/evaluation.json`, the material and the exact prefix. Its successor `audit/review.jsonl` appends a finding on the benchmark. Scheduled benchmark trial IDs remain reserved for their trials, including before the first start. The benchmark, supplied prior declarations and construction records must agree on the digest of each reference.
+`define` prints `id`, `digest` and the number of `assignments`. It seals the design and the materials in
+`audit/evaluation.json` and adds a finding on the benchmark to `audit/review.jsonl`.
 
-`prepare` returns `{number,id,digest}`. Use each assignment number once, starting at 1, in the frozen order per participant. Preparing again in another fresh directory reproduces the packet and creates no additional vote.
+List in the materials every alternative card, every run that made a controlled answer, and any earlier audit to check for
+exposure. Keep the benchmark's [evidence index](benchmark.md#coordinate-one-attempt-at-a-time) separate, with scheduled
+work only. All of them must agree on the hash of each reference. The benchmark's trial IDs stay reserved, even for slots
+that have not started.
 
-**Give each participant only the verified contents of `work/` in a fresh, isolated session.** Keep the receipt, aliases, registration, other answers, reference decisions, history and reports private. Inspect text, filenames and embedded material for clues or secrets. The harness checks the actual session copy against `receipt.json` and the registered assignment. Reject unexpected or missing files and links. Hash each file's exact bytes. Sort `[relativePath,sha256]` pairs by UTF-8 path bytes and compare the entire manifest. The packet digest is the SHA-256 of that compact JSON array plus one LF. The [example verifier](../test/evaluation/example.js) checks all nine packets.
+`prepare` makes the packet for one assignment and prints `number`, `id` and `digest`. Prepare each once, starting at 1.
+Doing it again makes the same packet, not another vote.
 
-The CLI can reproduce its retained material and check claimed digests. It cannot inspect a remote workspace, prove separate identities or sessions, erase memory, detect every semantic duplicate, or validate what an observer meant.
+### Hand over a packet
+
+> **Give each participant only the packet's `work/` folder, in a fresh isolated session.** The receipt, aliases, labels,
+> references and other answers stay with you.
+
+Before the session starts, the harness checks the copy against `receipt.json`.
+
+1. Reject missing or extra files, and links.
+2. Hash each file.
+3. Sort the `[relativePath,sha256]` pairs by path, in UTF-8 byte order.
+4. Compare the whole list. The packet's digest is the SHA-256 of that compact JSON array and one newline.
+
+The [example's verifier](../test/evaluation/example.js) does this for all nine packets. The CLI cannot look inside a remote
+workspace, prove that two sessions were separate, or notice every pair of cases that mean the same.
 
 ## Record responses and close collection
 
-The harness returns the opaque assignment ID, packet digest and answers. Check them against the private receipt and regenerated packet. Append ordinary observation records to the accepted successor, preserving all preceding bytes. Use the matching reserved response ID from `responses`, actor, trial, goal, measure, unit, declared persona if any, and `aliases.sources.answer` as source. A checker may owe multiple measurements. Include reasons, exposure and uncertainty as applicable. The same measure and unit feed every applicable card. Resource tests use the verified execution.
+The harness returns the assignment ID, the packet's digest and the answers. Check them against your receipt, then add one
+observation for each expected response to the review.
 
-The first line of `circumstances` must be exactly `evaluation/1/ASSIGNMENT_ID/CLAIMED_PACKET_DIGEST` followed by LF and a nonblank session account. Keep the actual claim. Judges return booleans and cite at least one supplied fact. Translate aliases in `supports` and `refutes` using `aliases.citations`. In packet 4, `fact-1` maps to `mapping-control-1` and `fact-2` to `list-control-1`. Here is the corresponding observation, formatted for reading. Write one compact object per line in the review.
+| Field | Use |
+|---|---|
+| `id` | The matching ID from the receipt's `responses` |
+| `actor`, `trial`, `goal`, `measure`, `unit`, `persona` | The values that were reserved |
+| `source` | `aliases.sources.answer` |
+| `supports`, `refutes` | Real observation IDs, translated with `aliases.citations` |
+| `circumstances` | First line `evaluation/1/ASSIGNMENT_ID/PACKET_DIGEST`, with the digest the participant reported. Then a newline and an account of the session |
+| `reason`, `denominator` | The reason, and what was exposed, where it applies |
+
+A judge returns true or false and cites at least one supplied fact. A checker may owe several measurements. Each feeds
+every card that uses that measure and unit. Resource tests use the recorded run.
+
+This is Judge A's response to packet 4, laid out for reading. Write it on one line.
 
 ```json
 {
@@ -179,7 +308,16 @@ The first line of `circumstances` must be exactly `evaluation/1/ASSIGNMENT_ID/CL
 }
 ```
 
-The first record under a reserved ID occupies it even if invalid. Keep substitutions, extra returns and late evidence visible. Never grant a replacement attempt. Accept only responses after registration and strictly before `closesAt`. Position breaks ties. Until the first accepted record at or after closing, `ledger.state` is `provisional`. The coordinator may append an ordinary finding marking that boundary. The [synthetic responses and closing finding](../test/evaluation/returns.js) illustrate the format. Save the extended history as `checked.jsonl`.
+### Rules for collection
+
+- The first record under a reserved ID takes it, even if it is invalid. There is no second attempt.
+- Keep substitutes, extra responses and late ones in the review.
+- A response counts only after registration and before `closesAt`. `pos` breaks ties.
+- Collection closes at the first entry at or after `closesAt`. Until then `ledger.state` is `provisional`. You can add an
+  ordinary finding to mark the close.
+
+The example has a set of [responses and a closing finding](../test/evaluation/returns.js). Save the extended review as
+`checked.jsonl`.
 
 ## Read the report
 
@@ -187,19 +325,66 @@ The first record under a reserved ID occupies it even if invalid. Keep substitut
 chth-ctx evaluation review checked.jsonl study audit evidence.json > report.json
 ```
 
-A plain review is read-only. The `chthonios-evaluation-report/1` document preserves the full `benchmark`. Check `registration`, `cutoff` and `evidence` to see which records it used. Check `gaps` and `investigations` for missing evidence and possible follow-up.
+This changes nothing. The report, `chthonios-evaluation-report/1`, includes the whole benchmark report. Start with
+`registration`, `cutoff` and `evidence` to see what was used, then `gaps` and `investigations` for what is missing.
 
-- **Coverage.** Compare independent operational incidents and distinct families with planned cases, benchmark families and families with resolved pairs by candidate and partition. Exclude disputed, simulated, overlapping and unknown encounters from independent operational counts. With no independent sample, representativeness is unknown. The two selected split incidents in the example come from one family absent from the benchmark. Direct readers appear only in development. Neither count estimates population prevalence.
-- **Freshness.** Examine prior families, references, digests, reported input ancestry and missing attachments. An earlier use can become apparent through later evidence. Genuinely later reuse stays separate. Reused or uncertain sets remain exploratory. Independent confirmation requires eligible evidence on a fresh, attested held-out set. After tuning, use a fresh family.
-- **Readings.** Inspect raw votes and citations under the exact rubric, actor and optional persona. Each card applies its own target. Required responses that are missing, invalid, disputed or late can leave the decision unresolved even when a summary is available. A diagnostic alone cannot invalidate a required test. The controlled readings issue no new forecasts.
-- **Contrasts.** Read scheduled totals, resolved counts, reasons and distinct families before rates. Accuracy counts correct decisions over eligible decisions. Discrimination needs a valid original accepted and damage rejected. Equivalence needs both valid forms accepted. Each contrast requires both decisions. For judges, distinguish consistency from joint correctness. Agreement uses both valid votes, even when the reference is unavailable. Paired card improvement uses cases both can resolve and shows regressions and one-sided resolutions separately. A zero denominator gives `null`. Keep development and held-out results separate.
-- **Outcomes.** Count each issued prediction once as support only, contradiction only, mixed or no qualifying result. No observed use is a subset of the last group. Count each consuming trial once, keeping every link. Check the original expectation, timing, actual input use, authority, completion, applicability and observer exclusions. Shared or ambiguous consumption cannot distinguish configurations. A local contributor cannot verify the same result independently. Inspect earlier evidence separately from later corroboration. An eligible miss can have retrospective evidence of usefulness without having made a forecast.
-- **Controlled material in outcomes.** Construction trials and use of controlled material never count as independent outcomes. A case input becomes controlled at its first construction start and an answer at its recorded finish. For indirect use, check when the ancestor consumed the material. Earlier matches remain visible in `exposure` with `controlled: false`. They can rule out a fresh control while preserving a real downstream observation.
-- **Preferences.** Only one-sided local success expresses a preference. Compare exactly one eligible, attributable direct use per side in distinct trials after both findings, under the same commission and expectation, with ordered inputs differing only in the answer. Require the same independently documented use type on both sides, using a separate provenance observation on each consumer. Keep operational, simulated and unknown uses separate. Missing, extra or incomparable uses leave the comparison unresolved. The comparison is descriptive and cannot assign blame.
+### Coverage
+
+Compare independent real incidents with the planned cases, their families and the families with resolved pairs. Disputed,
+simulated, overlapping and unknown encounters do not count as independent real ones. With none, you cannot say whether
+the benchmark is representative.
+
+In the example, two incidents come from one family that the benchmark does not have. They do not show how common it is.
+
+### Freshness
+
+Check whether a set's material was used before. Reused or uncertain sets are exploratory. Only a fresh, attested,
+held-out set can confirm a result. Evidence that arrives later can reveal an earlier use. After tuning, use a new family.
+
+### Readings
+
+Read each raw vote and citation under its exact rubric, actor and persona. Each card applies its own target. If a required
+response is missing, invalid, disputed or late, the decision can stay unresolved even when the card has a summary. A
+diagnostic criterion alone cannot cause that. Controlled answers make no new predictions.
+
+### Contrasts
+
+Read the totals, the resolved counts and the number of families before any rate. A zero denominator gives `null`. Keep
+development and held-out apart.
+
+| Measure | Counts |
+|---|---|
+| Accuracy | Correct decisions, out of those that could be judged |
+| Discrimination | Sets where the original was accepted and the damaged answer rejected |
+| Equivalence | Sets where both valid answers were accepted |
+| Agreement | How often two judges voted the same, right or wrong |
+
+Discrimination and equivalence need both decisions. When you compare two cards, the report uses the sets both could
+resolve and lists regressions separately.
+
+### Outcomes
+
+Each prediction counts once: supported, contradicted, mixed or no qualifying result. "Never used" is part of the last
+group. Each later piece of work also counts once, however many answers it used.
+
+- Check the original prediction, the timing, the actual use, the authority, completion, the condition and the observer.
+- If one piece of work used several configurations, it cannot tell them apart.
+- Somebody who contributed to the answer cannot verify its result independently.
+- An answer that failed the card can still turn out useful. It made no prediction.
+- Controlled trials and uses of controlled material never count as outcomes. An input becomes controlled when the first
+  controlled trial starts, and an answer when it is recorded. Earlier uses stay in `exposure` with `controlled: false`.
+
+### Preferences
+
+A preference exists only when one side passed locally and the other did not. To compare their use, there must be exactly
+one direct use of each, in different trials after both findings. Both need the same commission and expectation, the same
+inputs apart from the answer, and the same independently recorded kind of use. Anything else leaves it unresolved. The
+result describes what happened. It does not say why.
 
 ## Issue, challenge and replay a finding
 
-After collection closes, or immediately for a historical review, a declared agent can issue a reasoned finding. Save this request as `finding.json`. Give a fresh ID and a time no earlier than the accepted cutoff. Cite earlier observations. The subject can identify a handover, benchmark, evaluation, goal, secretariat decision or panel instruction by ID. Use the full digest for a card, digest and key for a criterion, or judge ID and rubric digest for a judgement. See the [request schema](../src/evaluation/issue.js) for exact names.
+When collection has closed, or at once for a historical review, a declared agent can record a conclusion. Save this as
+`finding.json`.
 
 ```json
 {
@@ -212,27 +397,61 @@ After collection closes, or immediately for a historical review, a declared agen
 }
 ```
 
+Use a new ID, a time no earlier than the review's last entry, and earlier observations. The `subject` names what the
+finding is about.
+
+| Subject | Identify it by |
+|---|---|
+| A handover, benchmark, evaluation, goal, secretariat decision or panel instruction | Its ID |
+| A card | Its full digest |
+| A criterion | The card's digest and the criterion's key |
+| A judgement | The judge's ID and the rubric's hash |
+
+[The request schema](../src/evaluation/issue.js) has the exact names.
+
 ```sh
 chth-ctx evaluation review checked.jsonl study audit evidence.json --issue finding.json --out result
 # Append subsequent observations or challenges to a copy of result/review.jsonl.
 chth-ctx evaluation review later.jsonl study audit evidence.json --from result
 ```
 
-Keep `result/evaluation-result.json` and `result/review.jsonl` together. The first seals the report, request, cutoff and exact evidence identities. The second appends an ordinary finding targeting the evaluation. Follow the [review challenge process](review-goal.md#authority-and-review). In the example, a new observer corroborates the omission, then a judge challenges `F25` because Ledger might migrate separately. The challenge concerns the interpretation. The original observations remain available.
+`--issue` writes two files. Keep them together. `evaluation-result.json` seals the report, the request and exactly which
+evidence was used. `review.jsonl` adds the finding, which anyone can
+[challenge](review-goal.md#authority-and-review).
 
-An open or upheld challenge to evidence suspends dependent conclusions. A disputed cited fact can affect several votes and cards. A disputed reference can suspend accuracy while leaving observed agreement intact. A registration dispute suspends independent conclusions. Remaining independent observations can corroborate the same outcome. Removing disputed evidence cannot turn a conflict into a decisive result. Independent dismissal can restore eligibility.
+`--from` rebuilds the original report from its own evidence and returns `issued`, `current` and `changes`. Include every
+original run and assessment in the index. Paths and order may change, and you may add more. It stops if one is missing or
+altered.
 
-`--from` returns `issued`, `current` and `changes`. Retain the exact accepted prefix and include every originally supplied binding in the current evidence index. Paths and index order may change and extra verified attachments may arrive. Replay reconstructs the original report from its own subset and stops if any required attachment is missing or changed. A plain review still lists recorded findings without their private results. A finding or challenge alone never changes a mandate.
+### How a challenge affects the result
+
+In the example a judge challenges `F25`, because Ledger might migrate separately. That disputes the interpretation. The
+observations stay.
+
+| Disputed | Effect while open or upheld |
+|---|---|
+| A cited fact | Can suspend every vote and card that relied on it |
+| A reference | Can suspend accuracy. Agreement between judges stays |
+| The registration | Suspends independent conclusions |
+
+Independent observations that remain can still support a result. Removing disputed evidence never turns a conflict into a
+win. If the challenge is dismissed by an independent reviewer, the evidence can count again. A finding or a challenge
+changes no goal or authority by itself.
 
 ## Measured cost
 
-The [driver](../scripts/evaluation-example.js) times generation up to the first closed review, then times just that installed CLI invocation, including process startup and stdout capture. Bytes include the final LF. Later issue, challenge and replay are outside these measurements. The worked run uses the CLI throughout. The larger run generates 100 sets in one synthetic family in process, with distinct commissions, authorised trials, input and answer bindings, and simulated responses. It times a single review and does not launch 900 sessions.
+The [example script](../scripts/evaluation-example.js) times one review, including startup. The larger sample has 100 sets
+in one made-up family and simulated responses.
 
-| Host, Node v20.20.2 arm64 | Sets | Presentations | Response IDs | Generation | Review | JSON bytes |
+| Host, Node v20.20.2 arm64 | Sets | Packets | Responses | Setup | Review | JSON bytes |
 |---|---:|---:|---:|---:|---:|---:|
 | macOS | 1 | 9 | 12 | 5,803 ms | 191 ms | 284,526 |
 | macOS | 100 | 900 | 1,200 | 23,220 ms | 12,582 ms | 10,215,856 |
 | Linux, Alpine container | 1 | 9 | 12 | 7,602 ms | 262 ms | 284,526 |
 | Linux, Alpine container | 100 | 900 | 1,200 | 29,488 ms | 15,516 ms | 10,215,856 |
 
-Allow space for the full JSON report when capturing stdout. These observations describe one run per host and sample. They establish no timing threshold or capacity beyond the measured workloads.
+These are single runs. They show no limit beyond the sizes measured.
+
+## Next
+
+[Select a method](selection.md) to act on what you found.

@@ -1,8 +1,8 @@
-# Compare repeated trials offline
+# Run a benchmark
 
-Does a revised skill help an analyst identify affected consumers? Does the next architect include those consumers in the change plan? A benchmark compares answers to the first question in pairs. It tracks evidence for the second question separately.
-
-The panel sets the goal and constraints in one [accepted review](review-goal.md). A coordinator registers the comparison, prepares each [trial](trial.md) and collects the evidence. An assessor applies one [scorecard](scorecard.md) throughout. These commands use explicit local files. They never start a model, run supplied content, load a profile, fetch a reference or score Statement evidence.
+A benchmark compares two or more configurations over repeated, scheduled trials. `chth-ctx benchmark` registers the
+schedule before any work starts, prepares each attempt and reports the pairs. Every scheduled attempt stays in the
+report, including the failures.
 
 ```text
 chth-ctx benchmark define REVIEW CARD DESIGN --out STUDY
@@ -10,35 +10,54 @@ chth-ctx benchmark prepare REVIEW STUDY NUMBER --at UTC --files ROOT --out PREPA
 chth-ctx benchmark review REVIEW STUDY EVIDENCE
 ```
 
+- [How it works](#how-it-works)
+- [Run the example](#run-the-example)
+- [Register the design](#register-the-design)
+- [Coordinate one attempt at a time](#coordinate-one-attempt-at-a-time)
+- [Read and challenge the report](#read-and-challenge-the-report)
+- [Reproduce the order](#reproduce-the-order)
+- [Measured limits](#measured-limits)
+
+Read [Measure agent work offline](offline.md) first for the shared words, file rules and exit codes. A benchmark uses one
+[review](review-goal.md), one [scorecard](scorecard.md) and many [trials](trial.md).
+
+## How it works
+
+- Each **case** is a task with its inputs. Cases from one source belong to one **family**.
+- Families are split into **development**, which you may tune against, and **held-out**, which you may not.
+- The **baseline** is what you use now. A **candidate** changes something about it.
+- A **pair** is the baseline's attempt and a candidate's attempt at the same case and repetition. The first scorecard
+  finding on each attempt decides the pair.
+
+A benchmark answers whether the local answer got better. It tracks later use separately, because a better list does not
+guarantee a better plan.
+
 ## Run the example
 
-Run this example from the repository root with Node 20. The offline install needs the project dependencies installed locally and available in your npm cache. The script uses the installed CLI in temporary directories, simulates the participants and cleans up the experiment.
+Run this from a checkout of the repository, after `npm install`. It takes a few seconds. It simulates the participants in
+temporary folders and removes them.
 
 ```sh
-(
-  set -eu
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  archive=$(npm pack --offline --silent --ignore-scripts --pack-destination "$tmp")
-  npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp" "$tmp/$archive"
-  node scripts/benchmark-example.js "$tmp/node_modules/.bin/chth-ctx"
-)
+node scripts/benchmark-example.js bin/cli.js
 ```
 
-The [synthetic example](../test/benchmark/example.js) changes only the research skill revision. It checks false positives and missed readers with positive exposure. An empty answer avoids false positives but misses Billing. Each pair uses the same case and repetition.
+The [example](../test/benchmark/example.js) changes only the revision of the research skill. Its card checks for false
+alarms and for missed readers.
 
-| Partition | Families | Planned pairs | Both met | Baseline only | Candidate only | Both missed | Unresolved |
+| Partition | Families | Pairs | Both met | Baseline only | Candidate only | Both missed | Unresolved |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Development | 1 | 2 | 0 | 0 | 2 | 0 | 0 |
 | Held out | 2 | 4 | 1 | 1 | 1 | 0 | 1 |
 
-The candidate improved both Billing answers. On the indirect mapping it found Ledger once when the baseline missed it, then both passed. On the uncertain mapping only the baseline passed the first repetition. The candidate timed out in slot 9, leaving the second pair unresolved. Later the architect used the passing analysis from slot 5 but missed Ledger. An independent observation contradicts the prediction from `assessment-5`. The local assessment still stands.
+The candidate improved both development answers. On held-out cases it won one pair and lost one. It timed out in slot 9,
+so that pair is unresolved.
+
+Later, an architect used the good analysis from slot 5 and still left Ledger out of the plan. An independent observation
+therefore contradicts the prediction in `assessment-5`. The assessment of the analysis itself stands.
 
 ## Register the design
 
-Start with a fresh registration ID and a sealed card for the exact goal revision. Registration time must be at or after the latest history entry and the card definition. Use a dedicated commission per case with permission for every input variant and capacity for all remaining attempts. With two configurations and two repetitions, each commission needs four attempts. The commission sets the performer, task and requested output. The author and assessor must be declared agents. Choose an assessor distinct from every performer.
-
-Here is the complete `design.json` for the [example materials](../test/benchmark/fixtures.js). The two reserved contracts belong to separate families.
+The design is one JSON file. This is the complete one from the [example](../test/benchmark/fixtures.js).
 
 ```json
 {
@@ -95,40 +114,90 @@ Here is the complete `design.json` for the [example materials](../test/benchmark
 }
 ```
 
-Use strict UTF-8 JSON, UTC timestamps ending in `Z`, and full lowercase SHA-256 digests of the supplied file bytes. Follow the [trial rules for references, paths and settings](trial.md#declarations). Give every case at least one `case` input. Assign each incident or contract and its derivatives to the same family. Each partition needs at least one family. Case-specific references and bytes belong to one family, even under another name. Reserve `shared` for genuinely common material.
+### Before you register
 
-Supply one or more candidates. Each can replace the whole `instructions` array, individual known settings or inputs via a `replacements` array of `{caseId,path,ref,sha256}` objects at existing paths. Each candidate must change something on every case. Renaming identical bytes alone has no effect. Multiple changes test the combination. Omit unknown settings and declare only known values. Use at least two repetitions. An optional `runtimeSeeds` array supplies one seed per repetition to all configurations and precludes a candidate seed change.
+- Define the card for the exact goal revision.
+- Choose a registration ID you have not used, and a time no earlier than the card and the review's last entry.
+- Give each case a commission of its own. It sets the performer, the task and the requested output. It must permit every
+  variant of the inputs and have enough attempts left. Two configurations and two repetitions need four.
+- Choose an assessor who performs none of the work. The author and the assessor must both be declared agents.
 
-### Reproduce the order
+### Cases
 
-Version 1 hashes compact UTF-8 JSON arrays with a trailing newline using SHA-256. Run development first. Within each partition sort cases by the hash of `[scheduleSeed,"case",caseId]`, breaking ties by case ID in UTF-8 byte order. For repetition index `r` starting at zero, rotate that list left by `r` places. For each case, interpret the first eight hex digits of the hash of `[scheduleSeed,"start",caseId]` as an unsigned integer. Add `r` and rotate the baseline followed by the declared candidates left by that many places, wrapping around.
+- Give every case at least one input with `"scope": "case"`. Use `"shared"` only for material that is common to all.
+- Put an incident or contract, and everything derived from it, in one family. The same bytes cannot belong to two
+  families, even under another name.
+- Each partition needs at least one family.
 
-Assign numbers starting at 1. Each trial ID is `benchmark-` followed by the hash of `[corpus,id,number]` using the registration ID. Here the first four configurations are `base, new, new, base` on Billing. Slot 1 is `benchmark-5ef4394a621154dc1a4a807181f4654ccd16d759df2c8a7dccfd6d4ddd11944a`. The schedule seed controls ordering independently of runtime seeds.
+### Candidates
+
+Each candidate lists only what it changes from the baseline.
+
+| Field | Replaces |
+|---|---|
+| `instructions` | The whole list |
+| `settings` | The settings you name. The [trial settings](trial.md#settings) apply |
+| `replacements` | Inputs at existing paths, as `{caseId, path, ref, sha256}` |
+
+A candidate must change something on every case. Renaming the same bytes is not a change. If a candidate changes several
+things, you learn about the combination.
+
+Leave out settings you do not know. Use at least two `repetitions`. To give each repetition its own model seed, add
+`runtimeSeeds` with one seed for each. Every configuration then uses them, and no candidate can change the seed.
 
 ## Coordinate one attempt at a time
 
-Use one coordinator and carry the latest accepted successor forward. Use fresh output directories under existing parents, outside all supplied trees. Keep paths stable and use regular files without symlinks. The following sequence shows the first attempt with the example inputs.
+### 1. Register the study
 
 ```sh
 chth-ctx scorecard define review.jsonl definition.json --out card
 chth-ctx benchmark define review.jsonl card design.json --out study
 printf '%s\n' '{"format":"chthonios-benchmark-evidence/1","runs":[],"assessments":[]}' > evidence.json
 chth-ctx benchmark review study/review.jsonl study evidence.json
+```
+
+`define` prints the ID, the digest and the number of slots. `study/benchmark.json` seals the design, the card, the
+resolved settings and the schedule. `study/review.jsonl` is the review with the registration added. From here on, use
+that review and its successors.
+
+Registering gives no authority and reserves no attempts. To change the design or the card, register a new study.
+
+### 2. Prepare the next slot
+
+Prepare the lowest slot that has not started. `--files` names the folder with that case's inputs.
+
+```sh
 chth-ctx benchmark prepare study/review.jsonl study 1 --at 2026-12-15T01:01:00Z --files billing --out prep-1
 ```
 
-1. **Keep the study private.** `study/benchmark.json` seals the design, card, resolved conditions, schedule and exact history prefix. `study/review.jsonl` appends a finding on the goal whose method is `benchmark/1/` followed by the digest. Retain trusted digests separately. A registration grants no authority and reserves no attempts. Record changes to a design or card in a fresh study.
-2. **Check conditions before handing over work.** Prepare the lowest numbered slot without a recorded start. Use the selected input files under `--files` and a proposed time at or after the latest record. Inspect the commission, instructions, filenames and permitted material for clues to the answer or assignment. Give only `prep-1/work/` to a fresh isolated workspace and session. Keep the receipt, history, schedule, card and observations private. Only the checker should have the expected answers. Exclude credentials and checker instructions from every task.
-3. **Capture actual use.** Have the harness provide a [result declaration](trial.md#result--chthonios-trial-result1), including actual settings, task and input hashes, and return files separately. Record failures too. A preparation can be rebuilt before a start. A failed attempt consumes its slot. Check authority again at the actual start.
-4. **Assess the retained output.** Have an independent checker append observations to a copy of the run's history, here `checked-1.jsonl`. Have the registered assessor prepare a [request](scorecard.md#write-declarations) targeting the scheduled trial with `through` equal to the latest accepted position. Use the pinned card and bind the run.
+> **Give the performer only `prep-1/work/`, in a fresh session.** Check the task, file names and material for hints about
+> the answer or the configuration. Only the checker should have the expected answers.
+
+### 3. Record what came back
+
+Have the harness write the [result](trial.md#result--chthonios-trial-result1), with the actual settings and hashes.
 
 ```sh
 chth-ctx trial record study/review.jsonl prep-1 result-1.json --files returned-1 --out run-1
-# After the checker and assessor supply checked-1.jsonl and request-1.json
+```
+
+Record failures too. You can rebuild a preparation before it starts. Once it has started, a failed attempt uses up its
+slot.
+
+### 4. Check and assess
+
+1. An independent checker adds observations to a copy of the run's review, here `checked-1.jsonl`.
+2. The registered assessor writes a [request](scorecard.md#request--chthonios-scorecard-request1), here `request-1.json`.
+   Set `through` to the latest accepted position.
+3. Assess the run with the registered card.
+
+```sh
 chth-ctx scorecard assess checked-1.jsonl card request-1.json --run run-1 --out assessment-1
 ```
 
-Update `evidence.json` after each attempt. This is the complete index after the first assessment.
+### 5. Update the index and continue
+
+Add the run and the assessment to `evidence.json`. Paths are relative to that file.
 
 ```json
 {
@@ -143,27 +212,97 @@ chth-ctx benchmark review assessment-1/review.jsonl study evidence.json
 chth-ctx benchmark prepare assessment-1/review.jsonl study 2 --at 2026-12-15T01:02:00Z --files billing --out prep-2
 ```
 
-Wait for all outstanding starts on the study commissions to finish before preparing another slot. Finish every development slot before starting reserved work. If slot 3 ran before slot 2, finish 3, resume at 2 where authority permits and continue at 4. Both displaced and premature attempts stay unresolved. Extra starts can consume authority and expose cases. They fill no scheduled slot. Keep the evidence even if authority expires or an assessment is missing.
+Include every run, even if it failed or was never assessed. An assessment made with `--run` needs its run in the index.
 
-Supply run and assessment directories relative to the index file, once each. Include failed and unassessed runs. Include the matching run for each assessment that binds one. Review verifies retained files, cross-run bindings, the original registration and each supplied assessment against the accepted history. A missing listed directory, conflicting binding, unrelated record or changed byte in a bound prefix or output stops replay. An omitted attachment leaves a visible gap. You can move the experiment and reorder the index without changing the report. Preserve earlier history bytes exactly, including whitespace.
+### Keep the order
+
+- Finish every start on the study's commissions before you prepare another slot.
+- Finish all development slots before any held-out one.
+- If slot 3 ran before slot 2, finish 3, go back to 2 if authority allows, then continue at 4. Both out-of-order attempts
+  stay unresolved.
+- An extra start fills no slot. It can use up authority and expose a case.
+- Keep the evidence, even if authority ends or an assessment is missing.
+
+`review` checks every file, the registration and each assessment again. It stops if a listed folder is missing or a byte
+has changed. If you leave something out of the index, the report shows the gap. The order of the index does not matter.
 
 ## Read and challenge the report
 
-Successful operations write one JSON line and exit 0, even for partial or unresolved studies. Define returns `{id,digest,slots}` with the slot count. Prepare returns `{number,trial}`. Review returns `chthonios-benchmark-report/1`. Use `--help` or `-h` without files. Invalid data or I/O exits 1 and usage errors exit 2 with a bounded diagnostic on stderr.
+The format is `chthonios-benchmark-report/1`. Read it in this order.
 
-- **Check coverage.** Read `slots` in order. Compare authority, execution state, available records and reported controls against each request. A missing model revision remains unknown even with a matching alias. Declared settings must match. For unspecified settings, a known difference disqualifies the pair and missing information leaves a gap. Known inapplicability and an empty list are distinct. `executions` counts shared baselines once and separates failures from quality. Resource totals retain unit, source and coverage.
-- **Check exposure.** Registration rejects known prior use of held-out material in this review. Unplanned use after registration compromises later starts in the affected family. Tracing stops at an assigned answer along that input path. A consumer that also reads the original case separately can still expose it. Inspect `extra` and `exposure`. The CLI cannot prove session isolation, detect all equivalent cases or rule out unrecorded prior use. Once a revealed family informs tuning, use it for development and reserve a fresh family for the next comparison.
-- **Check the first finding.** The first finding on the trial with the registered card digest stays primary. A missing attachment, wrong assessor, retrospective assessment or missing execution binding leaves the comparison unresolved. Later findings remain visible. Follow the [challenge procedure](review-goal.md#authority-and-review) and replay the latest history. An open or upheld challenge directly against the primary finding prevents resolution of its pair. An independent dismissal restores eligibility if other checks pass. Review challenges to registration, authority and observations separately.
-- **Read each partition separately.** Each comparison in `pairs` needs two successful, conforming, verified attempts with eligible primary assessments of `met` or `missed`. Otherwise inspect its reasons. The five counts in each `partitions` entry sum to planned pairs. Examine represented families and cases with resolved pairs, then required criteria across repetitions. Keep diagnostics separate. Repeating one contract adds no independent family. The report gives no pooled ranking, confidence claim or automatic promotion.
-- **Follow later use.** Inspect each slot's `followUp` and the `consumers` list. [Prediction rules](scorecard.md#follow-a-recorded-expectation) separate subsequent support or contradiction from prior use, missing attribution and unresolved or out-of-scope outcomes. A shared consumer links several findings to one outcome. A synthetic observation alone establishes no production effect.
+### 1. Is the evidence complete?
+
+Go through `slots`. Compare each attempt's authority, state and settings with what was asked.
+
+- Declared settings must match. If a setting was not declared, a known difference rules the pair out, and a missing value
+  leaves a gap.
+- An unknown model revision stays unknown, even if the model's name matches.
+- `executions` counts a baseline that several candidates share once, and keeps failures apart from quality. Resource
+  totals keep their unit, source and coverage.
+
+### 2. Was held-out material exposed?
+
+Registration refuses held-out material that this review already shows in use. Unplanned use later compromises the
+family's remaining starts. Look at `extra` and `exposure`.
+
+Work that uses a scheduled answer does not expose the case behind it. It does if it also reads the original case.
+
+The command cannot see use that nobody recorded, or recognise two cases that mean the same. Once a held-out family has
+influenced your tuning, move it to development and reserve a new one.
+
+### 3. Does the first finding stand?
+
+The first finding with the registered card decides the slot. Later ones are shown and change nothing.
+
+The pair is unresolved if that finding is missing its assessment, comes from the wrong assessor, was made after the fact
+or is not tied to its run. An open or upheld challenge to it also leaves the pair unresolved. If an independent reviewer
+dismisses the challenge, the finding counts again. Use the ordinary [challenge process](review-goal.md#authority-and-review).
+
+Check challenges to the registration, the authority and the observations separately.
+
+### 4. What do the pairs say?
+
+A pair in `pairs` needs two successful, verified attempts as specified, each judged `met` or `missed`. If it has no
+result, read its reasons. The five counts in `partitions` add up to the planned pairs.
+
+Read development and held-out results separately. Look at how many families and cases have resolved pairs before you look
+at wins. Repeating one contract does not add a family. The report gives no overall ranking and promotes nothing.
+
+### 5. What happened when the work was used?
+
+Look at `followUp` in each slot, and at `consumers`. The [scorecard's prediction
+rules](scorecard.md#follow-a-recorded-expectation) apply. If one piece of work used several answers, it is still one
+outcome.
+
+## Reproduce the order
+
+You can work out the schedule yourself. Version 1 hashes compact JSON arrays, each followed by a newline, with SHA-256.
+
+1. Run development first, then held-out.
+2. Within each, sort the cases by the hash of `[scheduleSeed,"case",caseId]`. Break ties by case ID, in UTF-8 byte order.
+3. For repetition `r`, counting from zero, rotate that list left by `r`.
+4. For each case, read the first eight hex digits of the hash of `[scheduleSeed,"start",caseId]` as a number and add `r`.
+   Rotate the list of baseline and candidates left by that many places, wrapping around.
+5. Number the slots from 1. Each trial ID is `benchmark-` and the hash of `[corpus,id,number]`, with the registration ID.
+
+In the example, the first four slots on Billing are `base`, `new`, `new`, `base`. Slot 1 is
+`benchmark-5ef4394a621154dc1a4a807181f4654ccd16d759df2c8a7dccfd6d4ddd11944a`.
+
+`scheduleSeed` sets only the order. It has nothing to do with a model's seed.
 
 ## Measured limits
 
-The example measured each review once on Node v20.20.2, macOS arm64. Elapsed time includes process startup and stdout capture. Sizes include the final newline.
+Each review was timed once, on Node v20.20.2 on an arm64 Mac, including startup.
 
-| Review | Elapsed | JSON bytes |
+| Review | Time | JSON bytes |
 |---|---:|---:|
 | 12 recorded runs, 11 assessments and later use | 163.4 ms | 130,450 |
 | 1,200 planned slots, empty index | 235.6 ms | 3,366,323 |
 
-The larger schedule used 200 repetitions and 400 permitted attempts per commission. All 600 pairs remained unresolved. Allow enough space for the full report when capturing stdout. These measurements describe one machine and impose no timing threshold. Replay of thousands of full execution records remains unmeasured.
+The second used 200 repetitions, so all 600 pairs were unresolved. These figures describe one machine. Nobody has
+measured a replay of thousands of completed runs.
+
+## Next
+
+- [Evaluate the evaluators](evaluation.md) to check the card and its predictions.
+- [Select a method](selection.md) to decide what to do with the result.

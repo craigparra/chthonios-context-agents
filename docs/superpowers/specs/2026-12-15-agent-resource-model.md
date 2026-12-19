@@ -6,7 +6,7 @@ Companion to [Agent identity and lifecycle](2026-12-15-agent-identity-and-lifecy
 
 An analyst discovers that Ledger reads an order number. The analyst retires. A month later a different worker must recover the finding, determine who owes the follow-up and establish whether that participant can act today. The model below makes those three questions independently answerable.
 
-The eight names describe logical responsibilities. See [current contracts](#current-contracts) for the resources already defined. The context pack owns vocabulary and schema decisions. The [agent server prototype](../../../../chthonios-agent-server/README.md) exercises the remaining relationships against a controlled service.
+The eight names describe logical responsibilities. See [current contracts](#current-contracts) for the resources already defined. The context pack owns vocabulary and schema decisions. The [agent server prototype](../../../../chthonios-context-agents-server/README.md) exercises the remaining relationships against a controlled service.
 
 ## Relationships at a glance
 
@@ -159,11 +159,11 @@ The live continuation needs additional records. The coordinator retains a follow
 | `chthonios-context` | Map the logical relationships to existing vocabulary first. Define any missing terms, kinds, reference constraints and schemas through the pack’s normal process. |
 | Main Chthonios service | Persist resources and graphs, enforce access, provide principal identity and publish events. Verify how the service can enforce uniqueness and concurrent updates before choosing a write protocol. |
 | `chthonios-context-agents` | Keep the kit, MCP tools, offline review and trial contracts. Obtain vocabulary and schemas from the service. Add client support only for confirmed contracts. |
-| `chthonios-agent-server` | Coordinate appointments, recover incomplete operations, check live authority, derive subscriptions, run work and record evidence. Keep caches rebuildable from durable state. |
+| `chthonios-context-agents-server` | Coordinate appointments, recover incomplete operations, check live authority, derive subscriptions, run work and record evidence. Keep caches rebuildable from durable state. |
 
 ### Identity and graph allocation
 
-The [prototype scenario](../../../../chthonios-agent-server/docs/identity-and-lifecycle.md) uses a controlled fixture with an authorised appointer, a standing coordinator and two temporary analysts sharing one analyst class. The checks below describe the wider continuity target.
+The [prototype scenario](../../../../chthonios-context-agents-server/docs/identity-and-lifecycle.md) uses a controlled fixture with an authorised appointer, a standing coordinator and two temporary analysts sharing one analyst class. The checks below describe the wider continuity target.
 
 | Exercise | Observable result |
 |---|---|
@@ -174,4 +174,4 @@ The [prototype scenario](../../../../chthonios-agent-server/docs/identity-and-li
 | Suspend one analyst, rotate the other’s credentials and archive both. | Suspended and archived instances cannot start work. Earlier actions retain their attribution. Both class graphs and all five graph identities remain available for authorised review. |
 | Replay the Ledger review without a service. | The original results remain reproducible after live appointments and permissions change. |
 
-Before live integration, settle the [appointment and oversight decisions](2026-12-15-agent-identity-and-lifecycle-design.md#decisions-still-open), identify the durable server context and verify the service’s support for concurrent appointment, principal binding and graph isolation. The [Ledger walkthrough](../../../../chthonios-agent-server/docs/architecture.md) distinguishes the current demonstrations from the remaining integration work.
+Before live integration, settle the [appointment and oversight decisions](2026-12-15-agent-identity-and-lifecycle-design.md#decisions-still-open), identify the durable server context and verify the service’s support for concurrent appointment, principal binding and graph isolation. The [Ledger walkthrough](../../../../chthonios-context-agents-server/docs/architecture.md) distinguishes the current demonstrations from the remaining integration work.

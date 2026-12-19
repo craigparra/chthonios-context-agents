@@ -1,8 +1,7 @@
-# Define and review scorecards offline
+# Use a scorecard
 
-A scorecard records how an agent turned historical goal guidance into testable requirements. Apply it to a finished trial at a chosen evidence cutoff. Each assessment issues a finding that any participant can challenge. Keep the private review, cards, assessments, runs and reference answers outside the performer's workspace. Use only local paths. See [the review format](review-goal.md) and [offline trials](trial.md).
-
-Use [repeated benchmarks](benchmark.md) to apply one fixed card across development and held-out cases. The first finding with that card on each scheduled trial remains primary across later assessments.
+A scorecard turns a goal into tests. `chth-ctx scorecard` applies it to a finished trial and records a finding that
+anyone can challenge. When you improve the tests, you can judge the same work again without running it again.
 
 ```text
 chth-ctx scorecard define REVIEW DEFINITION --out CARD [--from CARD]
@@ -10,11 +9,36 @@ chth-ctx scorecard assess REVIEW CARD REQUEST --out ASSESSMENT [--run RUN]
 chth-ctx scorecard review REVIEW ASSESSMENT... [--run RUN]...
 ```
 
-## Try two readings of B1
+- [How it works](#how-it-works)
+- [Try two readings of one answer](#try-two-readings-of-one-answer)
+- [Write declarations](#write-declarations)
+- [How a result is reached](#how-a-result-is-reached)
+- [Keep portable records](#keep-portable-records)
+- [Review several assessments](#review-several-assessments)
+- [Follow a recorded expectation](#follow-a-recorded-expectation)
 
-Use an empty scratch directory with Node 20 and the installed `chth-ctx` on your path. Run the blocks in order in the same shell. The example simulates trial B1 and its checker using a synthetic mapping. Billing reads `orderNumber` and Volume Metrics subscribes to the event but ignores the field. The recorded answer identifies Billing. The author `integration`, assessor `analyst-b` and checker `checker` are declared agents distinct from the performer `analyst-a`.
+Read [Measure agent work offline](offline.md) first for the shared words, file rules and exit codes. You also need a
+[review](review-goal.md) and, normally, a recorded [trial](trial.md).
 
-Set up the review and capture the synthetic run.
+## How it works
+
+- `define` seals a card for one exact goal revision. Improve it by defining the next revision with `--from`.
+- `assess` applies a card to one trial, using the evidence up to a position you choose. It adds a finding to the review.
+- `review` verifies several assessments and shows what changed between them.
+
+Keep the cards, assessments and reference answers away from the performer.
+
+## Try two readings of one answer
+
+Billing reads `orderNumber`. Volume Metrics subscribes to the event and ignores the field. The analyst's recorded answer
+names Billing. The first card checks only for false alarms. The second also checks for readers the answer missed.
+
+Use an empty folder, with Node.js 20 or later and `chth-ctx` [on your path](cli.md#run-it). Run the blocks in order in one
+shell. All the participants and data are made up.
+
+### 1. Record the trial
+
+This sets up the review, records trial `B1` and adds the checker's count of false alarms.
 
 ```sh
 mkdir material returned
@@ -60,7 +84,7 @@ JSON
 chth-ctx review-goal through-33.jsonl I1 --through 33 > original-report.json
 ```
 
-Define two revisions of the same family under `I1`. The first checks for false positives. The second also checks for missed readers. Both requests use the same B1 evidence cutoff and the same captured run. Citation quality remains outside the tests.
+### 2. Apply two cards to the same evidence
 
 ```sh
 node <<'JS'
@@ -102,9 +126,16 @@ chth-ctx scorecard assess first/review.jsonl card-2 second.json --run run-b --ou
 chth-ctx scorecard review second/review.jsonl first second --run run-b > same-evidence.json
 ```
 
-The first assessment is `met` and the second is `unknown`. In `same-evidence.json` the change has `sameEvidence: true`. The false-positive criterion stays `met` with 0 of 2. The missed-reader criterion changes from `absent` to `unknown` because revision 2 requires a count. An empty answer would also have zero false positives and would miss Billing. With both counts measured, that answer would meet revision 1 and miss revision 2.
+The first assessment is `met`. The second is `unknown`, because nobody has counted missed readers yet. In
+`same-evidence.json` the change has `sameEvidence: true`: only the test changed.
 
-Keep the first finding open to challenge. Append the challenge and the checker's later count to a copy of the latest review. Reassess B1 with the same second card at the new evidence cutoff.
+The second test matters. An empty answer raises no false alarms, so it would pass the first card. It would also miss
+Billing.
+
+### 3. Add the missing evidence
+
+A checker challenges the first finding and then counts the missed readers. The second card is applied again, up to the new
+evidence.
 
 ```sh
 cp second/review.jsonl accepted.jsonl
@@ -119,44 +150,131 @@ chth-ctx review-goal third/review.jsonl I1 --through 33 > later-report-at-33.jso
 cmp original-report.json later-report-at-33.json
 ```
 
-The third assessment is `met`. In `reassessment.json` the applications remain `met`, `unknown` and `met` in finding order. The second change has `sameEvidence: false`. The first finding still has an open `empty-answer` challenge in both full reports. The later count addresses the missing check and a separate resolution would be needed to close the challenge. The report at position 33 is byte-for-byte identical.
+The third assessment is `met`. In `reassessment.json` the three results are `met`, `unknown` and `met`, and the second
+change has `sameEvidence: false`.
+
+The challenge `empty-answer` is still open. The new count answers its question, but only a resolution closes it. The last
+command, `cmp`, prints nothing: the report at position 33 is byte for byte what it was before.
 
 ## Write declarations
 
-Definitions and requests are strict UTF-8 JSON objects. Text must be nonblank, timestamps use UTC ending in `Z`, and cutoffs select existing positive safe integer positions. Only declared agents can author or apply a card. The assessor must be a different participant from the trial performer. A persona is descriptive. Author and assessor overlap and any observations by the assessor remain visible.
+### Definition — `chthonios-scorecard-definition/1`
 
-| Format | Fields |
+| Field | Holds |
 |---|---|
-| `chthonios-scorecard-definition/1` | `format, family, corpus, goal, author, at, reason, criteria, expectation?`. Use the exact effective goal revision. A definition time must be at or after the supplied history and any parent definition. |
-| `chthonios-scorecard-request/1` | `format, trial, through, id, actor, at, reason, uncertainty, proposal`. Supply a finished trial under the card's goal, a fresh finding ID and an issue time at or after the card definition and latest history entry. |
+| `format`, `family`, `corpus` | The format above, a name for this line of cards, and the review's corpus ID |
+| `goal` | The exact goal revision, which must be in force |
+| `author` | A declared agent |
+| `at` | A time no earlier than the review's last entry or the parent card |
+| `reason` | What the tests cover, and what they leave to judgement |
+| `criteria[]` | The tests, in order. At least one must be required |
+| `expectation?` | A [prediction](#follow-a-recorded-expectation) about later use |
 
-Each criterion has `key, question, guidance, reason, required, test`. Keys must be unique and the author supplies them in order. At least one criterion must set `required` to `true`. Use the rationale to explain what the checks cover and what remains for judgement. A new family starts at revision 1. `--from` keeps the family, corpus and exact goal revision fixed and records the parent digest. A changed goal requires a new family. Keep prior cards. Forks can share a revision number, so use the full digest as identity.
+A new family starts at revision 1. `--from` adds a revision with the same family, corpus and goal. If the goal changes,
+start a new family. Two people can each make a revision 2, so identify a card by its digest.
 
-| Test | Fields and behavior |
+### Criteria
+
+Each criterion has `key`, `question`, `guidance`, `reason`, `required` and `test`. Keys are unique. A criterion that is
+not required is diagnostic. It can guide you, and it does not affect the summary.
+
+| Test `kind` | Other fields | Passes when |
+|---|---|---|
+| `value` | `measure, unit, op, target, exposure?` | The value equals the target (`eq`), or is at least (`min`) or at most (`max`) a numeric target. With `exposure: true` the denominator must be above zero |
+| `proportion` | `measure, unit, op, target` | The value divided by its denominator is within a `min` or `max` from 0 to 1. The denominator must be above zero |
+| `judgement` | `rubric, unit, target` | A judge's true or false matches the boolean target |
+| `resource` | `measure, unit, op, target` | A measurement reported by a verified run is within a numeric `min` or `max` |
+
+### Request — `chthonios-scorecard-request/1`
+
+| Field | Holds |
 |---|---|
-| `value` | `kind, measure, unit, op, target, exposure?`. Use `eq` for a number, boolean or string. Numeric `min` and `max` bounds are inclusive. `exposure: true` on a numeric test requires a positive denominator. |
-| `proportion` | `kind, measure, unit, op, target`. Divide the numerator by a positive denominator. Use `min` or `max` and a target in [0, 1]. |
-| `judgement` | `kind, rubric, unit, target` with a boolean target. |
-| `resource` | `kind, measure, unit, op, target` with numeric `min` or `max`. Uses reported measurements from a verified run. |
+| `format`, `trial` | The format above, and a finished trial under the card's goal |
+| `through` | The last position of evidence to use. It must exist |
+| `id` | A new ID for the finding |
+| `actor` | The assessor, a declared agent who did not do the work |
+| `at` | A time no earlier than the card and the review's last entry |
+| `reason`, `uncertainty`, `proposal` | Why, what is still unsure, and what to do next |
 
-Quality tests use direct observations under the trial's exact goal revision. The panel and performer are excluded as observers. A rubric judgement also requires a declared agent distinct from the assessor. Use `judgement/` followed by the full lowercase SHA-256 of the exact UTF-8 rubric text as the observation's measure. `define` returns this name in `rubrics`. A whitespace change in the rubric creates a different measure. The judge gives a reason and uses `supports` or `refutes` to cite at least one earlier direct observation about the same trial. Unsupported or unrelated citations leave gaps.
+## How a result is reached
 
-The reports retain measurements, conflicting observations, exclusions and gaps. A criterion is `contested` when valid evidence both passes and fails, `missed` when evidence fails and none passes, `met` when it passes without gaps, and otherwise `unknown`. Overall summary gives precedence to `missed`, then `contested`, then `unknown` among the required criteria. Diagnostic criteria can inform follow-up. The summary stays separate from execution result and authority.
+### Which evidence counts
+
+- `value` and `proportion` tests use direct observations of the trial, under its exact goal revision. Observations by the
+  panel or the performer do not count.
+- `judgement` tests also need a declared agent other than the assessor. The judge gives a reason and cites at least one
+  earlier direct observation of the same trial.
+- `resource` tests need a verified run.
+
+A judge's observation uses the measure `judgement/` followed by the SHA-256 of the rubric's exact text. `define` prints
+that name under `rubrics`. Any change to the rubric, even a space, makes a new measure.
+
+### Results
+
+| Result | One criterion | The summary of required criteria |
+|---|---|---|
+| `missed` | Some evidence fails and none passes | Any criterion is `missed` |
+| `contested` | Some passes and some fails | None is `missed`, and one is `contested` |
+| `unknown` | Evidence is missing or has gaps | None of the above, and one is `unknown` |
+| `met` | Evidence passes with no gaps | All are `met` |
+
+The report keeps every measurement, conflict, exclusion and gap. It also shows when one participant had two roles. The
+summary says nothing about whether the trial succeeded or was authorised.
 
 ## Keep portable records
 
-- `define` writes `CARD/card.json` in format `chthonios-scorecard/1`. It contains `format, definition, revision, parent, prefix, terms, rubrics, digest`. Terms preserve the historical goal, ancestors and directive including their guidance and constraints.
-- `assess` writes `ASSESSMENT/assessment.json` in format `chthonios-assessment/1` and `ASSESSMENT/review.jsonl` with the new finding appended. The assessment contains `format, card, request, evidence, issue, retrospective, trial, execution, overlaps, criteria, summary, supports, refutes, prediction, digest`. It embeds the sealed card. The finding links both digests and cites supporting and refuting observation IDs.
-- The card's `prefix`, the assessment's `evidence` through the requested cutoff and its `issue` immediately before appending the finding each store `{pos, length, sha256}` over exact history bytes. The issue history can be newer than the selected evidence. Pass the latest accepted successor review into subsequent work.
-- Accepted histories and the referenced files must be regular files under real directories. Supply a fresh output directory under an existing parent outside supplied record trees. The CLI publishes it atomically and keeps inputs intact. Relocation preserves identities.
-- Keep trusted digests separately from the records. The digest seals the UTF-8 JSON body with UTF-8-sorted object keys and a trailing newline. Replay checks contents and history bindings. Authenticating a participant or selecting between competing histories requires outside information.
+| Command | Writes | Format |
+|---|---|---|
+| `define` | `card.json` | `chthonios-scorecard/1`: `format, definition, revision, parent, prefix, terms, rubrics, digest` |
+| `assess` | `assessment.json` | `chthonios-assessment/1`: `format, card, request, evidence, issue, retrospective, trial, execution, overlaps, criteria, summary, supports, refutes, prediction, digest` |
+| `assess` | `review.jsonl` | The review with the finding added |
 
-When an assessment uses `--run`, the command verifies the captured run and binds its execution digest. Omit it to assess from review records alone. Supply each distinct bound run exactly once when reviewing. Review rejects missing, extra or contradictory run bindings. It verifies the assessments and their attached findings against the accepted history. Supplied applications must share either one trial or one card digest. The report lists comparisons for a single trial or applications across trials for one card. It also lists matching finding IDs without supplied assessments in `unverified`. Those findings are outside the verified set.
+`terms` keeps the goal, its parents and the directive as they were, with their guidance and limits.
+
+The card's `prefix`, and the assessment's `evidence` and `issue`, each tie the record to exact review bytes with
+`{pos, length, sha256}`. `evidence` ends at your cutoff. `issue` ends just before the finding, so it can be later.
+
+`define` prints `family, revision, digest, rubrics`. `assess` prints `trial, id, digest, summary, prediction`.
+
+## Review several assessments
+
+With `--run`, an assessment is tied to that verified run. Without it, the assessment uses the review alone.
+
+- Give `review` each tied run once. A missing, extra or conflicting run is an error.
+- The assessments must share one trial or one card.
+- For one trial, the report lists the changes between assessments. For one card, it lists the results across trials.
+- `unverified` lists matching findings in the review whose assessments you did not supply.
+
+`review` prints `corpus, cutoff, view, applications, changes, unverified`.
 
 ## Follow a recorded expectation
 
-A definition may carry `expectation: {output, goal, test, when?}`. Name an output of the assessed trial, an effective consuming goal revision and a `value` or `proportion` test for later use. Optional `when: {measure, unit}` names a distinct boolean observation that must be true for the test to apply. The assessment issues a prediction when the summary is `met` and the named output exists.
+A card can predict what happens when someone uses the answer. Add this to the definition.
 
-The report follows recorded consumption of the exact output, including through intermediaries, and retains uncertain attribution. Recorded use alone supplies no test result. Only a consuming trial that started after the finding can support or contradict it. A late observation on an earlier use stays prior. For a subsequent test the observer must be independent of the panel, both performers, the author and the assessor. A finished use with an applicable condition and a met or missed test supports or contradicts the prediction. A false condition puts it outside scope. Missing or disputed conditions and outcomes remain unresolved. Scores and predictions confer no permission, promotion or causal conclusion.
+| Field | Holds |
+|---|---|
+| `output` | The output that will be used |
+| `goal` | The goal revision of the work that uses it |
+| `test` | A `value` or `proportion` test on that later work |
+| `when?` | `{measure, unit}`: a different true or false observation that must be true for the test to apply |
 
-Each successful command writes one newline-terminated JSON object and exits 0, including missed or contested requirements. `define` prints `family, revision, digest, rubrics`. `assess` prints `trial, id, digest, summary, prediction` using the trial and finding IDs. `review` prints `corpus, cutoff, view, applications, changes, unverified`. Help prints usage and exits 0. Invalid arguments exit 2. Invalid records and file errors exit 1 with a bounded diagnostic on stderr and no partial report.
+An assessment makes the prediction only if its summary is `met` and the output exists.
+
+`review` then follows recorded use of that exact output, including through other work. A later use supports or contradicts
+the prediction when all of these are true.
+
+- It started after the finding, and finished.
+- Any `when` condition is true.
+- The test is met or missed.
+- The observer is independent of the panel, both performers, the author and the assessor.
+
+If the condition is false, the use is out of scope. If evidence is missing or disputed, the result is unresolved. If the
+use came before the finding, it stays `prior`, even when it is observed later. Use without a measured outcome shows
+nothing either way.
+
+A prediction gives no permission and proves no cause.
+
+## Next
+
+- [Run a benchmark](benchmark.md) to apply one card across many trials.
+- [Evaluate the evaluators](evaluation.md) to find out whether a card catches the defects you care about.

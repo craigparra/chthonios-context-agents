@@ -1,10 +1,7 @@
-# Prepare, record and compare offline trials
+# Run a trial
 
-One coordinator supplies the latest accepted [review history](review-goal.md) and keeps the private records. An agent works in its usual harness. The CLI handles only explicit local files. It never launches the agent, runs supplied code, loads a profile or contacts a service.
-
-To assess a captured run against versioned requirements and follow its predictions into later work, see [offline scorecards](scorecard.md). Use the latest accepted successor review when preparing another trial.
-
-For [repeated benchmarks](benchmark.md), use `benchmark prepare` to select the next registered attempt. Capture the result with the same `trial record` command described here.
+A trial is one recorded attempt at a task. `chth-ctx trial` prepares the workspace, records what came back and compares
+two attempts. You run the agent yourself, in whatever tool you normally use.
 
 ```text
 chth-ctx trial prepare REVIEW REQUEST --files DIR --out PREP [--from RUN]
@@ -12,11 +9,38 @@ chth-ctx trial record REVIEW PREP RESULT --files DIR --out RUN
 chth-ctx trial compare RUN_A RUN_B
 ```
 
+- [How it works](#how-it-works)
+- [Try two graph revisions](#try-two-graph-revisions)
+- [Declarations](#declarations)
+- [Private records and verification](#private-records-and-verification)
+- [Reading a comparison](#reading-a-comparison)
+- [Files and coordination](#files-and-coordination)
+
+Read [Measure agent work offline](offline.md) first for the shared words, file rules and exit codes.
+
+## How it works
+
+1. You hold the latest accepted [review](review-goal.md). It already has a commission that permits the work.
+2. `prepare` checks the authority and the input files, and writes a private record with a `work/` folder.
+3. You give only `work/` to the agent.
+4. The agent's harness reports what was used and returns the output files.
+5. `record` checks the report against what was delivered, keeps copies and adds the start and finish to the review.
+6. A checker adds observations about the answer.
+7. `compare` sets two runs side by side.
+
+Use the review from each run as the history for the next step.
+
 ## Try two graph revisions
 
-Use an empty scratch directory with Node 20 and the installed `chth-ctx` on your path. Run the blocks in order in one shell. The example simulates two sessions and independent observations. It needs no checkout or real agent.
+The board wants to know which subscribers use the order number. One analyst answers twice, with a different graph each
+time. The example plays every part itself, so it needs no real agent.
 
-The board wants to know which subscribers use the order number. The coordinator can ask one analyst twice. Each request selects one permitted source at the same logical path.
+Use an empty folder, with Node.js 20 or later and `chth-ctx` [on your path](cli.md#run-it). Run the blocks in order in one
+shell.
+
+### 1. Prepare the first attempt
+
+This writes two graphs, a review and two requests, then prepares attempt A.
 
 ```sh
 mkdir A B
@@ -60,9 +84,11 @@ JS
 chth-ctx trial prepare review.jsonl A.json --files A --out prep-A
 ```
 
-**Transfer only `prep-A/work/` to an isolated session.** Check the text and files for hints first. The performer gets `task.json` and `inputs/graph.txt`. Keep receipts, previous results, expected answers and observer notes private. Directory layout alone cannot confine an agent with broader filesystem access.
+`prep-A/work/` now holds `task.json` and `inputs/graph.txt`. That folder is all the performer should see.
 
-Here the coordinator simulates the harness reading the delivered bytes and returning an answer. In a real session obtain the hashes at use time. Reading working files after the session cannot establish what the performer used.
+### 2. Record what came back
+
+Here a function stands in for the harness. It reads the delivered files, returns an answer and reports the hashes.
 
 ```sh
 simulate_session() {
@@ -94,7 +120,13 @@ simulate_session A
 chth-ctx trial record review.jsonl prep-A result-A.json --files returned-A --out run-A
 ```
 
-The checker appends one observation per answer. Use the first run's extended review as the next history. The second request replaces the graph and inherits the instructions and reported settings.
+In a real session, take the hashes when the files are used. Reading the folder afterwards does not show what the agent
+used.
+
+### 3. Check, then vary one input
+
+The checker adds an observation to the first run's review. The second request then changes the graph and keeps the first
+run's instructions and reported settings.
 
 ```sh
 cat >> run-A/review.jsonl <<'JSON'
@@ -113,58 +145,155 @@ console.log(r.left.direct[0].value, r.right.direct[0].value)
 console.table(r.conditions.filter(c => ["model", "modelRevision", "inputSha256[0]"].includes(c.field)))'
 ```
 
-Expect counts of 1 and 0. The graph bytes changed. The model alias is equal and the exact revision remains unknown. These observations alone cannot explain the difference.
+The counts are 1 and 0: the first answer named one subscriber that ignores the field, and the second named none. The
+table shows `inputSha256[0]` as `changed`, `model` as `equal` and `modelRevision` as `unknown`. These two attempts alone
+do not show that the graph caused the difference.
 
 ## Declarations
 
-Use strict UTF-8 JSON objects, nonblank identifiers and text, explicit UTC instants ending in `Z` and full lowercase SHA-256 hex over raw file bytes. Unknown fields are errors. A reference is exactly `{source}` for a source ID in the header or `{trial,output}` for an earlier named output.
+You write two JSON files, a request and a result. The [rules for every file](offline.md#rules-for-every-file) apply. An
+input reference is `{source}` for a source declared in the review, or `{trial, output}` for an earlier output.
 
 ### Request — `chthonios-trial-request/1`
 
-Supply `format, corpus, trial, commission, actor, at, reason, intent`. Choose a fresh trial ID, the intended performer and proposed start. The review determines the task, requested output, goal, guidance and limits. An `initial` request also requires all three fields below.
+| Field | Holds |
+|---|---|
+| `format`, `corpus` | The format above, and the review's corpus ID |
+| `trial` | A new ID |
+| `commission`, `actor` | The commission, and the performer it names |
+| `at`, `reason` | The proposed start time, and why |
+| `intent` | `initial`, `repeat` or `variant` |
+| `inputs[]` | `{ref, path, sha256}`, one file for each reference and path. `path` is relative to `--files`, and is kept under `inputs/` |
+| `instructions[]` | What the performer must do or avoid |
+| `settings` | The intended [settings](#settings) |
 
-- `inputs` is an ordered array of `{ref,path,sha256}`, one file per distinct reference and path. The path under `--files` becomes its logical path under `inputs/`.
-- `instructions` is an array of operational instructions and constraints for the performer.
-- `settings` describes the intended runtime. Empty selections `[]`, `[]` and `{}` respectively are valid.
+The task, the requested output, the goal and the limits come from the review.
 
-Use `--from RUN` for `repeat` or `variant`. Both record intent. Each **explicit** input or instruction list replaces the entire list, including when empty. Supply every explicitly selected file under `--files`, even when reselecting an earlier input. Omitting inputs reuses only reported uses matching verified retained offers, in first-use order. Unknown, mismatched or unavailable use requires an explicit selection. Omitting instructions requires a matching reported task hash. Settings inherit the baseline's **reported** values field by field. Override a field with a full replacement, including `null` for unknown. A repeat still needs valid authority and another available attempt.
+An `initial` request needs `inputs`, `instructions` and `settings`. They may be empty: `[]`, `[]` and `{}`.
+
+For `repeat` or `variant`, give `--from RUN` and only what changes. Both words record your intent. The command treats
+them alike.
+
+| If you leave out | You get |
+|---|---|
+| `inputs` | The files the earlier run reported using, where they match what was delivered. If any use is unknown, mismatched or missing, you must list the inputs |
+| `instructions` | The earlier instructions, if the run reported a matching task hash |
+| A setting | The value the earlier run **reported**. Give `null` to make it unknown |
+
+A list you give replaces the whole earlier list, even when it is empty. Supply every file you list under `--files`, even
+one used before. A repeat still needs authority and an attempt left on the commission.
 
 ### Settings
 
-Text fields are `agent, agentVersion, provider, model, modelRevision, reasoningLevel, persona`. Use integer or text for `seed`, named finite numbers for `sampling`, unique exact version names such as `ingest-0123456789ab` for `kit`, and arrays of `{name,version}` with unique names for `tools` and `environment`. Include relevant platform and runtime versions explicitly. Unordered settings are normalized. Keep credentials and ambient environment dumps out.
+| Setting | Type |
+|---|---|
+| `agent`, `agentVersion`, `provider`, `model`, `modelRevision`, `reasoningLevel`, `persona` | Text |
+| `seed` | A whole number or text |
+| `sampling` | Named numbers, such as `{"temperature": 0}` |
+| `kit` | Exact kit version names, such as `["ingest-0123456789ab"]` |
+| `tools`, `environment` | `{name, version}` objects with unique names |
 
-After inheritance, missing or null fields mean unknown. Use `{"applicable":false}` for an inapplicable setting and an empty list for known absence. Numeric seeds and sampling parameters treat `-0` and `0` as the same value.
+- A missing setting or `null` means unknown.
+- `{"applicable": false}` means the setting does not apply.
+- An empty list means there were none.
+- Order does not matter in lists, and `-0` equals `0`.
+
+Record the platform and runtime versions that matter. Leave out credentials and full dumps of the environment.
 
 ### Result — `chthonios-trial-result/1`
 
-Supply `format, trial, actor, startedAt, startReason, finish, finishedAt, finishReason, result, reporter, taskSha256, inputs, settings, outputs`. Use the actual performer for `actor` and the reporting participant or harness for `reporter`. The persona is a setting. Choose a fresh finish ID and report `success` or `failure`.
+| Field | Holds |
+|---|---|
+| `format`, `trial`, `actor` | The format above, the trial, and who really did the work |
+| `startedAt`, `startReason` | The actual start, and why |
+| `finish`, `finishedAt`, `finishReason` | A new ID for the finish, its time, and why |
+| `result` | `success` or `failure` |
+| `reporter` | The participant or harness that reports this |
+| `taskSha256` | The hash of the `task.json` that was used, or `null` if unknown |
+| `inputs` | What was used, in order, as `{ref, sha256, reporter?}`. `[]` means nothing. `null` means unknown |
+| `settings` | The actual settings |
+| `outputs[]` | `{name, path}` for each returned file, relative to `--files`. `[]` if none |
+| `measurements?[]` | `{measure, value, unit, source}`, zero or more. `cost` uses a three-letter currency code. What you leave out stays unknown |
 
-- Report actual settings and the delivered task hash, or `null` for an unknown hash. Supply `inputs: null` for unknown use, `[]` for no use or ordered `{ref,sha256,reporter?}` claims. A null reference means unidentified use. A null digest leaves content unknown. The optional reporter overrides the overall reporter for that claim.
-- List distinct `{name,path}` outputs relative to the returned `--files` root. Use `[]` when nothing was returned.
-- Optional `measurements` holds raw `{measure,value,unit,source}` entries. Use finite nonnegative values and a three-letter uppercase currency unit for `cost`. Zero is known. Omitted measurements stay unknown.
+In `inputs`, a null `ref` means something was used and nobody knows what. A null `sha256` means its content is not known.
 
 ## Private records and verification
 
-The CLI writes a single newline-terminated JSON object on success. Preparation and recording summarize `corpus, trial, status, digest, gaps`. Recording also returns `result`. Help and successful commands exit 0, including valid failures and out-of-scope captures. Usage errors exit 2. Invalid data and I/O errors exit 1 with a diagnostic on stderr.
+`prepare` and `record` print `corpus`, `trial`, `status`, `digest` and `gaps`. `record` adds `result`.
 
-- `receipt.json` (`chthonios-trial-preparation/1`) contains `format, request, baseline, prefix, check, taskSha256, index, gaps, digest`. It retains the resolved request and proposed authority check with governing terms. Only `within` permits preparation. Budgets and prose constraints still need judgement. The baseline is null or `{trial,digest,gaps,reselected}`. Private `task.json` contains `task, requested, instructions`. It and selected `inputs/` have independent copies under `work/`.
-- `execution.json` (`chthonios-trial-execution/1`) contains `format, receipt, result, start, finish, prefix, authority, use, outputs, index, gaps, digest`. It embeds the receipt body and declaration. The standalone run includes its own private task, selected inputs, returned `outputs/` and successor `review.jsonl`. Each output binds `{ref,sha256}`. The actual authority check records status and reasons. Gaps identify a field, reason and relevant reference where available.
-- `use` retains task and input claims, reporters and checks. The recorder verifies private bytes. Reports of actual use remain assertions. A reference without a digest can still link to a producer. An unidentified input, contradictory digests or a known mismatch makes the review start's entire input list null. Individual claims survive in the execution without assigning credit for changed bytes.
-- When the list is incomplete, the recorder checks each identifiable use against the commission at the original start. A prohibited use makes the execution's authority status `outside`. The reasons preserve both the violation and the uncertainty. The review alone may show `indeterminate` because it contains only the null list.
-- Each `prefix` binds the last position, byte length and SHA-256 through preparation or finish. Append at a record boundary. Even reformatting earlier lines breaks the binding. Recording accepts extensions, reuses an exactly matching start if present and appends missing entries in order. A recipient's failed attempt counts. Preparation reserves nothing and grants no permissions.
-- Each `index` holds `{ref,sha256,origin}` in first-binding order. Origin names the trial and kind (`coordinator` for asserted inputs or `recorder` for captured outputs). Inherit the entire index, including unused bindings. Reintroducing a file requires matching bytes. Changed bytes require a new reference. Separate chains can know different bindings until compared.
-- The outer `digest` covers compact UTF-8 JSON with keys ordered by UTF-8 bytes, a final newline and the outer digest omitted. Keep a trusted copy. Hashes detect changes relative to that record and cannot authenticate a reporter. Both commands that reuse runs verify the records and retained files.
+### What `prepare` writes
+
+| Path | Holds |
+|---|---|
+| `receipt.json` | `chthonios-trial-preparation/1`: `format, request, baseline, prefix, check, taskSha256, index, gaps, digest` |
+| `task.json`, `inputs/` | Your private copies |
+| `work/` | The performer's separate copies of the same files |
+
+`task.json` has `task`, `requested` and `instructions`. `check` records the proposed start's authority and the terms it
+relies on. Only `within` can be prepared. `baseline` is null, or `{trial, digest, gaps, reselected}`.
+
+Preparing reserves nothing and gives no permission. Budgets and prose limits still need a person.
+
+### What `record` writes
+
+| Path | Holds |
+|---|---|
+| `execution.json` | `chthonios-trial-execution/1`: `format, receipt, result, start, finish, prefix, authority, use, outputs, index, gaps, digest` |
+| `task.json`, `inputs/`, `outputs/` | Copies that make the run complete on its own |
+| `review.jsonl` | The review with this start and finish added |
+
+A failed attempt counts and is recorded like any other. If the review already has exactly this start, it is reused.
+
+### How use is checked
+
+The recorder checks file contents. What the agent really used remains a claim by the reporter. `use` keeps each claim,
+who made it and the result of the check.
+
+The review's start gets `inputs: null` if an input is unidentified, its hashes conflict or it does not match what was
+delivered. The separate claims stay in `execution.json`, and changed files earn no credit. A reference without a hash can
+still be linked to the trial that produced it.
+
+Each use that can be identified is also checked against the commission. If one was not permitted, the execution's
+authority is `outside`. The review alone may show `indeterminate`, because it holds only the null list.
+
+### How history and files are tied together
+
+- `prefix` holds the last position, length and hash of the review that was used. You can add lines after it. Any change
+  before it, even in spacing, breaks the link.
+- `index` ties each reference to one set of bytes, as `{ref, sha256, origin}`. It carries forward every earlier entry. If
+  a file's bytes change, give it a new reference. `origin` names the trial and whether the `coordinator` or the
+  `recorder` supplied it.
+- `gaps` lists what is unknown, with the field and the reason.
+
+Any command that reuses a run checks its records and files again.
 
 ## Reading a comparison
 
-`compare` requires the same corpus, compatible indexes and one supplied review that is a byte prefix of the other. It returns `corpus, cutoff, left, right, conditions`. Rows compare each field as `equal`, `changed` or `unknown` if either side lacks a value. A changed reference remains visible even with identical bytes. Each side's `deviations` compares preparation with reported use. Times, outcomes and measurements stay separate from conditions.
+`compare` needs two runs from one corpus, where one review continues the other. It returns `corpus`, `cutoff`, `left`,
+`right` and `conditions`.
 
-Comparison checks both runs' reported input digests against the combined index. If a binding from the other run contradicts a previously identifiable use, comparison stops with a SHA-256 diagnostic and leaves both histories intact. Claims already excluded at capture for mismatched or conflicting digests stay excluded and do not block comparison.
+- **`conditions`** marks each condition `equal`, `changed` or `unknown`. It is `unknown` if either side lacks a value. A
+  new reference shows as changed, even if the bytes are the same.
+- **`left` and `right`** hold each run's times, outcome, measurements and observations. `deviations` lists where the
+  reported use differs from the preparation. Later observations are linked through the outputs that were used.
 
-The longer review supplies direct observations about each trial and downstream observations linked through consumed outputs. Each trial keeps its own goal. Child outcomes cannot establish a parent goal. The report makes no scoring, causal or promotion decision. Identical conditions still permit different answers.
+Each trial keeps its own goal. The comparison gives no score and does not say what caused a difference. Two runs with
+equal conditions can still give different answers.
 
-## Filesystem and coordination limits
+If the two runs tie one reference to different bytes, the comparison stops and names the hash. Claims that were already
+set aside when recorded do not cause this.
 
-Use an existing directory for `--files` on every preparation and recording, even with no new files. Select regular files by relative slash-separated paths. Avoid links, traversal, case or Unicode collisions and overlapping destinations. Files remain opaque. Choose a fresh `--out` under an existing parent, outside all supplied trees. When recording, a sibling `execution.json` beside the supplied review protects that entire containing directory from receiving the new run.
+## Files and coordination
 
-Keep inputs, ancestors and the output parent stable during each command. A sibling lock coordinates cooperating writers only. Unrelated processes can race path checks or publication. A crash may leave a staging directory or lock. One coordinator must sequence the latest history. Parallel preparations do not reserve attempts and the CLI cannot decide which divergent history to accept.
+- `--files` must name an existing folder every time, even when you have no new files.
+- Use relative paths with `/`. Avoid links, `..`, and names that differ only in case or Unicode form.
+- When the review you pass sits beside an `execution.json`, that whole run folder is protected. Write the new run
+  elsewhere.
+- A lock beside the output keeps two of these commands apart. It does not stop other programs. A crash may leave the
+  lock or a staging folder behind.
+- Preparing two attempts at once reserves neither. Have one coordinator put them in order.
+
+## Next
+
+- [Use a scorecard](scorecard.md) to test the answer against requirements.
+- [Run a benchmark](benchmark.md) to repeat the comparison fairly.
