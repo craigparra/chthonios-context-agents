@@ -1,0 +1,123 @@
+# Commands
+
+`chth-ctx` installs the integration, works with the service and measures agent work offline. `chthonios-context-agents`
+is the same command.
+
+- [Run it](#run-it)
+- [Set up](#set-up)
+- [Work with the service](#work-with-the-service)
+- [Measure offline](#measure-offline)
+- [Exit codes](#exit-codes)
+
+## Run it
+
+Without installing anything, put `npx` and the package name in place of `chth-ctx`.
+
+```sh
+npx @chthonios/context-agents@next --version
+npx @chthonios/context-agents@next --help
+```
+
+To get `chth-ctx` on your `PATH`, install the package globally.
+
+```sh
+npm install --global @chthonios/context-agents@next
+```
+
+With no command, it runs `install`.
+
+## Set up
+
+| Command | Does |
+|---|---|
+| `install` | [Installs](install.md#install) the skill, the MCP server and the session hooks |
+| `update` | [Moves an install](install.md#update) to the version you are running |
+| `uninstall` | [Removes](install.md#uninstall) what `install` wrote |
+| `status` | [Shows](install.md#check-an-install) what is installed in each scope, and whether it was changed |
+
+`--help` after any of these lists its options.
+
+## Work with the service
+
+`terms`, `check` and `kit` take `--profile NAME` and `--base URL`. [Configure the service](configure.md) explains both.
+
+| Command | Does |
+|---|---|
+| `mcp` | Runs the [MCP server](mcp.md) on stdio. Your agent starts this, not you |
+| `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
+| `terms` | Searches the service's vocabulary |
+| `check` | Checks Statement files before you apply them |
+| `extract` | Makes an inventory of an OpenAPI or WSDL file |
+
+### `terms`
+
+Find a term by words, read one in full, or list what a kind accepts.
+
+```sh
+chth-ctx terms search head of --type property
+chth-ctx terms get org:headOf
+chth-ctx terms props foaf.chthonios.org/v1 Person
+```
+
+| Option | Does |
+|---|---|
+| `--type` | Limits a search to `class`, `property` or `individual` |
+| `--limit N` | Shows up to N matches. The default is 12 |
+| `--with FILE` | Also reads terms from your own YAML file. Repeat for more |
+| `--refresh` | Rebuilds the term cache first |
+
+`props` takes an optional third argument, the vocabulary prefix to show.
+
+### `check`
+
+Check resource and Statement files against the service's schemas and vocabulary.
+
+```sh
+chth-ctx check --source source/report.md --claims claims resources.yaml statements.yaml
+```
+
+| Option | Does |
+|---|---|
+| `--source FILE` | Gives the source text, so quoted evidence can be compared with it. Repeat for more |
+| `--claims DIR` | Checks that claims and Statements refer to each other |
+| `--offline` | Uses the cached vocabulary and schemas. Run once without it first |
+| `--refresh` | Rebuilds the cache first |
+
+It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
+
+### `extract`
+
+Run it from the corpus root. It reads OpenAPI 3.0 and 3.1, and WSDL 1.1, and follows local schema files.
+
+```sh
+chth-ctx extract source/orders.yaml > openapi-inventory.json
+```
+
+Exit code 1 means the inventory is partial. Read `diagnostics`. Exit code 2 means the file could not be read or is not
+supported.
+
+## Measure offline
+
+These read only the files you name. They use no profile and contact no service.
+[Measure agent work offline](offline.md) explains when to use each.
+
+| Command | Subcommands |
+|---|---|
+| [`review-goal`](review-goal.md) | None |
+| [`trial`](trial.md) | `prepare`, `record`, `compare` |
+| [`scorecard`](scorecard.md) | `define`, `assess`, `review` |
+| [`benchmark`](benchmark.md) | `define`, `prepare`, `review` |
+| [`evaluation`](evaluation.md) | `define`, `prepare`, `review` |
+| [`selection`](selection.md) | `define`, `register`, `decide`, `review` |
+
+`--help` after any of these shows its usage.
+
+## Exit codes
+
+| Code | Means |
+|---|---|
+| 0 | It worked. For the offline commands, this includes reports of failed, disputed or unresolved work |
+| 1 | It failed, or `check` or `extract` found problems |
+| 2 | The arguments are wrong, or `extract` cannot use the file |
+
+Errors go to stderr.
