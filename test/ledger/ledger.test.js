@@ -91,7 +91,7 @@ test('bad references and reasons are errors', () => {
 test('a unit cannot be both claimed and skipped', () => {
   const doc = good();
   doc.skipped = [{ units: [id('Alice')], reason: 'out of scope' }];
-  assert.ok(run(doc).errors.some((e) => e.includes('is skipped, but claim s01-c04 uses it')));
+  assert.ok(run(doc).errors.some((e) => e.includes('is skipped, but claim s01-c04 quotes it')));
 });
 
 test('claim status decides the state', () => {
@@ -135,12 +135,16 @@ test('words that no claim quotes are pointed out', () => {
   assert.deepEqual(r.warnings, [`duties.md ${u.id}: no claim quotes "and she also runs the audit committee"`]);
 });
 
-test('an ordinary sentence that is only cited as context is pointed out', () => {
+test('an ordinary sentence that is only cited as context needs a claim or a reason', () => {
   const text = 'The Trust bought the works. It paid in March.';
   const [a, b] = splitUnits(text);
-  const r = run({ units: [a.id, b.id], claims: [claim(1, a.id, 'The Trust bought the works', { context: [b.id] })] }, { text });
-  assert.equal(r.ledgers[0].units[1].state, 'claimed');
-  assert.match(r.warnings.join(), /only cited as context: "It paid in March\."/);
+  const doc = { units: [a.id, b.id], claims: [claim(1, a.id, 'The Trust bought the works', { context: [b.id] })] };
+  const r = run(doc, { text });
+  assert.equal(r.ledgers[0].units[1].state, 'unexamined');
+  assert.match(r.errors.join(), /only cited as context: "It paid in March\."/);
+  const ok = run({ ...doc, skipped: [{ units: [b.id], reason: 'part of the purchase in claim s01-c01' }] }, { text });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.ledgers[0].units[1].state, 'skipped');
 });
 
 test('several sources are told apart by name', () => {

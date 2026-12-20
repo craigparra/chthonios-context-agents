@@ -66,7 +66,7 @@ States: `structure`, `claimed`, `skipped`, `gap`, `unexamined`. `captured` waits
 
 **Produces:** `account({sources: [{name, bytes}], claimFiles: [{file, doc}], complete}) → {ledgers, errors, warnings, summary}`.
 
-- [ ] Write failing tests. Errors: a unit in a segment with no claim, citation or reason; evidence outside its unit; a claim that doesn't cite every lead-in above its unit; an unknown ID; overlapping segments; a skip or gap with no reason; an unreadable unit that is claimed. Warnings: units in no segment yet (an error with `complete`); a run of four or more words in a unit that no claim quotes. A deferred claim, or only rejected claims, makes a `gap`. A claim with no Statement leaves its unit `unexamined`.
+- [ ] Write failing tests. Errors: a unit in a segment with no claim or reason; a unit that is only cited as context, unless it is a lead-in or has a skip reason; evidence outside its unit; a claim that doesn't cite every lead-in above its unit; an unknown ID; overlapping segments; a skip or gap with no reason; an unreadable unit that is claimed. Warnings: units in no segment yet (an error with `complete`); a run of three or more words in a unit that no claim quotes. A deferred claim, or only rejected claims, makes a `gap`. A claim with no Statement leaves its unit `unexamined`.
 - [ ] Implement `account`.
 - [ ] Add `--ledger DIR` and `--complete` to `check`. Write `DIR/<source>.<first 8 of SHA-256>.ledger.json` even when there are errors.
 - [ ] Run `node --test test/ledger/*.test.js test/tools/*.test.js`. Commit.

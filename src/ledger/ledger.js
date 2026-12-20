@@ -7,7 +7,7 @@ import { splitUnits, SPLITTER } from './units.js';
 
 const FORMAT = 'chthonios-ledger/1';
 const STRUCTURE = new Set(['heading', 'header']);
-const UNQUOTED_WORDS = 4;
+const UNQUOTED_WORDS = 3;
 const norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
 
@@ -131,16 +131,18 @@ export function account({ sources, claimFiles, complete = false }) {
       } else if (u.skipped.length) {
         state = 'skipped';
         reason = u.skipped.join('; ');
-        if (users.length) errors.push(`${at}: it is skipped, but claim ${users[0].id} uses it`);
+        if (live.length) errors.push(`${at}: it is skipped, but claim ${live[0].id} quotes it`);
       } else if (STRUCTURE.has(u.kind)) {
         state = 'structure';
       } else if (u.kind === 'unreadable') {
         if (u.segment) errors.push(`${at}: unreadable content (${u.text.slice(0, 60)}) needs a gap or a skip reason`);
+      } else if (!live.length && u.cited.length && u.kind !== 'lead-in') {
+        // A claim elsewhere depends on it, which says nothing about the facts it states itself.
+        errors.push(`${at}: it is only cited as context: "${u.text.slice(0, 80)}". Add a claim for what it states, or a skip reason if it states nothing more`);
       } else if (users.length) {
         const open = live.filter((c) => c.status !== 'merged' && !list(c.statements).length);
         if (open.length) (complete ? errors : warnings).push(`${at}: it has a claim but no Statement: ${open.map((c) => c.id).join(', ')}`);
         else state = 'claimed';
-        if (!live.length && u.kind !== 'lead-in') warnings.push(`${at}: it is only cited as context: "${u.text.slice(0, 80)}". Check that it states no fact of its own`);
         for (const words of live.length ? unquoted({ text: u.text, claims: u.claims }) : []) {
           if (u.kind !== 'lead-in') warnings.push(`${at}: no claim quotes "${words.slice(0, 120)}"`);
         }
