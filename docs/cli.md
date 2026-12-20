@@ -118,6 +118,10 @@ chth-ctx check --source source/report.md --claims claims --ledger ledger resourc
 | `--offline` | Uses the cached vocabulary and schemas. Run once without it first |
 | `--refresh` | Rebuilds the cache first |
 
+Each Statement names the document part it comes from in the annotation `context.chthonios.org/source`. `check` warns if it is
+missing, and fails if the part doesn't exist or differs within a segment. It also warns if a corpus's own claims are in
+more than one graph.
+
 It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
 
 The ledger shows that every unit has a claim. It can't show that a claim says everything its unit does. It holds positions,

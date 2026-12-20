@@ -11,7 +11,7 @@ Use this when `plan.yaml` records `reviewMode: eval`. Agents write **evidence**,
 - Read the **corpus** and **session** resources (Phase 0): the members' `dcterms:accessRights` decide whether the web pass runs, and the session's `eval:connectedTo` services are where the authenticated pass may go (Corpus, session and access, below).
 - For read-only work, draft evidence and report any existing gates you can verify. Leave new scores pending until writes are authorised.
 
-## The loop, per named graph
+## The loop, per batch
 
 1. **Kinds first.** Reuse existing entities by reference and start new ones as `owl.chthonios.org/v1` `Thing` with a label. Write candidate `rdf:type` Statements for all the types the text could plausibly support. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Include the evidence annotation and claim as in Phase 6. Run `check`, then apply new candidates with their initial `context:candidate` statuses. Preserve existing statuses and read them back on resume.
 2. **Look up existing evidence first** (Reusing evidence, below), and draft links for what applies. Then **draft new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Before linking evidence, run the independent source check in [reviewer.md](reviewer.md). Validate findings and correct claims or links. Add only genuinely new evidence or refutations, preserving original source keys. Reviewer agreement adds no evidence. Recheck and apply authorised corrections, then the Evidence resources and finally their links.
@@ -124,7 +124,7 @@ spec:
   subject:   { namespace: acme, apiVersion: eval.chthonios.org/v1, kind: Evidence, name: alice-ev-3 }
   predicate: { namespace: eval, apiVersion: owl.chthonios.org/v1, kind: ObjectProperty, name: supports }
   object:    { namespace: acme, apiVersion: context.chthonios.org/v1, kind: Statement, name: alice-rdf-type-foaf-Person }
-  context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-people }
+  context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-acme }
 ```
 
 The server rejects a link whose subject isn't an Evidence, or whose object isn't a Statement or Evidence. The bases are `corpus-verbatim`, `corpus-inferred`, `heuristic-basis`, `model`, `web`, `authenticated` and `human`. A complete example is `eval/examples/alice.yaml` and `alice-human.yaml`.

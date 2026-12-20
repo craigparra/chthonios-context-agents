@@ -210,8 +210,8 @@ acme:payments-service  acme:encryptsAtRest  acme:card-data                      
 
 Linked Data Patterns **Graph Annotation**. "The CEO said the merger would double revenue" doesn't assert the merger doubles revenue.
 
-- Put the reported claim's Statements in a graph of their own (`g-ceo-statements-2026`), a `prov:Entity`, `dcterms.isPartOf` the topic graph.
-- The corpus's own assertion is the attribution, a Statement in the **topic graph** of the segment the sentence is in, with the "According to..." sentence as evidence: `acme:g-ceo-statements-2026  prov:wasAttributedTo  acme:ceo`. The speaker must be a `prov:Agent` kind for that predicate. Otherwise use `dcterms:creator`.
+- Put the reported claim's Statements in a graph of their own (`g-ceo-statements-2026`), a `prov:Entity`, `dcterms.isPartOf` the corpus graph.
+- The corpus's own assertion is the attribution, a Statement in the **corpus graph**, with the "According to..." sentence as evidence: `acme:g-ceo-statements-2026  prov:wasAttributedTo  acme:ceo`. The speaker must be a `prov:Agent` kind for that predicate. Otherwise use `dcterms:creator`.
 - These are two claims: the attribution (asserted) and the reported content (modality `attributed`).
 - Consumers then choose whether to trust that graph.
 
@@ -262,7 +262,7 @@ The evidence annotation already gives the corpus passage. Use meta Statements fo
 
 ## Named graphs
 
-Linked Data Patterns **Named Graphs**, **Graph per Source**, **Graph per Aspect** and **Graph Annotation**:
-- **Graph per Aspect**: one `prov:Entity` graph per topic (`g-leadership`), so a topic can be reviewed, permissioned and queried as a unit.
-- **Graph per Source**: a corpus graph `g-<corpus>`. Each topic graph is `dcterms.isPartOf` it, and it's `dcterms.source` the corpus document.
-- **Graph Annotation**: facts about a graph (its source parts, who produced it, its attribution) are on the graph resource or are Statements about it, never repeated on each Statement.
+Linked Data Patterns **Named Graphs**, **Graph per Source** and **Graph Annotation**:
+- **Graph per Source**: one corpus graph `g-<corpus>`, a `prov:Entity`, whose `dcterms.source` is the corpus's document or documents. It holds everything the corpus asserts. The section is on each Statement, in `context.chthonios.org/source`.
+- **A graph per speaker**, only for reported claims ([attributed](#attributed-what-someone-says)). It's `dcterms.isPartOf` the corpus graph.
+- **Graph Annotation**: facts about a graph (its source parts, who produced it, its attribution) are on the graph resource or are Statements about it, never repeated on each Statement. The section isn't one of them, because it differs between Statements.

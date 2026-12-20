@@ -6,6 +6,7 @@ import { readYamlDocs } from './yaml.js';
 import { openTarget, parseToolArgs } from './runtime.js';
 import { fromCatalogue } from './terms.js';
 import { account, ledgerFile } from '../ledger/ledger.js';
+import { keyToRef } from '../mcp/refs.js';
 
 // Port of check.py: same checks, messages and exit codes.
 // Validation uses ajv in place of jsonschema, so schema messages are worded as jsonschema words them where it matters.
@@ -15,6 +16,7 @@ const CTX = 'context.chthonios.org/v1';
 const CORE_STATUSES = new Set(['candidate', 'draft', 'accepted', 'published']);
 const EVIDENCE = 'context.chthonios.org/evidence';
 const CLAIM = 'context.chthonios.org/claim';
+const SOURCE = 'context.chthonios.org/source'; // the key of the document part the claim comes from
 const REF_KEYS = new Set(['namespace', 'apiVersion', 'kind', 'name']);
 const TOP = new Set(['rdfs:Resource', 'owl:Thing']);
 const LITERAL_TOPS = new Set(['rdfs:Literal', 'rdf:langString', 'rdf:PlainLiteral', 'rdf:HTML', 'rdf:XMLLiteral', 'rdf:JSON']);
@@ -389,6 +391,11 @@ async function check(values, files, io) {
 
   // 2. references
   const looked = new Map();
+  const resolves = async (r) => {
+    const ck = `${rkey(r)}\0${r.apiVersion ?? ''}`;
+    if (!looked.has(ck)) looked.set(ck, await onServer(client, r));
+    return looked.get(ck);
+  };
   for (const [, d] of mine) {
     const name = nameOf(d);
     for (const [p, r] of refsIn(d.spec ?? {})) {
@@ -402,9 +409,7 @@ async function check(values, files, io) {
         errors.push(`${name}: ${p} unresolved (offline): ${pyRepr(r)}`);
         continue;
       }
-      const ck = `${k}\0${r.apiVersion ?? ''}`;
-      if (!looked.has(ck)) looked.set(ck, await onServer(client, r));
-      if (!looked.get(ck)) errors.push(`${name}: ${p} resolves to nothing: ${pyRepr(r)}`);
+      if (!await resolves(r)) errors.push(`${name}: ${p} resolves to nothing: ${pyRepr(r)}`);
     }
   }
 
@@ -464,6 +469,7 @@ async function check(values, files, io) {
   const claimIds = new Map();
   let unbounded = 0;
   let links = 0;
+  let unplaced = 0;
   for (const [n, d] of stmts) {
     const s = d.spec ?? {};
     const m = d.metadata;
@@ -481,6 +487,14 @@ async function check(values, files, io) {
     else if (source !== null && !source.includes(norm(ev))) errors.push(`${label}: evidence isn't verbatim in the source: ${pyRepr(chars(String(ev)).slice(0, 100).join(''))}`);
     if (!ann[CLAIM]) errors.push(`${label}: no ${CLAIM} annotation`);
     else push(claimIds, ann[CLAIM], m.name);
+    if (!ann[SOURCE]) unplaced++;
+    else {
+      const part = keyToRef(ann[SOURCE]);
+      if (!part) errors.push(`${label}: ${SOURCE} isn't a full key (apiVersion/namespace/kind/name): ${pyRepr(ann[SOURCE])}`);
+      else if (known.has(rkey(part)) ? known.get(rkey(part)) !== part.apiVersion : values.offline || !await resolves(part)) {
+        errors.push(`${label}: ${SOURCE} resolves to nothing${values.offline ? ' (offline)' : ''}: ${ann[SOURCE]}`);
+      }
+    }
     if (isRef(s.subject)) errors.push(...onto.check(s).map((problem) => `${label}: ${problem}`));
     const pred = s.predicate;
     const obj = s.object;
@@ -494,6 +508,16 @@ async function check(values, files, io) {
     if (typeof lit === 'string' && chars(lit).length > 160) warnings.push(`${label}: ${chars(lit).length}-character literal object; model it rather than store the sentence`);
     if (isRef(obj) && isRef(s.subject) && rkey(obj) === rkey(s.subject)) warnings.push(`${label}: subject and object are the same resource`);
   }
+
+  if (unplaced) warnings.push(`${unplaced} ${unplaced === 1 ? 'Statement has' : 'Statements have'} no ${SOURCE} annotation, so nothing says which part of the document ${unplaced === 1 ? 'it comes' : 'they come'} from`);
+
+  // One graph holds what the corpus asserts. Only reported claims need a graph of their own, attributed to the speaker.
+  const speakers = new Set(mine.filter(([, d]) => d.kind === 'Entity' && d.spec?.prov?.wasAttributedTo).map(([, d]) => d.metadata.name.toLowerCase()));
+  for (const { spec: s = {} } of stmts.values()) {
+    if (isRef(s.subject) && ['wasAttributedTo', 'creator'].includes(s.predicate?.name)) speakers.add(s.subject.name.toLowerCase());
+  }
+  const own = [...graphs.keys()].filter((g) => !speakers.has(String(g).toLowerCase())).sort();
+  if (own.length > 1) warnings.push(`the corpus's own claims are in ${own.length} graphs (${own.slice(0, 5).join(', ')}${own.length > 5 ? ', ...' : ''}): use one, and another only for what someone is reported to say, attributed to them`);
 
   // 4. claims
   // A negated claim is an owl:NegativePropertyAssertion, so it must not also assert what it denies.
@@ -521,7 +545,15 @@ async function check(values, files, io) {
     for (const f of names) {
       const ds = docs(path.join(values.claims, f));
       claimFiles.push({ file: path.join(values.claims, f), doc: ds[0] });
-      for (const c of (ds.length ? ds[0].claims : null) ?? []) claims.set(c.id, c);
+      const placed = new Set();
+      for (const c of (ds.length ? ds[0].claims : null) ?? []) {
+        claims.set(c.id, c);
+        for (const n of c.statements ?? []) {
+          const part = stmts.get(n.toLowerCase())?.metadata.annotations?.[SOURCE];
+          if (part) placed.add(part);
+        }
+      }
+      if (placed.size > 1) errors.push(`${f}: one segment, but its Statements name ${placed.size} document parts: ${[...placed].sort().join(', ')}`);
     }
     for (const [cid, ns] of claimIds) {
       if (!claims.has(cid)) errors.push(`claim ${py(cid)} (on ${ns[0]}) isn't in ${values.claims}`);

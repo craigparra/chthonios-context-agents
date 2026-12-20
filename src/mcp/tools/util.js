@@ -38,6 +38,7 @@ export function statementRow(st) {
   if (spec.context !== undefined && spec.context !== null) row.c = compactTerm(spec.context);
   if (ann['context.chthonios.org/evidence'] !== undefined) row.evidence = ann['context.chthonios.org/evidence'];
   if (ann['context.chthonios.org/claim'] !== undefined) row.claim = ann['context.chthonios.org/claim'];
+  if (ann['context.chthonios.org/source'] !== undefined) row.source = ann['context.chthonios.org/source'];
   return row;
 }
 

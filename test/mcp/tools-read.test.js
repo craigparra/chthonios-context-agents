@@ -32,7 +32,8 @@ const stmt = (name, spec, annotations) => ({
 
 const acme = [
   stmt('alice-org-headOf-acme-ltd', { subject: alice, predicate: headOf, object: acmeLtd, context: graph },
-    { 'context.chthonios.org/evidence': 'Alice heads Acme.', 'context.chthonios.org/claim': 'c1' }),
+    { 'context.chthonios.org/evidence': 'Alice heads Acme.', 'context.chthonios.org/claim': 'c1',
+      'context.chthonios.org/source': 'bibo.chthonios.org/v1/acme/DocumentPart/s01' }),
   stmt('alice-org-headOf-acme-ltd-status', { subject: stRef('alice-org-headOf-acme-ltd'), predicate: status, object: concept('candidate'), context: graph }),
   stmt('alice-org-headOf-acme-ltd-source', { subject: stRef('alice-org-headOf-acme-ltd'), predicate: source, object: 'annual report' }),
   stmt('bob-foaf-knows-alice', { subject: bob, predicate: knows, object: alice, context: graph }),
@@ -110,6 +111,7 @@ test('query_statements predicate org:headOf sends w=predicate = owl.chthonios.or
   assert.equal(row.c, 'acme:g1');
   assert.equal(row.evidence, 'Alice heads Acme.');
   assert.equal(row.claim, 'c1');
+  assert.equal(row.source, 'bibo.chthonios.org/v1/acme/DocumentPart/s01');
 });
 
 test('Statement queries forward expansion options and validate depth', async (t) => {

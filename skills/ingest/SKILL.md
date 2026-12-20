@@ -48,7 +48,7 @@ One workspace per corpus (ask the ontologist where):
 | File | Holds |
 |---|---|
 | `source/<file>` | The corpus text the evidence quotes. A PDF or DOCX is converted to Markdown first. The Markdown is the source of truth for quoting |
-| `plan.yaml` | Review mode (`reviewMode: eval` or `reviewMode: ontologist`), namespace, its parent and why it goes there, competency questions, segments, named graphs |
+| `plan.yaml` | Review mode (`reviewMode: eval` or `reviewMode: ontologist`), namespace, its parent and why it goes there, competency questions, segments, the corpus graph |
 | `entities.yaml` | The entity register: one entry per real-world thing, its name, kind, mentions, and the existing resource if one was found |
 | `terms.yaml` | Every vocabulary decision: concept, candidates considered, chosen term reference, rationale; proposed new terms |
 | `claims/<segment>.yaml` | Claims extracted from a segment, with the units they quote, evidence, shape, Statement names and review outcomes |
@@ -65,7 +65,9 @@ Use record_graph_event once when the whole ingest, review round or revision fini
 
 **Revision tracking.** For a corpus tracked over time, record the accepted graph and its retrievable sources using [the baseline contract](baseline.md) after review and verified apply. For subsequent snapshots, use chth-ctx-reconcile.
 
-**Named graph.** Each Statement's `spec.context` references a named graph: a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<topic>`, with `dcterms.title` and `dcterms.source` referencing the `bibo:DocumentPart`(s) it came from. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph. One graph per topic (Graph per Aspect), and one corpus-wide graph `g-<corpus>` that the topic graphs are `dcterms.isPartOf` (Graph per Source).
+**Named graph.** One graph holds everything the corpus asserts. It is a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<corpus>`, with `dcterms.title` and `dcterms.source` referencing the corpus's document or documents. Each Statement's `spec.context` references it. The only other graphs are for what someone is reported to say ([attributed](patterns.md#attributed-what-someone-says)). Don't split a corpus by topic or section: a question then has to find every piece. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph.
+
+**Section.** Each Statement that carries evidence also names the document part it comes from, in the annotation `context.chthonios.org/source`, as a full key: `bibo.chthonios.org/v1/<ns>/DocumentPart/s02`. That is the segment of its claim. Status Statements and evidence links don't need it.
 
 **Status.** Every asserted Statement has exactly one status Statement, named `<statement>-status`, in the same graph. Its predicate is `context:status` and its object is a status concept (`context/status.yaml`):
 
@@ -77,7 +79,7 @@ spec:
   subject:   { namespace: acme, apiVersion: context.chthonios.org/v1, kind: Statement, name: alice-example-org-headOf-acme-ltd }
   predicate: { namespace: context, apiVersion: owl.chthonios.org/v1, kind: ObjectProperty, name: status }
   object:    { namespace: context, apiVersion: skos.chthonios.org/v1, kind: Concept, name: candidate }
-  context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-leadership }
+  context:   { namespace: acme, apiVersion: prov.chthonios.org/v1, kind: Entity, name: g-acme }
 ```
 
 The core lifecycle is the scheme `context:StatementStatus`:
@@ -93,7 +95,7 @@ In full ontologist review, delete a rejected Statement because its presence asse
 
 **Organisation approval gates.** When an organisation's process needs more states (legal review, security sign-off), ask the ontologist for them in Phase 0. Each one is a `skos.chthonios.org/v1` `Concept` in the corpus namespace, or in the organisation's own namespace, in a `ConceptScheme` of its gates, with `skos.broader` the core status it refines (`acme:legal-approved` broader `context:accepted`). Then tools that know only the core lifecycle still read it correctly. `check` warns about a status concept with no broader chain to a core status. Only the ontologist or the gate owner moves a Statement into an organisation approval gate. The service sets eval gates.
 
-**Evidence.** Every asserted Statement has the annotation `context.chthonios.org/evidence`: the shortest verbatim passage of `source/` that supports it. Also `context.chthonios.org/claim: <claim id>`. A Statement whose evidence can't be quoted verbatim isn't stated in the text. Don't create it.
+**Evidence.** Every asserted Statement has the annotation `context.chthonios.org/evidence`: the shortest verbatim passage of `source/` that supports it. Also `context.chthonios.org/claim: <claim id>` and the [section](#conventions) in `context.chthonios.org/source`. A Statement whose evidence can't be quoted verbatim isn't stated in the text. Don't create it.
 
 **Facts are Statements.** Which `spec` content goes where depends on what the resource is:
 - **Resources the process creates to hold the corpus**: the document, its parts, the named graphs, and new terms. Their `spec` describes them in full (`dcterms.title`, `dcterms.source`, `dcterms.isPartOf`, `bibo.uri`; for terms `rdfs.subClassOf`, `domain`, `range`, `label`, `comment`). These aren't claims of the corpus, so they carry no evidence or status. New terms are reviewed in Phase 8.
@@ -110,7 +112,7 @@ digraph process {
   rankdir=TB; node [shape=box];
   frame [label="0. Frame\nreview mode, namespace, competency questions"];
   load [label="1. Load the corpus\nupload or cite"];
-  seg [label="2. Segment\ntopics -> named graphs"];
+  seg [label="2. Segment\nsections of the source"];
   claims [label="3. Extract claims\nper segment, verbatim evidence"];
   ent [label="4. Resolve entities\neval: score competing types first"];
   terms [label="5. Choose terms\nterms; propose new ones"];
@@ -136,7 +138,7 @@ digraph process {
 }
 ```
 
-Work one named graph (a few segments) at a time through Phases 3–9. A whole corpus in one pass produces a review nobody can do.
+Work one **batch** (a few segments) at a time through Phases 3–9. All batches go into the same graph. A whole corpus in one pass produces a review nobody can do.
 
 ### Phase 0. Frame (with the ontologist)
 
@@ -168,7 +170,7 @@ Call `discover` first. It returns the server's map (`context/DISCOVER.md`) and t
 | The new text is | Put it in |
 |---|---|
 | A new version of a source already held | That corpus, through chth-ctx-reconcile |
-| More on the subject of an existing corpus, with the same maintainers | That namespace, as new graphs |
+| More on the subject of an existing corpus, with the same maintainers | That corpus's graph. Add the new document to the graph's `dcterms.source` |
 | A narrower subject than an existing corpus, or one with different maintainers | A sub-namespace of it |
 | A subject nothing covers | A new `context-<topic>` |
 | A benchmark or test run | `context-bench-<corpus>-<run id>` (below) |
@@ -219,15 +221,16 @@ Code decides the units, so use its list and never make up an ID. Run it again if
 
 Split the source into **segments**: the text under one heading, or a run of paragraphs on one topic when a section is long or has no headings. Every unit belongs to exactly one segment. Each segment gets an id (`s01`, `s02` ...), its heading path, its first and last unit, line range and a one-line topic. Each segment becomes a `bibo:DocumentPart` (`dcterms.isPartOf` the document, `dcterms.title` its heading, `bibo.section` its number).
 
-Group segments into **named graphs** by topic (`g-leadership`, `g-obligations`), not one graph per segment unless segments are independent. Record segments and graphs in `plan.yaml` and show the ontologist the graph list (names, one-line topics, segments) before extracting. Changing graphs later means renaming every Statement's context.
+Group the segments into **batches** small enough to review, and record both in `plan.yaml`. Show the ontologist the segments and batches before extracting. A batch only orders the work, so you can change it later.
+
+An older corpus may be split into topic graphs that are `dcterms.isPartOf` a main graph. Leave them as they are, and put new claims in the main graph. If people may read only part of a source, put that part in its own namespace, because access is set there.
 
 ### Phase 3. Extract claims
 
-For each segment in the current graph, write `claims/<segment>.yaml`. A **claim** is one fact, in plain words, as the text states it:
+For each segment in the current batch, write `claims/<segment>.yaml`. A **claim** is one fact, in plain words, as the text states it:
 
 ```yaml
 segment: s02
-graph: g-leadership
 source: report.md             # needed only when the corpus has several sources
 units: [u10-3fa9, u24-81bc]   # the segment's first and last unit
 claims:
@@ -280,7 +283,7 @@ Build `entities.yaml` from every claim's `entities`:
 - Look for an existing resource before creating one: `GET $BASE/kinds/<Kind>?apiVersion=<group>&w=name like %<slug>%`, and in the corpus namespace. Reuse it by reference.
 - Never merge two things because their names are similar. If unsure, keep them apart and raise it in review.
 - **In ontologist mode**, propose the kind supported by the text, validate the reviewer's findings and bring uncertain kinds or identities to full review.
-- **In eval mode, kinds come first.** Reuse existing entities by reference. For each new entity start with an `owl.chthonios.org/v1` `Thing` and candidate `rdf:type` Statements for the plausible types (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence for and against the competing types. Run the type batch through Phase 7 and the [eval loop](eval.md#the-loop-per-named-graph) before choosing predicates that depend on those types. Read the gates and settle a kind only after one competing type is `eval:auto-accepted` and the conflict is resolved. Escalate unresolved conflicts and defer dependent relations until they are resolved.
+- **In eval mode, kinds come first.** Reuse existing entities by reference. For each new entity start with an `owl.chthonios.org/v1` `Thing` and candidate `rdf:type` Statements for the plausible types (`alice rdf:type foaf:Person`, `alice rdf:type vcard:Individual`). Gather evidence for and against the competing types. Run the type batch through Phase 7 and the [eval loop](eval.md#the-loop-per-batch) before choosing predicates that depend on those types. Read the gates and settle a kind only after one competing type is `eval:auto-accepted` and the conflict is resolved. Escalate unresolved conflicts and defer dependent relations until they are resolved.
 
 ### Phase 5. Choose terms
 
@@ -307,7 +310,7 @@ When no loaded term fits:
 
 For each claim, pick its pattern from patterns.md by its `shape` and `modality`, then write the resources and Statements:
 - Resources (instances, relation nodes, new terms, document parts, graphs) go to `resources.yaml`.
-- Each Statement gets `spec.context` (its graph) and the `evidence` and `claim` annotations. Each new Statement gets a `-status` Statement with `context:candidate`. Keep a complete local set in `statements.yaml` for `check`. In eval mode, use separate apply batches so later changes cannot overwrite service-set gates with local candidate statuses.
+- Each Statement gets `spec.context` (its graph) and the `evidence`, `claim` and `source` annotations. Each new Statement gets a `-status` Statement with `context:candidate`. Keep a complete local set in `statements.yaml` for `check`. In eval mode, use separate apply batches so later changes cannot overwrite service-set gates with local candidate statuses.
 - Write the Statement names back into the claim's `statements` list.
 
 Generate the YAML with a short script over the claim and term files, rather than by hand, when there are more than about 20 Statements. Hand-typed references drift.
@@ -320,7 +323,7 @@ check --source source/<file> --claims claims --ledger ledger resources.yaml stat
 
 `--ledger` fails if a segment with a claim file has a unit that nothing accounts for, or a claim that leaves out its lead-in. Fix the claims. Never add a skip reason only to pass. Segments not started yet give a warning. Repeat `--source` for several sources.
 
-Fix every error before applying a batch or presenting it for full review. Check for schema and reference errors, name collisions, missing graph, status, claim or evidence, non-verbatim evidence, invalid literals, and domain, range or datatype violations. `check` verifies that quoted evidence occurs in the source. Read the passage in context to decide whether it supports the Statement. Carry warnings into the evidence round or full review as open questions.
+Fix every error before applying a batch or presenting it for full review. Check for schema and reference errors, name collisions, missing graph, section, status, claim or evidence, non-verbatim evidence, invalid literals, and domain, range or datatype violations. `check` verifies that quoted evidence occurs in the source. Read the passage in context to decide whether it supports the Statement. Carry warnings into the evidence round or full review as open questions.
 
 ### Phase 8. Review the batch
 
@@ -330,7 +333,7 @@ Follow [eval.md](eval.md) including independent review for the type batch in Pha
 
 #### Full ontologist review
 
-Check the relation batch with [reviewer.md](reviewer.md). Present one graph at a time, in this order, in one message. Include independent findings, corrections and pending checks alongside the affected rows for the ontologist to resolve.
+Check the relation batch with [reviewer.md](reviewer.md). Present one batch at a time, in this order, in one message. Include independent findings, corrections and pending checks alongside the affected rows for the ontologist to resolve.
 
 1. **New terms** proposed this round: CURIE, super-term, domain → range, one-line definition.
 2. **The Statements**, as a table: `#`, claim id, the Statement in CURIE form (`acme:alice-example  org:headOf  acme:acme-ltd`), the pattern used, and the evidence (shortened). Relation nodes are shown as their group of Statements under one row number.
@@ -347,7 +350,7 @@ Record the ontologist's decisions verbatim in `review.md` and in each claim's `d
 
 With the MCP: `list_by_status` lists a graph's Statements by status, `set_status` records a decision, and `delete` removes a rejected Statement (and its `-status` Statement by default).
 
-Repeat until every claim in the graph is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
+Repeat until every claim in the batch is accepted, rejected or deferred. Don't mark anything accepted that the ontologist didn't accept by number or by explicit range.
 
 ### Phase 9. Apply and verify
 
@@ -426,7 +429,8 @@ Once review and apply are verified, make the corpus discoverable if writes are a
 |---|---|
 | A new top-level namespace for a subject the server already covers | Call `discover` first |
 | Finishing without `index_corpus` | The corpus can't be found. Phase 10 |
-| Asserting the whole corpus in one pass | One graph per round |
+| Asserting the whole corpus in one pass | One batch per round |
+| A graph for each topic or section | One graph for the corpus. The `source` annotation gives the section |
 | Free-text predicates ("is responsible for") | Search for the term; propose a sub-property if none fits |
 | `dcterms:description` holding a paragraph | Extract the facts in the paragraph as claims |
 | References typed from memory | Copy from `terms get`; run `check` |

@@ -184,6 +184,46 @@ test('evidence must be verbatim in the source; claims are cross-checked', async 
   assert.match(r.out, /by status: \{'draft': 1\} \| unbounded predicates: 0/);
 });
 
+const SOURCE = 'context.chthonios.org/source';
+const BIBO = 'bibo.chthonios.org/v1';
+const part = (name) => ({ apiVersion: BIBO, kind: 'DocumentPart', metadata: { name, namespace: 'acme' }, spec: {} });
+const partKey = (name) => `${BIBO}/acme/DocumentPart/${name}`;
+
+test('a Statement names the section it comes from, the same one throughout a segment', async () => {
+  const placed = (name, source) => [asserted(name, { [EV]: 'x', [CLAIM]: 'c1', ...(source && { [SOURCE]: source }) }), statusOf(name)];
+  const run = (list, statements) => runCheckOn([person('alice'), person('bob'), part('s01'), part('s02'), ...list], ['--claims', 'parts'],
+    { 'parts/s01.yaml': YAML.stringify({ claims: [{ id: 'c1', status: 'draft', statements }] }) });
+  const bySource = (r) => r.errors.filter((e) => e.includes(SOURCE) || e.includes('document parts'));
+
+  const good = await run([...placed('s1', partKey('s01')), ...placed('s2', partKey('s01'))], ['s1', 's2']);
+  assert.deepEqual(bySource(good), []);
+  assert.doesNotMatch(good.out, /nothing says which part/);
+
+  const none = await run([...placed('s1'), ...placed('s2')], ['s1', 's2']);
+  assert.deepEqual(bySource(none), []);
+  assert.match(none.out, /WARN {2}2 Statements have no context\.chthonios\.org\/source annotation/);
+
+  assert.match(bySource(await run(placed('s1', 's01'), ['s1']))[0], /isn't a full key/);
+  assert.match(bySource(await run(placed('s1', partKey('s99')), ['s1']))[0], /resolves to nothing/);
+  assert.match(bySource(await run([...placed('s1', partKey('s01')), ...placed('s2', partKey('s02'))], ['s1', 's2']))[0],
+    /s01\.yaml: one segment, but its Statements name 2 document parts/);
+});
+
+test('a second graph is questioned, unless it holds what someone is reported to say', async () => {
+  const graph = (name) => ref('acme', 'prov.chthonios.org/v1', 'Entity', name);
+  const inGraph = (name, g) => {
+    const status = statusOf(name);
+    return [asserted(name, { [EV]: 'x', [CLAIM]: 'c1' }, { context: graph(g) }), { ...status, spec: { ...status.spec, context: graph(g) } }];
+  };
+  const attribution = asserted('who', { [EV]: 'x', [CLAIM]: 'c1' }, { context: graph('g-acme'), subject: graph('g-quoted'),
+    predicate: ref('prov', 'owl.chthonios.org/v1', 'ObjectProperty', 'wasAttributedTo') });
+  const run = (docs) => runCheckOn([person('alice'), person('bob'), ...docs]);
+  const question = /WARN {2}the corpus's own claims are in 2 graphs \(g-acme, g-quoted\)/;
+  assert.match((await run([...inGraph('s1', 'g-acme'), ...inGraph('s2', 'g-quoted')])).out, question);
+  assert.doesNotMatch((await run([...inGraph('s1', 'g-acme'), ...inGraph('s2', 'g-quoted'), attribution])).out, /own claims are in/);
+  assert.doesNotMatch((await run(inGraph('s1', 'g-acme'))).out, /own claims are in/);
+});
+
 test('literals that do not parse, and long ones, are reported', async () => {
   const lit = (name, value, datatype) => asserted(name, { [EV]: 'x', [CLAIM]: 'c' }, { object: { value, datatype } });
   const r = await runCheckOn([person('alice'), lit('l1', '2020-13-45', 'xsd:date'), lit('l2', 'abc', 'xsd:integer'),
