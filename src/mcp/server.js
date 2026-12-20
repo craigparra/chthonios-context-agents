@@ -14,6 +14,7 @@ import * as terms from './tools/terms.js';
 import * as statements from './tools/statements.js';
 import * as resources from './tools/resources.js';
 import * as sessions from './tools/sessions.js';
+import * as requests from './tools/requests.js';
 import * as write from './tools/write.js';
 import * as discovery from './tools/discovery.js';
 import * as kitTools from './tools/kit.js';
@@ -45,7 +46,7 @@ export function makeCtxFor(config) {
 }
 
 // Tool groups; each module exports register(server, ctxFor).
-export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions, kitTools];
+export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions, requests, kitTools];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
   const server = new McpServer({ name: 'chthonios-context', version: VERSION }, { instructions: SERVER_INSTRUCTIONS });

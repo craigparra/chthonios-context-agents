@@ -212,13 +212,14 @@ export class Client {
   }
 
   async sessionSubject() {
-    const url = new URL('../iam/auth/details', this.profile.baseUrl + '/');
     let details;
     try {
       const headers = new Headers(this.profile.headers);
       const bearer = /^Bearer (.+)$/i.exec(headers.get('authorization') ?? '');
       if (bearer && !headers.has('x-chth-iam-token')) headers.set('x-chth-iam-token', bearer[1]);
-      const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      const ask = (path_) => fetch(new URL(path_, this.profile.baseUrl + '/'), { headers, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      let response = await ask('../user/me');
+      if (response.status === 404) response = await ask('../iam/auth/details'); // a server older than the user service
       if (!response.ok) throw new Error(String(response.status));
       details = await response.json();
     } catch {

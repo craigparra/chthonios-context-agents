@@ -1,0 +1,82 @@
+# The secretary
+
+Ask the secretary for a piece of work, close your session, and collect the result later. The secretary is a skill and a
+persona that your own agent speaks with. The work itself is done by an agent on the service's side.
+
+- [Before you start](#before-you-start)
+- [Ask for work](#ask-for-work)
+- [Add a task](#add-a-task)
+- [Be greeted when a session starts](#be-greeted-when-a-session-starts)
+- [How a request travels](#how-a-request-travels)
+- [If something goes wrong](#if-something-goes-wrong)
+
+## Before you start
+
+You need a Chthonios service with the context pack and the kit vocabulary, a namespace named `context-requests` that you
+can write Events to, and `chthonios-context-agents-server` receiving Events from that service. You never connect to that
+server yourself.
+
+## Ask for work
+
+Type `secretary` to see what is open. Then ask in your own words.
+
+> Secretary, please check which field Ledger reads.
+
+The secretary matches your request to a named task, finds the Statement it concerns and records the request under your
+login. It asks one short question if either is unclear. Asking about a task, or giving one as an example, starts nothing.
+
+Each request can incur a model charge. Your wording is kept as a note that others on the server can read. The agent that
+does the work doesn't see it.
+
+A result is a finding with its evidence. It isn't added to a graph.
+
+## Add a task
+
+A task is a released [kit](kit.md) skill named `task-<name>`. It must be a single `SKILL.md` that requires exactly one
+persona, which is the agent that does the work.
+
+1. Write `SKILL.md`. Its description tells the secretary what the task does and which Statement it needs.
+2. Publish it as a draft.
+
+   ```sh
+   chth-ctx kit publish ./ledger-field --name task-ledger-field --requires PersonaProfile/analyst \
+     --change "Add the Ledger field check" --profile shared
+   ```
+
+3. Release it with `chth-ctx kit release`. It is on offer at once, with nothing to restart.
+
+## Be greeted when a session starts
+
+The [example handler](../examples/secretary-hook/arrival.cjs) asks your agent to check for results at the start of a
+session. In a project that has the hooks installed, the secretary opens with one line. Under a home install, it speaks
+only when there is news. The package doesn't include it. Read [Session hooks](hooks.md) first, then publish and release
+it as a `HookHandler` for `SessionStart`.
+
+## How a request travels
+
+| Step | Event in `context-requests` | Reason |
+|---|---|---|
+| You ask | `request-<id>` | `TaskRequested` |
+| The agent finishes | `result-request-<id>` | `TaskCompleted` or `TaskFailed` |
+
+Chthonios publishes the first Event to the agents server. The server reads it back from Chthonios before acting on it,
+loads the released task and persona, reads the Statement's current evidence and makes one model call.
+
+## If something goes wrong
+
+**The secretary can't tell which work is yours.** The service doesn't know who is asking. Add your login to the
+[profile](configure.md#profiles). Until then it lists everyone's requests.
+
+**A request stays open.** Delivery isn't guaranteed, and the agents server forgets waiting work when it restarts. Ask
+again.
+
+**A request failed.** `failure` names the step.
+
+| Failure | Means |
+|---|---|
+| `request format` | The Event doesn't name a task and a Statement |
+| `statement namespace` | The agents server isn't allowed to read that namespace |
+| `task release` | The task or its persona isn't released, or isn't a single document |
+| `statement evidence` | The Statement is missing or has no evidence |
+| `daily limit` | The agents server has used its model calls for the last 24 hours |
+| `model or citation` | The model failed, or its answer didn't cite the Statement. It isn't tried again |
