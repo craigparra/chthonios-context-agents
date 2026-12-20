@@ -218,8 +218,8 @@ export class Client {
       const bearer = /^Bearer (.+)$/i.exec(headers.get('authorization') ?? '');
       if (bearer && !headers.has('x-chth-iam-token')) headers.set('x-chth-iam-token', bearer[1]);
       const ask = (path_) => fetch(new URL(path_, this.profile.baseUrl + '/'), { headers, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
-      let response = await ask('../user/me');
-      if (response.status === 404) response = await ask('../iam/auth/details'); // a server older than the user service
+      let response = await ask('../iam/realms/default/groups');
+      if (response.status === 404) response = await ask('../iam/auth/details'); // a server older than realms
       if (!response.ok) throw new Error(String(response.status));
       details = await response.json();
     } catch {

@@ -91,7 +91,7 @@ export async function startFake({ statements = [], resources = [], documents = {
     const seg = p.split('/').filter(Boolean).map(decodeURIComponent);
     const api = url.searchParams.get('apiVersion');
     try {
-      if (p === '/user/me' && me !== undefined) return send(res, me ? 200 : 401, { subject: me, kind: 'person', stale: false });
+      if (p === '/iam/realms/default/groups' && me !== undefined) return send(res, me ? 200 : 401, me ? { subject: me, groups: [] } : { error: 'invalid_token' });
       if (p === '/iam/auth/details') return send(res, subject ? 200 : 401, { subject });
       if (req.method === 'GET' && seg[0] === 'kinds' && seg[1] === 'CustomResourceDefinition') {
         if (armed && dropped) armed = false;

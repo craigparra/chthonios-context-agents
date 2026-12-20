@@ -160,7 +160,7 @@ In 3.6 the Secretariat will coordinate registered comparisons while the original
 
 **3.3f is under way.** A [live model call](../../chthonios-context-agents-server/docs/live-agents.md#1-make-the-first-live-call) and an [event-triggered analyst](../../chthonios-context-agents-server/docs/triggered-analyst.md) both work. Its persona and skill come from the service, and another process can retrieve its cited finding. Agents stay independent of the model provider.
 
-**The [Secretary](secretary.md) is built and tested offline.** It records a request for a named task, and the agent server enacts it. An earlier version ran inside the agent server and was withdrawn, because clients must not connect to it. Next is a live demonstration from published images.
+**The [Secretary](secretary.md) runs live.** It records a request for a named task, and the agent server enacts it. An earlier version ran inside the agent server and was withdrawn, because clients must not connect to it. It [answered three live requests](../../chthonios-context-agents-server/deploy/README.md#live-result) from published images on 20 December 2026. Next is the second task.
 
 1. Ask the Secretary, in your CLI session, to arrange a check. The skill records the request as an Event in Chthonios, which publishes it to the agent server.
 2. Close the CLI and let the work run. In a new session, the Secretary reads the finding from Chthonios, shows the evidence and accounts for unfinished work.

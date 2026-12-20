@@ -64,8 +64,9 @@ loads the released task and persona, reads the Statement's current evidence and 
 
 ## If something goes wrong
 
-**The secretary can't tell which work is yours.** The service doesn't know who is asking. Add your login to the
-[profile](configure.md#profiles). Until then it lists everyone's requests.
+**The secretary can't tell which work is yours.** The service doesn't know who is asking. Make a
+[personal access token](https://github.com/craigparra/chthonios/blob/main/docs/iam/personal-access-tokens.md) with the scopes
+`iac:read` and `iac:write`, and put it in the [profile](configure.md#profiles) as a Bearer `Authorization` header. Until then it lists everyone's requests.
 
 **A request stays open.** Delivery isn't guaranteed, and the agents server forgets waiting work when it restarts. Ask
 again.
