@@ -9,7 +9,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
   const out = execFileSync('npm', ['pack', '--offline', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
   for (const want of [
-    'bin/cli.js', 'src/install/engine.js', 'src/commands/extract.js', 'src/commands/kit.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js',
+    'bin/cli.js', 'src/install/engine.js', 'src/commands/extract.js', 'src/commands/units.js', 'src/ledger/units.js', 'src/ledger/ledger.js', 'src/commands/kit.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js',
     'src/hooks/dispatcher.cjs', 'src/commands/hooks.js', 'src/hooks/start.js', 'src/hooks/opencode.js',
     'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md',
     'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md',

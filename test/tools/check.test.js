@@ -6,6 +6,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { startFake } from '../mcp/fake-server.js';
 import { runCheck } from '../../src/tools/check.js';
+import { splitUnits } from '../../src/ledger/units.js';
 
 const CTX = 'context.chthonios.org/v1';
 const FOAF = 'foaf.chthonios.org/v1';
@@ -234,4 +235,37 @@ test('malformed YAML exits 1 and names the file', async () => {
   const code = await runCheck(['bad.yaml', '--base', fake.baseUrl], { out() {}, err: (s) => { err += s; } });
   assert.equal(code, 1);
   assert.match(err, /^bad\.yaml:\d+: /);
+});
+
+test('--ledger fails on every part of the source that is dropped', async () => {
+  const source = 'Except in emergencies, suppliers must: notify the Trust within 2 days; retain records for 7 years; and not subcontract without consent.\n';
+  const [lead, ...parts] = splitUnits(source);
+  const quotes = ['notify the Trust within 2 days', 'retain records for 7 years', 'not subcontract without consent'];
+  const claims = quotes.map((evidence, i) => ({ id: `c${i}`, unit: parts[i].id, context: [lead.id], evidence, status: 'draft', statements: [`d${i}`] }));
+  const docs = [person('alice'), person('bob'), ...quotes.flatMap((q, i) => [asserted(`d${i}`, { [EV]: q, [CLAIM]: `c${i}` }), statusOf(`d${i}`)])];
+  const args = ['--source', 'source/rules.md', '--claims', 'rules', '--ledger', 'ledger', '--complete'];
+  const run = (list) => runCheckOn(docs, args, { 'source/rules.md': source, 'rules/s01.yaml': YAML.stringify({ units: [lead.id, parts[2].id], claims: list }) });
+  const ledgerErrors = (r) => r.errors.filter((e) => e.includes('rules.md u') || e.includes('s01.yaml'));
+
+  const ok = await run(claims);
+  assert.deepEqual(ledgerErrors(ok), [], ok.out);
+  assert.match(ok.out, /ledger rules\.md: 4 units: 4 claimed, 0 skipped, 0 gap, 0 unexamined/);
+  const [file] = fs.readdirSync('ledger');
+  assert.match(file, /^rules\.md\.[0-9a-f]{8}\.ledger\.json$/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join('ledger', file), 'utf8')).counts.claimed, 4);
+
+  for (let i = 0; i < 3; i++) {
+    const dropped = await run(claims.filter((_, n) => n !== i));
+    assert.ok(ledgerErrors(dropped).some((e) => e.includes(parts[i].id)), dropped.out);
+    const noException = await run(claims.map((c, n) => (n === i ? { ...c, context: [] } : c)));
+    assert.ok(ledgerErrors(noException).some((e) => e.includes(`c${i} doesn't cite its lead-in`)), noException.out);
+  }
+});
+
+test('--ledger needs a source and claims, and its absence is pointed out', async () => {
+  assert.equal((await runCheckOn([person('alice')], ['--ledger', 'ledger'])).code, 2);
+  assert.equal((await runCheckOn([person('alice')], ['--complete'])).code, 2);
+  const r = await runCheckOn([person('alice')], ['--source', 'source/doc.txt', '--claims', 'none'], { 'source/doc.txt': 'x' });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /WARN {2}the source is not accounted for: pass --ledger DIR/);
 });

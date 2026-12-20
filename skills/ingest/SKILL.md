@@ -23,6 +23,7 @@ Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim
   ```sh
   terms() { {{CLI}} terms --base "$BASE" "$@"; }
   check() { {{CLI}} check --base "$BASE" "$@"; }
+  units() { {{CLI}} units "$@"; }
   ```
 - If the `chthonios-context` MCP server is connected, use its tools; the shell functions are the fallback. Every tool takes an optional `profile` (a named server), so this also works against servers that need auth headers. `check` has no tool: run it as a command.
 
@@ -50,7 +51,8 @@ One workspace per corpus (ask the ontologist where):
 | `plan.yaml` | Review mode (`reviewMode: eval` or `reviewMode: ontologist`), namespace, its parent and why it goes there, competency questions, segments, named graphs |
 | `entities.yaml` | The entity register: one entry per real-world thing, its name, kind, mentions, and the existing resource if one was found |
 | `terms.yaml` | Every vocabulary decision: concept, candidates considered, chosen term reference, rationale; proposed new terms |
-| `claims/<segment>.yaml` | Claims extracted from a segment, with evidence, shape, Statement names and review outcomes |
+| `claims/<segment>.yaml` | Claims extracted from a segment, with the units they quote, evidence, shape, Statement names and review outcomes |
+| `ledger/` | What became of every unit of each source. `check` writes it. Never edit it |
 | `resources.yaml` | Namespace, corpus document, document parts, named graphs, new classes and properties, instances |
 | `statements.yaml` | Asserted Statements and their status Statements |
 | `review.md` | Evidence rounds or full review rounds, gates read from the service, the ontologist's decisions verbatim and what changed |
@@ -207,7 +209,15 @@ Never use `context-bench` for knowledge meant to be found. If you aren't told th
 
 ### Phase 2. Segment
 
-Split the source into **segments**: the text under one heading, or a run of paragraphs on one topic when a section is long or has no headings. Each segment gets an id (`s01`, `s02` ...), its heading path, line range and a one-line topic. Each segment becomes a `bibo:DocumentPart` (`dcterms.isPartOf` the document, `dcterms.title` its heading, `bibo.section` its number).
+List the source's **units** first. Units are the parts the ingest must account for: sentences, list items, table rows, and the parts of a sentence separated by semicolons.
+
+```sh
+units source/<file> > units.tsv     # id, kind, lines, parent, text
+```
+
+Code decides the units, so use its list and never make up an ID. Run it again if the source changes: an ID changes with its text.
+
+Split the source into **segments**: the text under one heading, or a run of paragraphs on one topic when a section is long or has no headings. Every unit belongs to exactly one segment. Each segment gets an id (`s01`, `s02` ...), its heading path, its first and last unit, line range and a one-line topic. Each segment becomes a `bibo:DocumentPart` (`dcterms.isPartOf` the document, `dcterms.title` its heading, `bibo.section` its number).
 
 Group segments into **named graphs** by topic (`g-leadership`, `g-obligations`), not one graph per segment unless segments are independent. Record segments and graphs in `plan.yaml` and show the ontologist the graph list (names, one-line topics, segments) before extracting. Changing graphs later means renaming every Statement's context.
 
@@ -218,9 +228,13 @@ For each segment in the current graph, write `claims/<segment>.yaml`. A **claim*
 ```yaml
 segment: s02
 graph: g-leadership
+source: report.md             # needed only when the corpus has several sources
+units: [u10-3fa9, u24-81bc]   # the segment's first and last unit
 claims:
   - id: s02-c01
     text: Alice Example chairs the Acme board, from March 2019.
+    unit: u12-77de            # the unit that holds the evidence
+    context: []               # other units the claim depends on, such as a list's lead-in
     evidence: "Alice Example has chaired the Acme board since March 2019."
     modality: asserted        # asserted | normative | attributed | hypothetical | negated | definition
     shape: time-indexed-role  # a shape from patterns.md
@@ -228,13 +242,20 @@ claims:
     status: draft             # draft | accepted | rejected | deferred | skipped | merged
     statements: []            # filled in Phase 6
 skipped:
-  - lines: 14-16
+  - units: [u20-aa10]
     reason: worked example, out of scope (Phase 0)
+gaps:                         # in scope, but not captured
+  - units: [u21-bb20]
+    reason: the pronoun could mean either party
 ```
 
-- **Evidence is copied, never paraphrased.** It's the shortest verbatim span that supports the claim. If you can only support it by combining sentences, it's two claims, or it's inference: mark it `modality: hypothetical` and raise it in review.
+- **Evidence is copied, never paraphrased.** It's the shortest verbatim span that supports the claim, and it lies inside one unit. When the claim also depends on other units (a lead-in, a table header, the sentence that names the subject), list them in `context`. That isn't inference. If the passages together still don't state the claim, it's inference: mark it `modality: hypothetical` and raise it in review.
 - **One fact per claim.** "Alice, who joined in 2015, chairs the board and the audit committee" is three claims. A fact is one situation: an event or qualified relation with all its participants and qualifiers ("in March 2025 the Trust bought the works from Caledon for £12.5m") is **one** claim, modelled as one relation node with several Statements. A further fact about that situation ("financed by a loan from the Bank") is a second claim.
-- **Every sentence is accounted for**: covered by a claim, or listed in `skipped` with a reason. Headings and titles aren't sentences: they become the document parts' titles.
+- **Split compounds.** Make a claim for each joined verb, subject or object, each list item and each pair that "respectively" matches. Don't split "A or B", "if X then Y", or one event with several participants.
+- **Carry the context down.** A claim keeps every subject, modality, condition, exception, date and scope that governs it, even when the text states it once for a whole list. "Except in emergencies, suppliers must: notify the Trust within 2 days; retain records for 7 years; and not subcontract without consent" is three claims. Each has the exception, the supplier and the obligation in its `text` and its Statements, and cites the lead-in in `context`.
+- **Look past the list.** A sentence after a list, or an exception elsewhere in the section, can qualify every item. Cite it in `context` too.
+- **Every unit is accounted for, and so is every fact in it.** A unit needs a claim for each fact it states, or an entry in `skipped` or `gaps` with a reason. One claim isn't enough for a unit that states three facts. Headings and table headers are only context. `check --ledger` finds a unit with nothing, and points out words that no claim quotes. It can't tell that a fact is missing from a claim.
+- **Don't choose silently.** When a passage has two reasonable readings, or an image or attachment can't be read, record a gap.
 - A claim that only says two names are the same thing ("Meridian Water Trust (the Trust)") is resolved in Phase 4: status `merged`, no Statements.
 - Resolving a pronoun or a role mention ("the Chief Executive") to a particular entity is inference, unless the same segment names it. Record the resolution in the claim's `note` and raise it in review.
 - Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. See patterns.md.
@@ -294,8 +315,10 @@ Generate the YAML with a short script over the claim and term files, rather than
 ### Phase 7. Check
 
 ```sh
-check --source source/<file> --claims claims resources.yaml statements.yaml
+check --source source/<file> --claims claims --ledger ledger resources.yaml statements.yaml
 ```
+
+`--ledger` fails if a segment with a claim file has a unit that nothing accounts for, or a claim that leaves out its lead-in. Fix the claims. Never add a skip reason only to pass. Segments not started yet give a warning. Repeat `--source` for several sources.
 
 Fix every error before applying a batch or presenting it for full review. Check for schema and reference errors, name collisions, missing graph, status, claim or evidence, non-verbatim evidence, invalid literals, and domain, range or datatype violations. `check` verifies that quoted evidence occurs in the source. Read the passage in context to decide whether it supports the Statement. Carry warnings into the evidence round or full review as open questions.
 
@@ -363,8 +386,11 @@ $BASE/namespaces/<ns>/statements?apiVersion=context.chthonios.org/v1&w=boundedPr
 
 ### Phase 10. Close
 
+Run the Phase 7 check once more with `--complete`, which also fails on segments not started and claims without Statements. Then upload each file in `ledger/` beside its source, with `upload_document` or as in Phase 1. It holds positions and reasons, not the text, so keep quotations out of the reasons. Later checks use it to find what is missing.
+
 Report the selected mode and the verified outcomes to the ontologist:
-- **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, sentences skipped and why, unbounded Statements left. Include pending, insufficient or escalated claims, scoring failures and deferred relations. Identify batches awaiting independent review.
+- **Accounted for**: the ledger's counts of claimed, skipped and gap units, with every gap and skip reason. Say that this shows each unit has a claim, not that the claims are complete.
+- **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, unbounded Statements left. Include pending, insufficient or escalated claims, scoring failures and deferred relations. Identify batches awaiting independent review.
 - **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
 - **New terms** accepted, for adding to a vocabulary later.
 

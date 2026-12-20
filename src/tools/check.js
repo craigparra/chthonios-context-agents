@@ -5,11 +5,12 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { readYamlDocs } from './yaml.js';
 import { openTarget, parseToolArgs } from './runtime.js';
 import { fromCatalogue } from './terms.js';
+import { account, ledgerFile } from '../ledger/ledger.js';
 
 // Port of check.py: same checks, messages and exit codes.
 // Validation uses ajv in place of jsonschema, so schema messages are worded as jsonschema words them where it matters.
 
-const USAGE = 'usage: check [--source FILE]... [--claims DIR] [--base URL] [--profile NAME] [--offline] [--refresh] files...\n';
+const USAGE = 'usage: check [--source FILE]... [--claims DIR] [--ledger DIR [--complete]] [--base URL] [--profile NAME] [--offline] [--refresh] files...\n';
 const CTX = 'context.chthonios.org/v1';
 const CORE_STATUSES = new Set(['candidate', 'draft', 'accepted', 'published']);
 const EVIDENCE = 'context.chthonios.org/evidence';
@@ -496,12 +497,14 @@ async function check(values, files, io) {
 
   // 4. claims
   const claimStatus = new Map();
+  const claimFiles = [];
   if (values.claims) {
     const claims = new Map();
     let names = [];
     try { names = fs.readdirSync(values.claims).filter((f) => f.endsWith('.yaml') && !f.startsWith('.')).sort(); } catch { /* none */ }
     for (const f of names) {
       const ds = docs(path.join(values.claims, f));
+      claimFiles.push({ file: path.join(values.claims, f), doc: ds[0] });
       for (const c of (ds.length ? ds[0].claims : null) ?? []) claims.set(c.id, c);
     }
     for (const [cid, ns] of claimIds) {
@@ -518,6 +521,19 @@ async function check(values, files, io) {
     }
   }
 
+  // 5. the ledger: every unit of the source is accounted for
+  let ledger = [];
+  if (values.ledger) {
+    const r = account({ sources: values.source.map((f) => ({ name: f, bytes: fs.readFileSync(f) })), claimFiles, complete: values.complete });
+    errors.push(...r.errors);
+    warnings.push(...r.warnings);
+    ledger = r.summary;
+    fs.mkdirSync(values.ledger, { recursive: true });
+    for (const l of r.ledgers) fs.writeFileSync(path.join(values.ledger, ledgerFile(l)), `${JSON.stringify(l, null, 1)}\n`);
+  } else if (values.source.length && values.claims) {
+    warnings.push('the source is not accounted for: pass --ledger DIR to find text that no claim covers');
+  }
+
   for (const w of warnings) io.out(`WARN  ${w}\n`);
   for (const e of errors) io.out(`ERROR ${e}\n`);
   const asserted = [...counts.values()].reduce((a, b) => a + b, 0);
@@ -525,6 +541,7 @@ async function check(values, files, io) {
   io.out(`by status: ${countsRepr(counts)} | unbounded predicates: ${unbounded}\n`);
   io.out(`by graph: ${countsRepr(graphs)}\n`);
   if (values.claims) io.out(`claims by status: ${countsRepr(claimStatus)}\n`);
+  for (const l of ledger) io.out(`${l}\n`);
   io.out(`${errors.length} error(s), ${warnings.length} warning(s)\n`);
   return errors.length ? 1 : 0;
 }
@@ -534,9 +551,11 @@ export async function runCheck(argv, io) {
   try {
     parsed = parseToolArgs(argv, {
       allowPositionals: true,
-      options: { source: { type: 'string', multiple: true, default: [] }, claims: { type: 'string' }, offline: { type: 'boolean', default: false } },
+      options: { source: { type: 'string', multiple: true, default: [] }, claims: { type: 'string' }, ledger: { type: 'string' }, complete: { type: 'boolean', default: false }, offline: { type: 'boolean', default: false } },
     });
     if (!parsed.positionals.length) throw new Error('the following arguments are required: files');
+    if (parsed.values.ledger && !(parsed.values.source.length && parsed.values.claims)) throw new Error('--ledger needs --source and --claims');
+    if (parsed.values.complete && !parsed.values.ledger) throw new Error('--complete needs --ledger');
   } catch (e) {
     io.err(`${USAGE}check: error: ${e.message}\n`);
     return 2;

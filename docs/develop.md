@@ -36,6 +36,7 @@ Run the command from the checkout with `node bin/cli.js`.
 | `src/hooks/` | The [session hook](hooks.md) dispatcher |
 | `src/install/` | The [installer](install.md), with one adapter per agent |
 | `src/tools/` | `extract`, `terms` and `check` |
+| `src/ledger/` | Splitting a source into units and accounting for them |
 | `src/review/`, `src/trial/`, `src/scorecard/`, `src/benchmark/`, `src/evaluation/`, `src/selection/` | The [offline workflows](offline.md) |
 | `skills/` | Skill sources, with `{{CLI}}` where the command goes |
 | `test/` | Tests, laid out like `src/` |

@@ -46,6 +46,7 @@ With no command, it runs `install`.
 | `mcp` | Runs the [MCP server](mcp.md) on stdio. Your agent starts this, not you |
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
+| `units` | Splits a source into the units an ingest must account for. It contacts no service |
 | `check` | Checks Statement files before you apply them |
 | `extract` | Makes an inventory of an OpenAPI or WSDL file |
 
@@ -68,22 +69,38 @@ chth-ctx terms props foaf.chthonios.org/v1 Person
 
 `props` takes an optional third argument, the vocabulary prefix to show.
 
+### `units`
+
+List the sentences, list items, table rows and semicolon-separated parts of a source. Claims refer to these by ID.
+
+```sh
+chth-ctx units source/report.md
+```
+
+It prints the ID, kind, lines, parent and text of each unit, separated by tabs. The same file always gives the same
+units, and an ID changes when its text does. The source must be Markdown or plain text in UTF-8.
+
 ### `check`
 
 Check resource and Statement files against the service's schemas and vocabulary.
 
 ```sh
-chth-ctx check --source source/report.md --claims claims resources.yaml statements.yaml
+chth-ctx check --source source/report.md --claims claims --ledger ledger resources.yaml statements.yaml
 ```
 
 | Option | Does |
 |---|---|
 | `--source FILE` | Gives the source text, so quoted evidence can be compared with it. Repeat for more |
 | `--claims DIR` | Checks that claims and Statements refer to each other |
+| `--ledger DIR` | Fails if a unit in a started segment has no claim, citation, gap or skip reason. Writes a ledger for each source to `DIR`. Needs `--source` and `--claims` |
+| `--complete` | With `--ledger`, also fails on units in no segment and claims with no Statement |
 | `--offline` | Uses the cached vocabulary and schemas. Run once without it first |
 | `--refresh` | Rebuilds the cache first |
 
 It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
+
+The ledger shows that every unit has a claim. It can't show that a claim says everything its unit does. It holds positions,
+states and reasons, not the source text.
 
 ### `extract`
 
