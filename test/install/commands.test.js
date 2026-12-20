@@ -6,7 +6,7 @@ import path from 'node:path';
 import { runInstall, runUpdate, runUninstall, runStatus } from '../../src/install/commands.js';
 import { fakeBin, withPath } from './fake-bin.js';
 import { VERSION, PACKAGE } from '../../src/version.js';
-import { PREFIX, renderSkills } from '../../src/install/skills.js';
+import { PREFIX, renderSkills, SKILLS } from '../../src/install/skills.js';
 import { hashDir, writeManifest } from '../../src/install/manifest.js';
 import { TRUST_NOTE } from '../../src/install/adapters/codex.js';
 import { ADAPTERS } from '../../src/install/commands.js';
@@ -512,7 +512,9 @@ function legacyProject(ctx) {
   const profile = 'team';
   const version = '0.0.9';
   const entries = [];
-  for (const [name, files] of renderSkills({ cli: `npx -y ${PACKAGE}@${version}`, profile })) {
+  const rendered = renderSkills({ cli: `npx -y ${PACKAGE}@${version}`, profile });
+  for (const name of SKILLS.map((s) => PREFIX + s)) {
+    const files = rendered.get(name);
     const rel = `.claude/skills/${name}`;
     const dir = path.join(ctx.cwd, rel);
     for (const [file, text] of files) {

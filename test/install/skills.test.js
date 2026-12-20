@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOTSTRAP, renderBootstrap, renderSkills, SKILLS, PREFIX } from '../../src/install/skills.js';
+import { BOOTSTRAP, renderBootstrap, renderSkills, KIT_SKILLS, PREFIX } from '../../src/install/skills.js';
 
 const CLI = 'npx -y @chthonios/context-agents@1.2.3';
 
 test('names are prefixed', () => {
   const out = renderSkills({ cli: CLI });
-  assert.deepEqual([...out.keys()], SKILLS.map((s) => PREFIX + s));
+  assert.deepEqual([...out.keys()], KIT_SKILLS.map((s) => PREFIX + s));
   for (const files of out.values()) {
     assert.match(files.get('SKILL.md'), /^---\nname: chth-ctx-/);
   }
@@ -54,7 +54,7 @@ test('the skills find and index corpora with tools the server has', async () => 
   const tools = new Set();
   for (const g of TOOL_GROUPS) g.register({ registerTool: (name) => tools.add(name) }, () => {});
   const out = renderSkills({ cli: CLI });
-  for (const [skill, names] of [['ingest', ['discover', 'index_corpus']], ['reconcile', ['index_corpus']], ['research', ['discover']]]) {
+  for (const [skill, names] of [['ingest', ['discover', 'index_corpus']], ['reconcile', ['index_corpus']], ['research', ['discover']], ['secretary', ['open_work', 'request_task', 'query_statements']]]) {
     for (const name of names) {
       assert.ok(tools.has(name), name);
       assert.ok(out.get(PREFIX + skill).get('SKILL.md').includes(`\`${name}\``), `${skill} uses ${name}`);
@@ -62,7 +62,7 @@ test('the skills find and index corpora with tools the server has', async () => 
   }
 });
 
-test('the bootstrap routes tasks to the four originals and renders the pinned CLI', () => {
+test('the bootstrap routes tasks to the packaged skills and renders the pinned CLI', () => {
   assert.equal(BOOTSTRAP, 'skills');
   const out = renderBootstrap({ cli: CLI, profile: 'shared' });
   assert.deepEqual([...out.keys()], ['chth-ctx-skills']);

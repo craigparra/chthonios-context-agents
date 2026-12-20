@@ -171,7 +171,7 @@ chth-ctx kit retire review-api --reason "Replaced by review-contracts" --profile
 
 ## Seed or upgrade a server
 
-A new server has no skills, so agents use the packaged copies. `kit publish` without a folder puts the four packaged
+A new server has no skills, so agents use the packaged copies. `kit publish` without a folder puts the five packaged
 skills on the server and releases them. Nothing else does this: not install, not update and not starting a session.
 
 You need the kit vocabulary loaded on the service, and permission to

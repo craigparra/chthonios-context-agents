@@ -79,6 +79,15 @@ asks for it. Kind names such as `Statement` and `Resource` exist in more than on
 | `graph_children` | Lists a graph's direct children of one kind, in pages |
 | `graph_activity` | Lists a graph's recorded events, earliest first |
 
+### Ask for background work
+
+An agent on the service's side does the work. See [The secretary](secretary.md).
+
+| Tool | Does |
+|---|---|
+| `request_task` | Asks for one named task on one Statement and returns at once. The work can incur a model charge |
+| `open_work` | Lists the tasks on offer, your open requests, their latest results and your open intents |
+
 ### Use the kit
 
 | Tool | Does |

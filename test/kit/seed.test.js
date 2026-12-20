@@ -32,15 +32,15 @@ async function setup(t, options) {
   return { fake, store, posts, resource, seed, upgrade };
 }
 
-test('seed the four originals in dependency order, retaining definitions and raw bytes, then retry without writes', async (t) => {
+test('seed the packaged skills in dependency order, retaining definitions and raw bytes, then retry without writes', async (t) => {
   const { store, posts } = await setup(t);
   const originals = packagedKit();
   const preview = await seedKit(store, { dryRun: true, copies: new Map([...originals].reverse()) });
   assert.equal(preview[0].name, 'ingest');
   assert.equal(posts().length, 0);
   const first = await seedKit(store);
-  assert.deepEqual(first.map((r) => r.name), ['ingest', 'ingest-api', 'reconcile', 'research']);
-  assert.deepEqual(first.map((r) => r.action), Array(4).fill('seed'));
+  assert.deepEqual(first.map((r) => r.name), ['ingest', 'ingest-api', 'reconcile', 'research', 'secretary']);
+  assert.deepEqual(first.map((r) => r.action), Array(5).fill('seed'));
   const n = posts().length;
   for (const row of first) {
     const copy = originals.get(row.name);
@@ -53,7 +53,7 @@ test('seed the four originals in dependency order, retaining definitions and raw
     });
   }
   assert.ok(originals.get('ingest').files.some((f) => f.bytes.includes('{{CLI}}')));
-  assert.deepEqual((await seedKit(store)).map((r) => r.action), Array(4).fill('unchanged'));
+  assert.deepEqual((await seedKit(store)).map((r) => r.action), Array(5).fill('unchanged'));
   assert.equal(posts().length, n);
 });
 

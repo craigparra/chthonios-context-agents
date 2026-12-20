@@ -1,6 +1,6 @@
 ---
 name: chth-ctx-skills
-description: Use for chthonios context graphs. Ingest documents, curate or score Statements, extract OpenAPI, SOAP, WSDL or XML Schema contracts, reconcile corpus revisions and requirements drift, or answer questions with evidence. Use before query_statements, describe or list_by_status, and when finding or improving a chthonios skill.
+description: Use for chthonios context graphs. Ingest documents, curate or score Statements, extract OpenAPI, SOAP, WSDL or XML Schema contracts, reconcile corpus revisions and requirements drift, or answer questions with evidence. Use when the prompt is "secretary" or "the secretary", addresses the secretary, or asks for background work or its results. Use before query_statements, describe or list_by_status, and when finding or improving a chthonios skill.
 ---
 
 # Choose a skill
@@ -13,6 +13,9 @@ Call `find_skills` with `{"type":"Skill"}` on the `chthonios-context` MCP server
 | Inventory API operations, bindings, schema dependencies and field mappings before curation | `chth-ctx-ingest-api` |
 | Compare a new snapshot with an accepted baseline and propose revisions | `chth-ctx-reconcile` |
 | Read a graph, trace a claim, check review status or explain what changed | `chth-ctx-research` |
+| Reach the secretary: see what is open, have a named task done in the background, or collect its result | `chth-ctx-secretary` |
+
+A skill whose name starts with `task-` is for the agents that enact requests. Don't load it to do the work yourself.
 
 ## Follow the loaded instructions
 

@@ -20,9 +20,9 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 - `src/benchmark/` implements `benchmark define`, `benchmark prepare` and `benchmark review`. Keep one accepted history, a fresh session per attempt and every scheduled pair in its partition. Verify the first finding with the registered card and report later use separately.
 - `src/evaluation/` implements `evaluation define`, `evaluation prepare` and `evaluation review`. Keep the audit, receipts, references, reports and results private. Verify each work manifest before handoff. Preserve every reserved response, the original benchmark and its forecasts. Report controlled decisions and independent downstream outcomes separately. Rebuild issued results from the original prefix and exact evidence subset.
 - `src/selection/` implements `selection define`, `selection register`, `selection decide` and `selection review`. Only a verified panel policy delegates selection. Register before collecting results. Keep qualification and operational families separate, charge every dedicated start, preserve counterevidence and replay every decision from its exact prefix and bindings. Check holds through the whole adoption chain. A preference grants no commissioning, access, deployment, evaluator change or kit release rights.
-- `kit publish` without a folder seeds the four packaged skills. `kit publish DIR` publishes one candidate. Preview with `--dry-run` and use `--revises VERSION` for edits. `kit list` and `kit pull` respect profile trust. Leave `kit release` and `kit retire` to explicit user decisions.
+- `kit publish` without a folder seeds the five packaged skills. `kit publish DIR` publishes one candidate. Preview with `--dry-run` and use `--revises VERSION` for edits. `kit list` and `kit pull` respect profile trust. Leave `kit release` and `kit retire` to explicit user decisions.
 - `src/mcp/`: the MCP server. `src/kit/`: the kit on the server (publish, release, find, load; `docs/kit.md`). `src/tools/`: the commands the skills call (`extract`, `terms`, `check`). `src/install/`: the installer (engine, manifest, adapters for Claude, Codex and OpenCode). `src/commands/`: one thin module per subcommand.
-- `skills/` holds sources with `{{CLI}}` placeholders. Render the bootstrap on install and the four kit skills on load.
+- `skills/` holds sources with `{{CLI}}` placeholders. Render the bootstrap on install and the five kit skills on load.
 - `docs/`: one subject per page, indexed from `README.md`. `docs/develop.md` covers tests, documentation style and releases. `docs/superpowers/` holds design records and is not kept current.
 - `test/`: mirrors `src/`; `test/pack.test.js` checks what `npm pack` ships.
 
@@ -30,9 +30,9 @@ macOS and Linux only (Windows users: WSL); no Windows code paths. A project inst
 
 ## Skills
 
-Install only `chth-ctx-skills` from `skills/skills/` for Claude Code, Codex and OpenCode. It uses `find_skills` and `load_skill`. Keep the four originals below in npm for fallback and seeding. Only a person running `chth-ctx kit publish` seeds the service. Keep both generations in the manifest allowlist so `update` can migrate unchanged folders and track edited ones until removal is confirmed.
+Install only `chth-ctx-skills` from `skills/skills/` for Claude Code, Codex and OpenCode. It uses `find_skills` and `load_skill`. Keep the five skills below in npm for fallback and seeding. Only a person running `chth-ctx kit publish` seeds the service. Keep both generations in the manifest allowlist so `update` can migrate unchanged folders and track edited ones until removal is confirmed.
 
-For development, `npm run dev:skills` renders all five into `.claude/skills/` (gitignored). In skill text always write the full name, such as `chth-ctx-ingest`.
+For development, `npm run dev:skills` renders all six into `.claude/skills/` (gitignored). In skill text always write the full name, such as `chth-ctx-ingest`.
 
 | Skill | Use it when |
 |---|---|
@@ -40,6 +40,9 @@ For development, `npm run dev:skills` renders all five into `.claude/skills/` (g
 | `reconcile` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
 | `research` | Answering questions from a graph (read only): finds the corpora with `discover`, finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
 | `ingest-api` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate supported integration claims using the same review-mode selection as `chth-ctx-ingest` |
+| `secretary` | Speaking as the secretary: report open work, take a request for a named task and bring back its result, all through `request_task` and `open_work`. Its persona is `PERSONA.md` in the same folder |
+
+A task is a released Skill named `task-<name>` that requires the one PersonaProfile enacting it. Requests and results are Events in `context-requests`, shared with `chthonios-context-agents-server`. Clients never connect to that server.
 
 ## MCP server
 
