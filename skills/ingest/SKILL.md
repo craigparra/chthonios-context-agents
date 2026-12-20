@@ -258,7 +258,7 @@ gaps:                         # in scope, but not captured
 - **Don't choose silently.** When a passage has two reasonable readings, or an image or attachment can't be read, record a gap.
 - A claim that only says two names are the same thing ("Meridian Water Trust (the Trust)") is resolved in Phase 4: status `merged`, no Statements.
 - Resolving a pronoun or a role mention ("the Chief Executive") to a particular entity is inference, unless the same segment names it. Record the resolution in the claim's `note` and raise it in review.
-- Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. See patterns.md.
+- Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. A `negated` claim is stored as a negative assertion, not deferred. See patterns.md.
 
 When delegation is supported and authorised, extraction for several segments can be handed to subagents in parallel (give each the segment text, this phase's rules and the claim format). Phases 4 onwards are done centrally, so entities and terms stay consistent.
 
@@ -415,7 +415,7 @@ Once review and apply are verified, make the corpus discoverable if writes are a
 | Evidence can't be quoted verbatim | No Statement; raise it as inference |
 | Full review, a decision is pending | The Statement remains `context:candidate` (or `context:draft` once changed) |
 | Eval mode, scoring is unverified or stalled | Keep the outcome pending, report the blocker and follow the gate recovery guidance |
-| Eval mode, what sources are available? | Use authorised session connectors for authenticated sources. Run the web pass only for an open corpus and within the user's scope |
+| Eval mode, what sources are available? | Use authorised session connectors for authenticated sources. Run the web pass within the user's scope, never for a closed corpus, and through `query-check` for a guarded one |
 | Eval mode, a Statement is still escalated after the targeted pass | Show its evidence, scores and dependencies. Record the person's answer as `human` evidence and read the gate again |
 
 ## Common mistakes

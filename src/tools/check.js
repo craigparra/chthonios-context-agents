@@ -496,6 +496,22 @@ async function check(values, files, io) {
   }
 
   // 4. claims
+  // A negated claim is an owl:NegativePropertyAssertion, so it must not also assert what it denies.
+  const same = (a, b) => (isRef(a) && isRef(b) ? rkey(a).toLowerCase() === rkey(b).toLowerCase() : isDeepStrictEqual(a?.value ?? a, b?.value ?? b));
+  const negation = (cid, c) => {
+    const owned = c.statements.map((n) => stmts.get(n.toLowerCase())).filter(Boolean);
+    const nodes = new Map();
+    for (const { spec = {} } of owned) {
+      const p = spec.predicate;
+      const part = isRef(p) && p.namespace === 'owl' && { sourceIndividual: 'subject', assertionProperty: 'predicate', targetIndividual: 'object', targetValue: 'object' }[p.name];
+      if (part && isRef(spec.subject)) nodes.set(rkey(spec.subject), { ...nodes.get(rkey(spec.subject)), [part]: spec.object });
+    }
+    const denied = [...nodes.values()].filter((d) => d.subject !== undefined && d.predicate !== undefined && d.object !== undefined);
+    if (!denied.length) warnings.push(`claim ${cid} is negated, but no owl:NegativePropertyAssertion gives its source, property and target`);
+    for (const { metadata, spec = {} } of owned) {
+      if (denied.some((d) => ['subject', 'predicate', 'object'].every((k) => same(d[k], spec[k])))) errors.push(`claim ${cid} is negated, but Statement ${metadata.name} asserts what it denies`);
+    }
+  };
   const claimStatus = new Map();
   const claimFiles = [];
   if (values.claims) {
@@ -518,6 +534,7 @@ async function check(values, files, io) {
       if ((c.status === 'draft' || c.status === 'accepted') && !(c.statements ?? []).length) { // merged/deferred/skipped have none
         warnings.push(`claim ${cid} is ${c.status} but has no Statements`);
       }
+      if (c.modality === 'negated' && (c.statements ?? []).length) negation(cid, c);
     }
   }
 

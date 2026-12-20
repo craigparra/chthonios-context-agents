@@ -47,22 +47,33 @@ alice-ev-5  corpus-verbatim  "The email and phone listed for Alice are shared te
 
 Phase 0 records the corpus and session as resources in the corpus namespace. `plan.yaml` holds the review mode.
 
-- **The corpus** is an `eval.chthonios.org/v1` `Corpus`, its members `dcterms.hasPart`. Each member has `eval.genre` (a concept in `eval:GenreScheme`: `agent-transcript`, `meeting-notes`, `email-thread`, `chat`, `ticket`, `wiki-page`, `document`, `commit`, `feature-file`, `test-code`, `test-report`, `web-page`) and `dcterms.accessRights` (`eval:open` or `eval:closed`). When members are added, the corpus gets a new version (`dcterms.isVersionOf`, `prov.wasRevisionOf`).
+- **The corpus** is an `eval.chthonios.org/v1` `Corpus`, its members `dcterms.hasPart`. Each member has `eval.genre` (a concept in `eval:GenreScheme`: `agent-transcript`, `meeting-notes`, `email-thread`, `chat`, `ticket`, `wiki-page`, `document`, `commit`, `feature-file`, `test-code`, `test-report`, `web-page`) and `dcterms.accessRights` (`eval:open`, `eval:guarded` or `eval:closed`). When members are added, the corpus gets a new version (`dcterms.isVersionOf`, `prov.wasRevisionOf`).
 - **The session** is an `eval.chthonios.org/v1` `Session`, `prov.wasAssociatedWith` its driver: the ontologist, or the `sdlc` `Persona` a pipeline acts as (with `prov.actedOnBehalfOf` the person). It is `eval.connectedTo` one `dcat` `DataService` (with `dcat.endpointURL`) for each authenticated source available through an MCP server or plugin in this session.
 
-**Access is `open` by default.** A member is `closed` only when the ontologist says so (an NDA, for example). Don't classify access from markings such as "internal" or "confidential". The corpus is closed when any member is. On a closed corpus, the web pass doesn't run, and no query is sent, not even a public name.
+**Access is `open` by default.** Suggest `guarded` for ordinary company documents when you agree the scope: it allows web searches for public terms only. A member is `guarded` or `closed` only when the ontologist says so (`closed` under an NDA, for example). Don't classify access from markings such as "internal" or "confidential". The corpus takes the most restrictive access of its members. On a closed corpus, the web pass doesn't run, and no query is sent, not even a public name.
 
 **The authenticated pass** runs through the session's connectors, whatever the corpus's access: they don't disclose anything to anyone new. When evidence is needed from a source that isn't connected (a Confluence page that a ticket links to), ask the ontologist to connect it. Never fall back to the web for it. Each piece of `authenticated` evidence has `prov.wasGeneratedBy` the session.
 
 ## Web evidence
 
-The web pass runs by default, on an open corpus.
+The web pass runs by default, on an open or guarded corpus.
 
-On an open corpus:
+On either:
 - **Quote the page itself.** Fetch it and copy the passage word for word into `eval.quote`. A search engine's summary isn't the page.
 - **One source per page:** `sourceKey` is the page's URL.
-- **Query with names and short claims** ("Hunter S. Thompson Hell's Angels 1967"), not passages of the corpus.
+- **On an open corpus, query with names and short claims** ("Hunter S. Thompson Hell's Angels 1967"), not passages of the corpus.
 - **Link each page to what it bears on:** the Statement, or the evidence it confirms or refutes (a chain). Method 1.2.0 counts a page as its own source either way.
+
+On a guarded corpus, search only for public standards, products, technologies, laws and general concepts. Never use a quotation, an internal name, a person, an amount, or a combination that links a party to an activity. Check **every** query first, and send it only if the command exits with 0:
+
+```sh
+chth-ctx query-check --source source/report.md --entities entities.yaml --log queries.jsonl "ISO 27001 supplier access control"
+```
+
+- Pass every source and the current entity list. The command logs each query, including those it refuses. Keep the log in the workspace.
+- It refuses any listed name, even a public one. `--allow "ISO 27001"` clears a name, only when a person cleared it at the start. Record the cleared names in `plan.yaml`, and never clear one yourself.
+- It can't recognise a paraphrase that reveals something. If a query could, don't send it.
+- If the command is missing or fails, don't search.
 
 ## Reusing evidence
 

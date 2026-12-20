@@ -47,6 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
+| `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
 | `check` | Checks Statement files before you apply them |
 | `extract` | Makes an inventory of an OpenAPI or WSDL file |
 
@@ -80,6 +81,26 @@ chth-ctx units source/report.md
 It prints the ID, kind, lines, parent and text of each unit, separated by tabs. The same file always gives the same
 units, and an ID changes when its text does. The source must be Markdown or plain text in UTF-8.
 
+### `query-check`
+
+Check that a web query reveals nothing from a corpus whose access is `guarded`. It doesn't send the query.
+
+```sh
+chth-ctx query-check --source source/report.md --entities entities.yaml --log queries.jsonl "ISO 27001 supplier access control"
+```
+
+| Option | Does |
+|---|---|
+| `--source FILE` | A source of the corpus. Repeat for more |
+| `--entities FILE` | The corpus's entity list. Repeat for more |
+| `--allow NAME` | Lets a name through that a person has cleared. Repeat for more |
+| `--log FILE` | Adds the query and the result to this file, one JSON object per line |
+
+It refuses four or more consecutive words from a source, a name or mention in the entity list, any part of a listed
+person's name, an amount, an email address and a long number. It can't recognise a paraphrase that reveals something.
+
+Exit code 0 means that the query may be sent, 1 that it may not, and 2 that it couldn't be checked or logged.
+
 ### `check`
 
 Check resource and Statement files against the service's schemas and vocabulary.
@@ -91,7 +112,7 @@ chth-ctx check --source source/report.md --claims claims --ledger ledger resourc
 | Option | Does |
 |---|---|
 | `--source FILE` | Gives the source text, so quoted evidence can be compared with it. Repeat for more |
-| `--claims DIR` | Checks that claims and Statements refer to each other |
+| `--claims DIR` | Checks that claims and Statements refer to each other, and that a negated claim doesn't assert what it denies |
 | `--ledger DIR` | Fails if a unit in a started segment has no claim, citation, gap or skip reason. Writes a ledger for each source to `DIR`. Needs `--source` and `--claims` |
 | `--complete` | With `--ledger`, also fails on units in no segment and claims with no Statement |
 | `--offline` | Uses the cached vocabulary and schemas. Run once without it first |

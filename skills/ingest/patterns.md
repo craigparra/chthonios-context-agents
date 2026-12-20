@@ -24,7 +24,8 @@ The triples below are written as `subject  predicate  object` in CURIE form. Eac
 | `quantity` | gives an amount with a unit | Value node with `rdf:value` and a unit |
 | `normative` | says something must, shall, should or may happen | Requirement Statement plus a `bcp14` strength |
 | `attributed` | reports what someone said, claimed or believes | Claim in an attributed graph; not asserted as fact |
-| `negated`, `hypothetical` | denies something, or says what would or might be | Not asserted. Raise in review |
+| `negated` | denies something | An `owl:NegativePropertyAssertion` |
+| `hypothetical` | says what would or might be | Not asserted. Raise in review |
 | `definition` | defines a term | `skos:definition` / `rdfs:comment` on the term |
 | `identity` | says two names refer to the same thing | One entity; `owl:sameAs` only across namespaces |
 | `meta` | gives the source, confidence or date of another fact | A Statement whose subject is that Statement |
@@ -202,7 +203,7 @@ acme:payments-service  acme:encryptsAtRest  acme:card-data                      
 
 - The requirement Statement isn't a fact about what happens. The `dcterms:type` Statement says it's a requirement. Both have the same evidence.
 - Map `shall`/`required` to `MUST`, `shall not` to `MUST_NOT`, `recommended` to `SHOULD`, `optional` to `MAY`, using the `bcp14` keywords' `skos:exactMatch`.
-- Lower-case "must" in ordinary prose is still normative when it states an obligation. Flag it in review as an interpretation.
+- Lower-case "must", "should" and "may" count too, when they state an obligation, advice or a permission. The text states the strength, so quote the words that hold it as `corpus-verbatim`, from the lead-in if that is where they are. Don't refute a strength for being in lower case. "May" that means "might" is hypothetical.
 - When the requirement itself has several facts (who, what, by when, under which condition), make it a relation node: a corpus `Requirement` class, with the strength as one of its Statements.
 
 ## attributed: what someone says
@@ -214,9 +215,24 @@ Linked Data Patterns **Graph Annotation**. "The CEO said the merger would double
 - These are two claims: the attribution (asserted) and the reported content (modality `attributed`).
 - Consumers then choose whether to trust that graph.
 
-## negated and hypothetical
+## negated
 
-RDF has no negation, and an asserted context Statement is a fact. "Acme does not operate in France", "Acme may expand to France": **don't create a Statement**. Record the claim with its modality and status `deferred`, and raise it in review. The ontologist can choose a closed-world class or property (`acme:excludedMarket`), a normative pattern, or to leave it out.
+"Acme does not operate in France" is a fact, and dropping it loses what the text says. Store it as an `owl:NegativePropertyAssertion`, a relation node whose Statements all belong to the one claim:
+
+```text
+acme:acme-not-operates-in-france  rdf:type               owl:NegativePropertyAssertion
+acme:acme-not-operates-in-france  owl:sourceIndividual   acme:acme
+acme:acme-not-operates-in-france  owl:assertionProperty  acme:operatesIn
+acme:acme-not-operates-in-france  owl:targetIndividual   acme:france      # owl:targetValue for a literal
+```
+
+- Never add `acme:acme acme:operatesIn acme:france`. `check` fails if the claim has both.
+- Resolve what the text leaves out, and cite where it comes from in `context`. "Ms. Osei approves waivers. Mr. Reed does not." denies that Mr. Reed approves waivers.
+- "Must not" and "shall not" are normative: use the normative pattern with `bcp14:MUST_NOT`.
+
+## hypothetical
+
+"Acme may expand to France" isn't a fact. **Don't create a Statement.** Record the claim with status `deferred`, and raise it in review.
 
 ## definition
 

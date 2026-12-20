@@ -269,3 +269,23 @@ test('--ledger needs a source and claims, and its absence is pointed out', async
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /WARN {2}the source is not accounted for: pass --ledger DIR/);
 });
+
+test('a negated claim may not assert what it denies', async () => {
+  const OWL = 'owl.chthonios.org/v1';
+  const node = ref('acme', OWL, 'NegativePropertyAssertion', 'not-alice-knows-bob');
+  const owl = (name) => ref('owl', 'rdf.chthonios.org/v1', 'Property', name);
+  const part = (name, predicate, object) => ({ ...stmt(name, 'acme', node, predicate, object), metadata: { name, namespace: 'acme', annotations: { [CLAIM]: 'c1', [EV]: 'x' } } });
+  const alice = ref('acme', FOAF, 'Person', 'alice');
+  const bob = ref('acme', FOAF, 'Person', 'bob');
+  const parts = [part('n1', owl('sourceIndividual'), alice), part('n2', owl('assertionProperty'), KNOWS), part('n3', owl('targetIndividual'), bob)];
+  const plain = { ...part('p1', KNOWS, bob) };
+  plain.spec.subject = alice;
+  const run = (docs) => runCheckOn([person('alice'), person('bob'), ...docs], ['--claims', 'neg'],
+    { 'neg/s01.yaml': YAML.stringify({ claims: [{ id: 'c1', modality: 'negated', status: 'draft', statements: docs.map((d) => d.metadata.name) }] }) });
+  assert.doesNotMatch((await run(parts)).out, /is negated/);
+  const both = await run([...parts, plain]);
+  assert.equal(both.code, 1);
+  assert.match(both.out, /claim c1 is negated, but Statement p1 asserts what it denies/);
+  assert.match((await run([plain])).out, /claim c1 is negated, but no owl:NegativePropertyAssertion/);
+  assert.match((await run(parts.slice(0, 2))).out, /no owl:NegativePropertyAssertion/);
+});
