@@ -53,7 +53,7 @@ test('kit and kit publish help bypass config and require an explicit publish to 
   }
   const invalid = await run(['publish']);
   assert.equal(invalid.code, 1);
-  assert.doesNotMatch(invalid.stderr + invalid.stdout, /secret/);
+  assert.doesNotMatch(invalid.stderr + invalid.stdout, /secret(?!ary)/);
   assert.equal(fake.requests.length, 0);
 });
 
@@ -68,21 +68,21 @@ test('preview honours --base over CHTHONIOS_BASE over profile and withholds cred
     assert.ok(preview.stdout.includes(fake.baseUrl));
     assert.match(preview.stdout, /research.*seed/);
     assert.match(preview.stderr, /headers are not sent/);
-    assert.doesNotMatch(preview.stderr + preview.stdout, /secret/);
+    assert.doesNotMatch(preview.stderr + preview.stdout, /secret(?!ary)/);
   }
   assert.ok(fake.requests.length > 0);
   assert.equal(posts().length, 0);
   assert.ok(fake.requests.every((r) => !r.headers.authorization && r.url.startsWith('/namespaces/')));
 });
 
-test('kit publish seeds all four skills from outside the repo, then repeats without writes', async (t) => {
+test('kit publish seeds all five skills from outside the repo, then repeats without writes', async (t) => {
   const { run, fake, posts } = await setup(t);
   const first = await run(['publish']);
   assert.equal(first.code, 0, first.stderr);
   assert.ok(first.stdout.includes(fake.baseUrl));
-  assert.doesNotMatch(first.stdout + first.stderr, /dry.run|secret/i);
+  assert.doesNotMatch(first.stdout + first.stderr, /dry.run|secret(?!ary)/i);
   assert.ok(fake.requests.every((r) => r.headers.authorization === 'Bearer main-secret'));
-  assert.equal([...fake.store.values()].filter((d) => d.kind === 'Release').length, 4);
+  assert.equal([...fake.store.values()].filter((d) => d.kind === 'Release').length, 5);
   const n = posts().length;
   const repeat = await run(['publish']);
   assert.equal(repeat.code, 0);
@@ -108,7 +108,7 @@ test('a partial refusal reports the failure without echoed credentials, then ret
   assert.equal(partial.code, 1);
   assert.match(partial.stdout, /ingest .*failed.*403/);
   assert.match(partial.stdout, /research .*seed/);
-  assert.doesNotMatch(partial.stdout + partial.stderr, /secret/);
+  assert.doesNotMatch(partial.stdout + partial.stderr, /secret(?!ary)/);
   assert.ok(fake.requests.every((r) => r.headers.authorization === 'Bearer writer-secret'));
   refuse = false;
   const n = posts().length;
@@ -135,7 +135,7 @@ test('rejects a credential-bearing target without printing it', async (t) => {
   const { run, fake } = await setup(t);
   const bad = await run(['publish', '--base', fake.baseUrl.replace('//', '//user:url-secret@')]);
   assert.notEqual(bad.code, 0);
-  assert.doesNotMatch(bad.stdout + bad.stderr, /secret/);
+  assert.doesNotMatch(bad.stdout + bad.stderr, /secret(?!ary)/);
   assert.equal(fake.requests.length, 0);
 });
 
@@ -163,7 +163,7 @@ test('short header values do not obscure the target or version names', async (t)
   for (const { version } of packagedKit().values()) {
     assert.ok(stdout.includes(`current=${version.name}  proposed=${version.name}`), stdout);
   }
-  assert.doesNotMatch(stdout + stderr, /secret/);
+  assert.doesNotMatch(stdout + stderr, /secret(?!ary)/);
 });
 
 test('a missing profile with a prototype name cannot publish to a base override', async (t) => {
@@ -430,7 +430,7 @@ test('failed custom operations report the failed request without reflected secre
     const r = await run(args);
     assert.equal(r.code, 1, r.stderr);
     assert.match(r.stderr, /403/);
-    assert.doesNotMatch(r.stderr + r.stdout, /secret|<html|request failed:.*at /i);
+    assert.doesNotMatch(r.stderr + r.stdout, /secret(?!ary)|<html|request failed:.*at /i);
   }
   assert.equal(posts().length, 0);
 });
@@ -442,7 +442,7 @@ test('list and pull identify packaged fallback without leaking a failed service 
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /packaged/);
     assert.match(result.stderr, /403/);
-    assert.doesNotMatch(result.stderr + result.stdout, /<html|secret/);
+    assert.doesNotMatch(result.stderr + result.stdout, /<html|secret(?!ary)/);
   }
   assert.match(fs.readFileSync(path.join(home, 'fallback/SKILL.md'), 'utf8'), /{{CLI}}/);
 });

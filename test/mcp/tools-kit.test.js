@@ -67,7 +67,7 @@ async function release(call, name, version) {
 }
 const stored = (fake, kind, name) => [...fake.store.values()].find((d) => d.kind === kind && d.metadata.name === name);
 const names = (r) => r.json.items.map((i) => i.name);
-const PACKAGED = ['ingest', 'ingest-api', 'reconcile', 'research'];
+const PACKAGED = ['ingest', 'ingest-api', 'reconcile', 'research', 'secretary'];
 
 test('publish writes the documents, then the version', async (t) => {
   const { fake, call } = await setup(t);
@@ -190,7 +190,7 @@ test('a release that cannot be used is a problem, and the rest are listed', asyn
   delete stored(fake, 'Release', 'empty').spec.kit.releases;
   stored(fake, 'Release', 'research').spec.kit.releases.name = a;
   const r = await call('find_skills');
-  assert.deepEqual(names(r), ['good', 'ingest', 'ingest-api', 'reconcile']); // no packaged research in its place
+  assert.deepEqual(names(r), ['good', 'ingest', 'ingest-api', 'reconcile', 'secretary']); // no packaged research in its place
   const problems = Object.fromEntries(r.json.problems.map((p) => [p.name, p.problem]));
   assert.deepEqual(Object.keys(problems).sort(), ['empty', 'foreign', 'missing', 'research']);
   assert.match(problems.missing, /missing-0123456789ab/);
@@ -220,10 +220,10 @@ test('a server item replaces only its own packaged copy, and one that cannot be 
   const { call, session } = await setup(t, { htmlErrorFor: (m, p) => (blocked && p.endsWith(blocked) ? 403 : undefined) });
   const a = await ship(call, 'reconcile', { 'SKILL.md': main('Server copy.') });
   const sources = (r) => r.json.items.map((i) => i.source);
-  assert.deepEqual(sources(await call('find_skills')), ['packaged', 'packaged', 'server', 'packaged']);
+  assert.deepEqual(sources(await call('find_skills')), ['packaged', 'packaged', 'server', 'packaged', 'packaged']);
   blocked = a;
   const r = await (await session()).call('find_skills');
-  assert.deepEqual(sources(r), ['packaged', 'packaged', 'packaged', 'packaged']);
+  assert.deepEqual(sources(r), PACKAGED.map(() => 'packaged'));
   assert.match(r.json.problems[0].problem, /403/);
 });
 
@@ -479,7 +479,7 @@ test('a retired item stops loading by name at once, and its version still loads'
   await release(call, 'research');
   failed(await call('load_skill', { name: 'research' }), /retired/);
   down.status = 503;
-  assert.deepEqual(names(await call('find_skills')), ['ingest', 'ingest-api', 'reconcile']);
+  assert.deepEqual(names(await call('find_skills')), ['ingest', 'ingest-api', 'reconcile', 'secretary']);
 });
 
 test('text leaves out what is not text, and says so', async (t) => {
@@ -732,7 +732,7 @@ test('only successful retirements survive a partial release followed by an outag
   assert.equal((await call('release_skill', { releases, reason: 'Unsafe.' })).json.status, 403);
   down.status = 503;
   failed(await call('load_skill', { name: 'ingest' }), /retired.*Unsafe/);
-  assert.deepEqual(names(await call('find_skills')), ['ingest-api', 'reconcile', 'research']);
+  assert.deepEqual(names(await call('find_skills')), ['ingest-api', 'reconcile', 'research', 'secretary']);
 });
 
 test('document errors that forbid fallback win over outages in either order', async (t) => {

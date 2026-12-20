@@ -27,6 +27,7 @@ How to ask an agent to read, build and revise a context graph. First [install](i
 | Turn documents into Statements | `chth-ctx-ingest` |
 | Map OpenAPI and WSDL contracts | `chth-ctx-ingest-api` |
 | Compare a new revision with the accepted one | `chth-ctx-reconcile` |
+| Have a named task done in the background | [`chth-ctx-secretary`](secretary.md) |
 
 You can describe the task in your own words. Name the skill if the agent does not pick it up.
 

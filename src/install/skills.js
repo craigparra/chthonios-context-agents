@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SKILLS = ['ingest', 'ingest-api', 'reconcile', 'research'];
+// What the package carries for the kit. SKILLS alone were ever installed as folders.
+export const KIT_SKILLS = [...SKILLS, 'secretary'];
 export const BOOTSTRAP = 'skills';
 export const PREFIX = 'chth-ctx-';
 
@@ -19,7 +21,7 @@ function walk(dir, rel = '') {
 
 // The sources name each skill in full (chth-ctx-<skill>), because the short names are ordinary words.
 // Pure: reads skills/ from the package, writes nothing.
-export const renderSkills = (options) => render(SKILLS, options);
+export const renderSkills = (options) => render(KIT_SKILLS, options);
 export const renderBootstrap = (options) => render([BOOTSTRAP], options);
 
 function render(skills, { cli, profile }) {

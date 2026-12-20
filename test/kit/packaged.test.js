@@ -8,9 +8,9 @@ import { frontMatter } from '../../src/mcp/discovery.js';
 
 const SKILLS = path.resolve(import.meta.dirname, '../../skills');
 
-test('the packaged kit has the four skills, as versions', () => {
+test('the packaged kit has the five skills, as versions', () => {
   const kit = packagedKit();
-  assert.deepEqual([...kit.keys()].sort(), ['ingest', 'ingest-api', 'reconcile', 'research']);
+  assert.deepEqual([...kit.keys()].sort(), ['ingest', 'ingest-api', 'reconcile', 'research', 'secretary']);
   for (const [item, { version }] of kit) {
     const { name, kind, sequence, revises, change, def } = version;
     const text = fs.readFileSync(path.join(SKILLS, item, 'SKILL.md'), 'utf8');
@@ -32,7 +32,7 @@ test('the packaged files are the sources byte for byte, and match the manifest',
 
 test('ingest-api and reconcile require ingest', () => {
   const requires = Object.fromEntries([...packagedKit()].map(([item, { version }]) => [item, version.def.requires]));
-  assert.deepEqual(requires, { ingest: undefined, 'ingest-api': ['Skill/ingest'], reconcile: ['Skill/ingest'], research: undefined });
+  assert.deepEqual(requires, { ingest: undefined, 'ingest-api': ['Skill/ingest'], reconcile: ['Skill/ingest'], research: undefined, secretary: undefined });
 });
 
 test('ingest includes the source reviewer as a companion', () => {

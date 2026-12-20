@@ -2,7 +2,7 @@
 
 **Chthonios becomes a goal-directed, continuously improving organisation of agents, with an institutional memory of what works, under what circumstances, and why.**
 
-**The next milestone is a working agent people can use.** Run a real model through the AI SDK, let a Chthonios event trigger useful work, then talk to a persistent Secretary in the terminal. Each increment should leave someone able to run the software and inspect what happened. See the [live delivery plan](../../chthonios-context-agents-server/docs/live-agents.md).
+**The next milestone is a working agent people can use.** Run a real model through the AI SDK, let a Chthonios event trigger useful work, then talk to the Secretary in your own CLI session. Each increment should leave someone able to run the software and inspect what happened. See the [live delivery plan](../../chthonios-context-agents-server/docs/live-agents.md).
 
 The measure of the organisation is what it helps people and agents achieve. A goal may be as broad as delivering business change safely or as narrow as identifying which consumers depend on a particular field. The same question applies at every scale. **What became possible, safer or more reliable for whoever depended on the work?**
 
@@ -16,7 +16,7 @@ The **platform constitution** establishes the standing offices through which Cht
 
 Each **expert panel** is responsible for the outcomes of its programme. Within the constitution it sets intent, priorities, constraints, resource budgets and the rules for delegation and promotion. It writes guidance on what good work should achieve. It leaves the scoring of individual results to the evaluation process.
 
-The **Secretary** is the standing agent you speak to in an interactive CLI session. Its persona shapes the conversation. Its identity and memory persist after you close the terminal. You can ask it to arrange work, pick up a previous request or explain a result. It represents the Secretariat to you and identifies who actually did the work.
+The **Secretary** is the standing agent you speak to in your own CLI session. It is a persona, a skill and a session hook from the kit, spoken by the session's own model. It works only through Chthonios, so requests and findings persist after you close the terminal. You can ask it to arrange work, pick up a previous request or explain a result. It represents the Secretariat to you and identifies who actually did the work.
 
 The **Secretariat** is a standing office established by the constitution. The same Secretariat can serve several panels, each with its own mandate, permissions and budget. A panel can withdraw its mandate. The Secretariat retains its identity, its outstanding obligations and its responsibilities to other panels.
 
@@ -130,7 +130,7 @@ Each class also has a [memory graph of its own](superpowers/specs/2026-12-15-age
 
 For routine work, the persona guides judgement and the skills supply methods for finding and using evidence. An agent can call on the [Librarian](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#the-librarian) on demand when selecting context becomes a substantial task of its own. The [Curator](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#knowledge-curation) maintains the quality of knowledge across the graphs entrusted to it.
 
-The agent server acknowledges valid HTTP events immediately. Delivery is best effort and events can be dropped. Its [deterministic dispatcher](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#deterministic-event-dispatch) then uses a local copy of routing rules maintained on the main Chthonios server. An event describes what happened. The rules determine which agents receive it. Routing requires no model call.
+**The agent server responds only to events that Chthonios publishes, and writes its results back to Chthonios. Clients never connect to it.** It acknowledges valid HTTP events immediately. Delivery is best effort and events can be dropped. Its [deterministic dispatcher](superpowers/specs/2026-12-15-agent-identity-and-lifecycle-design.md#deterministic-event-dispatch) then uses a local copy of routing rules maintained on the main Chthonios server. An event describes what happened. The rules determine which agents receive it. Routing requires no model call.
 
 Chthonios owns the execution loop. A disposable worker process carries out one attempt on behalf of an appointed agent. The agent server checks permissions, mediates access to models and tools, accounts for resources and preserves the execution record when the worker exits.
 
@@ -158,12 +158,12 @@ In 3.6 the Secretariat will coordinate registered comparisons while the original
 
 ### Where Phase 3 stands
 
-**Next is [3.3f — live agents and the interactive Secretary](../../chthonios-context-agents-server/docs/live-agents.md).** The first deliverable is a terminal command that gets a genuine model response through the agent server’s AI SDK adapter. The [first live call](../../chthonios-context-agents-server/docs/superpowers/plans/2026-12-18-first-live-agent.md) uses a provider profile and a key supplied at runtime. Keep agents independent of the provider. For example, choose an open-weight model through OpenCode Go for routine work and switch explicitly to Claude for harder reasoning.
+**3.3f is under way.** A [live model call](../../chthonios-context-agents-server/docs/live-agents.md#1-make-the-first-live-call) and an [event-triggered analyst](../../chthonios-context-agents-server/docs/triggered-analyst.md) both work. Its persona and skill come from the service, and another process can retrieve its cited finding. Agents stay independent of the model provider.
 
-Then demonstrate the following on a running deployment.
+**The [Secretary](secretary.md) runs live.** It records a request for a named task, and the agent server enacts it. An earlier version ran inside the agent server and was withdrawn, because clients must not connect to it. It [answered three live requests](../../chthonios-context-agents-server/deploy/README.md#live-result) from published images on 20 December 2026. Next is the second task.
 
-1. A Chthonios ingest completion triggers an analyst. Its persona and skill come from the service. The analyst reads real evidence and records a cited finding that another process can retrieve.
-2. Ask the Secretary to arrange the check. Close the CLI, let the work run, then reconnect and ask what happened. The same Secretary can identify the analyst, show the evidence and account for unfinished work.
+1. Ask the Secretary, in your CLI session, to arrange a check. The skill records the request as an Event in Chthonios, which publishes it to the agent server.
+2. Close the CLI and let the work run. In a new session, the Secretary reads the finding from Chthonios, shows the evidence and accounts for unfinished work.
 
 Keep the rich vocabulary and the existing tests. Judge progress by what a person can run, ask and verify. Take up further modelling only where a missing capability blocks that work.
 

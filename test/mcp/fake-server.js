@@ -25,6 +25,7 @@ function column(doc, col) {
   const spec = doc.spec ?? {};
   switch (col) {
     case 'parent': return doc.metadata?.annotations?.['iac.chthonios.org/parent-resource'];
+    case 'reason': return doc.spec?.reason;
     case 'name': return doc.metadata?.name ?? '';
     case 'subject': case 'predicate': case 'object': case 'context':
       return spec[col] === undefined ? '' : indexValue(spec[col]);
@@ -46,7 +47,7 @@ function matcher(expr) {
 
 //   verbs: (verb, namespace, kind, name, apiVersion) => [status, body] answers POST /namespaces/<ns>/<Kind>/<name>/<verb>
 //     (an extended verb, such as the Statement kind's similar and rescore); without it, those get a 404.
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, refuse, maxPage, verbs, subject } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, refuse, maxPage, verbs, subject, me } = {}) {
   const store = new Map();
   const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
   [...statements, ...resources].forEach(put);
@@ -90,6 +91,7 @@ export async function startFake({ statements = [], resources = [], documents = {
     const seg = p.split('/').filter(Boolean).map(decodeURIComponent);
     const api = url.searchParams.get('apiVersion');
     try {
+      if (p === '/iam/realms/default/groups' && me !== undefined) return send(res, me ? 200 : 401, me ? { subject: me, groups: [] } : { error: 'invalid_token' });
       if (p === '/iam/auth/details') return send(res, subject ? 200 : 401, { subject });
       if (req.method === 'GET' && seg[0] === 'kinds' && seg[1] === 'CustomResourceDefinition') {
         if (armed && dropped) armed = false;
