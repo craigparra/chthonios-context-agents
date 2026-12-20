@@ -1,6 +1,6 @@
 {
   "name": "@chthonios/context-agents",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "license": "MIT",
   "description": "Chthonios context graph skills, MCP server and installer for Claude Code, Codex and OpenCode, plus offline tools to benchmark and evaluate agent work",
   "repository": {
