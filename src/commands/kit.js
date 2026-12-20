@@ -16,7 +16,7 @@ const USAGE = `usage: chthonios-context-agents kit publish [--dry-run] [--profil
        chthonios-context-agents kit pull NAME DIR [--version VERSION]
        chthonios-context-agents kit retire NAME --reason TEXT
 
-Bare publish seeds the four packaged skills, releasing new items and eligible upgrades.
+Bare publish seeds the five packaged skills, releasing new items and eligible upgrades.
 With DIR, publish one draft. A write requires --change. Preview with --dry-run.
 Release selects the exact printed version. Retire stops loading by name.
 List includes labelled packaged fallbacks. Pull exports originals to a new or empty DIR.
