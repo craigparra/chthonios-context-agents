@@ -82,8 +82,8 @@ in its place.
 | Direction | [The Chthonios vision](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/chthonios-vision.md) | |
 | This repository | [Develop and release](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/develop.md) | [Agent guide](https://github.com/craigparra/chthonios-context-agents/blob/main/AGENTS.md) |
 
-The [0.1.11 release notes](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/releases/0.1.11.md)
-list what changed. Current releases are on npm's `next` tag.
+The [0.1.12 release notes](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/releases/0.1.12.md)
+list what changed. npm's `next` and `latest` tags both point at the current release.
 
 ## License
 

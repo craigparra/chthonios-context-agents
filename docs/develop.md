@@ -82,7 +82,7 @@ installed `chth-ctx` instead.
 
 ## Release
 
-Releases go to npm's `next` tag. The automatic publishing workflow in `.github/workflows` is disabled.
+Releases go to npm's `next` tag, and `latest` moves with it. The automatic publishing workflow in `.github/workflows` is disabled.
 
 1. Check the published versions and the one in `package.json`.
 
@@ -111,6 +111,7 @@ Releases go to npm's `next` tag. The automatic publishing workflow in `.github/w
 
    ```sh
    npm publish ./chthonios-context-agents-<version>.tgz --access public --tag next
+   npm dist-tag add @chthonios/context-agents@<version> latest
    ```
 
 8. Check the result.
