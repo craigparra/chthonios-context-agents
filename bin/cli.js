@@ -16,6 +16,7 @@ const SUMMARY = {
   evaluation: 'check benchmark coverage, scorecards, judges and later outcomes offline',
   selection: 'define offline selection policies, register comparisons, decide and review',
   terms: 'search and look up vocabulary terms on the service',
+  units: 'split a source into the units an ingest must account for',
   check: 'check Statement files against the service\'s schemas and vocabulary',
 };
 const COMMANDS = Object.keys(SUMMARY);
