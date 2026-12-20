@@ -32,12 +32,15 @@ function load({ name, bytes }) {
 
 // The runs of words in a unit that none of its claims quotes.
 function unquoted(unit) {
-  let rest = norm(unit.text);
+  const text = norm(unit.text);
+  const quoted = new Uint8Array(text.length); // by position, because quotes can overlap
   for (const c of unit.claims) {
     const e = norm(c.evidence ?? '');
-    if (e) rest = rest.split(e).join(' \0 ');
+    for (let at = e ? text.indexOf(e) : -1; at >= 0; at = text.indexOf(e, at + 1)) quoted.fill(1, at, at + e.length);
   }
-  return rest.split(/[\0|]/).map((s) => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((s) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length >= UNQUOTED_WORDS);
+  let rest = '';
+  for (let i = 0; i < text.length; i++) rest += quoted[i] ? '\0' : text[i];
+  return rest.split(/[\0|]+/).map((s) => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((s) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length >= UNQUOTED_WORDS);
 }
 
 export function account({ sources, claimFiles, complete = false }) {

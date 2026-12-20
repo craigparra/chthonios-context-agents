@@ -135,6 +135,14 @@ test('words that no claim quotes are pointed out', () => {
   assert.deepEqual(r.warnings, [`duties.md ${u.id}: no claim quotes "and she also runs the audit committee"`]);
 });
 
+test('a quote that overlaps another one still counts', () => {
+  const text = 'Tell the Trust when the contact changes, and confirm the new contact in writing.';
+  const [u] = splitUnits(text);
+  const short = claim(1, u.id, 'Tell the Trust when the contact changes');
+  const long = claim(2, u.id, 'the contact changes, and confirm the new contact in writing');
+  for (const claims of [[short, long], [long, short]]) assert.deepEqual(run({ units: [u.id], claims }, { text }).warnings, []);
+});
+
 test('an ordinary sentence that is only cited as context needs a claim or a reason', () => {
   const text = 'The Trust bought the works. It paid in March.';
   const [a, b] = splitUnits(text);
