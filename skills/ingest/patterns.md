@@ -227,7 +227,7 @@ acme:acme-not-operates-in-france  owl:targetIndividual   acme:france      # owl:
 ```
 
 - Never add `acme:acme acme:operatesIn acme:france`. `check` fails if the claim has both.
-- Resolve what the text leaves out, and cite where it comes from in `context`. "Ms. Osei approves waivers. Mr. Reed does not." denies that Mr. Reed approves waivers.
+- Resolve what the text leaves out, and cite where it comes from in `context`. "The Leeds office opens on Saturdays. The York office does not." denies that the York office opens on Saturdays.
 - "Must not" and "shall not" are normative: use the normative pattern with `bcp14:MUST_NOT`.
 
 ## hypothetical
