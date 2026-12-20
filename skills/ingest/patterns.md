@@ -203,7 +203,7 @@ acme:payments-service  acme:encryptsAtRest  acme:card-data                      
 
 - The requirement Statement isn't a fact about what happens. The `dcterms:type` Statement says it's a requirement. Both have the same evidence.
 - Map `shall`/`required` to `MUST`, `shall not` to `MUST_NOT`, `recommended` to `SHOULD`, `optional` to `MAY`, using the `bcp14` keywords' `skos:exactMatch`.
-- Lower-case "must", "should" and "may" count too, when they state an obligation, advice or a permission. The text states the strength, so quote the words that hold it as `corpus-verbatim`, from the lead-in if that is where they are. Don't refute a strength for being in lower case. "May" that means "might" is hypothetical.
+- Lower-case "must", "should" and "may" count too, when they state an obligation, advice or a permission. The text states the strength, so quote the words that hold it as `corpus-verbatim`, from the lead-in if that is where they are. Don't refute a strength for being in lower case. "May" that means "might" isn't a permission: see hypothetical.
 - When the requirement itself has several facts (who, what, by when, under which condition), make it a relation node: a corpus `Requirement` class, with the strength as one of its Statements.
 
 ## attributed: what someone says
@@ -233,6 +233,12 @@ acme:acme-not-operates-in-france  owl:targetIndividual   acme:france      # owl:
 ## hypothetical
 
 "Acme may expand to France" isn't a fact. **Don't create a Statement.** Record the claim with status `deferred`, and raise it in review.
+
+The consequence that a rule gives for breaking it is different, even with "may" or "might": the rule states it. "Return the key by Friday, or the deposit may be kept" says that keeping the deposit is a possible consequence. Make it a second claim, modality `normative`, and a Statement on the rule's node. Never assert that the event happened.
+
+```text
+acme:provision-return-key  acme:possibleConsequence  acme:deposit-kept      # acme:consequence when the text says "will"
+```
 
 ## definition
 
