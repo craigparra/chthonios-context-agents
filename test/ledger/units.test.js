@@ -37,6 +37,19 @@ test('the same list in Markdown has the same shape', () => {
   }
 });
 
+test('a joining word at the end of a list item stays with the item', () => {
+  assert.deepEqual(shape('The supplier must:\n\n- keep records; and\n- keep backups; or\n- report breaches.'), [
+    ['lead-in', 'The supplier must:', null],
+    ['item', 'keep records; and', 0],
+    ['item', 'keep backups; or', 0],
+    ['item', 'report breaches.', 0],
+  ]);
+  assert.deepEqual(shape('Keep records; report breaches; and/or').map(([kind, text]) => [kind, text]), [
+    ['clause', 'Keep records'],
+    ['clause', 'report breaches; and/or'],
+  ]);
+});
+
 test('semicolons without a lead-in still split', () => {
   assert.deepEqual(shape('Alice chairs the board; Bob chairs the audit committee.'), [
     ['clause', 'Alice chairs the board', null],

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 // When unsure, split: an extra unit costs one check, and a missing one hides a loss.
 
 export const SPLITTER = 'units/1';
+const JOINING = /^\s*(?:and|or|and\/or|but|nor|then)\s*[,.:]?\s*$/i;
 
 const collapse = (s) => s.replace(/\s+/g, ' ').trim();
 const WORDY = /[\p{L}\p{N}]/u;
@@ -142,6 +143,10 @@ export function splitUnits(text) {
       const semis = [];
       for (let k = a; k < b; k++) if (s[k] === ';' && !on[k] && !/&#?\w{1,8}$/.test(s.slice(Math.max(a, k - 10), k))) semis.push(k);
       const parts = semis.length ? [a, ...semis.map((k) => k + 1)].map((from, n) => [from, semis[n] ?? b]).filter(([x, y]) => WORDY.test(s.slice(x, y))) : [[a, b]];
+      // "keep records; and" is one part. The joining word stays with it, since "or" changes what a list requires.
+      for (let n = parts.length - 1; n > 0; n--) {
+        if (JOINING.test(s.slice(...parts[n]))) parts[n - 1][1] = parts.splice(n, 1)[0][1];
+      }
       if (parts.length < 2) {
         const [x, y] = parts[0] ?? [a, b];
         last = add(kind, start + x, start + y, parent) ?? last;
