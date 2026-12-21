@@ -87,6 +87,7 @@ These only read. A check of a corpus uses them, and so can you.
 |---|---|
 | `write_claim` | Writes one claim out as a judge sees it: its Statements by label, and the passage cut from the source |
 | `write_unit` | Writes one unit out with every claim the ledger links to it |
+| `write_statement` | Writes one Statement out with its evidence, as JSON, as a judge of one Statement reads it |
 | `corpus_work` | Lists each claim and claimed unit that has no current `Verdict`, with the `check-claim` or `check-unit` request for each |
 | `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction |
 

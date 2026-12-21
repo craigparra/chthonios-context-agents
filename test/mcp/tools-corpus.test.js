@@ -95,3 +95,22 @@ test('nothing is written to the Chthonios server by any corpus tool', async (t) 
   await call('corpus_summary', { namespace: ns, check: 'request-x' });
   assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.url), []);
 });
+
+const statement = (annotations) => ({ apiVersion: 'context.chthonios.org/v1', kind: 'Statement',
+  metadata: { namespace: 'orders', name: 'ledger-mapping', annotations },
+  spec: { subject: { namespace: 'orders', name: 'ledger' }, predicate: { name: 'reads' }, object: { value: 'orderNumber' } } });
+
+test('write_statement gives the Statement and its evidence as the judge reads them', async (t) => {
+  const { call } = await setup(t, { resources: [statement({ 'iac.chthonios.org/revision': 3, 'context.chthonios.org/evidence': 'const ledgerId = order.orderNumber' })] });
+  const r = await call('write_statement', { namespace: 'orders', name: 'ledger-mapping' });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.equal(r.json.text, JSON.stringify({ claim: { subject: 'orders:ledger', predicate: 'reads', object: 'orderNumber' }, evidence: 'const ledgerId = order.orderNumber' }, null, 2));
+  assert.deepEqual(r.json.statements, [{ name: 'ledger-mapping', revision: '3' }]);
+});
+
+test('write_statement refuses a Statement without evidence', async (t) => {
+  const { call } = await setup(t, { resources: [statement({ 'iac.chthonios.org/revision': 3 })] });
+  const r = await call('write_statement', { namespace: 'orders', name: 'ledger-mapping' });
+  assert.equal(r.isError, true);
+  assert.match(r.json.error, /evidence/);
+});

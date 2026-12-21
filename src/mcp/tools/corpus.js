@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { clientReader, readSnapshot } from '../../checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../checks/write.js';
+import { writeStatement } from '../../checks/statement.js';
 import { corpusWork } from '../../checks/work.js';
 import { corpusSummary } from '../../checks/summary.js';
 import { ChthoniosError } from '../client.js';
-import { enc, segment, tool } from './util.js';
+import { CONTEXT_API, enc, segment, tool } from './util.js';
 
 // Read-only tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, and
 // summarise the verdicts. A local session and the agent server call the same ones.
@@ -48,6 +49,12 @@ export function register(server, ctxFor) {
     'Write one claim of a corpus out as plain text, the way a judge sees it: its Statements by label, background, and the passage and context cut from the source by code. Read-only. Returns {text, statements, sourceDigest, context}, or {unchecked} with the reason it can\'t be judged.',
     { namespace, member, claim: z.string().min(1).describe('The claim ID, such as "s02-c01"') },
     async ({ profile, namespace: ns, member: m, claim }) => writeClaim(await snapshot(profile, ns), m, claim));
+
+  tool(server, 'write_statement',
+    'Write one Statement out as a judge reads it: its claim, with references as namespace:name and literals as their value, beside its evidence annotation, as JSON. Read-only. Returns {text, statements}.',
+    { namespace, name: segment.describe('The Statement\'s name') },
+    async ({ profile, namespace: ns, name }) => writeStatement(
+      await ctxFor(profile).client.get(`/namespaces/${enc(ns)}/Statement/${enc(name)}`, { apiVersion: CONTEXT_API })));
 
   tool(server, 'write_unit',
     'Write one unit of a corpus out as plain text with every claim the ledger links to it, the way a judge of completeness sees it. Read-only. Returns {text, statements, sourceDigest, context}, or {unchecked} with the reason.',

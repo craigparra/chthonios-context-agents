@@ -59,7 +59,7 @@ const involves = (event, subject) => [event.metadata?.annotations?.[CTX + 'parti
 function outcome(event) {
   const { reason, time, context = {} } = event.spec;
   return reason === 'TaskCompleted'
-    ? { state: 'completed', finished: time, answer: context.answer, evidence: context.evidence, ...(context.summary && { summary: context.summary }) }
+    ? { state: 'completed', finished: time, answer: context.answer, evidence: context.evidence, ...(context.output && { summary: context.output }) }
     : { state: 'failed', finished: time, failure: context.failure };
 }
 

@@ -175,7 +175,7 @@ test('a check shows as running with its progress, then takes its summary', async
   assert.deepEqual(json.finished, []);
   put({ metadata: { namespace: 'context-requests', name: `${check}-summary`, labels: { check, step: 'summary' } },
     spec: { reason: 'TaskRequested', time: 6, context: { task: 'summarise-check' } } });
-  put({ ...result(`${check}-summary`, 'TaskCompleted', { summary: { claims: { checked: 24 } } }, 7),
+  put({ ...result(`${check}-summary`, 'TaskCompleted', { output: { claims: { checked: 24 } } }, 7),
     metadata: { namespace: 'context-requests', name: `result-${check}-summary`, labels: { check } } });
   ({ json } = await call('open_work'));
   assert.deepEqual(json.open, []);

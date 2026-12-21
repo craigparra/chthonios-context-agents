@@ -114,8 +114,16 @@ test('a namespace without a corpus or a ledger fails as eval words it', async ()
 test('every claim and unit is written byte for byte as the agent server wrote it', async () => {
   const golden = JSON.parse(fs.readFileSync(new URL('fixtures/handbook/written.json', import.meta.url), 'utf8'));
   const s = await readSnapshot(handbookReader(), ns);
-  for (const [id, w] of Object.entries(golden.claims)) assert.deepEqual(writeClaim(s, member, id), w, id);
-  for (const [id, w] of Object.entries(golden.units)) assert.deepEqual(writeUnit(s, member, id), w, id);
+  const bare = ({ source, ...rest }) => rest;
+  for (const [id, w] of Object.entries(golden.claims)) assert.deepEqual(bare(writeClaim(s, member, id)), w, id);
+  for (const [id, w] of Object.entries(golden.units)) assert.deepEqual(bare(writeUnit(s, member, id)), w, id);
+});
+
+test('a written claim or unit names the member it came from', async () => {
+  const s = await readSnapshot(handbookReader(), ns);
+  const ref = s.members.find((m) => m.ref.name === member).ref;
+  assert.deepEqual(writeClaim(s, member, 's02-c01').source, ref);
+  assert.deepEqual(writeUnit(s, member, 'u9-33de').source, ref);
 });
 
 test('clientReader reads records, lists and files, and gives undefined or [] for a 404', async (t) => {

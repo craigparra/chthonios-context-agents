@@ -77,6 +77,7 @@ function finish(s, m, w, focus, context, claims, judged) {
     text,
     statements: judged.map((x) => ({ name: x.name, revision: x.revision })),
     sourceDigest: m.sha256,
+    source: m.ref,
     context: [...focus, ...context].map(w.cut).join('\n'),
   };
 }
