@@ -96,8 +96,8 @@ An agent on the service's side does the work. See [The secretary](secretary.md).
 
 | Tool | Does |
 |---|---|
-| `request_task` | Asks for one named task on one Statement and returns at once. The work can incur a model charge |
-| `open_work` | Lists the tasks on offer, your open requests, their latest results and your open intents |
+| `request_task` | Asks for one named task on one Statement or a whole corpus, and returns at once. The work can incur a model charge |
+| `open_work` | Lists the tasks the `AgentRoute`s offer, your open requests and running checks, their latest results and your open intents |
 
 ### Use the kit
 

@@ -7,7 +7,8 @@ import { CONTEXT_API, enc, segment, tool } from './util.js';
 // The contract with chthonios-context-agents-server: a person asks with one Event, an agent answers with another.
 const REQUESTS = 'context-requests';
 const CTX = 'context.chthonios.org/';
-const TASK = 'task-';
+const AGENT = 'agent.chthonios.org/v1';
+const EVAL = 'eval.chthonios.org/v1';
 const FINISHED = 20;
 const namespace = segment.default(REQUESTS).describe('The namespace that holds requests and results');
 const path = (ns, kind, name) => `/namespaces/${enc(ns)}/${kind}${name ? `/${enc(name)}` : ''}`;
@@ -22,12 +23,20 @@ async function orNull(promise) {
 // Who is asking, or null when the server can't say
 const person = (client) => client.sessionSubject().catch(() => null);
 
-async function tasks(kit) {
-  const { items, problems, note } = await kit.find({ query: TASK, type: 'Skill' });
-  return {
-    tasks: items.filter((i) => i.name.startsWith(TASK)).map((i) => ({ task: i.name.slice(TASK.length), description: i.description })),
-    problems: [...problems.filter((p) => p.name?.startsWith(TASK)).map((p) => `${p.name}: ${p.problem}`), ...(note ? [note] : [])],
-  };
+// The tasks on offer are the AgentRoutes with a description. A task that two routes offer is offered by neither.
+async function tasks(client, ns) {
+  const listed = await orNull(client.listAll(path(ns, 'AgentRoute'), { apiVersion: AGENT }));
+  if (!listed) return { tasks: [], problems: ['this Chthonios server has no AgentRoute kind yet'] };
+  const offered = listed.items.filter((r) => typeof r.spec?.description === 'string' && r.spec.description && typeof r.spec?.match?.task === 'string');
+  const byTask = new Map();
+  for (const r of offered) byTask.set(r.spec.match.task, [...(byTask.get(r.spec.match.task) ?? []), r]);
+  const problems = [];
+  const out = [];
+  for (const [task, routes] of byTask) {
+    if (routes.length > 1) problems.push(`task ${task} is offered by several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
+    else out.push({ task, description: routes[0].spec.description, takes: [routes[0].spec.takes ?? []].flat() });
+  }
+  return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems };
 }
 
 const involves = (event, subject) => [event.metadata?.annotations?.[CTX + 'participants'] ?? []].flat().includes(subject);
@@ -35,32 +44,43 @@ const involves = (event, subject) => [event.metadata?.annotations?.[CTX + 'parti
 function outcome(event) {
   const { reason, time, context = {} } = event.spec;
   return reason === 'TaskCompleted'
-    ? { state: 'completed', finished: time, answer: context.answer, evidence: context.evidence }
+    ? { state: 'completed', finished: time, answer: context.answer, evidence: context.evidence, ...(context.summary && { summary: context.summary }) }
     : { state: 'failed', finished: time, failure: context.failure };
 }
 
 export function register(server, ctxFor) {
   tool(server, 'request_task',
-    'Ask for one named task on one Statement. Writes a request Event under the profile\'s login, and an agent works on it later, which can incur a model charge. Returns at once with {request, state}; read the result with open_work. Call it only when the user clearly asks for the work. To retry after an uncertain write, pass the same id.',
+    'Ask for one named task on one Statement or on a whole corpus, as the task takes. Writes a request Event under the profile\'s login, and an agent works on it later, which can incur a model charge. Returns at once with {request, state}; read the result with open_work. Call it only when the user clearly asks for the work. To retry after an uncertain write, pass the same id.',
     {
       task: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(55).describe('A task listed by open_work, such as "ledger-field"'),
-      statement: z.object({ namespace: segment, name: segment }).describe('The Statement to work on'),
+      statement: z.object({ namespace: segment, name: segment }).optional().describe('The Statement to work on, for a task that takes a statement'),
+      corpus: z.object({ namespace: segment }).optional().describe('The corpus to work on, by its namespace, for a task that takes a corpus'),
       note: z.string().trim().min(1).max(500).describe('The request in the user\'s own words. Kept as a record and readable by others on the server. The agent does not see it'),
       id: z.uuid().optional().describe('Only for a retry: the id from the first attempt'),
       namespace,
     },
-    async ({ profile, task, statement, note, id = randomUUID(), namespace: ns }) => {
-      const { client, kit } = ctxFor(profile);
-      const offered = (await tasks(kit)).tasks;
-      if (!offered.some((t) => t.task === task)) {
-        throw new Error(`there is no released task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server has none yet'}`);
+    async ({ profile, task, statement, corpus, note, id = randomUUID(), namespace: ns }) => {
+      const { client } = ctxFor(profile);
+      if (!statement === !corpus) throw new Error('give a statement or a corpus, not both or neither');
+      const input = statement ? 'statement' : 'corpus';
+      const offered = (await tasks(client, ns)).tasks;
+      const chosen = offered.find((t) => t.task === task);
+      if (!chosen) {
+        throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
       }
-      const source = await client.get(path(statement.namespace, 'Statement', statement.name), { apiVersion: CONTEXT_API });
-      if (!source?.metadata?.annotations?.[CTX + 'evidence']) throw new Error(`Statement ${statement.name} has no evidence annotation for the task to work on`);
+      if (!chosen.takes.includes(input)) throw new Error(`task ${task} takes ${chosen.takes.join(' or ') || 'nothing a request can give'}, not a ${input}`);
+      if (statement) {
+        const source = await client.get(path(statement.namespace, 'Statement', statement.name), { apiVersion: CONTEXT_API });
+        if (!source?.metadata?.annotations?.[CTX + 'evidence']) throw new Error(`Statement ${statement.name} has no evidence annotation for the task to work on`);
+      } else {
+        const found = await orNull(client.list(path(corpus.namespace, 'Corpus'), { apiVersion: EVAL, limit: 1 }));
+        if (!found?.items?.length) throw new Error(`there is no corpus in ${corpus.namespace}`);
+      }
+      const target = statement ? { statement } : { corpus };
       const name = `request-${id}`;
       const read = () => orNull(client.get(path(ns, 'Event', name), { apiVersion: CORE }));
       const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === task
-        && event.spec.context.statement?.namespace === statement.namespace && event.spec.context.statement.name === statement.name;
+        && JSON.stringify(event.spec.context[input]) === JSON.stringify(target[input]);
       let stored = await read();
       if (!stored) {
         const subject = await person(client);
@@ -71,7 +91,7 @@ export function register(server, ctxFor) {
               [CTX + 'protocol']: '1', [CTX + 'process']: 'task', [CTX + 'transition']: 'requested',
               ...(subject && { [CTX + 'participants']: [subject] }),
             } },
-            spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context: { task, statement } },
+            spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context: { task, ...target } },
           });
           stored = await read();
         } catch (e) {
@@ -87,21 +107,32 @@ export function register(server, ctxFor) {
     'What the secretary needs on arrival: the tasks that can be requested, the caller\'s open requests, their latest results with evidence, and open intents that involve them. Read-only, with no model call. identified is false when the server does not know the caller; then everything in the namespace is listed and may belong to others.',
     { namespace },
     async ({ profile, namespace: ns }) => {
-      const { client, kit } = ctxFor(profile);
+      const { client } = ctxFor(profile);
       const events = async (like) => (await orNull(client.listAll(path(ns, 'Event'), { apiVersion: CORE, w: `reason like ${like}%` })))?.items ?? [];
-      const [offered, subject, work, intents] = await Promise.all([tasks(kit), person(client), events('Task'), events('Intent')]);
+      const [offered, subject, work, intents] = await Promise.all([tasks(client, ns), person(client), events('Task'), events('Intent')]);
       const mine = (e) => !subject || involves(e, subject);
       const results = new Map(work.filter((e) => e.spec.reason !== 'TaskRequested').map((e) => [e.metadata.name, e]));
-      const rows = work.filter((e) => e.spec.reason === 'TaskRequested' && mine(e)).map((e) => {
+      // A check's items and summary are part of the check, not rows of their own. A check runs until its summary is in.
+      const checkOf = (e) => e.metadata?.labels?.check;
+      const state = (e) => {
         const result = results.get(`result-${e.metadata.name}`);
-        return { request: e.metadata.name, ...e.spec.context, note: e.spec.note, requested: e.spec.time, ...(result ? outcome(result) : { state: 'open' }) };
-      });
+        if (!result) return { state: 'open' };
+        const items = result.spec.reason === 'TaskCompleted' && result.spec.context?.items;
+        if (!Array.isArray(items)) return outcome(result);
+        const summary = results.get(`result-${e.metadata.name}-summary`);
+        if (summary) return outcome(summary);
+        const finished = work.filter((r) => r.spec.reason !== 'TaskRequested' && checkOf(r) === e.metadata.name
+          && r.metadata.name !== `result-${e.metadata.name}-summary`).length;
+        return { state: 'running', progress: { total: items.length, finished } };
+      };
+      const rows = work.filter((e) => e.spec.reason === 'TaskRequested' && !checkOf(e) && mine(e)).map((e) =>
+        ({ request: e.metadata.name, ...e.spec.context, note: e.spec.note, requested: e.spec.time, ...state(e) }));
       const closed = new Set(intents.filter((e) => e.spec.reason === 'IntentClosed').map((e) => e.metadata.annotations?.[CTX + 'intent']));
       return {
         identified: !!subject, ...(subject && { person: subject }),
         tasks: offered.tasks,
-        open: rows.filter((r) => r.state === 'open').sort((a, b) => a.requested - b.requested),
-        finished: rows.filter((r) => r.state !== 'open').sort((a, b) => b.finished - a.finished).slice(0, FINISHED),
+        open: rows.filter((r) => r.state === 'open' || r.state === 'running').sort((a, b) => a.requested - b.requested),
+        finished: rows.filter((r) => r.state !== 'open' && r.state !== 'running').sort((a, b) => b.finished - a.finished).slice(0, FINISHED),
         intents: intents.filter((e) => e.spec.reason === 'IntentOpened' && mine(e) && !closed.has(e.metadata.annotations?.[CTX + 'intent']))
           .map((e) => ({ intent: e.metadata.annotations?.[CTX + 'intent'], title: e.spec.note, opened: e.spec.time })),
         ...(offered.problems.length && { problems: offered.problems }),

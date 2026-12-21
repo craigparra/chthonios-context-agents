@@ -32,18 +32,31 @@ A result is a finding with its evidence. It isn't added to a graph.
 
 ## Add a task
 
-A task is a released [kit](kit.md) skill named `task-<name>`. It must be a single `SKILL.md` that requires exactly one
-persona, which is the agent that does the work.
+The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in
+`context-requests` on the Chthonios server, tells the agent server what to do with a request. A route with a
+`description` is offered to people. Its `match.task` is the task's name, and `takes` lists what a request may give it:
+`statement` or `corpus`. A task offered by two routes is offered by neither, and `open_work` names both in `problems`.
 
-1. Write `SKILL.md`. Its description tells the secretary what the task does and which Statement it needs.
-2. Publish it as a draft.
+A route that calls a model names a released [kit](kit.md) skill named `task-<name>`, with exactly one persona, which is
+the agent that does the work. A step that only runs a tool is never a skill.
+
+1. Write `SKILL.md`, then publish and release it.
 
    ```sh
    chth-ctx kit publish ./ledger-field --name task-ledger-field --requires PersonaProfile/analyst \
      --change "Add the Ledger field check" --profile shared
    ```
 
-3. Release it with `chth-ctx kit release`. It is on offer at once, with nothing to restart.
+2. Apply its route on the Chthonios server. It is on offer at once, with nothing to restart.
+
+A Chthonios server without the `AgentRoute` kind offers no tasks, and `open_work` says so.
+
+## A check of a corpus
+
+`request_task` with `corpus: { namespace }` asks for a check of the whole corpus. The check splits into one request for
+each claim and unit, each labelled `check: <request>`. `open_work` shows the check as `running`, with its `progress`,
+until the summary is in. Then the check takes the summary's state and its `summary`. The item requests never show as rows
+of their own.
 
 ## Be greeted when a session starts
 

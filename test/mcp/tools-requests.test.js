@@ -15,8 +15,14 @@ const mapping = { apiVersion: 'context.chthonios.org/v1', kind: 'Statement',
   metadata: { ...statement, annotations: { 'context.chthonios.org/evidence': 'const ledgerId = order.orderNumber' } }, spec: {} };
 const ask = { task: 'ledger-field', statement, note };
 
-async function setup(t, opts = {}) {
-  const fake = await startFake({ resources: [mapping, { ...mapping, metadata: { ...mapping.metadata, name: 'second' } }, { ...mapping, metadata: { ...statement, name: 'bare' } }], me: 'craig', ...opts });
+const AGENT = 'agent.chthonios.org/v1';
+const route = (task, spec = {}, name = task) => ({ apiVersion: AGENT, kind: 'AgentRoute',
+  metadata: { namespace: 'context-requests', name },
+  spec: { description: 'Check the field Ledger reads.', match: { task }, takes: ['statement'], ...spec } });
+const corpus = { apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', metadata: { namespace: 'handbook', name: 'handbook-1' }, spec: {} };
+
+async function setup(t, { routes = [route('ledger-field')], ...opts } = {}) {
+  const fake = await startFake({ resources: [mapping, { ...mapping, metadata: { ...mapping.metadata, name: 'second' } }, { ...mapping, metadata: { ...statement, name: 'bare' } }, corpus, ...routes], me: 'craig', ...opts });
   t.after(() => fake.close());
   const config = { profile: 'p', profiles: { p: { baseUrl: fake.baseUrl, headers: {}, kit: 'full' } }, env: {},
     cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'requests-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1 };
@@ -29,17 +35,10 @@ async function setup(t, opts = {}) {
     const r = await client.callTool({ name, arguments: args });
     return { isError: !!r.isError, json: JSON.parse(r.content[0].text) };
   };
-  const release = async (name, description) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-'));
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\ndescription: ${description}\n---\nDo it.\n`);
-    const { json } = await call('publish_skill', { name, dir, change: 'First.' });
-    await call('release_skill', { releases: [{ name, version: json.version }], reason: 'Test.' });
-  };
-  await release('task-ledger-field', 'Check the field Ledger reads.');
-  await release('other', 'Mentions task- only here.');
   const events = () => [...fake.store.values()].filter((d) => d.kind === 'Event');
   const put = (doc) => fake.store.set(JSON.stringify(doc.metadata), { apiVersion: CORE, kind: 'Event', ...doc });
-  return { fake, call, release, events, put };
+  const addRoute = (doc) => fake.store.set(JSON.stringify(doc.metadata), doc);
+  return { fake, call, events, put, addRoute };
 }
 const result = (name, reason, context, time = 5) => ({ metadata: { namespace: 'context-requests', name: `result-${name}` },
   spec: { reason, time, context } });
@@ -65,7 +64,7 @@ test('a request is one Event that names the task, the Statement and the person',
 test('nothing is written for an unknown task, a missing Statement or one without evidence', async (t) => {
   const { call, events } = await setup(t);
   const unknown = await call('request_task', { ...ask, task: 'make-tea' });
-  assert.match(unknown.json.error, /no released task "make-tea".*ledger-field/);
+  assert.match(unknown.json.error, /no task "make-tea".*ledger-field/);
   assert.equal((await call('request_task', { ...ask, statement: { ...statement, name: 'absent' } })).json.status, 404);
   assert.match((await call('request_task', { ...ask, statement: { ...statement, name: 'bare' } })).json.error, /no evidence annotation/);
   assert.equal(events().length, 0);
@@ -88,8 +87,8 @@ test('a refused write reports the id to retry with', async (t) => {
   assert.match(r.json.error, /Retry with id [0-9a-f-]{36}/);
 });
 
-test('open_work gives the caller their own work, its outcome and the released tasks', async (t) => {
-  const { call, put, release } = await setup(t);
+test('open_work gives the caller their own work, its outcome and the tasks the routes offer', async (t) => {
+  const { call, put, addRoute } = await setup(t);
   const names = [];
   for (let i = 0; i < 3; i++) names.push((await call('request_task', ask)).json.request.name);
   const evidence = [{ name: 'ledger-mapping', revision: '1' }];
@@ -103,10 +102,10 @@ test('open_work gives the caller their own work, its outcome and the released ta
   theirs('IntentOpened', 'open-release', { intent: 'release', with: ['craig'] });
   theirs('IntentOpened', 'open-done', { intent: 'done', with: ['craig'] });
   theirs('IntentClosed', 'closed-done', { intent: 'done' });
-  await release('task-newcomer', 'A second task.');
+  addRoute(route('newcomer', { description: 'A second task.', takes: ['corpus'] }));
   const { json } = await call('open_work');
   assert.deepEqual([json.identified, json.person], [true, 'craig']);
-  assert.deepEqual(json.tasks, [{ task: 'ledger-field', description: 'Check the field Ledger reads.' }, { task: 'newcomer', description: 'A second task.' }]);
+  assert.deepEqual(json.tasks, [{ task: 'ledger-field', description: 'Check the field Ledger reads.', takes: ['statement'] }, { task: 'newcomer', description: 'A second task.', takes: ['corpus'] }]);
   assert.deepEqual(json.open.map((r) => [r.request, r.task, r.note]), [[names[2], 'ledger-field', note]]);
   assert.deepEqual(json.finished.map((r) => [r.request, r.state, r.answer ?? r.failure]),
     [[names[1], 'failed', 'daily limit'], [names[0], 'completed', 'orderNumber']]);
@@ -121,4 +120,67 @@ test('an unidentified caller is told so, and an empty server has no work', async
   await call('request_task', ask);
   assert.equal('context.chthonios.org/participants' in events()[0].metadata.annotations, false);
   assert.equal((await call('open_work')).json.open.length, 1);
+});
+
+test('a route without a description is not offered', async (t) => {
+  const { call } = await setup(t, { routes: [route('ledger-field'), route('summarise-check', { description: undefined, takes: [] })] });
+  assert.deepEqual((await call('open_work')).json.tasks.map((x) => x.task), ['ledger-field']);
+  assert.match((await call('request_task', { ...ask, task: 'summarise-check' })).json.error, /no task "summarise-check"/);
+});
+
+test('two routes offering one task offer neither, and say so', async (t) => {
+  const { call, events } = await setup(t, { routes: [route('ledger-field'), route('ledger-field', {}, 'ledger-field-again')] });
+  const { json } = await call('open_work');
+  assert.deepEqual(json.tasks, []);
+  assert.ok(json.problems.some((p) => /ledger-field/.test(p) && /ledger-field-again/.test(p)), JSON.stringify(json.problems));
+  assert.equal((await call('request_task', ask)).isError, true);
+  assert.equal(events().length, 0);
+});
+
+test('a request whose input the route does not take is refused before writing', async (t) => {
+  const { call, events } = await setup(t);
+  const r = await call('request_task', { task: 'ledger-field', corpus: { namespace: 'handbook' }, note });
+  assert.equal(r.isError, true);
+  assert.match(r.json.error, /takes statement/);
+  assert.match((await call('request_task', { task: 'ledger-field', note })).json.error, /statement or a corpus/);
+  assert.match((await call('request_task', { ...ask, corpus: { namespace: 'handbook' } })).json.error, /statement or a corpus/);
+  assert.equal(events().length, 0);
+});
+
+test('a corpus request names the namespace, and needs a Corpus there', async (t) => {
+  const { call, events } = await setup(t, { routes: [route('check-corpus', { description: 'Check a whole corpus.', takes: ['corpus'] })] });
+  const none = await call('request_task', { task: 'check-corpus', corpus: { namespace: 'elsewhere' }, note });
+  assert.match(none.json.error, /no corpus in elsewhere/);
+  assert.equal(events().length, 0);
+  const r = await call('request_task', { task: 'check-corpus', corpus: { namespace: 'handbook' }, note });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.deepEqual(events()[0].spec.context, { task: 'check-corpus', corpus: { namespace: 'handbook' } });
+});
+
+test('a check shows as running with its progress, then takes its summary', async (t) => {
+  const { call, put } = await setup(t, { routes: [route('check-corpus', { description: 'Check a whole corpus.', takes: ['corpus'] })] });
+  const check = (await call('request_task', { task: 'check-corpus', corpus: { namespace: 'handbook' }, note })).json.request.name;
+  const item = (name, reason) => put({ metadata: { namespace: 'context-requests', name, labels: { check },
+    annotations: { 'context.chthonios.org/participants': ['craig'] } }, spec: { reason, time: 2, context: { task: 'check-claim' } } });
+  put(result(check, 'TaskCompleted', { items: ['request-a', 'request-b'] }, 3));
+  item('request-a', 'TaskRequested');
+  item('request-b', 'TaskRequested');
+  put({ ...result('request-a', 'TaskCompleted', {}, 4), metadata: { namespace: 'context-requests', name: 'result-request-a', labels: { check } } });
+  let { json } = await call('open_work');
+  assert.deepEqual(json.open.map((r) => [r.request, r.state, r.progress]), [[check, 'running', { total: 2, finished: 1 }]]);
+  assert.deepEqual(json.finished, []);
+  put({ metadata: { namespace: 'context-requests', name: `${check}-summary`, labels: { check, step: 'summary' } },
+    spec: { reason: 'TaskRequested', time: 6, context: { task: 'summarise-check' } } });
+  put({ ...result(`${check}-summary`, 'TaskCompleted', { summary: { claims: { checked: 24 } } }, 7),
+    metadata: { namespace: 'context-requests', name: `result-${check}-summary`, labels: { check } } });
+  ({ json } = await call('open_work'));
+  assert.deepEqual(json.open, []);
+  assert.deepEqual(json.finished.map((r) => [r.request, r.state, r.summary]), [[check, 'completed', { claims: { checked: 24 } }]]);
+});
+
+test('a server without the AgentRoute kind offers no tasks and says why', async (t) => {
+  const { call } = await setup(t, { htmlErrorFor: (m, p) => (p.endsWith('/AgentRoute') ? 404 : 0) });
+  const { json } = await call('open_work');
+  assert.deepEqual(json.tasks, []);
+  assert.ok(json.problems.includes('this Chthonios server has no AgentRoute kind yet'), JSON.stringify(json.problems));
 });
