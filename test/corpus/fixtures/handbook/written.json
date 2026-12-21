@@ -1,0 +1,1847 @@
+{
+ "claims": {
+  "s01-c01": {
+   "text": "Section: Supplier handbook\nUnit u2-cfa2, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).\nClaim s01-c01:\n- Manual 1 | applies to party | supplier\n",
+   "statements": [
+    {
+     "name": "handbook-sh-appliesToParty-supplier",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "This handbook applies to every supplier of the Harbour Water Trust (the Trust)."
+  },
+  "s01-c03": {
+   "unchecked": "types only"
+  },
+  "s01-c04": {
+   "text": "Section: Supplier handbook\nUnit u3-0994, lines 3-3: It replaces the 2023 edition.\nContext u2-cfa2, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).\nClaim s01-c04:\n- Manual 1 | Replaces | supplier-handbook-2023\n- Manual 2 | edition | 2023\n",
+   "statements": [
+    {
+     "name": "handbook-dcterms-replaces-supplier-handbook-2023",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-handbook-2023-bibo-edition",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "It replaces the 2023 edition.\nThis handbook applies to every supplier of the Harbour Water Trust (the Trust)."
+  },
+  "s02-c01": {
+   "text": "Section: Duties\nUnit u6-de25, lines 7-7: notify the Trust within 2 days\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c01:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | notify-the-trust\n- Entity 1 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n- Entity 1 | time limit | P2D\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-notify-trust-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-action-notify-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "notify the Trust within 2 days\nExcept in emergencies, suppliers must:"
+  },
+  "s02-c02": {
+   "text": "Section: Duties\nUnit u7-84f2, lines 7-7: retain records for 7 years\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c02:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | retain-records\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n- Entity 1 | retention period | P7Y\n",
+   "statements": [
+    {
+     "name": "provision-retain-records-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-action-retain-records",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-retentionPeriod",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "retain records for 7 years\nExcept in emergencies, suppliers must:"
+  },
+  "s02-c03": {
+   "text": "Section: Duties\nUnit u8-fe7e, lines 7-7: and not subcontract without consent.\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c03:\n- Entity 1 | Type | MUST_NOT\n- Entity 1 | type | Provision\n- Entity 1 | action | subcontract\n- Entity 1 | applies when | without-consent\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n",
+   "statements": [
+    {
+     "name": "provision-no-subcontracting-dcterms-type-bcp14-MUST_NOT",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-action-subcontract",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-appliesWhen-without-consent",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-exceptWhen-emergency",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "and not subcontract without consent.\nExcept in emergencies, suppliers must:"
+  },
+  "s02-c04": {
+   "text": "Section: Duties\nUnit u10-afc2, lines 11-11: keep a named contact\nContext u9-33de, lines 9-9: Suppliers should:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c04:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | keep-named-contact\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-named-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-action-keep-named-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "keep a named contact\nSuppliers should:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "s02-c05": {
+   "text": "Section: Duties\nUnit u11-6e75, lines 12-13: tell the Trust when\n  the contact changes, and confirm the new contact in writing\nContext u9-33de, lines 9-9: Suppliers should:\nContext u10-afc2, lines 11-11: keep a named contact\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c05:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | tell-the-trust\n- Entity 1 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 1 | applies when | contact-changes\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-tell-contact-change-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-action-tell-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "tell the Trust when\n  the contact changes, and confirm the new contact in writing\nSuppliers should:\nkeep a named contact\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "s02-c06": {
+   "text": "Section: Duties\nUnit u11-6e75, lines 12-13: tell the Trust when\n  the contact changes, and confirm the new contact in writing\nContext u9-33de, lines 9-9: Suppliers should:\nContext u10-afc2, lines 11-11: keep a named contact\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c06:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | confirm-new-contact\n- Entity 1 | applies when | contact-changes\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\n- Entity 1 | manner | in-writing\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-confirm-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-action-confirm-new-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-manner-in-writing",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "tell the Trust when\n  the contact changes, and confirm the new contact in writing\nSuppliers should:\nkeep a named contact\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "s02-c07": {
+   "text": "Section: Duties\nUnit u13-56e5, lines 15-15: public liability, for at least £5m\nContext u9-33de, lines 9-9: Suppliers should:\nContext u12-2be1, lines 14-14: hold insurance that covers:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c07:\n- Entity 1 | type | Amount\n- Entity 1 | value | 5000000\n- Entity 1 | currency | gbp\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | hold-insurance\n- Entity 2 | bearer | supplier\n- Entity 2 | covers | public-liability\n- Entity 2 | except when | supplier-paid-under-1000-gbp\n- Entity 2 | minimum cover | £5,000,000\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "amount-5000000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-covers-public-liability",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-minimumCover-amount-5000000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "public liability, for at least £5m\nSuppliers should:\nhold insurance that covers:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "s02-c08": {
+   "text": "Section: Duties\nUnit u14-2f18, lines 16-16: professional indemnity, unless the Trust has waived it\nContext u9-33de, lines 9-9: Suppliers should:\nContext u12-2be1, lines 14-14: hold insurance that covers:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c08:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | hold-insurance\n- Entity 1 | bearer | supplier\n- Entity 1 | covers | professional-indemnity\n- Entity 1 | except when | cover-waived-by-trust\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-professional-indemnity-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-covers-professional-indemnity",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-cover-waived-by-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "professional indemnity, unless the Trust has waived it\nSuppliers should:\nhold insurance that covers:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "s02-c09": {
+   "text": "Section: Duties\nUnit u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nContext u9-33de, lines 9-9: Suppliers should:\nClaim s02-c09:\n- £1,000 | type | Amount\n- £1,000 | value | 1000\n- £1,000 | currency | gbp\n- Concept 1 | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "amount-1000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-paid-under-1000-gbp-sh-annualPaymentBelow-amount-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Nothing in the list above applies to a supplier paid less than £1,000 a year.\nSuppliers should:"
+  },
+  "s03-c01": {
+   "text": "Section: People\nUnit u17-9311, lines 22-22: Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively.\nClaim s03-c01:\n- Membership 1 | member | Amara Osei\n- Membership 1 | organization | Audit committee\n- Membership 1 | role | chair\nBackground, about objects of this claim:\n- Amara Osei | type | Person\n- Amara Osei | type | Individual\n- Amara Osei | approves | waiver\n- Amara Osei | joined | 2019\n- Audit committee | type | Organization\n- Audit committee | type | OrganizationalUnit\n",
+   "statements": [
+    {
+     "name": "membership-osei-audit-chair-org-member-amara-osei",
+     "revision": "1"
+    },
+    {
+     "name": "membership-osei-audit-chair-org-organization-2-audit-committee",
+     "revision": "1"
+    },
+    {
+     "name": "membership-osei-audit-chair-org-role-2-chair",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively."
+  },
+  "s03-c02": {
+   "text": "Section: People\nUnit u17-9311, lines 22-22: Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively.\nClaim s03-c02:\n- Membership 1 | member | Tom Reed\n- Membership 1 | organization | Safety committee\n- Membership 1 | role | chair\nBackground, about objects of this claim:\n- Safety committee | type | Organization\n- Safety committee | type | OrganizationalUnit\n- Tom Reed | type | Person\n- Tom Reed | type | Individual\n- Tom Reed | appointed | --05\n- Tom Reed | confirmed | --06\n",
+   "statements": [
+    {
+     "name": "membership-reed-safety-chair-org-member-tom-reed",
+     "revision": "1"
+    },
+    {
+     "name": "membership-reed-safety-chair-org-organization-2-safety-committee",
+     "revision": "1"
+    },
+    {
+     "name": "membership-reed-safety-chair-org-role-2-chair",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively."
+  },
+  "s03-c03": {
+   "unchecked": "types only"
+  },
+  "s03-c04": {
+   "unchecked": "types only"
+  },
+  "s03-c05": {
+   "text": "Section: People\nUnit u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nClaim s03-c05:\n- Amara Osei | joined | 2019\n",
+   "statements": [
+    {
+     "name": "amara-osei-sh-joinedDate",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Osei, who joined in 2019, also approves waivers"
+  },
+  "s03-c06": {
+   "text": "Section: People\nUnit u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nClaim s03-c06:\n- Amara Osei | approves | waiver\n",
+   "statements": [
+    {
+     "name": "amara-osei-sh-approves-waiver",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Osei, who joined in 2019, also approves waivers"
+  },
+  "s03-c07": {
+   "text": "Section: People\nUnit u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nClaim s03-c07:\n- Tom Reed | appointed | --05\n",
+   "statements": [
+    {
+     "name": "tom-reed-sh-appointedDate",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Mr. Reed (appointed in May; confirmed in June) does not."
+  },
+  "s03-c08": {
+   "text": "Section: People\nUnit u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nClaim s03-c08:\n- Tom Reed | confirmed | --06\n",
+   "statements": [
+    {
+     "name": "tom-reed-sh-confirmedDate",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Mr. Reed (appointed in May; confirmed in June) does not."
+  },
+  "s03-c09": {
+   "text": "Section: People\nUnit u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nContext u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nClaim s03-c09:\n- NegativePropertyAssertion 1 | assertionProperty | approves\n- NegativePropertyAssertion 1 | sourceIndividual | Tom Reed\n- NegativePropertyAssertion 1 | targetIndividual | waiver\n- NegativePropertyAssertion 1 | type | NegativePropertyAssertion\nBackground, about objects of this claim:\n- Tom Reed | type | Person\n- Tom Reed | type | Individual\n- Tom Reed | appointed | --05\n- Tom Reed | confirmed | --06\n",
+   "statements": [
+    {
+     "name": "reed-not-approves-waivers-owl-assertionProperty-approves",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-sourceIndividual-tom-reed",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-targetIndividual-waiver",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-rdf-type-owl-NegativePropertyAssertion",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Mr. Reed (appointed in May; confirmed in June) does not.\nDr. Osei, who joined in 2019, also approves waivers"
+  },
+  "s03-c10": {
+   "text": "Section: People\nUnit u20-998e, lines 24-24: The Trust told the contractor that it had missed the deadline.\nClaim s03-c10:\n- Activity 1 | Subject | missed-deadline\n- Activity 1 | addressee | The contractor\n- Activity 1 | teller | Harbour Water Trust (also: the Trust)\nBackground, about objects of this claim:\n- The contractor | type | Agent\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "telling-contractor-missed-deadline-dcterms-subject-missed-deadline",
+     "revision": "1"
+    },
+    {
+     "name": "telling-contractor-missed-deadline-sh-addressee-contractor",
+     "revision": "1"
+    },
+    {
+     "name": "telling-contractor-missed-deadline-sh-teller-harbour-water-trust",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "The Trust told the contractor that it had missed the deadline."
+  },
+  "s03-c11": {
+   "unchecked": "types only"
+  },
+  "s04-c01": {
+   "text": "Section: Service levels\nUnit u23-6ad6, lines 30-30: | High | 1 hour | Always |\nContext u22-c7e7, lines 28-28: | Priority | Respond within | Applies |\nClaim s04-c01:\n- Entity 1 | type | ServiceLevel\n- Entity 1 | action | respond\n- Entity 1 | applies when | always\n- Entity 1 | has priority | high-priority\n- Entity 1 | time limit | PT1H\n",
+   "statements": [
+    {
+     "name": "service-level-high-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-appliesWhen-always",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-hasPriority-high-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "| High | 1 hour | Always |\n| Priority | Respond within | Applies |"
+  },
+  "s04-c02": {
+   "text": "Section: Service levels\nUnit u24-40f8, lines 31-31: | Low | 2 days | Except at weekends |\nContext u22-c7e7, lines 28-28: | Priority | Respond within | Applies |\nClaim s04-c02:\n- Entity 1 | type | ServiceLevel\n- Entity 1 | action | respond\n- Entity 1 | except when | weekend\n- Entity 1 | has priority | low-priority\n- Entity 1 | time limit | P2D\n",
+   "statements": [
+    {
+     "name": "service-level-low-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-exceptWhen-weekend",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-hasPriority-low-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "| Low | 2 days | Except at weekends |\n| Priority | Respond within | Applies |"
+  },
+  "s05-c01": {
+   "text": "Section: Changes\nUnit u27-b74b, lines 37-37: If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice\nClaim s05-c01:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | tell-of-bank-change\n- Entity 1 | addressee option | Harbour Water Trust (also: the Trust)\n- Entity 1 | addressee option | trust-agent\n- Entity 1 | applies when | bank-details-change\n- Entity 1 | bearer | supplier\n- Entity 1 | before | next-invoice\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-bank-details-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-action-tell-of-bank-change",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-addresseeOption-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-addresseeOption-trust-agent",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-appliesWhen-bank-details-change",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-before-next-invoice",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice"
+  },
+  "s05-c02": {
+   "text": "Section: Changes\nUnit u28-4b58, lines 37-37: otherwise payment may be late.\nContext u27-b74b, lines 37-37: If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice\nClaim s05-c02:\n- Entity 1 | possible consequence | late-payment\n",
+   "statements": [
+    {
+     "name": "provision-bank-details-sh-possibleConsequence-late-payment",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "otherwise payment may be late.\nIf a supplier changes its bank details, it must tell the Trust or its agent before the next invoice"
+  },
+  "s05-c03": {
+   "text": "Section: Changes\nUnit u29-e08f, lines 37-37: The Trust may, but need not, pay late invoices.\nClaim s05-c03:\n- Entity 1 | Type | MAY\n- Entity 1 | type | Provision\n- Entity 1 | action | pay-late-invoices\n- Entity 1 | bearer | Harbour Water Trust (also: the Trust)\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-pay-late-invoices-dcterms-type-bcp14-MAY",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-sh-action-pay-late-invoices",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-sh-bearer-harbour-water-trust",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "The Trust may, but need not, pay late invoices."
+  }
+ },
+ "units": {
+  "u1-2b95": {
+   "text": "Section: (none)\nUnit u1-2b95, lines 1-1: Supplier handbook\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Supplier handbook"
+  },
+  "u2-cfa2": {
+   "text": "Section: Supplier handbook\nUnit u2-cfa2, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).\nClaim s01-c01:\n- Manual 1 | applies to party | supplier\nClaim s01-c02:\n- (no Statements)\nClaim s01-c03:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\nClaim s01-c04:\n- Manual 1 | Replaces | supplier-handbook-2023\n- Manual 2 | edition | 2023\n",
+   "statements": [
+    {
+     "name": "handbook-dcterms-replaces-supplier-handbook-2023",
+     "revision": "1"
+    },
+    {
+     "name": "handbook-sh-appliesToParty-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "harbour-water-trust-rdf-type-org-FormalOrganization",
+     "revision": "1"
+    },
+    {
+     "name": "harbour-water-trust-rdf-type-org-Organization",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-handbook-2023-bibo-edition",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "This handbook applies to every supplier of the Harbour Water Trust (the Trust)."
+  },
+  "u3-0994": {
+   "text": "Section: Supplier handbook\nUnit u3-0994, lines 3-3: It replaces the 2023 edition.\nContext u2-cfa2, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).\nClaim s01-c04:\n- Manual 1 | Replaces | supplier-handbook-2023\n- Manual 2 | edition | 2023\n",
+   "statements": [
+    {
+     "name": "handbook-dcterms-replaces-supplier-handbook-2023",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-handbook-2023-bibo-edition",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "It replaces the 2023 edition.\nThis handbook applies to every supplier of the Harbour Water Trust (the Trust)."
+  },
+  "u4-3875": {
+   "text": "Section: Supplier handbook\nUnit u4-3875, lines 5-5: Duties\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Duties"
+  },
+  "u5-fe1a": {
+   "text": "Section: Duties\nUnit u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c01:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | notify-the-trust\n- Entity 1 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n- Entity 1 | time limit | P2D\nClaim s02-c02:\n- Entity 2 | Type | MUST\n- Entity 2 | type | Provision\n- Entity 2 | action | retain-records\n- Entity 2 | bearer | supplier\n- Entity 2 | except when | emergency\n- Entity 2 | retention period | P7Y\nClaim s02-c03:\n- Entity 3 | Type | MUST_NOT\n- Entity 3 | type | Provision\n- Entity 3 | action | subcontract\n- Entity 3 | applies when | without-consent\n- Entity 3 | bearer | supplier\n- Entity 3 | except when | emergency\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-no-subcontracting-dcterms-type-bcp14-MUST_NOT",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-action-subcontract",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-appliesWhen-without-consent",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-action-notify-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-timeLimit",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-action-retain-records",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-retentionPeriod",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Except in emergencies, suppliers must:"
+  },
+  "u6-de25": {
+   "text": "Section: Duties\nUnit u6-de25, lines 7-7: notify the Trust within 2 days\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c01:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | notify-the-trust\n- Entity 1 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n- Entity 1 | time limit | P2D\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-notify-trust-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-action-notify-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-notify-trust-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "notify the Trust within 2 days\nExcept in emergencies, suppliers must:"
+  },
+  "u7-84f2": {
+   "text": "Section: Duties\nUnit u7-84f2, lines 7-7: retain records for 7 years\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c02:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | retain-records\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n- Entity 1 | retention period | P7Y\n",
+   "statements": [
+    {
+     "name": "provision-retain-records-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-action-retain-records",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-exceptWhen-emergency",
+     "revision": "1"
+    },
+    {
+     "name": "provision-retain-records-sh-retentionPeriod",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "retain records for 7 years\nExcept in emergencies, suppliers must:"
+  },
+  "u8-fe7e": {
+   "text": "Section: Duties\nUnit u8-fe7e, lines 7-7: and not subcontract without consent.\nContext u5-fe1a, lines 7-7: Except in emergencies, suppliers must:\nClaim s02-c03:\n- Entity 1 | Type | MUST_NOT\n- Entity 1 | type | Provision\n- Entity 1 | action | subcontract\n- Entity 1 | applies when | without-consent\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | emergency\n",
+   "statements": [
+    {
+     "name": "provision-no-subcontracting-dcterms-type-bcp14-MUST_NOT",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-action-subcontract",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-appliesWhen-without-consent",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-no-subcontracting-sh-exceptWhen-emergency",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "and not subcontract without consent.\nExcept in emergencies, suppliers must:"
+  },
+  "u9-33de": {
+   "text": "Section: Duties\nUnit u9-33de, lines 9-9: Suppliers should:\nContext u10-afc2, lines 11-11: keep a named contact\nContext u12-2be1, lines 14-14: hold insurance that covers:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c04:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | keep-named-contact\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nClaim s02-c05:\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | tell-the-trust\n- Entity 2 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 2 | applies when | contact-changes\n- Entity 2 | bearer | supplier\n- Entity 2 | except when | supplier-paid-under-1000-gbp\nClaim s02-c06:\n- Entity 3 | Type | SHOULD\n- Entity 3 | type | Provision\n- Entity 3 | action | confirm-new-contact\n- Entity 3 | applies when | contact-changes\n- Entity 3 | bearer | supplier\n- Entity 3 | except when | supplier-paid-under-1000-gbp\n- Entity 3 | manner | in-writing\nClaim s02-c07:\n- Entity 4 | type | Amount\n- Entity 4 | value | 5000000\n- Entity 4 | currency | gbp\n- Entity 5 | Type | SHOULD\n- Entity 5 | type | Provision\n- Entity 5 | action | hold-insurance\n- Entity 5 | bearer | supplier\n- Entity 5 | covers | public-liability\n- Entity 5 | except when | supplier-paid-under-1000-gbp\n- Entity 5 | minimum cover | £5,000,000\nClaim s02-c08:\n- Entity 6 | Type | SHOULD\n- Entity 6 | type | Provision\n- Entity 6 | action | hold-insurance\n- Entity 6 | bearer | supplier\n- Entity 6 | covers | professional-indemnity\n- Entity 6 | except when | cover-waived-by-trust\n- Entity 6 | except when | supplier-paid-under-1000-gbp\nClaim s02-c09:\n- £1,000 | type | Amount\n- £1,000 | value | 1000\n- £1,000 | currency | gbp\n- Concept 1 | annual payment below | £1,000\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "amount-1000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-action-confirm-new-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-manner-in-writing",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-action-keep-named-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-covers-professional-indemnity",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-cover-waived-by-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-covers-public-liability",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-minimumCover-amount-5000000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-action-tell-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-paid-under-1000-gbp-sh-annualPaymentBelow-amount-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Suppliers should:\nkeep a named contact\nhold insurance that covers:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u10-afc2": {
+   "text": "Section: Duties\nUnit u10-afc2, lines 11-11: keep a named contact\nContext u9-33de, lines 9-9: Suppliers should:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c04:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | keep-named-contact\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nClaim s02-c05:\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | tell-the-trust\n- Entity 2 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 2 | applies when | contact-changes\n- Entity 2 | bearer | supplier\n- Entity 2 | except when | supplier-paid-under-1000-gbp\nClaim s02-c06:\n- Entity 3 | Type | SHOULD\n- Entity 3 | type | Provision\n- Entity 3 | action | confirm-new-contact\n- Entity 3 | applies when | contact-changes\n- Entity 3 | bearer | supplier\n- Entity 3 | except when | supplier-paid-under-1000-gbp\n- Entity 3 | manner | in-writing\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-confirm-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-action-confirm-new-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-manner-in-writing",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-action-keep-named-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-action-tell-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "keep a named contact\nSuppliers should:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u11-6e75": {
+   "text": "Section: Duties\nUnit u11-6e75, lines 12-13: tell the Trust when\n  the contact changes, and confirm the new contact in writing\nContext u9-33de, lines 9-9: Suppliers should:\nContext u10-afc2, lines 11-11: keep a named contact\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c05:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | tell-the-trust\n- Entity 1 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 1 | applies when | contact-changes\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nClaim s02-c06:\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | confirm-new-contact\n- Entity 2 | applies when | contact-changes\n- Entity 2 | bearer | supplier\n- Entity 2 | except when | supplier-paid-under-1000-gbp\n- Entity 2 | manner | in-writing\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-confirm-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-action-confirm-new-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-manner-in-writing",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-action-tell-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "tell the Trust when\n  the contact changes, and confirm the new contact in writing\nSuppliers should:\nkeep a named contact\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u12-2be1": {
+   "text": "Section: Duties\nUnit u12-2be1, lines 14-14: hold insurance that covers:\nContext u9-33de, lines 9-9: Suppliers should:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c07:\n- Entity 1 | type | Amount\n- Entity 1 | value | 5000000\n- Entity 1 | currency | gbp\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | hold-insurance\n- Entity 2 | bearer | supplier\n- Entity 2 | covers | public-liability\n- Entity 2 | except when | supplier-paid-under-1000-gbp\n- Entity 2 | minimum cover | £5,000,000\nClaim s02-c08:\n- Entity 3 | Type | SHOULD\n- Entity 3 | type | Provision\n- Entity 3 | action | hold-insurance\n- Entity 3 | bearer | supplier\n- Entity 3 | covers | professional-indemnity\n- Entity 3 | except when | cover-waived-by-trust\n- Entity 3 | except when | supplier-paid-under-1000-gbp\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "amount-5000000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-covers-professional-indemnity",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-cover-waived-by-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-covers-public-liability",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-minimumCover-amount-5000000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "hold insurance that covers:\nSuppliers should:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u13-56e5": {
+   "text": "Section: Duties\nUnit u13-56e5, lines 15-15: public liability, for at least £5m\nContext u9-33de, lines 9-9: Suppliers should:\nContext u12-2be1, lines 14-14: hold insurance that covers:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c07:\n- Entity 1 | type | Amount\n- Entity 1 | value | 5000000\n- Entity 1 | currency | gbp\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | hold-insurance\n- Entity 2 | bearer | supplier\n- Entity 2 | covers | public-liability\n- Entity 2 | except when | supplier-paid-under-1000-gbp\n- Entity 2 | minimum cover | £5,000,000\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "amount-5000000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-covers-public-liability",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-minimumCover-amount-5000000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "public liability, for at least £5m\nSuppliers should:\nhold insurance that covers:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u14-2f18": {
+   "text": "Section: Duties\nUnit u14-2f18, lines 16-16: professional indemnity, unless the Trust has waived it\nContext u9-33de, lines 9-9: Suppliers should:\nContext u12-2be1, lines 14-14: hold insurance that covers:\nContext u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nClaim s02-c08:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | hold-insurance\n- Entity 1 | bearer | supplier\n- Entity 1 | covers | professional-indemnity\n- Entity 1 | except when | cover-waived-by-trust\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nBackground, about objects of this claim:\n- supplier-paid-under-1000-gbp | annual payment below | £1,000\n",
+   "statements": [
+    {
+     "name": "provision-professional-indemnity-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-covers-professional-indemnity",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-cover-waived-by-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "professional indemnity, unless the Trust has waived it\nSuppliers should:\nhold insurance that covers:\nNothing in the list above applies to a supplier paid less than £1,000 a year."
+  },
+  "u15-4783": {
+   "text": "Section: Duties\nUnit u15-4783, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.\nContext u9-33de, lines 9-9: Suppliers should:\nContext u10-afc2, lines 11-11: keep a named contact\nContext u12-2be1, lines 14-14: hold insurance that covers:\nClaim s02-c04:\n- Entity 1 | Type | SHOULD\n- Entity 1 | type | Provision\n- Entity 1 | action | keep-named-contact\n- Entity 1 | bearer | supplier\n- Entity 1 | except when | supplier-paid-under-1000-gbp\nClaim s02-c05:\n- Entity 2 | Type | SHOULD\n- Entity 2 | type | Provision\n- Entity 2 | action | tell-the-trust\n- Entity 2 | addressee | Harbour Water Trust (also: the Trust)\n- Entity 2 | applies when | contact-changes\n- Entity 2 | bearer | supplier\n- Entity 2 | except when | supplier-paid-under-1000-gbp\nClaim s02-c06:\n- Entity 3 | Type | SHOULD\n- Entity 3 | type | Provision\n- Entity 3 | action | confirm-new-contact\n- Entity 3 | applies when | contact-changes\n- Entity 3 | bearer | supplier\n- Entity 3 | except when | supplier-paid-under-1000-gbp\n- Entity 3 | manner | in-writing\nClaim s02-c07:\n- Entity 4 | type | Amount\n- Entity 4 | value | 5000000\n- Entity 4 | currency | gbp\n- Entity 5 | Type | SHOULD\n- Entity 5 | type | Provision\n- Entity 5 | action | hold-insurance\n- Entity 5 | bearer | supplier\n- Entity 5 | covers | public-liability\n- Entity 5 | except when | supplier-paid-under-1000-gbp\n- Entity 5 | minimum cover | £5,000,000\nClaim s02-c08:\n- Entity 6 | Type | SHOULD\n- Entity 6 | type | Provision\n- Entity 6 | action | hold-insurance\n- Entity 6 | bearer | supplier\n- Entity 6 | covers | professional-indemnity\n- Entity 6 | except when | cover-waived-by-trust\n- Entity 6 | except when | supplier-paid-under-1000-gbp\nClaim s02-c09:\n- £1,000 | type | Amount\n- £1,000 | value | 1000\n- £1,000 | currency | gbp\n- Concept 1 | annual payment below | £1,000\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "amount-1000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-1000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-type-Amount",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-rdf-value",
+     "revision": "1"
+    },
+    {
+     "name": "amount-5000000-gbp-sh-currency-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-action-confirm-new-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-confirm-contact-sh-manner-in-writing",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-action-keep-named-contact",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-named-contact-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-covers-professional-indemnity",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-cover-waived-by-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-professional-indemnity-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-action-hold-insurance",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-covers-public-liability",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-public-liability-sh-minimumCover-amount-5000000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-dcterms-type-bcp14-SHOULD",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-action-tell-the-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-addressee-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-appliesWhen-contact-changes",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-tell-contact-change-sh-exceptWhen-supplier-paid-under-1000-gbp",
+     "revision": "1"
+    },
+    {
+     "name": "supplier-paid-under-1000-gbp-sh-annualPaymentBelow-amount-1000-gbp",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Nothing in the list above applies to a supplier paid less than £1,000 a year.\nSuppliers should:\nkeep a named contact\nhold insurance that covers:"
+  },
+  "u16-7db2": {
+   "text": "Section: Duties\nUnit u16-7db2, lines 20-20: People\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "People"
+  },
+  "u17-9311": {
+   "text": "Section: People\nUnit u17-9311, lines 22-22: Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively.\nContext u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nContext u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nClaim s03-c01:\n- Membership 1 | member | Amara Osei\n- Membership 1 | organization | Audit committee\n- Membership 1 | role | chair\nClaim s03-c02:\n- Membership 2 | member | Tom Reed\n- Membership 2 | organization | Safety committee\n- Membership 2 | role | chair\nClaim s03-c03:\n- Amara Osei | type | Person\n- Amara Osei | type | Individual\n- Tom Reed | type | Person\n- Tom Reed | type | Individual\nClaim s03-c04:\n- Thing 1 | type | Organization\n- Thing 1 | type | OrganizationalUnit\n- Thing 2 | type | Organization\n- Thing 2 | type | OrganizationalUnit\nBackground, about objects of this claim:\n- Amara Osei | approves | waiver\n- Amara Osei | joined | 2019\n- Tom Reed | appointed | --05\n- Tom Reed | confirmed | --06\n",
+   "statements": [
+    {
+     "name": "amara-osei-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "amara-osei-rdf-type-vcard-Individual",
+     "revision": "1"
+    },
+    {
+     "name": "audit-committee-rdf-type-org-Organization",
+     "revision": "1"
+    },
+    {
+     "name": "audit-committee-rdf-type-org-OrganizationalUnit",
+     "revision": "1"
+    },
+    {
+     "name": "membership-osei-audit-chair-org-member-amara-osei",
+     "revision": "1"
+    },
+    {
+     "name": "membership-osei-audit-chair-org-organization-2-audit-committee",
+     "revision": "1"
+    },
+    {
+     "name": "membership-osei-audit-chair-org-role-2-chair",
+     "revision": "1"
+    },
+    {
+     "name": "membership-reed-safety-chair-org-member-tom-reed",
+     "revision": "1"
+    },
+    {
+     "name": "membership-reed-safety-chair-org-organization-2-safety-committee",
+     "revision": "1"
+    },
+    {
+     "name": "membership-reed-safety-chair-org-role-2-chair",
+     "revision": "1"
+    },
+    {
+     "name": "safety-committee-rdf-type-org-Organization",
+     "revision": "1"
+    },
+    {
+     "name": "safety-committee-rdf-type-org-OrganizationalUnit",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-vcard-Individual",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Amara Osei and Tom Reed chair the audit and safety committees respectively.\nDr. Osei, who joined in 2019, also approves waivers\nMr. Reed (appointed in May; confirmed in June) does not."
+  },
+  "u18-f310": {
+   "text": "Section: People\nUnit u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nContext u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nClaim s03-c03:\n- Amara Osei | type | Person\n- Amara Osei | type | Individual\n- Tom Reed | type | Person\n- Tom Reed | type | Individual\nClaim s03-c05:\n- Amara Osei | joined | 2019\nClaim s03-c06:\n- Amara Osei | approves | waiver\nClaim s03-c09:\n- NegativePropertyAssertion 1 | assertionProperty | approves\n- NegativePropertyAssertion 1 | sourceIndividual | Tom Reed\n- NegativePropertyAssertion 1 | targetIndividual | waiver\n- NegativePropertyAssertion 1 | type | NegativePropertyAssertion\nBackground, about objects of this claim:\n- Tom Reed | appointed | --05\n- Tom Reed | confirmed | --06\n",
+   "statements": [
+    {
+     "name": "amara-osei-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "amara-osei-rdf-type-vcard-Individual",
+     "revision": "1"
+    },
+    {
+     "name": "amara-osei-sh-approves-waiver",
+     "revision": "1"
+    },
+    {
+     "name": "amara-osei-sh-joinedDate",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-assertionProperty-approves",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-sourceIndividual-tom-reed",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-targetIndividual-waiver",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-rdf-type-owl-NegativePropertyAssertion",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-vcard-Individual",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Dr. Osei, who joined in 2019, also approves waivers\nMr. Reed (appointed in May; confirmed in June) does not."
+  },
+  "u19-9de8": {
+   "text": "Section: People\nUnit u19-9de8, lines 22-22: Mr. Reed (appointed in May; confirmed in June) does not.\nContext u18-f310, lines 22-22: Dr. Osei, who joined in 2019, also approves waivers\nClaim s03-c03:\n- Amara Osei | type | Person\n- Amara Osei | type | Individual\n- Tom Reed | type | Person\n- Tom Reed | type | Individual\nClaim s03-c07:\n- Tom Reed | appointed | --05\nClaim s03-c08:\n- Tom Reed | confirmed | --06\nClaim s03-c09:\n- NegativePropertyAssertion 1 | assertionProperty | approves\n- NegativePropertyAssertion 1 | sourceIndividual | Tom Reed\n- NegativePropertyAssertion 1 | targetIndividual | waiver\n- NegativePropertyAssertion 1 | type | NegativePropertyAssertion\n",
+   "statements": [
+    {
+     "name": "amara-osei-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "amara-osei-rdf-type-vcard-Individual",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-assertionProperty-approves",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-sourceIndividual-tom-reed",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-owl-targetIndividual-waiver",
+     "revision": "1"
+    },
+    {
+     "name": "reed-not-approves-waivers-rdf-type-owl-NegativePropertyAssertion",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-foaf-Person",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-rdf-type-vcard-Individual",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-sh-appointedDate",
+     "revision": "1"
+    },
+    {
+     "name": "tom-reed-sh-confirmedDate",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Mr. Reed (appointed in May; confirmed in June) does not.\nDr. Osei, who joined in 2019, also approves waivers"
+  },
+  "u20-998e": {
+   "text": "Section: People\nUnit u20-998e, lines 24-24: The Trust told the contractor that it had missed the deadline.\nClaim s03-c10:\n- Activity 1 | Subject | missed-deadline\n- Activity 1 | addressee | The contractor\n- Activity 1 | teller | Harbour Water Trust (also: the Trust)\nClaim s03-c11:\n- The contractor | type | Agent\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "contractor-rdf-type-foaf-Agent",
+     "revision": "1"
+    },
+    {
+     "name": "telling-contractor-missed-deadline-dcterms-subject-missed-deadline",
+     "revision": "1"
+    },
+    {
+     "name": "telling-contractor-missed-deadline-sh-addressee-contractor",
+     "revision": "1"
+    },
+    {
+     "name": "telling-contractor-missed-deadline-sh-teller-harbour-water-trust",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "The Trust told the contractor that it had missed the deadline."
+  },
+  "u21-3584": {
+   "text": "Section: People\nUnit u21-3584, lines 26-26: Service levels\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Service levels"
+  },
+  "u22-c7e7": {
+   "text": "Section: Service levels\nUnit u22-c7e7, lines 28-28: | Priority | Respond within | Applies |\nClaim s04-c01:\n- Entity 1 | type | ServiceLevel\n- Entity 1 | action | respond\n- Entity 1 | applies when | always\n- Entity 1 | has priority | high-priority\n- Entity 1 | time limit | PT1H\nClaim s04-c02:\n- Entity 2 | type | ServiceLevel\n- Entity 2 | action | respond\n- Entity 2 | except when | weekend\n- Entity 2 | has priority | low-priority\n- Entity 2 | time limit | P2D\n",
+   "statements": [
+    {
+     "name": "service-level-high-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-appliesWhen-always",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-hasPriority-high-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-timeLimit",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-exceptWhen-weekend",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-hasPriority-low-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "| Priority | Respond within | Applies |"
+  },
+  "u23-6ad6": {
+   "text": "Section: Service levels\nUnit u23-6ad6, lines 30-30: | High | 1 hour | Always |\nContext u22-c7e7, lines 28-28: | Priority | Respond within | Applies |\nClaim s04-c01:\n- Entity 1 | type | ServiceLevel\n- Entity 1 | action | respond\n- Entity 1 | applies when | always\n- Entity 1 | has priority | high-priority\n- Entity 1 | time limit | PT1H\n",
+   "statements": [
+    {
+     "name": "service-level-high-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-appliesWhen-always",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-hasPriority-high-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-high-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "| High | 1 hour | Always |\n| Priority | Respond within | Applies |"
+  },
+  "u24-40f8": {
+   "text": "Section: Service levels\nUnit u24-40f8, lines 31-31: | Low | 2 days | Except at weekends |\nContext u22-c7e7, lines 28-28: | Priority | Respond within | Applies |\nClaim s04-c02:\n- Entity 1 | type | ServiceLevel\n- Entity 1 | action | respond\n- Entity 1 | except when | weekend\n- Entity 1 | has priority | low-priority\n- Entity 1 | time limit | P2D\n",
+   "statements": [
+    {
+     "name": "service-level-low-rdf-type-ServiceLevel",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-action-respond",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-exceptWhen-weekend",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-hasPriority-low-priority",
+     "revision": "1"
+    },
+    {
+     "name": "service-level-low-sh-timeLimit",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "| Low | 2 days | Except at weekends |\n| Priority | Respond within | Applies |"
+  },
+  "u25-55e0": {
+   "text": "Section: Service levels\nUnit u25-55e0, lines 33-33: ![Escalation path](escalation.png)\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "![Escalation path](escalation.png)"
+  },
+  "u26-bbd4": {
+   "text": "Section: Service levels\nUnit u26-bbd4, lines 35-35: Changes\n",
+   "statements": [],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "Changes"
+  },
+  "u27-b74b": {
+   "text": "Section: Changes\nUnit u27-b74b, lines 37-37: If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice\nClaim s05-c01:\n- Entity 1 | Type | MUST\n- Entity 1 | type | Provision\n- Entity 1 | action | tell-of-bank-change\n- Entity 1 | addressee option | Harbour Water Trust (also: the Trust)\n- Entity 1 | addressee option | trust-agent\n- Entity 1 | applies when | bank-details-change\n- Entity 1 | bearer | supplier\n- Entity 1 | before | next-invoice\nClaim s05-c02:\n- Entity 1 | possible consequence | late-payment\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-bank-details-dcterms-type-bcp14-MUST",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-action-tell-of-bank-change",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-addresseeOption-harbour-water-trust",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-addresseeOption-trust-agent",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-appliesWhen-bank-details-change",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-bearer-supplier",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-before-next-invoice",
+     "revision": "1"
+    },
+    {
+     "name": "provision-bank-details-sh-possibleConsequence-late-payment",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice"
+  },
+  "u28-4b58": {
+   "text": "Section: Changes\nUnit u28-4b58, lines 37-37: otherwise payment may be late.\nContext u27-b74b, lines 37-37: If a supplier changes its bank details, it must tell the Trust or its agent before the next invoice\nClaim s05-c02:\n- Entity 1 | possible consequence | late-payment\n",
+   "statements": [
+    {
+     "name": "provision-bank-details-sh-possibleConsequence-late-payment",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "otherwise payment may be late.\nIf a supplier changes its bank details, it must tell the Trust or its agent before the next invoice"
+  },
+  "u29-e08f": {
+   "text": "Section: Changes\nUnit u29-e08f, lines 37-37: The Trust may, but need not, pay late invoices.\nClaim s05-c03:\n- Entity 1 | Type | MAY\n- Entity 1 | type | Provision\n- Entity 1 | action | pay-late-invoices\n- Entity 1 | bearer | Harbour Water Trust (also: the Trust)\nBackground, about objects of this claim:\n- Harbour Water Trust (also: the Trust) | type | FormalOrganization\n- Harbour Water Trust (also: the Trust) | type | Organization\n",
+   "statements": [
+    {
+     "name": "provision-pay-late-invoices-dcterms-type-bcp14-MAY",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-rdf-type-Provision",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-sh-action-pay-late-invoices",
+     "revision": "1"
+    },
+    {
+     "name": "provision-pay-late-invoices-sh-bearer-harbour-water-trust",
+     "revision": "1"
+    }
+   ],
+   "sourceDigest": "3218befee5edd57335b4ca274d5961d176cba707f377fe96c47fcef1353b56a2",
+   "context": "The Trust may, but need not, pay late invoices."
+  }
+ }
+}

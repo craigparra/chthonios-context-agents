@@ -1,0 +1,110 @@
+import { isType, key, strings, words } from './snapshot.js';
+
+// Writes one claim or one unit of a corpus out as plain text, for a judge. Code writes it, so a model that wrote the
+// claim can't repair or hide a fault in the telling. The same snapshot always gives the same text.
+//
+// Returns { text, statements: [{ name, revision }], sourceDigest, context }, or { unchecked: reason }.
+
+const LIMIT = 8192;
+
+// Each written text numbers unnamed things afresh, so the same input gives the same text.
+function writer(s, m) {
+  const points = Array.from(m.source);
+  const cut = (u) => points.slice(u.range[0], u.range[1]).join('');
+  const runs = m.ledger.units.map((u) => words(cut(u)).join(' '));
+  // A label names something only if its words appear in order, as one run, within one unit.
+  const inSource = (label) => {
+    const w = words(label).join(' ');
+    return !!w && runs.some((r) => (' ' + r + ' ').includes(' ' + w + ' '));
+  };
+  const numbers = new Map();
+  const counts = new Map();
+  const unnamed = (k, kind) => {
+    if (!numbers.has(k)) {
+      const n = (counts.get(kind) ?? 0) + 1;
+      counts.set(kind, n);
+      numbers.set(k, kind + ' ' + n);
+    }
+    return numbers.get(k);
+  };
+  const subject = (t) => {
+    const k = key(t, s.namespace);
+    const r = s.resources.get(k);
+    const label = r?.labels.find(inSource);
+    if (!label) return unnamed(k, t.kind ?? 'Thing');
+    const alt = r.alt.filter(inSource);
+    return label + (alt.length ? ' (also: ' + alt.join(', ') + ')' : '');
+  };
+  const object = (t, predicate) => {
+    if (!t.name) return strings(t)[0] ?? String(t.value ?? '');
+    if (isType(predicate)) return t.name;
+    const r = s.resources.get(key(t, s.namespace));
+    const label = r?.labels[0];
+    return (label ?? t.name) + (r?.alt.length ? ' (also: ' + r.alt.join(', ') + ')' : '');
+  };
+  // A background Statement's subject is an object of the claim, so it is named as the claim names it.
+  const line = (x, background = false) =>
+    '- ' + (background ? object(x.subject, {}) : subject(x.subject)) + ' | ' +
+    (s.predicates.get(key(x.predicate, s.namespace)) ?? x.predicate.name) + ' | ' + object(x.object, x.predicate);
+  const unitLine = (label, u) => `${label} ${u.id}, lines ${u.lines[0]}-${u.lines[1]}: ${cut(u)}`;
+  const section = (first) => [...m.ledger.units].filter((u) => u.kind === 'heading' && u.range[0] < first.range[0]).pop();
+  return { cut, line, unitLine, section };
+}
+
+function finish(s, m, w, focus, context, claims, judged) {
+  const byStart = (a, b) => a.range[0] - b.range[0];
+  focus.sort(byStart);
+  context.sort(byStart);
+  const heading = w.section(focus[0]);
+  const lines = [
+    'Section: ' + (heading ? w.cut(heading).replace(/^#+\s*/, '') : '(none)'),
+    ...focus.map((u) => w.unitLine('Unit', u)),
+    ...context.map((u) => w.unitLine('Context', u)),
+  ];
+  const objects = new Set();
+  for (const c of claims) {
+    const own = judged.filter((x) => x.claim === c);
+    lines.push('Claim ' + c + ':', ...(own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']));
+    for (const x of own) if (x.object.name && !isType(x.predicate)) objects.add(key(x.object, s.namespace));
+  }
+  const background = s.statements.filter(
+    (x) => x.member === m.ref.name && !claims.includes(x.claim) && objects.has(key(x.subject, s.namespace))
+  );
+  if (background.length) lines.push('Background, about objects of this claim:', ...background.map((x) => w.line(x, true)));
+  const text = lines.join('\n') + '\n';
+  if (Buffer.byteLength(text) > LIMIT) return { unchecked: 'over 8 KB' };
+  return {
+    text,
+    statements: judged.map((x) => ({ name: x.name, revision: x.revision })),
+    sourceDigest: m.sha256,
+    context: [...focus, ...context].map(w.cut).join('\n'),
+  };
+}
+
+const memberNamed = (s, name) => s.members.find((m) => m.ref.name === name);
+const contextOf = (m, focus, claims) => {
+  const ids = new Set(focus.map((u) => u.id));
+  const parents = new Set(focus.map((u) => u.parent).filter((p) => !!p));
+  return m.ledger.units.filter((u) => !ids.has(u.id) && (parents.has(u.id) || (u.citedBy ?? []).some((c) => claims.includes(c))));
+};
+
+export function writeClaim(s, member, id) {
+  const m = memberNamed(s, member);
+  if (!m) return { unchecked: 'unknown claim' };
+  const focus = m.ledger.units.filter((u) => (u.claims ?? []).includes(id));
+  const judged = s.statements.filter((x) => x.member === member && x.claim === id);
+  if (!focus.length && !judged.length) return { unchecked: 'unknown claim' };
+  if (!judged.length) return { unchecked: 'no statements' };
+  if (judged.every((x) => isType(x.predicate))) return { unchecked: 'types only' };
+  if (!focus.length) return { unchecked: 'unknown claim' };
+  return finish(s, m, writer(s, m), focus, contextOf(m, focus, [id]), [id], judged);
+}
+
+export function writeUnit(s, member, id) {
+  const m = memberNamed(s, member);
+  const unit = m?.ledger.units.find((u) => u.id === id);
+  if (!m || !unit) return { unchecked: 'unknown unit' };
+  const claims = [...new Set([...(unit.claims ?? []), ...(unit.citedBy ?? [])])].sort();
+  const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
+  return finish(s, m, writer(s, m), [unit], contextOf(m, [unit], claims), claims, judged);
+}

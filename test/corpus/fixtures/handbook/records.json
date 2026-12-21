@@ -1,0 +1,3962 @@
+{
+ "bcp14.chthonios.org/v1/bcp14/Keyword/MAY": {
+  "apiVersion": "bcp14.chthonios.org/v1",
+  "kind": "Keyword",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628856,
+    "iac.chthonios.org/state-timestamp": 1797751628856,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "MAY",
+   "namespace": "bcp14"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   },
+   "skos": {
+    "inScheme": {
+     "namespace": "bcp14",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "KeywordScheme"
+    },
+    "prefLabel": {
+     "value": "MAY",
+     "language": "en"
+    },
+    "notation": "MAY",
+    "definition": {
+     "value": "An item is truly optional.",
+     "language": "en"
+    }
+   },
+   "dcterms": {
+    "source": {
+     "namespace": "rfc",
+     "apiVersion": "rfc.chthonios.org/v1",
+     "kind": "RfcDocument",
+     "name": "rfc2119"
+    }
+   }
+  }
+ },
+ "bcp14.chthonios.org/v1/bcp14/Keyword/MUST": {
+  "apiVersion": "bcp14.chthonios.org/v1",
+  "kind": "Keyword",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628846,
+    "iac.chthonios.org/state-timestamp": 1797751628846,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "MUST",
+   "namespace": "bcp14"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   },
+   "skos": {
+    "inScheme": {
+     "namespace": "bcp14",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "KeywordScheme"
+    },
+    "prefLabel": {
+     "value": "MUST",
+     "language": "en"
+    },
+    "notation": "MUST",
+    "definition": {
+     "value": "An absolute requirement.",
+     "language": "en"
+    }
+   },
+   "dcterms": {
+    "source": {
+     "namespace": "rfc",
+     "apiVersion": "rfc.chthonios.org/v1",
+     "kind": "RfcDocument",
+     "name": "rfc2119"
+    }
+   }
+  }
+ },
+ "bcp14.chthonios.org/v1/bcp14/Keyword/MUST_NOT": {
+  "apiVersion": "bcp14.chthonios.org/v1",
+  "kind": "Keyword",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628847,
+    "iac.chthonios.org/state-timestamp": 1797751628847,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "MUST_NOT",
+   "namespace": "bcp14"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   },
+   "skos": {
+    "inScheme": {
+     "namespace": "bcp14",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "KeywordScheme"
+    },
+    "prefLabel": {
+     "value": "MUST NOT",
+     "language": "en"
+    },
+    "notation": "MUST NOT",
+    "definition": {
+     "value": "An absolute prohibition.",
+     "language": "en"
+    }
+   },
+   "dcterms": {
+    "source": {
+     "namespace": "rfc",
+     "apiVersion": "rfc.chthonios.org/v1",
+     "kind": "RfcDocument",
+     "name": "rfc2119"
+    }
+   }
+  }
+ },
+ "bcp14.chthonios.org/v1/bcp14/Keyword/SHOULD": {
+  "apiVersion": "bcp14.chthonios.org/v1",
+  "kind": "Keyword",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628851,
+    "iac.chthonios.org/state-timestamp": 1797751628851,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "SHOULD",
+   "namespace": "bcp14"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   },
+   "skos": {
+    "inScheme": {
+     "namespace": "bcp14",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "KeywordScheme"
+    },
+    "prefLabel": {
+     "value": "SHOULD",
+     "language": "en"
+    },
+    "notation": "SHOULD",
+    "definition": {
+     "value": "A recommendation that may be ignored when valid reasons exist and the implications are understood.",
+     "language": "en"
+    }
+   },
+   "dcterms": {
+    "source": {
+     "namespace": "rfc",
+     "apiVersion": "rfc.chthonios.org/v1",
+     "kind": "RfcDocument",
+     "name": "rfc2119"
+    }
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/DocumentPart/s01": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "DocumentPart",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562454,
+    "iac.chthonios.org/state-timestamp": 1797764562455,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "s01",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Supplier handbook",
+     "language": "en"
+    },
+    "isPartOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "bibo.chthonios.org/v1",
+     "kind": "Manual",
+     "name": "supplier-handbook"
+    }
+   },
+   "bibo": {
+    "section": "1"
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/DocumentPart/s02": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "DocumentPart",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562458,
+    "iac.chthonios.org/state-timestamp": 1797764562459,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "s02",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Duties",
+     "language": "en"
+    },
+    "isPartOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "bibo.chthonios.org/v1",
+     "kind": "Manual",
+     "name": "supplier-handbook"
+    }
+   },
+   "bibo": {
+    "section": "2"
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/DocumentPart/s03": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "DocumentPart",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562461,
+    "iac.chthonios.org/state-timestamp": 1797764562462,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "s03",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "People",
+     "language": "en"
+    },
+    "isPartOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "bibo.chthonios.org/v1",
+     "kind": "Manual",
+     "name": "supplier-handbook"
+    }
+   },
+   "bibo": {
+    "section": "3"
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/DocumentPart/s04": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "DocumentPart",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562466,
+    "iac.chthonios.org/state-timestamp": 1797764562466,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "s04",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Service levels",
+     "language": "en"
+    },
+    "isPartOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "bibo.chthonios.org/v1",
+     "kind": "Manual",
+     "name": "supplier-handbook"
+    }
+   },
+   "bibo": {
+    "section": "4"
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/DocumentPart/s05": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "DocumentPart",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562470,
+    "iac.chthonios.org/state-timestamp": 1797764562470,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "s05",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Changes",
+     "language": "en"
+    },
+    "isPartOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "bibo.chthonios.org/v1",
+     "kind": "Manual",
+     "name": "supplier-handbook"
+    }
+   },
+   "bibo": {
+    "section": "5"
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/Manual/supplier-handbook": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "Manual",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562439,
+    "iac.chthonios.org/state-timestamp": 1797764562441,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "supplier-handbook",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Supplier handbook",
+     "language": "en"
+    },
+    "format": "text/markdown"
+   },
+   "bibo": {
+    "uri": {
+     "value": "/iac/documents/context-bench-supplier-handbook-r4/handbook.md",
+     "datatype": "xsd:anyURI"
+    }
+   }
+  }
+ },
+ "bibo.chthonios.org/v1/context-bench-supplier-handbook-r4/Manual/supplier-handbook-2023": {
+  "apiVersion": "bibo.chthonios.org/v1",
+  "kind": "Manual",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562550,
+    "iac.chthonios.org/state-timestamp": 1797764562550,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "supplier-handbook-2023",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "dcterms": {
+    "title": {
+     "value": "Supplier handbook, 2023 edition",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "org.chthonios.org/v1/context-bench-supplier-handbook-r4/Membership/membership-osei-audit-chair": {
+  "apiVersion": "org.chthonios.org/v1",
+  "kind": "Membership",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562582,
+    "iac.chthonios.org/state-timestamp": 1797764562583,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "membership-osei-audit-chair",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Amara Osei, chair of the audit committee",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "org.chthonios.org/v1/context-bench-supplier-handbook-r4/Membership/membership-reed-safety-chair": {
+  "apiVersion": "org.chthonios.org/v1",
+  "kind": "Membership",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562585,
+    "iac.chthonios.org/state-timestamp": 1797764562585,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "membership-reed-safety-chair",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Tom Reed, chair of the safety committee",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "org.chthonios.org/v1/context-bench-supplier-handbook-r4/Role/chair": {
+  "apiVersion": "org.chthonios.org/v1",
+  "kind": "Role",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562576,
+    "iac.chthonios.org/state-timestamp": 1797764562577,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "chair",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Chair",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/bibo/DatatypeProperty/edition": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751629040,
+    "iac.chthonios.org/state-timestamp": 1797751629041,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "edition",
+   "namespace": "bibo"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "edition",
+     "language": "en"
+    },
+    "isDefinedBy": {
+     "value": "http://purl.org/ontology/bibo/",
+     "datatype": "xsd:anyURI"
+    },
+    "comment": {
+     "value": "The name defining a special edition of a document. Normally its a literal value composed of a version number and words.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "bibo",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Document"
+    },
+    "range": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Literal"
+    }
+   },
+   "vs": {
+    "term_status": "stable"
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Class/Amount": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562489,
+    "iac.chthonios.org/state-timestamp": 1797764562490,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Amount",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "amount of money",
+     "language": "en"
+    },
+    "comment": {
+     "value": "A sum of money: a number (rdf:value) in a currency.",
+     "language": "en"
+    },
+    "subClassOf": {
+     "namespace": "prov",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Entity"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Class/Provision": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562483,
+    "iac.chthonios.org/state-timestamp": 1797764562483,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Provision",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "provision",
+     "language": "en"
+    },
+    "comment": {
+     "value": "A rule stated by a document: an obligation, recommendation, prohibition or permission, with who it binds, what it concerns and when it applies.",
+     "language": "en"
+    },
+    "subClassOf": {
+     "namespace": "prov",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Entity"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Class/ServiceLevel": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562486,
+    "iac.chthonios.org/state-timestamp": 1797764562487,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "ServiceLevel",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "service level",
+     "language": "en"
+    },
+    "comment": {
+     "value": "A provision that sets how fast something of a given priority is answered, and when that applies.",
+     "language": "en"
+    },
+    "subClassOf": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/DatatypeProperty/appointedDate": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562545,
+    "iac.chthonios.org/state-timestamp": 1797764562545,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "appointedDate",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "appointed",
+     "language": "en"
+    },
+    "comment": {
+     "value": "When the person was appointed. The source may leave open to what.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Person"
+    },
+    "subPropertyOf": {
+     "namespace": "dcterms",
+     "apiVersion": "rdf.chthonios.org/v1",
+     "kind": "Property",
+     "name": "date"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/DatatypeProperty/confirmedDate": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562546,
+    "iac.chthonios.org/state-timestamp": 1797764562547,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "confirmedDate",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "confirmed",
+     "language": "en"
+    },
+    "comment": {
+     "value": "When the person's appointment was confirmed.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Person"
+    },
+    "subPropertyOf": {
+     "namespace": "dcterms",
+     "apiVersion": "rdf.chthonios.org/v1",
+     "kind": "Property",
+     "name": "date"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/DatatypeProperty/joinedDate": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562543,
+    "iac.chthonios.org/state-timestamp": 1797764562543,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "joinedDate",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "joined",
+     "language": "en"
+    },
+    "comment": {
+     "value": "When the person joined. The source may leave open what they joined.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Person"
+    },
+    "subPropertyOf": {
+     "namespace": "dcterms",
+     "apiVersion": "rdf.chthonios.org/v1",
+     "kind": "Property",
+     "name": "date"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/DatatypeProperty/retentionPeriod": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562540,
+    "iac.chthonios.org/state-timestamp": 1797764562540,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "retentionPeriod",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "retention period",
+     "language": "en"
+    },
+    "comment": {
+     "value": "How long records are to be retained.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "xsd",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Datatype",
+     "name": "duration"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/DatatypeProperty/timeLimit": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "DatatypeProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562538,
+    "iac.chthonios.org/state-timestamp": 1797764562538,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "timeLimit",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "time limit",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The longest time allowed for the action.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "xsd",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Datatype",
+     "name": "duration"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/NegativePropertyAssertion/reed-not-approves-waivers": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "NegativePropertyAssertion",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562586,
+    "iac.chthonios.org/state-timestamp": 1797764562587,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "reed-not-approves-waivers",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Tom Reed does not approve waivers",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/action": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562495,
+    "iac.chthonios.org/state-timestamp": 1797764562495,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "action",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "action",
+     "language": "en"
+    },
+    "comment": {
+     "value": "What the bearer must, should, may or must not do.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/addressee": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562499,
+    "iac.chthonios.org/state-timestamp": 1797764562499,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "addressee",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "addressee",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The party that is to be told, or was told.",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/addresseeOption": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562502,
+    "iac.chthonios.org/state-timestamp": 1797764562502,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "addresseeOption",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "addressee option",
+     "language": "en"
+    },
+    "comment": {
+     "value": "One of several alternative addressees of a provision. Telling any one of them satisfies it.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/annualPaymentBelow": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562530,
+    "iac.chthonios.org/state-timestamp": 1797764562530,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "annualPaymentBelow",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "annual payment below",
+     "language": "en"
+    },
+    "comment": {
+     "value": "Parties of this kind are paid less than this amount a year. The amount itself is excluded.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    },
+    "range": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Amount"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/appliesToParty": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562531,
+    "iac.chthonios.org/state-timestamp": 1797764562532,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "appliesToParty",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "applies to party",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The kind of party the document applies to.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "bibo",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Document"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/appliesWhen": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562504,
+    "iac.chthonios.org/state-timestamp": 1797764562505,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "appliesWhen",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "applies when",
+     "language": "en"
+    },
+    "comment": {
+     "value": "A condition under which the provision applies.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/approves": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562534,
+    "iac.chthonios.org/state-timestamp": 1797764562535,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "approves",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "approves",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The agent approves things of this kind.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Agent"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/bearer": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562492,
+    "iac.chthonios.org/state-timestamp": 1797764562492,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "bearer",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "bearer",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The party, or kind of party, that the provision obliges, advises, forbids or permits.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/before": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562511,
+    "iac.chthonios.org/state-timestamp": 1797764562512,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "before",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "before",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The event before which the provision must be carried out.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/covers": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562517,
+    "iac.chthonios.org/state-timestamp": 1797764562517,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "covers",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "covers",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The risk that the insurance called for by the provision covers.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/currency": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562527,
+    "iac.chthonios.org/state-timestamp": 1797764562527,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "currency",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "currency",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The currency of an amount.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Amount"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/exceptWhen": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562507,
+    "iac.chthonios.org/state-timestamp": 1797764562508,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "exceptWhen",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "except when",
+     "language": "en"
+    },
+    "comment": {
+     "value": "A circumstance, or kind of party, for which the provision does not apply.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/hasPriority": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562525,
+    "iac.chthonios.org/state-timestamp": 1797764562525,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "hasPriority",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "has priority",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The priority the service level is for.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "ServiceLevel"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/manner": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562514,
+    "iac.chthonios.org/state-timestamp": 1797764562514,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "manner",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "manner",
+     "language": "en"
+    },
+    "comment": {
+     "value": "How the action is to be carried out.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/minimumCover": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562520,
+    "iac.chthonios.org/state-timestamp": 1797764562521,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "minimumCover",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "minimum cover",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The least amount of insurance cover that satisfies the provision.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Amount"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/possibleConsequence": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562522,
+    "iac.chthonios.org/state-timestamp": 1797764562523,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "possibleConsequence",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "possible consequence",
+     "language": "en"
+    },
+    "comment": {
+     "value": "What may happen, according to the source, if the provision is not followed. Not a statement that it happened.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Provision"
+    },
+    "range": {
+     "namespace": "skos",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Concept"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/ObjectProperty/teller": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562536,
+    "iac.chthonios.org/state-timestamp": 1797764562536,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "teller",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "teller",
+     "language": "en"
+    },
+    "comment": {
+     "value": "The party that told another party something.",
+     "language": "en"
+    },
+    "domain": {
+     "namespace": "prov",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Activity"
+    },
+    "range": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Agent"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/amara-osei": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562553,
+    "iac.chthonios.org/state-timestamp": 1797764562553,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "amara-osei",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Amara Osei",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/audit-committee": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562566,
+    "iac.chthonios.org/state-timestamp": 1797764562566,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "audit-committee",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Audit committee",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/contractor": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562572,
+    "iac.chthonios.org/state-timestamp": 1797764562572,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "contractor",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "The contractor",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/harbour-water-trust": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562552,
+    "iac.chthonios.org/state-timestamp": 1797764562552,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "harbour-water-trust",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Harbour Water Trust",
+     "language": "en"
+    }
+   },
+   "skos": {
+    "altLabel": {
+     "value": "the Trust",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/safety-committee": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562568,
+    "iac.chthonios.org/state-timestamp": 1797764562569,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "safety-committee",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Safety committee",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/context-bench-supplier-handbook-r4/Thing/tom-reed": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Thing",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562555,
+    "iac.chthonios.org/state-timestamp": 1797764562563,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "tom-reed",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Tom Reed",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/foaf/Class/Agent": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751627075,
+    "iac.chthonios.org/state-timestamp": 1797751627075,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Agent",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    }
+   },
+   "vs": {
+    "term_status": "stable"
+   },
+   "rdfs": {
+    "label": "Agent",
+    "comment": "An agent (eg. person, group, software or physical artifact)."
+   },
+   "owl": {
+    "equivalentClass": {
+     "namespace": "dcterms",
+     "apiVersion": "dcterms.chthonios.org/v1",
+     "kind": "AgentClass",
+     "name": "Agent"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/foaf/Class/Person": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751627073,
+    "iac.chthonios.org/state-timestamp": 1797751627074,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Person",
+   "namespace": "foaf"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    }
+   },
+   "rdfs": {
+    "label": "Person",
+    "comment": "A person.",
+    "subClassOf": [
+     {
+      "namespace": "foaf",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Agent"
+     },
+     "http://www.w3.org/2003/01/geo/wgs84_pos#SpatialThing"
+    ],
+    "isDefinedBy": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "foaf-0_1"
+    }
+   },
+   "vs": {
+    "term_status": "stable"
+   },
+   "owl": {
+    "equivalentClass": [
+     "schema:Person",
+     "http://www.w3.org/2000/10/swap/pim/contact#Person"
+    ],
+    "disjointWith": [
+     {
+      "namespace": "foaf",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Organization"
+     },
+     {
+      "namespace": "foaf",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Project"
+     }
+    ]
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/Class/FormalOrganization": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628414,
+    "iac.chthonios.org/state-timestamp": 1797751628414,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "FormalOrganization",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    }
+   },
+   "rdfs": {
+    "subClassOf": [
+     {
+      "namespace": "org",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Organization"
+     },
+     {
+      "namespace": "foaf",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Organization"
+     }
+    ],
+    "label": [
+     {
+      "value": "Formal Organization",
+      "language": "en"
+     },
+     {
+      "value": "Organisation Formelle",
+      "language": "fr"
+     },
+     {
+      "value": "Organizzazione formale",
+      "language": "it"
+     },
+     {
+      "value": "organización formal",
+      "language": "es"
+     }
+    ],
+    "comment": [
+     {
+      "value": "An Organization which is recognized in the world at large, in particular in legal jurisdictions, with associated rights and responsibilities. Examples include a Corporation, Charity, Government or Church. Note that this is a super class of `gr:BusinessEntity` and it is recommended to use the GoodRelations vocabulary to denote Business classifications such as DUNS or NAICS.",
+      "language": "en"
+     },
+     {
+      "value": "Une Organisation reconnue, en particulier par les juridictions locales, ayant des droits et des responsabilités. Exemples : entreprises, association à but non-lucratif, collectivité, église. Notez que c'est une super-classe de `gr:BusinessEntity` et qu'il est recommandé d'utiliser le vocabulaire GoodRelations pour indiquer les classifications économiques comme le code NACE.",
+      "language": "fr"
+     },
+     {
+      "value": "Un'organizzazione che è riconosciuta a livello mondiale o, in generale, all'interno di una qualche giurisdizione, e che quindi possiede diritti e responsabilità. Ad esempio aziende, enti governativi, associazioni di volontariato. Si noti che questa è una superclasse di `gr:BusinessEntity` e che quindi è raccomandabile usare il vocabolario GoodRelations per esprimere classificazioni di tipo industriale e commerciale come DUNS e NAICS.",
+      "language": "it"
+     },
+     {
+      "value": "関連する権利と責任を有する（特に法的管轄区域において）世界中に広く認識されている組織。例には、企業、慈善団体、政府や教会が含まれます。",
+      "language": "ja"
+     },
+     {
+      "value": "Organización reconocida a nivel mundial, en particular en jurisdicciones legales, con derechos y responsabilidades asociadas. Algunos ejemplos son: organización corporativa, organización benéfica, organización gubernamental, organización religiosa. Se debe tener en cuenta que ésta es una superclase de `gr:BusinessEntity` y que se recomienda el uso del vocabulario GoodRelations para referirse a clasificaciones de negocios tales como DUNS o NAICS.",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/Class/Organization": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628412,
+    "iac.chthonios.org/state-timestamp": 1797751628412,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Organization",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    }
+   },
+   "rdfs": {
+    "subClassOf": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Agent"
+    },
+    "label": [
+     {
+      "value": "Organization",
+      "language": "en"
+     },
+     {
+      "value": "Organisation",
+      "language": "fr"
+     },
+     {
+      "value": "Organizzazione",
+      "language": "it"
+     },
+     {
+      "value": "organización",
+      "language": "es"
+     }
+    ],
+    "comment": [
+     {
+      "value": "Represents a collection of people organized together into a community or other social, commercial or political structure. The group has some common purpose or reason for existence which goes beyond the set of people belonging to it and can act as an Agent. Organizations are often decomposable into hierarchical structures.  It is recommended that SKOS lexical labels should be used to label the Organization. In particular `skos:prefLabel` for the primary (possibly legally recognized name), `skos:altLabel` for alternative names (trading names, colloquial names) and `skos:notation` to denote a code from a code list. Alternative names: _Collective_ _Body_ _Org_ _Group_",
+      "language": "en"
+     },
+     {
+      "value": "Représente un groupe de personnes organisées en communauté où tout autre forme de structure sociale, commerciale ou politique. Le groupe a un but commun ou une raison d'être qui va au-delà de la somme des personnes qui en font partie et peut agir en tant que \"Agent\". Les organisations sont souvent décomposables en structures hiérarchisées. Il est recommandé que des labels lexicaux SKOS soient utilisés pour nommer l'Organisation. En particulier `skos:prefLabel` pour le nom principal (en général le nom légal), `skos:altLabel` pour les noms alternatifs (marques, sigles, appellations familières) et `skos:notation` pour indiquer un code provenant d'une liste de code.",
+      "language": "fr"
+     },
+     {
+      "value": "Rappresenta una collezione di persone organizzate all'interno di una communità o di una qualche struttura sociale, commerciale o politica. Il gruppo condivide un obiettivo o una ragione d'essere che va oltre gli stessi membri appartenenti al gruppo e  può agire come un Agent. Le organizzazioni si possono spesso suddividere in strutture gerarchiche. Si raccomanda di usare le label per l'Organization mediante le proprietà di SKOS. In particolare, `skos:prefLabel` per il nome principale (possibilmente un nome legalmente riconosciuto)”, `skos:altLabel` come nome alternativo (denominazione commerciale, denominazione colloquiale) e `skos:notation` per indicare un codice di una lista di codici.",
+      "language": "it"
+     },
+     {
+      "value": "コミュニティー、その他の社会、商業、政治的な構造に共に編入された人々の集合を表わします。グループには、そこに属する人々を超えた、存在に対するある共通の目的や理由があり、エージェント（代理）を務めることができます。組織は、多くの場合、階層構造に分割できます。",
+      "language": "ja"
+     },
+     {
+      "value": "Grupo de personas que se organiza en una comunidad u otro tipo de estructura social, comercial o política. Dicho grupo tiene un objetivo o motivo común para su existencia que va más allá del conjunto de personas que lo forman y que puede actuar como “agente”. A menudo las organizaciones se pueden agrupar en estructuras jerárquicas. Se recomienda el uso de etiquetas de SKOS para denominar a cada “organización”. En concreto, `skos:prefLabel` para la denominación principal o recomendada (aquella reconocida legalmente, siempre que sea posible), `skos:altLabel` para denominaciones alternativas (nombre comercial, sigla, denominación por la que se conoce a la organización coloquialmente) y `skos:notation` para referirse al código que identifique a la organización en una lista de códigos. Denominaciones alternativas: _colectivo_ _corporación_ _grupo_",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   },
+   "owl": {
+    "equivalentClass": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Organization"
+    },
+    "hasKey": {
+     "@list": [
+      "org:identifier"
+     ]
+    },
+    "disjointWith": [
+     {
+      "namespace": "org",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Role"
+     },
+     {
+      "namespace": "org",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Membership"
+     },
+     {
+      "namespace": "org",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Site"
+     },
+     {
+      "namespace": "org",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "ChangeEvent"
+     }
+    ]
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/Class/OrganizationalUnit": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628416,
+    "iac.chthonios.org/state-timestamp": 1797751628416,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "OrganizationalUnit",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    }
+   },
+   "rdfs": {
+    "subClassOf": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Organization"
+    },
+    "label": [
+     {
+      "value": "OrganizationalUnit",
+      "language": "en"
+     },
+     {
+      "value": "Unité opérationnelle",
+      "language": "fr"
+     },
+     {
+      "value": "Unità Organizzativa",
+      "language": "it"
+     },
+     {
+      "value": "unidad organizativa",
+      "language": "es"
+     }
+    ],
+    "comment": [
+     {
+      "value": "An Organization such as a University Support Unit which is part of some larger FormalOrganization and only has full recognition within the context of that FormalOrganization, it is not a Legal Entity in its own right. Units can be large and complex containing other Units and even FormalOrganizations. Alternative names: _OU_ _Unit_ _Department_",
+      "language": "en"
+     },
+     {
+      "value": "Une organisation telle que le support informatique d'une université, qui fait partie d'une Organisation Formelle plus importante et qui ne peut être reconnue qu'en tant que membre de cette organisation supérieure, ce n'est pas une entité légale en elle-même. Les unités opérationnelles peuvent être étendues, complexes et inclure elles-mêmes d'autres branches ou Unités Opérationnelles, voire des Organisations Formelles.",
+      "language": "fr"
+     },
+     {
+      "value": "Un'organizzazione come ad esempio l'unità dei sistemi informativi che è parte di una più grande FormalOrganization e che, pur essendo riconosciuta nel contesto della propria organizzazione di riferimento, non è legalmente riconosciuta come entità a sé stante. Le unità possono essere ampie e complesse e contenere al loro interno sia altre unità che addirittura FormalOrganization.",
+      "language": "it"
+     },
+     {
+      "value": "あるより大きな組織の一部であり、その組織の中においてのみ完全に認識される部局や支援部署などの組織です。特に、その単位はそれ自体では法的実体と見なされません。",
+      "language": "ja"
+     },
+     {
+      "value": "Organización que forma parte de una organización formal más amplia, como el servicio de informática o centro de cálculo de una universidad, y que sólo tiene reconocimiento pleno en el contexto de dicha organización formal, pero que no es una entidad legal propiamente dicha. Estas unidades pueden ser amplias y complejas, e incluir a otras unidades o incluso a otras organizaciones formales. Denominaciones alternativas: departamento.",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/ObjectProperty/member": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628480,
+    "iac.chthonios.org/state-timestamp": 1797751628480,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "member",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": [
+     {
+      "namespace": "rdf",
+      "apiVersion": "rdfs.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Property"
+     },
+     {
+      "namespace": "owl",
+      "apiVersion": "rdfs.chthonios.org/v1",
+      "kind": "Class",
+      "name": "FunctionalProperty"
+     }
+    ]
+   },
+   "rdfs": {
+    "label": [
+     {
+      "value": "member",
+      "language": "en"
+     },
+     {
+      "value": "membre",
+      "language": "fr"
+     },
+     {
+      "value": "membro",
+      "language": "it"
+     },
+     {
+      "value": "es condición de miembro sobre agente",
+      "language": "es"
+     }
+    ],
+    "domain": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Membership"
+    },
+    "range": {
+     "namespace": "foaf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Agent"
+    },
+    "comment": [
+     {
+      "value": "Indicates the Person (or other Agent including Organization) involved in the Membership relationship. Inverse of `org:hasMembership`",
+      "language": "en"
+     },
+     {
+      "value": "Indique une personne (ou tout autre Agent, y compris une Organisation) impliqué dans la relation d'Engagement. Inverse de `org:hasMembership`",
+      "language": "fr"
+     },
+     {
+      "value": "Indica la Person (o un altro Agent) coinvolto in una relazione di Membership. È l'inverso di `org:hasMembership`.",
+      "language": "it"
+     },
+     {
+      "value": "構成員関係に含まれている人（または、組織を含んでいる他のエージェント）を示します。",
+      "language": "ja"
+     },
+     {
+      "value": "Persona (u otro agente, incluyendo una organización) que participa en la relación de membresía. Es la relación inversa de `org:hasMembership`.",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   },
+   "owl": {
+    "inverseOf": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "ObjectProperty",
+     "name": "hasMembership"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/ObjectProperty/organization-2": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628482,
+    "iac.chthonios.org/state-timestamp": 1797751628482,
+    "iac.chthonios.org/state": "Active",
+    "rdf.chthonios.org/curie": "org:organization",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "organization-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": [
+     {
+      "namespace": "rdf",
+      "apiVersion": "rdfs.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Property"
+     },
+     {
+      "namespace": "owl",
+      "apiVersion": "rdfs.chthonios.org/v1",
+      "kind": "Class",
+      "name": "FunctionalProperty"
+     }
+    ]
+   },
+   "rdfs": {
+    "label": [
+     {
+      "value": "organization",
+      "language": "en"
+     },
+     {
+      "value": "organisation",
+      "language": "fr"
+     },
+     {
+      "value": "organizzazione",
+      "language": "it"
+     },
+     {
+      "value": "es condición de miembro sobre organización",
+      "language": "es"
+     }
+    ],
+    "domain": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Membership"
+    },
+    "range": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Organization"
+    },
+    "comment": [
+     {
+      "value": "Indicates Organization in which the Agent is a member.",
+      "language": "en"
+     },
+     {
+      "value": "Indique l'Organization dont l'agent est membre.",
+      "language": "fr"
+     },
+     {
+      "value": "Indica l'Organization in cui l'Agent è un membro.",
+      "language": "it"
+     },
+     {
+      "value": "エージェントがメンバーである組織を示します。",
+      "language": "ja"
+     },
+     {
+      "value": "Organización a la que pertenece el agente en calidad de miembro.",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/org/ObjectProperty/role-2": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "ObjectProperty",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628483,
+    "iac.chthonios.org/state-timestamp": 1797751628483,
+    "iac.chthonios.org/state": "Active",
+    "rdf.chthonios.org/curie": "org:role",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "role-2",
+   "namespace": "org"
+  },
+  "spec": {
+   "rdf": {
+    "type": {
+     "namespace": "rdf",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Property"
+    }
+   },
+   "rdfs": {
+    "label": [
+     {
+      "value": "role",
+      "language": "en"
+     },
+     {
+      "value": "rôle",
+      "language": "fr"
+     },
+     {
+      "value": "ruolo",
+      "language": "it"
+     },
+     {
+      "value": "desempeña la actividad de",
+      "language": "es"
+     }
+    ],
+    "domain": {
+     "rdf": {
+      "type": "owl:Class"
+     },
+     "owl": {
+      "unionOf": {
+       "@list": [
+        "org:Membership",
+        "org:Post"
+       ]
+      }
+     }
+    },
+    "range": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Role"
+    },
+    "comment": [
+     {
+      "value": "Indicates the Role that the Agent plays in a Membership relationship with an Organization.",
+      "language": "en"
+     },
+     {
+      "value": "Indique le Rôle de l'Agent dans son Engagement avec l'Organisation.",
+      "language": "fr"
+     },
+     {
+      "value": "Indica il Role che un Agent ricopre in una relazione di Membership con una Organization",
+      "language": "it"
+     },
+     {
+      "value": "エージェントが組織との構成員関係において担う役割を示します。ポストの保持者が担う役割を示すためにorg:Postで用いることもできます。",
+      "language": "ja"
+     },
+     {
+      "value": "Actividad que el agente desempeña en una relación de pertenencia a una organización.",
+      "language": "es"
+     }
+    ],
+    "isDefinedBy": {
+     "namespace": "org",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "org"
+    }
+   }
+  }
+ },
+ "owl.chthonios.org/v1/vcard/Class/Individual": {
+  "apiVersion": "owl.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751628176,
+    "iac.chthonios.org/state-timestamp": 1797751628176,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "Individual",
+   "namespace": "vcard"
+  },
+  "spec": {
+   "rdfs": {
+    "comment": {
+     "value": "An object representing a single person or entity",
+     "language": "en"
+    },
+    "isDefinedBy": {
+     "namespace": "vcard",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "ns"
+    },
+    "label": {
+     "value": "Individual",
+     "language": "en"
+    },
+    "subClassOf": {
+     "namespace": "vcard",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Kind"
+    }
+   },
+   "owl": {
+    "disjointWith": [
+     {
+      "namespace": "vcard",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Location"
+     },
+     {
+      "namespace": "vcard",
+      "apiVersion": "owl.chthonios.org/v1",
+      "kind": "Class",
+      "name": "Organization"
+     }
+    ]
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Activity/telling-contractor-missed-deadline": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Activity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562588,
+    "iac.chthonios.org/state-timestamp": 1797764562589,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "telling-contractor-missed-deadline",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "The Trust told the contractor about a missed deadline",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/amount-1000-gbp": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562739,
+    "iac.chthonios.org/state-timestamp": 1797764562739,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "amount-1000-gbp",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "£1,000",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/amount-5000000-gbp": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562738,
+    "iac.chthonios.org/state-timestamp": 1797764562738,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "amount-5000000-gbp",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "£5,000,000",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-bank-details": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562735,
+    "iac.chthonios.org/state-timestamp": 1797764562736,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-bank-details",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers must tell the Trust or its agent of changed bank details",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-confirm-contact": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562722,
+    "iac.chthonios.org/state-timestamp": 1797764562722,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-confirm-contact",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers should confirm the new contact in writing",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-named-contact": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562715,
+    "iac.chthonios.org/state-timestamp": 1797764562715,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-named-contact",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers should keep a named contact",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-no-subcontracting": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562711,
+    "iac.chthonios.org/state-timestamp": 1797764562712,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-no-subcontracting",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers must not subcontract without consent",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-notify-trust": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562708,
+    "iac.chthonios.org/state-timestamp": 1797764562708,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-notify-trust",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers must notify the Trust within 2 days",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-pay-late-invoices": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562737,
+    "iac.chthonios.org/state-timestamp": 1797764562737,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-pay-late-invoices",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "The Trust may pay late invoices",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-professional-indemnity": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562728,
+    "iac.chthonios.org/state-timestamp": 1797764562729,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-professional-indemnity",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers should hold professional indemnity insurance unless waived",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-public-liability": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562725,
+    "iac.chthonios.org/state-timestamp": 1797764562726,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-public-liability",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers should hold public liability insurance for at least £5m",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-retain-records": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562709,
+    "iac.chthonios.org/state-timestamp": 1797764562709,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-retain-records",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers must retain records for 7 years",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/provision-tell-contact-change": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562719,
+    "iac.chthonios.org/state-timestamp": 1797764562719,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "provision-tell-contact-change",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Suppliers should tell the Trust when the contact changes",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/service-level-high": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562732,
+    "iac.chthonios.org/state-timestamp": 1797764562732,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "service-level-high",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "High priority: respond within 1 hour",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "prov.chthonios.org/v1/context-bench-supplier-handbook-r4/Entity/service-level-low": {
+  "apiVersion": "prov.chthonios.org/v1",
+  "kind": "Entity",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562733,
+    "iac.chthonios.org/state-timestamp": 1797764562734,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "service-level-low",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "rdfs": {
+    "label": {
+     "value": "Low priority: respond within 2 days",
+     "language": "en"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/dcterms/Property/replaces": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626465,
+    "iac.chthonios.org/state-timestamp": 1797751626465,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "replaces",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "dcterms": {
+    "description": {
+     "value": "This property is intended to be used with non-literal values. This property is an inverse property of Is Replaced By.",
+     "language": "en"
+    },
+    "issued": {
+     "value": "2000-07-11",
+     "datatype": "xsd:date"
+    }
+   },
+   "rdfs": {
+    "comment": {
+     "value": "A related resource that is supplanted, displaced, or superseded by the described resource.",
+     "language": "en"
+    },
+    "isDefinedBy": {
+     "namespace": "dcterms",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "terms"
+    },
+    "label": {
+     "value": "Replaces",
+     "language": "en"
+    },
+    "subPropertyOf": [
+     {
+      "namespace": "dc",
+      "apiVersion": "rdf.chthonios.org/v1",
+      "kind": "Property",
+      "name": "relation"
+     },
+     {
+      "namespace": "dcterms",
+      "apiVersion": "rdf.chthonios.org/v1",
+      "kind": "Property",
+      "name": "relation"
+     }
+    ]
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/dcterms/Property/subject": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626491,
+    "iac.chthonios.org/state-timestamp": 1797751626491,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "subject",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "dcterms": {
+    "description": {
+     "value": "Recommended practice is to refer to the subject with a URI. If this is not possible or feasible, a literal value that identifies the subject may be provided. Both should preferably refer to a subject in a controlled vocabulary.",
+     "language": "en"
+    },
+    "issued": {
+     "value": "2008-01-14",
+     "datatype": "xsd:date"
+    }
+   },
+   "rdfs": {
+    "comment": {
+     "value": "A topic of the resource.",
+     "language": "en"
+    },
+    "isDefinedBy": {
+     "namespace": "dcterms",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "terms"
+    },
+    "label": {
+     "value": "Subject",
+     "language": "en"
+    },
+    "subPropertyOf": {
+     "namespace": "dc",
+     "apiVersion": "rdf.chthonios.org/v1",
+     "kind": "Property",
+     "name": "subject"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/dcterms/Property/type": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626498,
+    "iac.chthonios.org/state-timestamp": 1797751626499,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "type",
+   "namespace": "dcterms"
+  },
+  "spec": {
+   "dcterms": {
+    "description": {
+     "value": "Recommended practice is to use a controlled vocabulary such as the DCMI Type Vocabulary [[DCMI-TYPE](http://dublincore.org/documents/dcmi-type-vocabulary/)]. To describe the file format, physical medium, or dimensions of the resource, use the property Format.",
+     "language": "en"
+    },
+    "issued": {
+     "value": "2008-01-14",
+     "datatype": "xsd:date"
+    }
+   },
+   "rdfs": {
+    "comment": {
+     "value": "The nature or genre of the resource.",
+     "language": "en"
+    },
+    "isDefinedBy": {
+     "namespace": "dcterms",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "terms"
+    },
+    "label": {
+     "value": "Type",
+     "language": "en"
+    },
+    "subPropertyOf": {
+     "namespace": "dc",
+     "apiVersion": "rdf.chthonios.org/v1",
+     "kind": "Property",
+     "name": "type"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/owl/Property/assertionProperty": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626801,
+    "iac.chthonios.org/state-timestamp": 1797751626801,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "assertionProperty",
+   "namespace": "owl"
+  },
+  "spec": {
+   "rdfs": {
+    "label": "assertionProperty",
+    "comment": "The property that determines the predicate of a negative property assertion.",
+    "domain": {
+     "namespace": "owl",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "NegativePropertyAssertion"
+    },
+    "isDefinedBy": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "owl"
+    },
+    "range": {
+     "namespace": "rdf",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Property"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/owl/Property/sourceIndividual": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626861,
+    "iac.chthonios.org/state-timestamp": 1797751626861,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "sourceIndividual",
+   "namespace": "owl"
+  },
+  "spec": {
+   "rdfs": {
+    "label": "sourceIndividual",
+    "comment": "The property that determines the subject of a negative property assertion.",
+    "domain": {
+     "namespace": "owl",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "NegativePropertyAssertion"
+    },
+    "isDefinedBy": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "owl"
+    },
+    "range": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Thing"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/owl/Property/targetIndividual": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626862,
+    "iac.chthonios.org/state-timestamp": 1797751626862,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "targetIndividual",
+   "namespace": "owl"
+  },
+  "spec": {
+   "rdfs": {
+    "label": "targetIndividual",
+    "comment": "The property that determines the object of a negative object property assertion.",
+    "domain": {
+     "namespace": "owl",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "NegativePropertyAssertion"
+    },
+    "isDefinedBy": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "owl"
+    },
+    "range": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Thing"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/rdf/Property/type": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626031,
+    "iac.chthonios.org/state-timestamp": 1797751626032,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "type",
+   "namespace": "rdf"
+  },
+  "spec": {
+   "rdfs": {
+    "isDefinedBy": {
+     "namespace": "rdf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "22-rdf-syntax-ns"
+    },
+    "label": "type",
+    "comment": "The subject is an instance of a class.",
+    "range": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Class"
+    },
+    "domain": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Resource"
+    }
+   }
+  }
+ },
+ "rdf.chthonios.org/v1/rdf/Property/value": {
+  "apiVersion": "rdf.chthonios.org/v1",
+  "kind": "Property",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626039,
+    "iac.chthonios.org/state-timestamp": 1797751626039,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "value",
+   "namespace": "rdf"
+  },
+  "spec": {
+   "rdfs": {
+    "isDefinedBy": {
+     "namespace": "rdf",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "22-rdf-syntax-ns"
+    },
+    "label": "value",
+    "comment": "Idiomatic property used for structured values.",
+    "domain": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Resource"
+    },
+    "range": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Resource"
+    }
+   }
+  }
+ },
+ "rdfs.chthonios.org/v1/owl/Class/NegativePropertyAssertion": {
+  "apiVersion": "rdfs.chthonios.org/v1",
+  "kind": "Class",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797751626760,
+    "iac.chthonios.org/state-timestamp": 1797751626760,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "NegativePropertyAssertion",
+   "namespace": "owl"
+  },
+  "spec": {
+   "rdfs": {
+    "label": "NegativePropertyAssertion",
+    "comment": "The class of negative property assertions.",
+    "isDefinedBy": {
+     "namespace": "owl",
+     "apiVersion": "owl.chthonios.org/v1",
+     "kind": "Ontology",
+     "name": "owl"
+    },
+    "subClassOf": {
+     "namespace": "rdfs",
+     "apiVersion": "rdfs.chthonios.org/v1",
+     "kind": "Class",
+     "name": "Resource"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/always": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562655,
+    "iac.chthonios.org/state-timestamp": 1797764562655,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "always",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Always",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/bank-details-change": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562658,
+    "iac.chthonios.org/state-timestamp": 1797764562658,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "bank-details-change",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "The supplier changes its bank details",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/confirm-new-contact": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562700,
+    "iac.chthonios.org/state-timestamp": 1797764562701,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "confirm-new-contact",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Confirm the new contact",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/contact-changes": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562652,
+    "iac.chthonios.org/state-timestamp": 1797764562652,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "contact-changes",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "The named contact changes",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/cover-waived-by-trust": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562654,
+    "iac.chthonios.org/state-timestamp": 1797764562654,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "cover-waived-by-trust",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "The Trust has waived the cover",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/emergency": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562649,
+    "iac.chthonios.org/state-timestamp": 1797764562649,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "emergency",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Emergency",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/gbp": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562685,
+    "iac.chthonios.org/state-timestamp": 1797764562686,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "gbp",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Pound sterling (£)",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/high-priority": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562667,
+    "iac.chthonios.org/state-timestamp": 1797764562667,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "high-priority",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "High priority",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/hold-insurance": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562703,
+    "iac.chthonios.org/state-timestamp": 1797764562703,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "hold-insurance",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Hold insurance",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/in-writing": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562660,
+    "iac.chthonios.org/state-timestamp": 1797764562661,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "in-writing",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "In writing",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/keep-named-contact": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562699,
+    "iac.chthonios.org/state-timestamp": 1797764562699,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "keep-named-contact",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Keep a named contact",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/late-payment": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562694,
+    "iac.chthonios.org/state-timestamp": 1797764562694,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "late-payment",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Late payment",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/low-priority": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562673,
+    "iac.chthonios.org/state-timestamp": 1797764562680,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "low-priority",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Low priority",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/missed-deadline": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562690,
+    "iac.chthonios.org/state-timestamp": 1797764562691,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "missed-deadline",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Missed deadline",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/next-invoice": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562659,
+    "iac.chthonios.org/state-timestamp": 1797764562659,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "next-invoice",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "The next invoice",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/notify-the-trust": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562695,
+    "iac.chthonios.org/state-timestamp": 1797764562695,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "notify-the-trust",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Notify the Trust",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/pay-late-invoices": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562707,
+    "iac.chthonios.org/state-timestamp": 1797764562707,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "pay-late-invoices",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Pay late invoices",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/professional-indemnity": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562665,
+    "iac.chthonios.org/state-timestamp": 1797764562665,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "professional-indemnity",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Professional indemnity",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/public-liability": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562662,
+    "iac.chthonios.org/state-timestamp": 1797764562662,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "public-liability",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Public liability",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/respond": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562704,
+    "iac.chthonios.org/state-timestamp": 1797764562704,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "respond",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Respond",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/retain-records": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562696,
+    "iac.chthonios.org/state-timestamp": 1797764562697,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "retain-records",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Retain records",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/subcontract": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562697,
+    "iac.chthonios.org/state-timestamp": 1797764562698,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "subcontract",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Subcontract",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/supplier": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562592,
+    "iac.chthonios.org/state-timestamp": 1797764562592,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "supplier",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Supplier of the Harbour Water Trust",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/supplier-paid-under-1000-gbp": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562646,
+    "iac.chthonios.org/state-timestamp": 1797764562646,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "supplier-paid-under-1000-gbp",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Supplier paid less than £1,000 a year",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/tell-of-bank-change": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562705,
+    "iac.chthonios.org/state-timestamp": 1797764562706,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "tell-of-bank-change",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Tell the Trust or its agent of the changed bank details",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/tell-the-trust": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562700,
+    "iac.chthonios.org/state-timestamp": 1797764562700,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "tell-the-trust",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Tell the Trust",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/trust-agent": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562643,
+    "iac.chthonios.org/state-timestamp": 1797764562644,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "trust-agent",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "The Trust's agent",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/waiver": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562687,
+    "iac.chthonios.org/state-timestamp": 1797764562688,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "waiver",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Waiver",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/weekend": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562657,
+    "iac.chthonios.org/state-timestamp": 1797764562657,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "weekend",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Weekend",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ },
+ "skos.chthonios.org/v1/context-bench-supplier-handbook-r4/Concept/without-consent": {
+  "apiVersion": "skos.chthonios.org/v1",
+  "kind": "Concept",
+  "metadata": {
+   "annotations": {
+    "iac.chthonios.org/created-at": 1797764562651,
+    "iac.chthonios.org/state-timestamp": 1797764562651,
+    "iac.chthonios.org/state": "Active",
+    "iac.chthonios.org/revision": 1
+   },
+   "labels": null,
+   "name": "without-consent",
+   "namespace": "context-bench-supplier-handbook-r4"
+  },
+  "spec": {
+   "skos": {
+    "prefLabel": {
+     "value": "Without consent",
+     "language": "en"
+    },
+    "inScheme": {
+     "namespace": "context-bench-supplier-handbook-r4",
+     "apiVersion": "skos.chthonios.org/v1",
+     "kind": "ConceptScheme",
+     "name": "handbook-concepts"
+    }
+   }
+  }
+ }
+}
