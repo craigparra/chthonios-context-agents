@@ -18,6 +18,7 @@ import * as requests from './tools/requests.js';
 import * as write from './tools/write.js';
 import * as discovery from './tools/discovery.js';
 import * as kitTools from './tools/kit.js';
+import * as corpus from './tools/corpus.js';
 
 export { VERSION };
 const CONTEXT_INDEX_URI = 'chthonios://context/index.md';
@@ -46,7 +47,7 @@ export function makeCtxFor(config) {
 }
 
 // Tool groups; each module exports register(server, ctxFor).
-export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions, requests, kitTools];
+export const TOOL_GROUPS = [discovery, terms, statements, resources, write, sessions, requests, corpus, kitTools];
 
 export function createServer({ config, ctxFor = makeCtxFor(config) }) {
   const server = new McpServer({ name: 'chthonios-context', version: VERSION }, { instructions: SERVER_INSTRUCTIONS });

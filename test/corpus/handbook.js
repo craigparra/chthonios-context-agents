@@ -16,3 +16,12 @@ export function handbookReader(change = () => {}) {
     async file(at, name) { return at === ns ? files[name] : undefined; },
   };
 }
+
+// The handbook as startFake's resources and documents, so the corpus tools can read it over HTTP.
+export function handbookServed() {
+  const resources = [...Object.values(load('records.json')), ...Object.values(load('lists.json')).flat()].filter((d) => d?.metadata?.name);
+  const documents = Object.fromEntries(
+    Object.entries(load('files.json')).map(([name, b64]) => [`${ns}/${name}`, Buffer.from(b64, 'base64').toString('utf8')])
+  );
+  return { resources, documents };
+}

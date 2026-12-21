@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { readSnapshot, clientReader } from '../../src/corpus/snapshot.js';
-import { writeClaim, writeUnit } from '../../src/corpus/write.js';
+import { readSnapshot, clientReader } from '../../src/checks/snapshot.js';
+import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { startFake } from '../mcp/fake-server.js';
 import { Client } from '../../src/mcp/client.js';
 import { handbookReader, member, ns } from './handbook.js';

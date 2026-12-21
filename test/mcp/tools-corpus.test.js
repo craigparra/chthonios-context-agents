@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { startFake } from './fake-server.js';
+import { createServer, makeCtxFor } from '../../src/mcp/server.js';
+import { readSnapshot } from '../../src/checks/snapshot.js';
+import { writeClaim } from '../../src/checks/write.js';
+import { verdictName } from '../../src/checks/work.js';
+import { handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
+
+const CORE = 'iac.chthonios.org/v1';
+
+async function setup(t, { resources = [], ...opts } = {}) {
+  const served = handbookServed();
+  const fake = await startFake({ ...served, resources: [...served.resources, ...resources], ...opts });
+  t.after(() => fake.close());
+  const config = { profile: 'p', profiles: { p: { baseUrl: fake.baseUrl, headers: {}, kit: 'off' } }, env: {},
+    cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1 };
+  const server = createServer({ config, ctxFor: makeCtxFor(config) });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  t.after(() => client.close());
+  const call = async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { isError: !!r.isError, json: JSON.parse(r.content[0].text) };
+  };
+  return { fake, call };
+}
+
+async function currentVerdict(claim, answer) {
+  const written = writeClaim(await readSnapshot(handbookReader(), ns), member, claim);
+  return { apiVersion: 'eval.chthonios.org/v1', kind: 'Verdict', metadata: { namespace: ns, name: verdictName('faithful', member, claim) },
+    spec: { eval: { question: 'faithful', claim, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer } } };
+}
+
+test('write_claim and write_unit give the same result as the functions', async (t) => {
+  const { call } = await setup(t);
+  const s = await readSnapshot(handbookReader(), ns);
+  const r = await call('write_claim', { namespace: ns, member, claim: 's02-c01' });
+  assert.equal(r.isError, false);
+  assert.deepEqual(r.json, writeClaim(s, member, 's02-c01'));
+  const u = await call('write_unit', { namespace: ns, member, unit: 'u9-33de' });
+  assert.match(u.json.text, /^Claim s02-c04:$/m);
+});
+
+test('corpus_work lists everything when the Verdict kind is missing', async (t) => {
+  const { call } = await setup(t, { htmlErrorFor: (m, p) => (p.endsWith('/Verdict') ? 404 : 0) });
+  const r = await call('corpus_work', { namespace: ns });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.equal(r.json.items.length, 45);
+  assert.equal(r.json.current, 0);
+});
+
+test('corpus_work leaves out a claim with a current Verdict', async (t) => {
+  const { call } = await setup(t, { resources: [await currentVerdict('s02-c01', 'entailed')] });
+  const r = await call('corpus_work', { namespace: ns });
+  assert.equal(r.json.current, 1);
+  assert.ok(!r.json.items.some((i) => i.claim === 's02-c01'));
+  assert.ok((await call('corpus_work', { namespace: ns, again: true })).json.items.some((i) => i.claim === 's02-c01'));
+});
+
+test('corpus_summary counts the Verdicts, and with check reads failures from the labelled item requests', async (t) => {
+  const request = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'request-a', labels: { check: 'request-x' } },
+    spec: { reason: 'TaskRequested', context: { task: 'check-claim', claim: { namespace: ns, member, id: 's02-c04' } } } };
+  const failed = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'result-request-a', labels: { check: 'request-x' } },
+    spec: { reason: 'TaskFailed', context: { failure: 'model' } } };
+  const { call } = await setup(t, { resources: [await currentVerdict('s02-c01', 'entailed'), request, failed] });
+  const plain = await call('corpus_summary', { namespace: ns });
+  assert.equal(plain.json.claims.passed, 1);
+  assert.equal(plain.json.unchecked.find((u) => u.claim === 's02-c04').reason, 'not judged');
+  const checked = await call('corpus_summary', { namespace: ns, check: 'request-x' });
+  assert.equal(checked.json.unchecked.find((u) => u.claim === 's02-c04').reason, 'model');
+});
+
+test('a namespace with no corpus is an error result naming "no corpus"', async (t) => {
+  const { call } = await setup(t);
+  for (const name of ['corpus_work', 'corpus_summary']) {
+    const r = await call(name, { namespace: 'elsewhere' });
+    assert.equal(r.isError, true);
+    assert.match(r.json.error, /no corpus/);
+  }
+  assert.match((await call('write_claim', { namespace: 'elsewhere', member, claim: 's02-c01' })).json.error, /no corpus/);
+});
+
+test('nothing is written to the Chthonios server by any corpus tool', async (t) => {
+  const { fake, call } = await setup(t);
+  await call('write_claim', { namespace: ns, member, claim: 's02-c01' });
+  await call('write_unit', { namespace: ns, member, unit: 'u9-33de' });
+  await call('corpus_work', { namespace: ns });
+  await call('corpus_summary', { namespace: ns, check: 'request-x' });
+  assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.url), []);
+});

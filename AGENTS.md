@@ -13,7 +13,8 @@ The agent toolkit for chthonios context graphs: skills and the `chthonios-contex
 
 ## Layout
 
-- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit`, `extract`, `review-goal`, `trial`, `scorecard`, `benchmark`, `evaluation`, `selection`, `terms`, `units`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
+- `bin/cli.js` provides `chthonios-context-agents` and `chth-ctx`. Subcommands are `mcp`, `kit`, `extract`, `review-goal`, `trial`, `scorecard`, `benchmark`, `evaluation`, `selection`, `terms`, `units`, `corpus`, `check`, `install`, `update`, `uninstall` and `status`. With no command it runs `install`.
+- `src/checks/` writes a corpus's claims and units out for a judge, lists what a check has to judge and summarises its verdicts. `src/commands/corpus.js` and `src/mcp/tools/corpus.js` wrap it. The same snapshot must always give the same text: `test/corpus/fixtures/handbook/written.json` pins it. It only reads.
 - `src/ledger/` implements `units` and `check --ledger`. The same bytes must always give the same units, so change `SPLITTER` whenever a rule in `units.js` changes a result. Fail on text the splitter can't place. Code never reports a claim as complete.
 - `src/trial/` implements `trial prepare`, `trial record` and `trial compare`. Preserve exact review prefixes and private copies, verify supplied records and keep reported use separate from prepared files.
 - `src/scorecard/` implements `scorecard define`, `scorecard assess` and `scorecard review`. Preserve definition, evidence and issue prefixes. Rebuild assessments before following later use.

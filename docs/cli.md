@@ -39,7 +39,7 @@ With no command, it runs `install`.
 
 ## Work with the service
 
-`terms`, `check` and `kit` take `--profile NAME` and `--base URL`. [Configure the service](configure.md) explains both.
+`terms`, `check`, `corpus` and `kit` take `--profile NAME` and `--base URL`. [Configure the service](configure.md) explains both.
 
 | Command | Does |
 |---|---|
@@ -47,6 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
+| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge, and summarises the verdicts. It only reads |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
 | `check` | Checks Statement files before you apply them |
 | `extract` | Makes an inventory of an OpenAPI or WSDL file |
@@ -80,6 +81,26 @@ chth-ctx units source/report.md
 
 It prints the ID, kind, lines, parent and text of each unit, separated by tabs. The same file always gives the same
 units, and an ID changes when its text does. The source must be Markdown or plain text in UTF-8.
+
+### `corpus`
+
+Read one corpus on the Chthonios server, as a check of the corpus does.
+
+```sh
+chth-ctx corpus write-claim context-bench-supplier-handbook-r4 supplier-handbook s02-c01
+chth-ctx corpus write-unit context-bench-supplier-handbook-r4 supplier-handbook u9-33de
+chth-ctx corpus work context-bench-supplier-handbook-r4 [--again]
+chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
+```
+
+`write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
+the same corpus always gives the same text. A claim or unit that can't be judged prints its reason and exits 1.
+
+`work` lists each claim with Statements and each claimed unit that has no current `Verdict`. With `--again`, it lists
+them all. `summary` counts the current `Verdict`s of the whole corpus and lists each fault with its correction. With
+`--check`, it also gives the reason each of that check's failed items wasn't judged. Both print JSON.
+
+The MCP tools `write_claim`, `write_unit`, `corpus_work` and `corpus_summary` do the same.
 
 ### `query-check`
 

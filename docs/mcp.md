@@ -79,6 +79,17 @@ asks for it. Kind names such as `Statement` and `Resource` exist in more than on
 | `graph_children` | Lists a graph's direct children of one kind, in pages |
 | `graph_activity` | Lists a graph's recorded events, earliest first |
 
+### Check a corpus
+
+These only read. A check of a corpus uses them, and so can you.
+
+| Tool | Does |
+|---|---|
+| `write_claim` | Writes one claim out as a judge sees it: its Statements by label, and the passage cut from the source |
+| `write_unit` | Writes one unit out with every claim the ledger links to it |
+| `corpus_work` | Lists each claim and claimed unit that has no current `Verdict` |
+| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction |
+
 ### Ask for background work
 
 An agent on the service's side does the work. See [The secretary](secretary.md).

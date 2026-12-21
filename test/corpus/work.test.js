@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readSnapshot } from '../../src/corpus/snapshot.js';
-import { writeClaim, writeUnit } from '../../src/corpus/write.js';
-import { corpusWork, isCurrent, verdictName } from '../../src/corpus/work.js';
-import { corpusSummary } from '../../src/corpus/summary.js';
+import { readSnapshot } from '../../src/checks/snapshot.js';
+import { writeClaim, writeUnit } from '../../src/checks/write.js';
+import { corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
+import { corpusSummary } from '../../src/checks/summary.js';
 import { handbookReader, member, ns } from './handbook.js';
 
 const snap = () => readSnapshot(handbookReader(), ns);
