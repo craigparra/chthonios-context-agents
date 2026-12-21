@@ -21,8 +21,8 @@ const route = (task, spec = {}, name = task) => ({ apiVersion: AGENT, kind: 'Age
   spec: { description: 'Check the field Ledger reads.', match: { task }, takes: ['statement'], ...spec } });
 const corpus = { apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', metadata: { namespace: 'handbook', name: 'handbook-1' }, spec: {} };
 
-async function setup(t, { routes = [route('ledger-field')], ...opts } = {}) {
-  const fake = await startFake({ resources: [mapping, { ...mapping, metadata: { ...mapping.metadata, name: 'second' } }, { ...mapping, metadata: { ...statement, name: 'bare' } }, corpus, ...routes], me: 'craig', ...opts });
+async function setup(t, { routes = [route('ledger-field')], resources = [], ...opts } = {}) {
+  const fake = await startFake({ resources: [mapping, { ...mapping, metadata: { ...mapping.metadata, name: 'second' } }, { ...mapping, metadata: { ...statement, name: 'bare' } }, corpus, ...routes, ...resources], me: 'craig', ...opts });
   t.after(() => fake.close());
   const config = { profile: 'p', profiles: { p: { baseUrl: fake.baseUrl, headers: {}, kit: 'full' } }, env: {},
     cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'requests-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1 };
@@ -183,4 +183,22 @@ test('a server without the AgentRoute kind offers no tasks and says why', async 
   const { json } = await call('open_work');
   assert.deepEqual(json.tasks, []);
   assert.ok(json.problems.includes('this Chthonios server has no AgentRoute kind yet'), JSON.stringify(json.problems));
+});
+
+test('a task that an internal route also matches is not offered, because it could never run', async (t) => {
+  const { call, events } = await setup(t, { routes: [route('ledger-field'), route('ledger-field', { description: undefined }, 'ledger-field-internal')] });
+  const { json } = await call('open_work');
+  assert.deepEqual(json.tasks, []);
+  assert.ok(json.problems.some((p) => /ledger-field-internal/.test(p)), JSON.stringify(json.problems));
+  assert.equal((await call('request_task', ask)).isError, true);
+  assert.equal(events().length, 0);
+});
+
+test('a retry matches a stored request whatever order its keys come back in', async (t) => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const stored = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: `request-${id}` },
+    spec: { reason: 'TaskRequested', time: 1, note, context: { task: 'ledger-field', statement: { name: statement.name, namespace: statement.namespace } } } };
+  const { call } = await setup(t, { resources: [stored], refuse: (m, p, doc) => doc.kind === 'Event' });
+  const r = await call('request_task', { ...ask, id });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
 });

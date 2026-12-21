@@ -23,18 +23,25 @@ async function orNull(promise) {
 // Who is asking, or null when the server can't say
 const person = (client) => client.sessionSubject().catch(() => null);
 
-// The tasks on offer are the AgentRoutes with a description. A task that two routes offer is offered by neither.
+// The tasks on offer are the AgentRoutes with a description. A task is offered only when exactly one route matches
+// it, because the agent server fails a request that several routes match. Routes without a description count too.
 async function tasks(client, ns) {
   const listed = await orNull(client.listAll(path(ns, 'AgentRoute'), { apiVersion: AGENT }));
   if (!listed) return { tasks: [], problems: ['this Chthonios server has no AgentRoute kind yet'] };
-  const offered = listed.items.filter((r) => typeof r.spec?.description === 'string' && r.spec.description && typeof r.spec?.match?.task === 'string');
   const byTask = new Map();
-  for (const r of offered) byTask.set(r.spec.match.task, [...(byTask.get(r.spec.match.task) ?? []), r]);
+  for (const r of listed.items) {
+    const task = r.spec?.match?.task;
+    if (typeof task === 'string') byTask.set(task, [...(byTask.get(task) ?? []), r]);
+  }
   const problems = [];
   const out = [];
   for (const [task, routes] of byTask) {
-    if (routes.length > 1) problems.push(`task ${task} is offered by several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
-    else out.push({ task, description: routes[0].spec.description, takes: [routes[0].spec.takes ?? []].flat() });
+    const [only] = routes;
+    if (routes.length > 1) {
+      if (routes.some((r) => r.spec?.description)) problems.push(`task ${task} matches several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
+    } else if (typeof only.spec?.description === 'string' && only.spec.description) {
+      out.push({ task, description: only.spec.description, takes: [only.spec.takes ?? []].flat() });
+    }
   }
   return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems };
 }
@@ -80,7 +87,7 @@ export function register(server, ctxFor) {
       const name = `request-${id}`;
       const read = () => orNull(client.get(path(ns, 'Event', name), { apiVersion: CORE }));
       const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === task
-        && JSON.stringify(event.spec.context[input]) === JSON.stringify(target[input]);
+        && ['namespace', 'name'].every((k) => event.spec.context[input]?.[k] === target[input][k]);
       let stored = await read();
       if (!stored) {
         const subject = await person(client);
