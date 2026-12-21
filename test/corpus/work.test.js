@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readSnapshot } from '../../src/corpus/snapshot.js';
+import { writeClaim, writeUnit } from '../../src/corpus/write.js';
+import { corpusWork, isCurrent, verdictName } from '../../src/corpus/work.js';
+import { corpusSummary } from '../../src/corpus/summary.js';
+import { handbookReader, member, ns } from './handbook.js';
+
+const snap = () => readSnapshot(handbookReader(), ns);
+
+// A Verdict made from what the judge saw, so it is current by construction.
+function verdictFor(s, question, id, answer, extra = {}) {
+  const written = question === 'faithful' ? writeClaim(s, member, id) : writeUnit(s, member, id);
+  return {
+    apiVersion: 'eval.chthonios.org/v1', kind: 'Verdict',
+    metadata: { namespace: ns, name: verdictName(question, member, id) },
+    spec: {
+      rdfs: { comment: { value: 'Because.', language: 'en' } },
+      eval: {
+        question, [question === 'faithful' ? 'claim' : 'unit']: id, sourceDigest: written.sourceDigest,
+        revisions: JSON.stringify(written.statements), answer, ...extra,
+      },
+    },
+  };
+}
+
+test('with no verdicts, every claim with Statements and every claimed unit is listed', async () => {
+  const w = corpusWork(await snap(), []);
+  assert.equal(w.namespace, ns);
+  assert.equal(w.items.filter((i) => i.claim).length, 24);
+  assert.equal(w.items.filter((i) => i.unit).length, 21);
+  assert.ok(w.items.every((i) => i.member === member && (i.claim ? i.question === 'faithful' : i.question === 'complete')));
+  assert.equal(w.current, 0);
+  assert.deepEqual(w.unchecked, []);
+  assert.ok(!w.items.some((i) => i.claim === 's01-c03'), 'a claim of types only is not listed');
+});
+
+test('a current verdict removes its item, and again lists it once more', async () => {
+  const s = await snap();
+  const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+  const w = corpusWork(s, [v]);
+  assert.ok(!w.items.some((i) => i.claim === 's02-c01'));
+  assert.equal(w.current, 1);
+  assert.ok(corpusWork(s, [v], { again: true }).items.some((i) => i.claim === 's02-c01'));
+});
+
+test('a verdict on another revision or digest is not current', async () => {
+  const s = await snap();
+  const written = writeClaim(s, member, 's02-c01');
+  const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+  assert.ok(isCurrent(v, written));
+  const moved = structuredClone(v);
+  moved.spec.eval.revisions = JSON.stringify(written.statements.map((x, i) => (i ? x : { ...x, revision: '99' })));
+  assert.ok(!isCurrent(moved, written));
+  const other = structuredClone(v);
+  other.spec.eval.sourceDigest = '0'.repeat(64);
+  assert.ok(!isCurrent(other, written));
+});
+
+test('a verdict with missing or broken revisions is not current, and nothing throws', async () => {
+  const s = await snap();
+  for (const revisions of [undefined, 'not json', '{}', '[1]']) {
+    const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+    v.spec.eval.revisions = revisions;
+    assert.ok(corpusWork(s, [v]).items.some((i) => i.claim === 's02-c01'), String(revisions));
+  }
+});
+
+test('an item whose write-out is unchecked is reported, not listed', async () => {
+  const s = await snap();
+  const m = s.members[0];
+  const long = 'x '.repeat(4600);
+  const unit = m.ledger.units.find((u) => u.id === 'u6-de25');
+  const points = Array.from(m.source);
+  m.source = points.slice(0, unit.range[0]).join('') + long + points.slice(unit.range[1]).join('');
+  unit.range = [unit.range[0], unit.range[0] + long.length];
+  const w = corpusWork(s, []);
+  assert.ok(!w.items.some((i) => i.claim === 's02-c01'));
+  assert.deepEqual(w.unchecked.find((u) => u.claim === 's02-c01'), { question: 'faithful', member, claim: 's02-c01', reason: 'over 8 KB' });
+});
+
+test('the summary counts current verdicts for the whole corpus, with each fault and its correction', async () => {
+  const s = await snap();
+  const omissions = [{ kind: 'exception', words: 'Except in emergencies', add: 'Not in emergencies.' }];
+  const verdicts = [
+    verdictFor(s, 'faithful', 's02-c01', 'entailed'),
+    verdictFor(s, 'faithful', 's02-c04', 'overstated', { correction: 'Suppliers should keep records.' }),
+    verdictFor(s, 'faithful', 's02-c05', 'unsure'),
+    verdictFor(s, 'complete', 'u6-de25', 'complete'),
+    verdictFor(s, 'complete', 'u9-33de', 'incomplete', { omissions: JSON.stringify(omissions) }),
+  ];
+  const sum = corpusSummary(s, verdicts);
+  assert.equal(sum.namespace, ns);
+  assert.deepEqual(sum.claims, { checked: 3, passed: 1, failed: 1, unsure: 1, unchecked: 21 });
+  assert.deepEqual(sum.units, { checked: 2, passed: 1, failed: 1, unsure: 0, unchecked: 19 });
+  assert.deepEqual(sum.faults, [
+    { question: 'faithful', member, claim: 's02-c04', answer: 'overstated', reason: 'Because.', correction: 'Suppliers should keep records.' },
+    { question: 'complete', member, unit: 'u9-33de', answer: 'incomplete', reason: 'Because.', omissions },
+  ]);
+});
+
+test('an item with no current verdict is unchecked, with its failure when there is one', async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, [], [{ member, claim: 's02-c01', failure: 'model' }]);
+  assert.deepEqual(sum.unchecked.find((u) => u.claim === 's02-c01'), { question: 'faithful', member, claim: 's02-c01', reason: 'model' });
+  assert.equal(sum.unchecked.find((u) => u.claim === 's02-c04').reason, 'not judged');
+  assert.equal(sum.unchecked.length, 45);
+});
+
+test('omissions that are not valid JSON are kept as they are', async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, [verdictFor(s, 'complete', 'u9-33de', 'incomplete', { omissions: 'a list, sort of' })]);
+  assert.equal(sum.faults[0].omissions, 'a list, sort of');
+});
