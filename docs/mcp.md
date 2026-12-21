@@ -21,7 +21,7 @@ The [installer](install.md) registers the server for you. To do it yourself, add
   "mcpServers": {
     "chthonios-context": {
       "command": "npx",
-      "args": ["-y", "@chthonios/context-agents@0.1.13", "mcp"]
+      "args": ["-y", "@chthonios/context-agents@0.1.14", "mcp"]
     }
   }
 }
