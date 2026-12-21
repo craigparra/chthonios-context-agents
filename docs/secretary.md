@@ -34,8 +34,8 @@ A result is a finding with its evidence. It isn't added to a graph.
 
 The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in
 `context-requests` on the Chthonios server, tells the agent server what to do with a request. A route with a
-`description` is offered to people. Its `match.task` is the task's name, and `takes` lists what a request may give it:
-`statement` or `corpus`. A task offered by two routes is offered by neither, and `open_work` names both in `problems`.
+`dcterms.description` is offered to people. Its `agent.task` is the task's name, and `agent.takes` lists what a request
+may give it: `statement` or `corpus`. A task offered by two routes is offered by neither, and `open_work` names both in `problems`.
 
 A route that calls a model names a released [kit](kit.md) skill named `task-<name>`, with exactly one persona, which is
 the agent that does the work. A step that only runs a tool is never a skill.

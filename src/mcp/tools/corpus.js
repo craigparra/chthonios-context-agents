@@ -55,7 +55,7 @@ export function register(server, ctxFor) {
     async ({ profile, namespace: ns, member: m, unit }) => writeUnit(await snapshot(profile, ns), m, unit));
 
   tool(server, 'corpus_work',
-    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, items, current, unchecked}. With again, current Verdicts are ignored.',
+    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',
     { namespace, again: z.boolean().optional().describe('Judge everything again') },
     async ({ profile, namespace: ns, again = false }) => {
       const { client } = ctxFor(profile);

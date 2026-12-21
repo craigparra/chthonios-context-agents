@@ -56,5 +56,8 @@ export function corpusWork(s, verdicts, { again = false } = {}) {
     else if (!again && current(item)) out.current++;
     else out.items.push(head);
   }
+  out.requests = out.items.map((i) => (i.claim !== undefined
+    ? { task: 'check-claim', claim: { namespace: s.namespace, member: i.member, id: i.claim } }
+    : { task: 'check-unit', unit: { namespace: s.namespace, member: i.member, id: i.unit } }));
   return out;
 }

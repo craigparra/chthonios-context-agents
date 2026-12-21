@@ -16,9 +16,13 @@ const mapping = { apiVersion: 'context.chthonios.org/v1', kind: 'Statement',
 const ask = { task: 'ledger-field', statement, note };
 
 const AGENT = 'agent.chthonios.org/v1';
-const route = (task, spec = {}, name = task) => ({ apiVersion: AGENT, kind: 'AgentRoute',
-  metadata: { namespace: 'context-requests', name },
-  spec: { description: 'Check the field Ledger reads.', match: { task }, takes: ['statement'], ...spec } });
+// An AgentRoute as the kind stores it: the description under dcterms, the rest under agent.
+const route = (task, spec = {}, name = task) => {
+  const { description = 'Check the field Ledger reads.', takes = ['statement'], ...agent } = spec;
+  const offered = 'description' in spec ? spec.description : description;
+  return { apiVersion: AGENT, kind: 'AgentRoute', metadata: { namespace: 'context-requests', name },
+    spec: { ...(offered !== undefined && { dcterms: { description: { value: offered, language: 'en' } } }), agent: { task, takes, ...agent } } };
+};
 const corpus = { apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', metadata: { namespace: 'handbook', name: 'handbook-1' }, spec: {} };
 
 async function setup(t, { routes = [route('ledger-field')], resources = [], ...opts } = {}) {
@@ -201,4 +205,9 @@ test('a retry matches a stored request whatever order its keys come back in', as
   const { call } = await setup(t, { resources: [stored], refuse: (m, p, doc) => doc.kind === 'Event' });
   const r = await call('request_task', { ...ask, id });
   assert.equal(r.isError, false, JSON.stringify(r.json));
+});
+
+test('a route whose takes is one string offers that input', async (t) => {
+  const { call } = await setup(t, { routes: [route('check-corpus', { description: 'Check a corpus.', takes: 'corpus' })] });
+  assert.deepEqual((await call('open_work', {})).json.tasks, [{ task: 'check-corpus', description: 'Check a corpus.', takes: ['corpus'] }]);
 });

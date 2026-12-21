@@ -112,3 +112,11 @@ test('omissions that are not valid JSON are kept as they are', async () => {
   const sum = corpusSummary(s, [verdictFor(s, 'complete', 'u9-33de', 'incomplete', { omissions: 'a list, sort of' })]);
   assert.equal(sum.faults[0].omissions, 'a list, sort of');
 });
+
+test('corpus work gives one request for each item', async () => {
+  const work = corpusWork(await snap(), []);
+  assert.equal(work.requests.length, work.items.length);
+  assert.deepEqual(work.requests[0], { task: 'check-claim', claim: { namespace: ns, member, id: work.items[0].claim } });
+  const unit = work.items.findIndex((i) => i.unit !== undefined);
+  assert.deepEqual(work.requests[unit], { task: 'check-unit', unit: { namespace: ns, member, id: work.items[unit].unit } });
+});

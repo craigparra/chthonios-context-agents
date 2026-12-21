@@ -96,8 +96,8 @@ chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
 `write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
 the same corpus always gives the same text. A claim or unit that can't be judged prints its reason and exits 1.
 
-`work` lists each claim with Statements and each claimed unit that has no current `Verdict`. With `--again`, it lists
-them all. `summary` counts the current `Verdict`s of the whole corpus and lists each fault with its correction. With
+`work` lists each claim with Statements and each claimed unit that has no current `Verdict`, and in `requests` the
+`check-claim` or `check-unit` request that would judge each one. With `--again`, it lists them all. `summary` counts the current `Verdict`s of the whole corpus and lists each fault with its correction. With
 `--check`, it also gives the reason each of that check's failed items wasn't judged. Both print JSON.
 
 The MCP tools `write_claim`, `write_unit`, `corpus_work` and `corpus_summary` do the same.

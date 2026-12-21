@@ -23,14 +23,22 @@ async function orNull(promise) {
 // Who is asking, or null when the server can't say
 const person = (client) => client.sessionSubject().catch(() => null);
 
-// The tasks on offer are the AgentRoutes with a description. A task is offered only when exactly one route matches
+// A route's description, which offers its task to people, or undefined. dcterms:description is a language string.
+function description(route) {
+  const d = route.spec?.dcterms?.description;
+  const text = typeof d === 'string' ? d : d?.value;
+  return typeof text === 'string' && text ? text : undefined;
+}
+
+// The tasks on offer are the AgentRoutes with a description. A route keeps its task and inputs under spec.agent, and
+// its description under spec.dcterms, as the kind stores them. A task is offered only when exactly one route matches
 // it, because the agent server fails a request that several routes match. Routes without a description count too.
-async function tasks(client, ns) {
+export async function tasks(client, ns) {
   const listed = await orNull(client.listAll(path(ns, 'AgentRoute'), { apiVersion: AGENT }));
   if (!listed) return { tasks: [], problems: ['this Chthonios server has no AgentRoute kind yet'] };
   const byTask = new Map();
   for (const r of listed.items) {
-    const task = r.spec?.match?.task;
+    const task = r.spec?.agent?.task;
     if (typeof task === 'string') byTask.set(task, [...(byTask.get(task) ?? []), r]);
   }
   const problems = [];
@@ -38,9 +46,9 @@ async function tasks(client, ns) {
   for (const [task, routes] of byTask) {
     const [only] = routes;
     if (routes.length > 1) {
-      if (routes.some((r) => r.spec?.description)) problems.push(`task ${task} matches several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
-    } else if (typeof only.spec?.description === 'string' && only.spec.description) {
-      out.push({ task, description: only.spec.description, takes: [only.spec.takes ?? []].flat() });
+      if (routes.some(description)) problems.push(`task ${task} matches several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
+    } else if (description(only)) {
+      out.push({ task, description: description(only), takes: [only.spec.agent.takes ?? []].flat() });
     }
   }
   return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems };
