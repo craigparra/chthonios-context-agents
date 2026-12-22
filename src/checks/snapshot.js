@@ -109,5 +109,5 @@ export async function readSnapshot(reader, namespace) {
       predicates.set(key(p, namespace), strings(r?.spec?.rdfs?.label)[0] ?? p.name);
     }
   }
-  return { namespace, members, statements, resources, predicates };
+  return { namespace, corpus: current[0].metadata.name, members, statements, resources, predicates };
 }

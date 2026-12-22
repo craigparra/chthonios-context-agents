@@ -33,12 +33,24 @@ function description(route) {
   return typeof text === 'string' && text ? text : undefined;
 }
 
+// How many refs a tool route's args read, and whether they read the part of one. The agent server refuses the rest, since
+// its tool would never see them. undefined when there is no limit: no tool, or args that take the whole list.
+function refsRead({ tool: named, args }) {
+  if (!named) return undefined;
+  let paths;
+  try { paths = Object.values(JSON.parse(args ?? '{}')).map((p) => String(p).split('.')); } catch { return undefined; }
+  paths = paths.filter(([a, b]) => a === 'context' && (b === undefined || b === 'refs'));
+  if (paths.some((p) => p.length < 3)) return undefined;
+  return { count: Math.max(0, ...paths.map((p) => Number(p[2]) + 1)),
+    part: (i) => paths.some((p) => Number(p[2]) === i && (p.length === 3 || p[3] === 'part')) };
+}
+
 // The tasks on offer are the AgentRoutes with a description. A route keeps its task and inputs under spec.agent, and
 // its description under spec.dcterms, as the kind stores them. A task is offered only when exactly one route matches
 // it, because the agent server fails a request that several routes match. Routes without a description count too.
 export async function tasks(client, ns) {
   const listed = await orNull(client.listAll(path(ns, 'AgentRoute'), { apiVersion: AGENT }));
-  if (!listed) return { tasks: [], problems: ['this Chthonios server has no AgentRoute kind yet'] };
+  if (!listed) return { tasks: [], reads: new Map(), problems: ['this Chthonios server has no AgentRoute kind yet'] };
   const byTask = new Map();
   for (const r of listed.items) {
     const task = r.spec?.agent?.task;
@@ -46,17 +58,21 @@ export async function tasks(client, ns) {
   }
   const problems = [];
   const out = [];
+  const reads = new Map();
   for (const [task, routes] of byTask) {
     const [only] = routes;
     if (routes.length > 1) {
       if (routes.some(description)) problems.push(`task ${task} matches several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
     } else if (description(only)) {
       const refKinds = only.spec.agent.refKinds;
+      const read = refsRead(only.spec.agent);
+      if (read) reads.set(task, read);
       out.push({ task, description: description(only), takes: [only.spec.agent.takes ?? []].flat(),
-        ...(refKinds !== undefined && { refKinds: [refKinds].flat() }) });
+        ...(refKinds !== undefined && { refKinds: [refKinds].flat() }),
+        ...(read?.count && { maxRefs: read.count }) });
     }
   }
-  return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems };
+  return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems, reads };
 }
 
 const involves = (event, subject) => [event.metadata?.annotations?.[CTX + 'participants'] ?? []].flat().includes(subject);
@@ -86,7 +102,7 @@ export function register(server, ctxFor) {
     },
     async ({ profile, task, text, refs, note, id = randomUUID(), namespace: ns }) => {
       const { client } = ctxFor(profile);
-      const offered = (await tasks(client, ns)).tasks;
+      const { tasks: offered, reads } = await tasks(client, ns);
       const chosen = offered.find((t) => t.task === task);
       if (!chosen) {
         throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
@@ -102,7 +118,12 @@ export function register(server, ctxFor) {
       if (text !== undefined && (!text.trim() || [...text].length > TEXT)) throw new Error(`text must be 1 to ${TEXT} characters, not blank`);
       if (refs !== undefined) {
         if (refs.length < 1 || refs.length > REFS) throw new Error(`give 1 to ${REFS} refs`);
-        for (const r of refs) {
+        const read = reads.get(task);
+        if (read && refs.length > read.count) {
+          throw new Error(`task ${task} reads ${read.count} ${read.count === 1 ? 'ref' : 'refs'}, not ${refs.length}. Send one request for each`);
+        }
+        for (const [i, r] of refs.entries()) {
+          if (read && r.part !== undefined && !read.part(i)) throw new Error(`task ${task} does not read part of a ref`);
           if (chosen.refKinds && !chosen.refKinds.includes(`${r.apiVersion}/${r.kind}`)) throw new Error(`task ${task} may not take a ${r.kind}`);
           const where = `ref ${r.kind} ${r.namespace}/${r.name}`;
           const found = await orNull(client.get(path(r.namespace, r.kind, r.name), { apiVersion: r.apiVersion }));

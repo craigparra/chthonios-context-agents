@@ -29,7 +29,7 @@ A bare "secretary" asks for attention. It starts no work.
 - Choose from `tasks` by description. Never invent a task name.
 - `takes` lists the inputs. One ending in `?` is optional.
   - `text`: what the user wants, in their own words, up to 8,000 characters. Pass what they asked, not your own version of it.
-  - `refs`: links to earlier results or other resources. An earlier result is `{apiVersion: iac.chthonios.org/v1, kind: Event, namespace, name: result-<request>}`, with its `request` from `open_work`. `refKinds` limits the kinds a ref may be.
+  - `refs`: links to earlier results or other resources. An earlier result is `{apiVersion: iac.chthonios.org/v1, kind: Event, namespace, name: result-<request>}`, with its `request` from `open_work`. `refKinds` limits the kinds a ref may be, and `maxRefs` how many. For more, send one request for each and say how many that is.
     For any other kind, find the resource first, with `discover`, `query_statements` or `list_resources`, and give its `apiVersion`, `kind`, `namespace` and `name`.
 - If several things fit, ask which. Never guess a name.
 - Put the user's own words in `note`. Others on the server can read it, so leave out anything private.

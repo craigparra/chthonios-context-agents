@@ -256,3 +256,17 @@ test('open_work shows a request\'s text and refs, and a completed answer', async
   assert.deepEqual(work.tasks.find((t) => t.task === 'review').takes, ['refs', 'text?']);
   assert.deepEqual(work.tasks.find((t) => t.task === 'review').refKinds, [`${CORE}/Event`]);
 });
+
+test('a tool route offers how many refs its args read, and refuses more, or a part none reads', async (t) => {
+  const tool = (task, args) => route(task, { tool: 'some_tool', args: JSON.stringify(args) });
+  const { call, events } = await setup(t, { routes: [tool('ledger-field', { name: 'context.refs.0.name' }),
+    tool('pair', { a: 'context.refs.0.name', b: 'context.refs.1.part' }), tool('whole', { refs: 'context.refs' })] });
+  const offered = (await call('open_work')).json.tasks;
+  assert.deepEqual(offered.map((o) => [o.task, o.maxRefs]), [['ledger-field', 1], ['pair', 2], ['whole', undefined]]);
+  const two = [refTo(statement.name), refTo('second')];
+  assert.match((await call('request_task', { ...ask, refs: two })).json.error, /ledger-field reads 1 ref, not 2.*one request for each/);
+  assert.match((await call('request_task', { ...ask, refs: [{ ...refs[0], part: 'p' }] })).json.error, /does not read part of a ref/);
+  assert.equal(events().length, 0);
+  assert.equal((await call('request_task', { ...ask, task: 'pair', refs: [two[0], { ...two[1], part: 'p' }] })).isError, false);
+  assert.equal((await call('request_task', { ...ask, task: 'whole', refs: two })).isError, false);
+});

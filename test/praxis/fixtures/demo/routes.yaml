@@ -20,6 +20,6 @@ metadata:
 spec:
   agent:
     task: demo-review
-    takes: [refs, text?]
+    takes: [refs, "text?"]
     skill: { apiVersion: kit.chthonios.org/v1, namespace: context-kit, kind: Skill, name: task-demo }
     emit: result

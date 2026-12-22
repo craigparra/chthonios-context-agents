@@ -49,7 +49,7 @@ export function currentVerdicts(s, verdicts) {
 
 export function corpusWork(s, verdicts, { again = false } = {}) {
   const current = currentVerdicts(s, verdicts);
-  const out = { namespace: s.namespace, items: [], current: 0, unchecked: [] };
+  const out = { namespace: s.namespace, corpus: s.corpus, items: [], current: 0, unchecked: [] };
   const refs = new Map(s.members.map((m) => [m.ref.name, m.ref]));
   for (const item of corpusItems(s)) {
     const head = { question: item.question, member: item.member, ...idOf(item) };

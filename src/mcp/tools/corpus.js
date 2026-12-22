@@ -78,11 +78,13 @@ export function register(server, ctxFor) {
     async ({ request, prepared, judgement, versions }) => recordVerdict({ request, prepared, judgement, versions }));
 
   tool(server, 'corpus_work',
-    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',
-    { namespace, again: z.boolean().optional().describe('Judge everything again') },
-    async ({ profile, namespace: ns, again = false }) => {
+    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, corpus, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',
+    { namespace, corpus: segment.optional().describe('The Corpus to check. Refused unless it is the namespace\'s current one'),
+      again: z.boolean().optional().describe('Judge everything again') },
+    async ({ profile, namespace: ns, corpus, again = false }) => {
       const { client } = ctxFor(profile);
       const s = await snapshot(profile, ns);
+      if (corpus !== undefined && corpus !== s.corpus) throw new Error(`${corpus} is not the current corpus of ${ns}. Link ${s.corpus}`);
       return corpusWork(s, await listVerdicts(client, ns), { again });
     });
 

@@ -121,3 +121,11 @@ test('write_statement refuses a Statement without evidence', async (t) => {
   assert.equal(r.isError, true);
   assert.match(r.json.error, /evidence/);
 });
+
+test('corpus_work refuses a Corpus that is not the current one', async (t) => {
+  const { call } = await setup(t);
+  const { corpus } = (await call('corpus_work', { namespace: ns })).json;
+  assert.equal(typeof corpus, 'string');
+  assert.equal((await call('corpus_work', { namespace: ns, corpus })).isError, false);
+  assert.match((await call('corpus_work', { namespace: ns, corpus: 'earlier' })).json.error, /earlier is not the current corpus.*Link /);
+});

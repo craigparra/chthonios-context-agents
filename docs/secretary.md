@@ -35,7 +35,8 @@ A result is a finding with its evidence. It isn't added to a graph.
 The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in
 `context-requests` on the Chthonios server, tells the agent server what to do with a request. A route with a
 `dcterms.description` is offered to people. Its `agent.task` is the task's name, and `agent.takes` lists what a request
-may give it: `text`, `refs` or both, with `?` after an optional one. `agent.refKinds` limits the kinds a ref may be. A
+may give it: `text`, `refs` or both, with `?` after an optional one. `agent.refKinds` limits the kinds a ref may be. A task
+with a tool takes only as many refs as its `agent.args` read, which `open_work` gives as `maxRefs`. A
 task offered by two routes is offered by neither, and `open_work` names both in `problems`.
 
 `text` is what you want, in your words, up to 8,000 characters. The agent reads it. `refs` are up to 10 links to
