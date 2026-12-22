@@ -136,3 +136,9 @@ test('list gives each praxis with its version and description, and status what i
   assert.deepEqual(s.uses, [{ item: 'PersonaProfile/analyst', released: true }, { item: 'Skill/task-demo', released: false }]);
   assert.equal((await status(client, 'absent')).installed, false);
 });
+
+test('the publish hint for a persona names its type', async (t) => {
+  const { client } = await setup(t, released('Skill', 'task-demo'));
+  const r = await install(client, DEMO);
+  assert.match(r.message, /--name analyst --type PersonaProfile/);
+});

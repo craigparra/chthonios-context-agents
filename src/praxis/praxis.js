@@ -110,7 +110,7 @@ function refusal(plan, dir) {
     const [kind, itemName] = item.split('/');
     if (kind === 'Praxis') lines.push(`  needs praxis ${itemName}: install it first`);
     else lines.push(`  ${item} is not released. From the folder that holds it:`,
-      `    chth-ctx kit publish <folder of ${itemName}> --name ${itemName} --change "<what changed>"`,
+      `    chth-ctx kit publish <folder of ${itemName}> --name ${itemName}${kind === 'PersonaProfile' ? ' --type PersonaProfile' : ''} --change "<what changed>"`,
       `    chth-ctx kit release <the version publish prints> --reason "<why>"`);
   }
   for (const c of plan.conflicts) lines.push(`  conflict: ${c}`);
