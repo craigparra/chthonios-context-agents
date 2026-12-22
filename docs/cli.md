@@ -39,7 +39,7 @@ With no command, it runs `install`.
 
 ## Work with the service
 
-`terms`, `check`, `corpus` and `kit` take `--profile NAME` and `--base URL`. [Configure the service](configure.md) explains both.
+`terms`, `check`, `corpus`, `praxis` and `kit` take `--profile NAME` and `--base URL`. [Configure the service](configure.md) explains both.
 
 | Command | Does |
 |---|---|
@@ -48,6 +48,7 @@ With no command, it runs `install`.
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
 | `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge, and summarises the verdicts. It only reads |
+| `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
 | `check` | Checks Statement files before you apply them |
 | `extract` | Makes an inventory of an OpenAPI or WSDL file |

@@ -37,6 +37,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'src/review/work.js', 'src/review/challenges.js', 'src/review/report.js',
     'src/commands/corpus.js', 'src/mcp/tools/corpus.js', 'src/checks/snapshot.js', 'src/checks/write.js',
     'src/checks/work.js', 'src/checks/summary.js', 'src/checks/statement.js',
+    'src/commands/praxis.js', 'src/praxis/praxis.js',
   ]) {
     assert.ok(files.includes(want), `missing ${want}`);
   }

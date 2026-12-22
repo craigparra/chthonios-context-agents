@@ -1,0 +1,14 @@
+apiVersion: agent.chthonios.org/v1
+kind: Praxis
+metadata:
+  name: demo
+spec:
+  dcterms:
+    description:
+      value: A demonstration praxis.
+      language: en
+  agent:
+    version: 0.1.0
+    uses:
+      - PersonaProfile/analyst
+      - Skill/task-demo

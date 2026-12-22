@@ -1,0 +1,25 @@
+apiVersion: agent.chthonios.org/v1
+kind: AgentRoute
+metadata:
+  name: demo-draft
+spec:
+  dcterms:
+    description:
+      value: Draft something.
+      language: en
+  agent:
+    task: demo-draft
+    takes: text
+    skill: { apiVersion: kit.chthonios.org/v1, namespace: context-kit, kind: Skill, name: task-demo }
+    emit: result
+---
+apiVersion: agent.chthonios.org/v1
+kind: AgentRoute
+metadata:
+  name: demo-review
+spec:
+  agent:
+    task: demo-review
+    takes: [refs, text?]
+    skill: { apiVersion: kit.chthonios.org/v1, namespace: context-kit, kind: Skill, name: task-demo }
+    emit: result

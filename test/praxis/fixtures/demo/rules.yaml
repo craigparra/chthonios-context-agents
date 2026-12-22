@@ -1,0 +1,6 @@
+apiVersion: iac.chthonios.org/v1
+kind: RuleSet
+metadata:
+  name: demo-follow-up
+spec: |
+  // A rule a praxis owns.
