@@ -11,6 +11,23 @@ function parsed(text) {
   try { return JSON.parse(text); } catch { return text; }
 }
 
+// The summary as a person reads it: the counts, then each fault, then what wasn't checked.
+function written({ namespace, claims, units, faults, unchecked }) {
+  const line = (what, c) => `${what}: ${c.passed} passed, ${c.failed} failed, ${c.unsure} unsure, ${c.unchecked} unchecked.`;
+  const where = (f) => `${f.member}, ${f.claim !== undefined ? `claim ${f.claim}` : `unit ${f.unit}`}`;
+  const out = [`The check of ${namespace}.`, '', line('Claims', claims), line('Units', units)];
+  if (faults.length) out.push('', 'Faults:');
+  for (const f of faults) {
+    out.push(`- ${where(f)}: ${f.reason ?? f.answer}`);
+    if (f.correction !== undefined && !f.reason?.includes(f.correction)) out.push(`  Correction: ${f.correction}`);
+    if (Array.isArray(f.omissions)) {
+      for (const o of f.omissions) if (!f.reason?.includes(o.words)) out.push(`  Left out: "${o.words}". ${o.add}`);
+    } else if (f.omissions !== undefined) out.push(`  Left out: ${f.omissions}`);
+  }
+  if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${where(u)}: ${u.reason}`));
+  return out.join('\n') + '\n';
+}
+
 export function corpusSummary(s, verdicts, failures = []) {
   const current = currentVerdicts(s, verdicts);
   const failed = new Map(failures.map((f) => [`${f.member}\0${f.claim ?? ''}\0${f.unit ?? ''}`, f.failure]));
@@ -38,5 +55,5 @@ export function corpusSummary(s, verdicts, failures = []) {
       });
     }
   }
-  return out;
+  return { ...out, text: written(out) };
 }

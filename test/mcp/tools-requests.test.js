@@ -13,12 +13,14 @@ const note = 'Check which field Ledger reads, please.';
 const statement = { namespace: 'ledger', name: 'ledger-mapping' };
 const mapping = { apiVersion: 'context.chthonios.org/v1', kind: 'Statement',
   metadata: { ...statement, annotations: { 'context.chthonios.org/evidence': 'const ledgerId = order.orderNumber' } }, spec: {} };
-const ask = { task: 'ledger-field', statement, note };
+const refTo = (name) => ({ apiVersion: 'context.chthonios.org/v1', kind: 'Statement', namespace: statement.namespace, name });
+const refs = [refTo(statement.name)];
+const ask = { task: 'ledger-field', refs, note };
 
 const AGENT = 'agent.chthonios.org/v1';
 // An AgentRoute as the kind stores it: the description under dcterms, the rest under agent.
 const route = (task, spec = {}, name = task) => {
-  const { description = 'Check the field Ledger reads.', takes = ['statement'], ...agent } = spec;
+  const { description = 'Check the field Ledger reads.', takes = ['refs'], ...agent } = spec;
   const offered = 'description' in spec ? spec.description : description;
   return { apiVersion: AGENT, kind: 'AgentRoute', metadata: { namespace: 'context-requests', name },
     spec: { ...(offered !== undefined && { dcterms: { description: { value: offered, language: 'en' } } }), agent: { task, takes, ...agent } } };
@@ -62,15 +64,14 @@ test('a request is one Event that names the task, the Statement and the person',
   });
   const { time, ...spec } = event.spec;
   assert.ok(Number.isInteger(time));
-  assert.deepEqual(spec, { type: 'Normal', reason: 'TaskRequested', note, context: { task: 'ledger-field', statement } });
+  assert.deepEqual(spec, { type: 'Normal', reason: 'TaskRequested', note, context: { task: 'ledger-field', refs } });
 });
 
-test('nothing is written for an unknown task, a missing Statement or one without evidence', async (t) => {
+test('nothing is written for an unknown task, or a missing Statement', async (t) => {
   const { call, events } = await setup(t);
   const unknown = await call('request_task', { ...ask, task: 'make-tea' });
   assert.match(unknown.json.error, /no task "make-tea".*ledger-field/);
-  assert.equal((await call('request_task', { ...ask, statement: { ...statement, name: 'absent' } })).json.status, 404);
-  assert.match((await call('request_task', { ...ask, statement: { ...statement, name: 'bare' } })).json.error, /no evidence annotation/);
+  assert.match((await call('request_task', { ...ask, refs: [refTo('absent')] })).json.error, /ref Statement ledger\/absent not found/);
   assert.equal(events().length, 0);
 });
 
@@ -80,7 +81,7 @@ test('a retry with the same id stores one request, and an id cannot be reused fo
   const before = fake.requests.filter((q) => q.method === 'POST').length;
   assert.equal((await call('request_task', { ...ask, id })).json.id, id);
   assert.equal(fake.requests.filter((q) => q.method === 'POST').length, before);
-  assert.match((await call('request_task', { ...ask, id, statement: { ...statement, name: 'second' } })).json.error, /already used/);
+  assert.match((await call('request_task', { ...ask, id, refs: [refTo('second')] })).json.error, /already used/);
   assert.equal(events().length, 1);
 });
 
@@ -106,10 +107,10 @@ test('open_work gives the caller their own work, its outcome and the tasks the r
   theirs('IntentOpened', 'open-release', { intent: 'release', with: ['craig'] });
   theirs('IntentOpened', 'open-done', { intent: 'done', with: ['craig'] });
   theirs('IntentClosed', 'closed-done', { intent: 'done' });
-  addRoute(route('newcomer', { description: 'A second task.', takes: ['corpus'] }));
+  addRoute(route('newcomer', { description: 'A second task.', takes: ['text'] }));
   const { json } = await call('open_work');
   assert.deepEqual([json.identified, json.person], [true, 'craig']);
-  assert.deepEqual(json.tasks, [{ task: 'ledger-field', description: 'Check the field Ledger reads.', takes: ['statement'] }, { task: 'newcomer', description: 'A second task.', takes: ['corpus'] }]);
+  assert.deepEqual(json.tasks, [{ task: 'ledger-field', description: 'Check the field Ledger reads.', takes: ['refs'] }, { task: 'newcomer', description: 'A second task.', takes: ['text'] }]);
   assert.deepEqual(json.open.map((r) => [r.request, r.task, r.note]), [[names[2], 'ledger-field', note]]);
   assert.deepEqual(json.finished.map((r) => [r.request, r.state, r.answer ?? r.failure]),
     [[names[1], 'failed', 'daily limit'], [names[0], 'completed', 'orderNumber']]);
@@ -141,45 +142,38 @@ test('two routes offering one task offer neither, and say so', async (t) => {
   assert.equal(events().length, 0);
 });
 
-test('a request whose input the route does not take is refused before writing', async (t) => {
-  const { call, events } = await setup(t);
-  const r = await call('request_task', { task: 'ledger-field', corpus: { namespace: 'handbook' }, note });
-  assert.equal(r.isError, true);
-  assert.match(r.json.error, /takes statement/);
-  assert.match((await call('request_task', { task: 'ledger-field', note })).json.error, /statement or a corpus/);
-  assert.match((await call('request_task', { ...ask, corpus: { namespace: 'handbook' } })).json.error, /statement or a corpus/);
+test('a request without what the route takes is refused before writing', async (t) => {
+  const { call, events } = await setup(t, { routes: [route('ledger-field'), route('either', { takes: ['text?', 'refs?'] })] });
+  assert.match((await call('request_task', { task: 'ledger-field', text: 'x', note })).json.error, /needs refs|does not take text/);
+  assert.match((await call('request_task', { task: 'ledger-field', note })).json.error, /needs refs/);
+  assert.match((await call('request_task', { task: 'either', note })).json.error, /give task either text or refs/);
   assert.equal(events().length, 0);
 });
 
-test('a corpus request names the namespace, and needs a Corpus there', async (t) => {
-  const { call, events } = await setup(t, { routes: [route('check-corpus', { description: 'Check a whole corpus.', takes: ['corpus'] })] });
-  const none = await call('request_task', { task: 'check-corpus', corpus: { namespace: 'elsewhere' }, note });
-  assert.match(none.json.error, /no corpus in elsewhere/);
-  assert.equal(events().length, 0);
-  const r = await call('request_task', { task: 'check-corpus', corpus: { namespace: 'handbook' }, note });
-  assert.equal(r.isError, false, JSON.stringify(r.json));
-  assert.deepEqual(events()[0].spec.context, { task: 'check-corpus', corpus: { namespace: 'handbook' } });
-});
+const split = [route('sweep', { description: 'Sweep a whole corpus.', refKinds: ['eval.chthonios.org/v1/Corpus'] })];
+const whole = { apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', namespace: 'handbook', name: 'handbook-1' };
 
-test('a check shows as running with its progress, then takes its summary', async (t) => {
-  const { call, put } = await setup(t, { routes: [route('check-corpus', { description: 'Check a whole corpus.', takes: ['corpus'] })] });
-  const check = (await call('request_task', { task: 'check-corpus', corpus: { namespace: 'handbook' }, note })).json.request.name;
-  const item = (name, reason) => put({ metadata: { namespace: 'context-requests', name, labels: { check },
-    annotations: { 'context.chthonios.org/participants': ['craig'] } }, spec: { reason, time: 2, context: { task: 'check-claim' } } });
-  put(result(check, 'TaskCompleted', { items: ['request-a', 'request-b'] }, 3));
-  item('request-a', 'TaskRequested');
-  item('request-b', 'TaskRequested');
-  put({ ...result('request-a', 'TaskCompleted', {}, 4), metadata: { namespace: 'context-requests', name: 'result-request-a', labels: { check } } });
+test('a request that split shows as running with its progress, then takes its follow-up\'s answer', async (t) => {
+  const { call, put } = await setup(t, { routes: split });
+  const parent = (await call('request_task', { task: 'sweep', refs: [whole], note })).json.request.name;
+  const labels = { 'part-of': parent };
+  const item = (name) => put({ metadata: { namespace: 'context-requests', name, labels,
+    annotations: { 'context.chthonios.org/participants': ['craig'] } }, spec: { reason: 'TaskRequested', time: 2, context: { task: 'part' } } });
+  put(result(parent, 'TaskCompleted', { items: ['request-a', 'request-b'] }, 3));
+  item('request-a');
+  item('request-b');
+  put({ ...result('request-a', 'TaskCompleted', {}, 4), metadata: { namespace: 'context-requests', name: 'result-request-a', labels } });
   let { json } = await call('open_work');
-  assert.deepEqual(json.open.map((r) => [r.request, r.state, r.progress]), [[check, 'running', { total: 2, finished: 1 }]]);
+  assert.deepEqual(json.open.map((r) => [r.request, r.state, r.progress]), [[parent, 'running', { total: 2, finished: 1 }]]);
   assert.deepEqual(json.finished, []);
-  put({ metadata: { namespace: 'context-requests', name: `${check}-summary`, labels: { check, step: 'summary' } },
-    spec: { reason: 'TaskRequested', time: 6, context: { task: 'summarise-check' } } });
-  put({ ...result(`${check}-summary`, 'TaskCompleted', { output: { claims: { checked: 24 } } }, 7),
-    metadata: { namespace: 'context-requests', name: `result-${check}-summary`, labels: { check } } });
+  const final = { 'part-of': parent, step: 'final' };
+  put({ metadata: { namespace: 'context-requests', name: `${parent}-final`, labels: final }, spec: { reason: 'TaskRequested', time: 6, context: { task: 'gather' } } });
+  assert.equal((await call('open_work')).json.open.length, 1);
+  put({ ...result(`${parent}-final`, 'TaskCompleted', { answer: 'All swept.', output: { swept: 24 } }, 7),
+    metadata: { namespace: 'context-requests', name: `result-${parent}-final`, labels: final } });
   ({ json } = await call('open_work'));
   assert.deepEqual(json.open, []);
-  assert.deepEqual(json.finished.map((r) => [r.request, r.state, r.summary]), [[check, 'completed', { claims: { checked: 24 } }]]);
+  assert.deepEqual(json.finished.map((r) => [r.request, r.state, r.answer, r.output]), [[parent, 'completed', 'All swept.', undefined]]);
 });
 
 test('a server without the AgentRoute kind offers no tasks and says why', async (t) => {
@@ -201,15 +195,15 @@ test('a task that an internal route also matches is not offered, because it coul
 test('a retry matches a stored request whatever order its keys come back in', async (t) => {
   const id = '00000000-0000-4000-8000-000000000001';
   const stored = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: `request-${id}` },
-    spec: { reason: 'TaskRequested', time: 1, note, context: { task: 'ledger-field', statement: { name: statement.name, namespace: statement.namespace } } } };
+    spec: { reason: 'TaskRequested', time: 1, note, context: { task: 'ledger-field', refs: [Object.fromEntries(Object.entries(refs[0]).reverse())] } } };
   const { call } = await setup(t, { resources: [stored], refuse: (m, p, doc) => doc.kind === 'Event' });
   const r = await call('request_task', { ...ask, id });
   assert.equal(r.isError, false, JSON.stringify(r.json));
 });
 
 test('a route whose takes is one string offers that input', async (t) => {
-  const { call } = await setup(t, { routes: [route('check-corpus', { description: 'Check a corpus.', takes: 'corpus' })] });
-  assert.deepEqual((await call('open_work', {})).json.tasks, [{ task: 'check-corpus', description: 'Check a corpus.', takes: ['corpus'] }]);
+  const { call } = await setup(t, { routes: [route('check-corpus', { description: 'Check a corpus.', takes: 'refs' })] });
+  assert.deepEqual((await call('open_work', {})).json.tasks, [{ task: 'check-corpus', description: 'Check a corpus.', takes: ['refs'] }]);
 });
 
 // A praxis's routes: draft takes text, review takes refs to results and optional text.
@@ -240,7 +234,6 @@ test('text and refs a route does not take, or that are wrong, are refused before
   assert.match(await refused({ task: 'review', refs: [{ apiVersion: 'context.chthonios.org/v1', kind: 'Statement', ...statement }] }), /review may not take a Statement/);
   assert.match(await refused({ task: 'draft', text: '   ' }), /text/);
   assert.match(await refused({ task: 'draft', text: 'a'.repeat(8001) }), /8000|8,000/);
-  assert.match(await refused({ task: 'draft', text: 'x', statement }), /draft does not take statement/);
   assert.equal(events().length, 1);
 });
 

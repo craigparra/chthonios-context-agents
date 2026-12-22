@@ -89,7 +89,8 @@ These only read. A check of a corpus uses them, and so can you.
 | `write_unit` | Writes one unit out with every claim the ledger links to it |
 | `write_statement` | Writes one Statement out with its evidence, as JSON, as a judge of one Statement reads it |
 | `corpus_work` | Lists each claim and claimed unit that has no current `Verdict`, with the `check-claim` or `check-unit` request for each |
-| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction |
+| `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
+| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text |
 
 ### Ask for background work
 
@@ -97,7 +98,7 @@ An agent on the service's side does the work. See [The secretary](secretary.md).
 
 | Tool | Does |
 |---|---|
-| `request_task` | Asks for one named task, with the `text` and `refs` it takes, or a Statement or a corpus for a task that takes one. Returns at once. The work can incur a model charge |
+| `request_task` | Asks for one named task, with the `text` and `refs` it takes. Returns at once. The work can incur a model charge |
 | `open_work` | Lists the tasks the `AgentRoute`s offer, your open requests and running checks, their latest results and your open intents |
 
 ### Use the kit

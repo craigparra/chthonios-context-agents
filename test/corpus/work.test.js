@@ -93,6 +93,9 @@ test('the summary counts current verdicts for the whole corpus, with each fault 
   assert.equal(sum.namespace, ns);
   assert.deepEqual(sum.claims, { checked: 3, passed: 1, failed: 1, unsure: 1, unchecked: 21 });
   assert.deepEqual(sum.units, { checked: 2, passed: 1, failed: 1, unsure: 0, unchecked: 19 });
+  assert.match(sum.text, /^Claims: 1 passed, 1 failed, 1 unsure, 21 unchecked\.\nUnits: 1 passed, 1 failed, 0 unsure, 19 unchecked\.$/m);
+  assert.match(sum.text, /claim s02-c04: Because\.\n  Correction: Suppliers should keep records\./);
+  assert.match(sum.text, /unit u9-33de: Because\.\n  Left out: "Except in emergencies"\. Not in emergencies\./);
   assert.deepEqual(sum.faults, [
     { question: 'faithful', member, claim: 's02-c04', answer: 'overstated', reason: 'Because.', correction: 'Suppliers should keep records.' },
     { question: 'complete', member, unit: 'u9-33de', answer: 'incomplete', reason: 'Because.', omissions },
@@ -114,9 +117,12 @@ test('omissions that are not valid JSON are kept as they are', async () => {
 });
 
 test('corpus work gives one request for each item', async () => {
-  const work = corpusWork(await snap(), []);
+  const s = await snap();
+  const work = corpusWork(s, []);
+  const { apiVersion, kind } = s.members[0].ref;
+  const ref = { apiVersion, kind, namespace: ns, name: member };
   assert.equal(work.requests.length, work.items.length);
-  assert.deepEqual(work.requests[0], { task: 'check-claim', claim: { namespace: ns, member, id: work.items[0].claim } });
+  assert.deepEqual(work.requests[0], { task: 'check-claim', refs: [{ ...ref, part: work.items[0].claim }] });
   const unit = work.items.findIndex((i) => i.unit !== undefined);
-  assert.deepEqual(work.requests[unit], { task: 'check-unit', unit: { namespace: ns, member, id: work.items[unit].unit } });
+  assert.deepEqual(work.requests[unit], { task: 'check-unit', refs: [{ ...ref, part: work.items[unit].unit }] });
 });

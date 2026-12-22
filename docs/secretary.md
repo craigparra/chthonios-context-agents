@@ -35,8 +35,7 @@ A result is a finding with its evidence. It isn't added to a graph.
 The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in
 `context-requests` on the Chthonios server, tells the agent server what to do with a request. A route with a
 `dcterms.description` is offered to people. Its `agent.task` is the task's name, and `agent.takes` lists what a request
-may give it: `text`, `refs` or both, with `?` after an optional one. A check of a corpus takes `statement` or `corpus`
-instead. `agent.refKinds` limits the kinds a ref may be. A task offered by two routes is offered by neither, and
+may give it: `text`, `refs` or both, with `?` after an optional one.  `agent.refKinds` limits the kinds a ref may be. A task offered by two routes is offered by neither, and
 `open_work` names both in `problems`.
 
 `text` is what you want, in your words, up to 8,000 characters. The agent reads it. `refs` are up to 10 links to
@@ -58,12 +57,15 @@ the agent that does the work. It may also require other skills, its craft skills
 
 A Chthonios server without the `AgentRoute` kind offers no tasks, and `open_work` says so.
 
-## A check of a corpus
+## Work that splits into parts
 
-`request_task` with `corpus: { namespace }` asks for a check of the whole corpus. The check splits into one request for
-each claim and unit, each labelled `check: <request>`. `open_work` shows the check as `running`, with its `progress`,
-until the summary is in. Then the check takes the summary's state and its `summary`. The item requests never show as rows
-of their own.
+One request may split into many. Each part is a request of its own, labelled `part-of: <request>`, and never shows as a
+row. `open_work` shows the request as `running`, with its `progress`, until its follow-up `<request>-final` has a result.
+Then the request takes that result's state and `answer`.
+
+A check of a corpus works this way. Install the corpus [praxis](praxis.md), then ask for `check-corpus` with a ref to the
+corpus's `Corpus` resource (`eval.chthonios.org/v1`). Its answer counts the claims and units that passed and failed, and
+lists each fault.
 
 ## Be greeted when a session starts
 
@@ -80,7 +82,7 @@ it as a `HookHandler` for `SessionStart`.
 | The agent finishes | `result-request-<id>` | `TaskCompleted` or `TaskFailed` |
 
 Chthonios publishes the first Event to the agents server. The server reads it back from Chthonios before acting on it,
-loads the released task and persona, reads the Statement's current evidence and makes one model call.
+loads the released task and persona, reads what the request's `text` and `refs` give, and calls the model.
 
 ## If something goes wrong
 
@@ -100,6 +102,7 @@ again.
 | `refs` | A ref doesn't exist, or links a result that failed |
 | `namespace` | The agents server isn't allowed to read that namespace |
 | `task release` | The task or its persona isn't released, or isn't a single document |
-| `statement evidence` | The Statement is missing or has no evidence |
+| `prepare` | The route's tool refused the input, such as a Statement without evidence |
+| `record` | The route's record tool refused the answer |
 | `daily limit` | The agents server has used its model calls for the last 24 hours |
-| `model or citation` | The model failed, or its answer didn't cite the Statement. It isn't tried again |
+| `model or citation` | The model failed, or its answer cited nothing it was given. It was tried twice |

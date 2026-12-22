@@ -43,9 +43,11 @@ test('write_claim and write_unit give the same result as the functions', async (
   const s = await readSnapshot(handbookReader(), ns);
   const r = await call('write_claim', { namespace: ns, member, claim: 's02-c01' });
   assert.equal(r.isError, false);
-  assert.deepEqual(r.json, writeClaim(s, member, 's02-c01'));
+  const written = writeClaim(s, member, 's02-c01');
+  assert.deepEqual(r.json, { ...written, question: 'faithful', revision: written.sourceDigest });
   const u = await call('write_unit', { namespace: ns, member, unit: 'u9-33de' });
   assert.match(u.json.text, /^Claim s02-c04:$/m);
+  assert.equal(u.json.question, 'complete');
 });
 
 test('corpus_work lists everything when the Verdict kind is missing', async (t) => {
@@ -65,9 +67,9 @@ test('corpus_work leaves out a claim with a current Verdict', async (t) => {
 });
 
 test('corpus_summary counts the Verdicts, and with check reads failures from the labelled item requests', async (t) => {
-  const request = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'request-a', labels: { check: 'request-x' } },
-    spec: { reason: 'TaskRequested', context: { task: 'check-claim', claim: { namespace: ns, member, id: 's02-c04' } } } };
-  const failed = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'result-request-a', labels: { check: 'request-x' } },
+  const request = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'request-a', labels: { 'part-of': 'request-x' } },
+    spec: { reason: 'TaskRequested', context: { task: 'check-claim', refs: [{ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, part: 's02-c04' }] } } };
+  const failed = { apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: 'result-request-a', labels: { 'part-of': 'request-x' } },
     spec: { reason: 'TaskFailed', context: { failure: 'model' } } };
   const { call } = await setup(t, { resources: [await currentVerdict('s02-c01', 'entailed'), request, failed] });
   const plain = await call('corpus_summary', { namespace: ns });
@@ -93,6 +95,10 @@ test('nothing is written to the Chthonios server by any corpus tool', async (t) 
   await call('write_unit', { namespace: ns, member, unit: 'u9-33de' });
   await call('corpus_work', { namespace: ns });
   await call('corpus_summary', { namespace: ns, check: 'request-x' });
+  const prepared = (await call('write_claim', { namespace: ns, member, claim: 's02-c01' })).json;
+  const recorded = await call('record_verdict', { prepared, judgement: { verdict: 'entailed', votes: {}, answer: 'entailed: yes', model: 'm', provider: 'p' },
+    request: { task: 'check-claim', refs: [{ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, part: 's02-c01' }] } });
+  assert.equal(recorded.json.resource.metadata.name, verdictName('faithful', member, 's02-c01'));
   assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.url), []);
 });
 
@@ -106,6 +112,7 @@ test('write_statement gives the Statement and its evidence as the judge reads th
   assert.equal(r.isError, false, JSON.stringify(r.json));
   assert.equal(r.json.text, JSON.stringify({ claim: { subject: 'orders:ledger', predicate: 'reads', object: 'orderNumber' }, evidence: 'const ledgerId = order.orderNumber' }, null, 2));
   assert.deepEqual(r.json.statements, [{ name: 'ledger-mapping', revision: '3' }]);
+  assert.equal(r.json.revision, '3');
 });
 
 test('write_statement refuses a Statement without evidence', async (t) => {

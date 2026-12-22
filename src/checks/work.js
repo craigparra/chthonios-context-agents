@@ -50,14 +50,17 @@ export function currentVerdicts(s, verdicts) {
 export function corpusWork(s, verdicts, { again = false } = {}) {
   const current = currentVerdicts(s, verdicts);
   const out = { namespace: s.namespace, items: [], current: 0, unchecked: [] };
+  const refs = new Map(s.members.map((m) => [m.ref.name, m.ref]));
   for (const item of corpusItems(s)) {
     const head = { question: item.question, member: item.member, ...idOf(item) };
     if (item.written.unchecked) out.unchecked.push({ ...head, reason: item.written.unchecked });
     else if (!again && current(item)) out.current++;
     else out.items.push(head);
   }
-  out.requests = out.items.map((i) => (i.claim !== undefined
-    ? { task: 'check-claim', claim: { namespace: s.namespace, member: i.member, id: i.claim } }
-    : { task: 'check-unit', unit: { namespace: s.namespace, member: i.member, id: i.unit } }));
+  // Each request links the member, with the claim or unit as its part.
+  out.requests = out.items.map((i) => {
+    const { apiVersion, kind, namespace, name } = refs.get(i.member);
+    return { task: i.claim !== undefined ? 'check-claim' : 'check-unit', refs: [{ apiVersion, kind, namespace, name, part: i.claim ?? i.unit }] };
+  });
   return out;
 }

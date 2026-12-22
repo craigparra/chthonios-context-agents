@@ -4,11 +4,12 @@ import { writeClaim, writeUnit } from '../../checks/write.js';
 import { writeStatement } from '../../checks/statement.js';
 import { corpusWork } from '../../checks/work.js';
 import { corpusSummary } from '../../checks/summary.js';
+import { recordVerdict } from '../../checks/verdict.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
 // Read-only tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, and
-// summarise the verdicts. A local session and the agent server call the same ones.
+// turn a judge's answer into a Verdict, and summarise the Verdicts. A local session and the agent server call the same ones.
 
 const EVAL = 'eval.chthonios.org/v1';
 const CORE = 'iac.chthonios.org/v1';
@@ -27,39 +28,54 @@ async function notFound(promise, fallback) {
 export const listVerdicts = async (client, ns) =>
   (await notFound(client.listAll(`/namespaces/${enc(ns)}/Verdict`, { apiVersion: EVAL }), { items: [] })).items;
 
-// The items of one check that failed: each item request labelled check: <check>, with a TaskFailed result.
+// The items of one check that failed: each item request labelled part-of: <check>, with a TaskFailed result.
 export async function checkFailures(client, check, requests = REQUESTS) {
   const { items } = await notFound(client.listAll(`/namespaces/${enc(requests)}/Event`, { apiVersion: CORE }), { items: [] });
   const byName = new Map(items.map((e) => [e.metadata?.name, e]));
   return items
-    .filter((e) => e.metadata?.labels?.check === check && e.spec?.reason === 'TaskRequested')
+    .filter((e) => e.metadata?.labels?.['part-of'] === check && e.spec?.reason === 'TaskRequested')
     .flatMap((e) => {
       const result = byName.get(`result-${e.metadata.name}`);
-      const target = e.spec.context?.claim ?? e.spec.context?.unit;
-      if (result?.spec?.reason !== 'TaskFailed' || !target) return [];
-      const id = e.spec.context.claim ? { claim: target.id } : { unit: target.id };
-      return [{ member: target.member, ...id, failure: result.spec.context?.failure ?? 'failed' }];
+      const { task, refs: [target] = [] } = e.spec.context ?? {};
+      if (result?.spec?.reason !== 'TaskFailed' || !target?.part) return [];
+      const id = task === 'check-claim' ? { claim: target.part } : { unit: target.part };
+      return [{ member: target.name, ...id, failure: result.spec.context?.failure ?? 'failed' }];
     });
 }
+
+// What was written out, with the question it asks a judge and the revision of the source it was cut from.
+const asked = (question, w) => (w.unchecked ? w : { ...w, question, revision: w.sourceDigest });
 
 export function register(server, ctxFor) {
   const snapshot = (profile, ns) => readSnapshot(clientReader(ctxFor(profile).client), ns);
 
   tool(server, 'write_claim',
-    'Write one claim of a corpus out as plain text, the way a judge sees it: its Statements by label, background, and the passage and context cut from the source by code. Read-only. Returns {text, statements, sourceDigest, context}, or {unchecked} with the reason it can\'t be judged.',
+    'Write one claim of a corpus out as plain text, the way a judge sees it: its Statements by label, background, and the passage and context cut from the source by code. Read-only. Returns {text, statements, sourceDigest, context, question, revision}, or {unchecked} with the reason it can\'t be judged.',
     { namespace, member, claim: z.string().min(1).describe('The claim ID, such as "s02-c01"') },
-    async ({ profile, namespace: ns, member: m, claim }) => writeClaim(await snapshot(profile, ns), m, claim));
+    async ({ profile, namespace: ns, member: m, claim }) => asked('faithful', writeClaim(await snapshot(profile, ns), m, claim)));
 
   tool(server, 'write_statement',
-    'Write one Statement out as a judge reads it: its claim, with references as namespace:name and literals as their value, beside its evidence annotation, as JSON. Read-only. Returns {text, statements}.',
+    'Write one Statement out as a judge reads it: its claim, with references as namespace:name and literals as their value, beside its evidence annotation, as JSON. Read-only. Returns {text, statements, revision}.',
     { namespace, name: segment.describe('The Statement\'s name') },
-    async ({ profile, namespace: ns, name }) => writeStatement(
-      await ctxFor(profile).client.get(`/namespaces/${enc(ns)}/Statement/${enc(name)}`, { apiVersion: CONTEXT_API })));
+    async ({ profile, namespace: ns, name }) => {
+      const written = writeStatement(await ctxFor(profile).client.get(`/namespaces/${enc(ns)}/Statement/${enc(name)}`, { apiVersion: CONTEXT_API }));
+      return { ...written, revision: written.statements[0].revision };
+    });
 
   tool(server, 'write_unit',
-    'Write one unit of a corpus out as plain text with every claim the ledger links to it, the way a judge of completeness sees it. Read-only. Returns {text, statements, sourceDigest, context}, or {unchecked} with the reason.',
+    'Write one unit of a corpus out as plain text with every claim the ledger links to it, the way a judge of completeness sees it. Read-only. Returns {text, statements, sourceDigest, context, question, revision}, or {unchecked} with the reason.',
     { namespace, member, unit: z.string().min(1).describe('The unit ID, such as "u9-33de"') },
-    async ({ profile, namespace: ns, member: m, unit }) => writeUnit(await snapshot(profile, ns), m, unit));
+    async ({ profile, namespace: ns, member: m, unit }) => asked('complete', writeUnit(await snapshot(profile, ns), m, unit)));
+
+  tool(server, 'record_verdict',
+    'Turn a judge\'s answer on one claim or unit into the Verdict to store. It stores nothing. Returns {resource}, or {refused} with the reason the answer can\'t be used, such as an omission that quotes words the unit doesn\'t have.',
+    {
+      request: z.looseObject({}).describe('The request\'s context: its first ref is the source member, with the claim or unit as its part'),
+      prepared: z.looseObject({}).describe('What write_claim or write_unit returned'),
+      judgement: z.looseObject({}).describe('The judge\'s {verdict, votes, answer, model, provider}'),
+      versions: z.looseObject({}).optional().describe('The versions of the skill and persona that judged'),
+    },
+    async ({ request, prepared, judgement, versions }) => recordVerdict({ request, prepared, judgement, versions }));
 
   tool(server, 'corpus_work',
     'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',
@@ -71,7 +87,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_summary',
-    'Summarise the check of a whole corpus from its current Verdicts: how many claims and units passed, failed, were unsure or unchecked, each fault with its correction or omissions, and why anything is unchecked. Read-only. With check, failures of that check\'s items explain what is unchecked.',
+    'Summarise the check of a whole corpus from its current Verdicts: how many claims and units passed, failed, were unsure or unchecked, each fault with its correction or omissions, and why anything is unchecked, with all of it written out in text. Read-only. With check, failures of that check\'s items explain what is unchecked.',
     {
       namespace,
       check: segment.optional().describe('The check-corpus request\'s name'),
