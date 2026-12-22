@@ -131,7 +131,7 @@ test('list gives each praxis with its version and description, and status what i
   const { client } = await setup(t, released('PersonaProfile', 'analyst'));
   await client.applyYaml([{ apiVersion: AGENT, kind: 'Praxis', metadata: { namespace: 'context-requests', name: 'demo', labels: { praxis: 'demo' } },
     spec: { dcterms: { description: { value: 'A demonstration praxis.', language: 'en' } }, agent: { version: '0.1.0', uses: ['PersonaProfile/analyst', 'Skill/task-demo'] } } }]);
-  assert.deepEqual(await list(client), [{ name: 'demo', version: '0.1.0', description: 'A demonstration praxis.' }]);
+  assert.deepEqual(await list(client), [{ name: 'demo', version: '0.1.0', description: 'A demonstration praxis.', released: false, unreleased: ['Skill/task-demo'] }]);
   const s = await status(client, 'demo');
   assert.deepEqual(s.uses, [{ item: 'PersonaProfile/analyst', released: true }, { item: 'Skill/task-demo', released: false }]);
   assert.equal((await status(client, 'absent')).installed, false);

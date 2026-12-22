@@ -134,12 +134,20 @@ export async function install(client, dir, { dryRun = false } = {}) {
   return { ok: true, plan };
 }
 
-// Each installed praxis, with its version and description.
+const isReleased = async (client, item) =>
+  !!(await orNull(client.get(at('context-kit', 'Release', item.split('/')[1]), { apiVersion: KIT })));
+
+// Each installed praxis, with its version, its description, and whether everything it uses is still released.
 export async function list(client) {
-  return (await all(client, REQUESTS, 'Praxis', AGENT)).map((p) => {
+  const out = [];
+  for (const p of await all(client, REQUESTS, 'Praxis', AGENT)) {
     const d = p.spec?.dcterms?.description;
-    return { name: p.metadata.name, version: p.spec?.agent?.version, description: typeof d === 'string' ? d : d?.value };
-  }).sort((a, b) => (a.name < b.name ? -1 : 1));
+    const unreleased = [];
+    for (const item of p.spec?.agent?.uses ?? []) if (!(await isReleased(client, item))) unreleased.push(item);
+    out.push({ name: p.metadata.name, version: p.spec?.agent?.version, description: typeof d === 'string' ? d : d?.value,
+      released: !unreleased.length, unreleased });
+  }
+  return out.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 // Whether the praxis is installed, and whether each item it uses is released.
@@ -148,8 +156,7 @@ export async function status(client, name) {
   if (!p) return { name, installed: false };
   const uses = [];
   for (const item of p.spec?.agent?.uses ?? []) {
-    const itemName = item.split('/')[1];
-    uses.push({ item, released: !!(await orNull(client.get(at('context-kit', 'Release', itemName), { apiVersion: KIT }))) });
+    uses.push({ item, released: await isReleased(client, item) });
   }
   const routes = (await all(client, REQUESTS, 'AgentRoute', AGENT)).filter((r) => owner(r) === name).map((r) => r.metadata.name);
   const rules = (await all(client, RULES, 'RuleSet', CORE)).filter((r) => owner(r) === name).map((r) => r.metadata.name);

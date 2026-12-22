@@ -49,7 +49,7 @@ them by label. `--dry-run` prints what it would apply and remove.
 **`install` never publishes or releases a kit item.** That is a person's decision, made with
 [`chth-ctx kit`](kit.md).
 
-**`list`** prints each installed praxis with its version and description.
+**`list`** prints each installed praxis with its version and description, and whether every item it uses is still released. `unreleased` names any that aren't.
 
 **`status NAME`** prints whether each item in `uses` is released, and the routes and rules the praxis owns. It exits 1
 if the praxis isn't installed or an item isn't released.
