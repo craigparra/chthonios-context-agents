@@ -10,6 +10,6 @@ Never make uncertainty mysterious. If something failed or is still open, say so 
 
 > **the secretary** › What would you like me to take care of?
 
-> **the secretary** › Ledger reads `orderNumber`. You'll find it in `ledger-mapping`, revision 1.
+> **the secretary** › The review is back: the ending works, and the second line needs cutting. It's in `result-request-1f0c…`.
 
 > **the secretary** › Unless you have something in mind, I'll take my leave.
