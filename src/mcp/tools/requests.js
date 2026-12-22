@@ -10,6 +10,10 @@ const CTX = 'context.chthonios.org/';
 const AGENT = 'agent.chthonios.org/v1';
 const EVAL = 'eval.chthonios.org/v1';
 const FINISHED = 20;
+// The general inputs: text in the person's words, and links to resources such as earlier results.
+const TEXT = 8000;
+const REFS = 10;
+const REF_KEYS = ['apiVersion', 'kind', 'namespace', 'name', 'part'];
 const namespace = segment.default(REQUESTS).describe('The namespace that holds requests and results');
 const path = (ns, kind, name) => `/namespaces/${enc(ns)}/${kind}${name ? `/${enc(name)}` : ''}`;
 
@@ -48,7 +52,9 @@ export async function tasks(client, ns) {
     if (routes.length > 1) {
       if (routes.some(description)) problems.push(`task ${task} matches several routes: ${routes.map((r) => r.metadata.name).join(', ')}`);
     } else if (description(only)) {
-      out.push({ task, description: description(only), takes: [only.spec.agent.takes ?? []].flat() });
+      const refKinds = only.spec.agent.refKinds;
+      out.push({ task, description: description(only), takes: [only.spec.agent.takes ?? []].flat(),
+        ...(refKinds !== undefined && { refKinds: [refKinds].flat() }) });
     }
   }
   return { tasks: out.sort((a, b) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0)), problems };
@@ -65,24 +71,53 @@ function outcome(event) {
 
 export function register(server, ctxFor) {
   tool(server, 'request_task',
-    'Ask for one named task on one Statement or on a whole corpus, as the task takes. Writes a request Event under the profile\'s login, and an agent works on it later, which can incur a model charge. Returns at once with {request, state}; read the result with open_work. Call it only when the user clearly asks for the work. To retry after an uncertain write, pass the same id.',
+    'Ask for one named task, with the text and refs the task takes, or a Statement or corpus for a task that takes one. Writes a request Event under the profile\'s login, and an agent works on it later, which can incur a model charge. Returns at once with {request, state}; read the result with open_work. Call it only when the user clearly asks for the work. To retry after an uncertain write, pass the same id.',
     {
       task: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(55).describe('A task listed by open_work, such as "ledger-field"'),
       statement: z.object({ namespace: segment, name: segment }).optional().describe('The Statement to work on, for a task that takes a statement'),
       corpus: z.object({ namespace: segment }).optional().describe('The corpus to work on, by its namespace, for a task that takes a corpus'),
+      text: z.string().optional().describe(`What the user wants, in their words, for the agent to read. Up to ${TEXT} characters, for a task that takes text`),
+      refs: z.array(z.object({
+        apiVersion: z.string().min(1).max(253), kind: z.string().regex(/^[A-Z][A-Za-z0-9]*$/).max(63), namespace: segment,
+        name: z.string().min(1).max(253), part: z.string().min(1).max(253).optional(),
+      }).strict()).optional().describe(`Up to ${REFS} links to resources on the server, such as an earlier result (kind Event, name result-<request>), for a task that takes refs`),
       note: z.string().trim().min(1).max(500).describe('The request in the user\'s own words. Kept as a record and readable by others on the server. The agent does not see it'),
       id: z.uuid().optional().describe('Only for a retry: the id from the first attempt'),
       namespace,
     },
-    async ({ profile, task, statement, corpus, note, id = randomUUID(), namespace: ns }) => {
+    async ({ profile, task, statement, corpus, text, refs, note, id = randomUUID(), namespace: ns }) => {
       const { client } = ctxFor(profile);
-      if (!statement === !corpus) throw new Error('give a statement or a corpus, not both or neither');
-      const input = statement ? 'statement' : 'corpus';
       const offered = (await tasks(client, ns)).tasks;
       const chosen = offered.find((t) => t.task === task);
       if (!chosen) {
         throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
       }
+      const takes = chosen.takes.map((t) => ({ input: String(t).replace(/\?$/, ''), optional: String(t).endsWith('?') }));
+      if (takes.some((t) => t.input === 'text' || t.input === 'refs')) {
+        const given = { statement, corpus, text, refs };
+        for (const key of ['statement', 'corpus', 'text', 'refs']) {
+          const take = takes.find((t) => t.input === key);
+          if (given[key] === undefined) { if (take && !take.optional) throw new Error(`task ${task} needs ${key}`); }
+          else if (!take) throw new Error(`task ${task} does not take ${key}`);
+        }
+        if (text !== undefined && (!text.trim() || [...text].length > TEXT)) throw new Error(`text must be 1 to ${TEXT} characters, not blank`);
+        if (refs !== undefined) {
+          if (refs.length < 1 || refs.length > REFS) throw new Error(`give 1 to ${REFS} refs`);
+          for (const r of refs) {
+            if (chosen.refKinds && !chosen.refKinds.includes(`${r.apiVersion}/${r.kind}`)) throw new Error(`task ${task} may not take a ${r.kind}`);
+            const where = `ref ${r.kind} ${r.namespace}/${r.name}`;
+            const found = await orNull(client.get(path(r.namespace, r.kind, r.name), { apiVersion: r.apiVersion }));
+            if (!found) throw new Error(`${where} not found`);
+            if (r.apiVersion === CORE && r.kind === 'Event' && found.spec?.reason === 'TaskFailed') throw new Error(`${where} is a failed result`);
+          }
+        }
+        const context = { task, ...(refs !== undefined && { refs }), ...(text !== undefined && { text }) };
+        const sameRefs = (a, b) => Array.isArray(a) && a.length === b.length && a.every((r, i) => REF_KEYS.every((k) => r?.[k] === b[i][k]));
+        return write(client, ns, id, note, context, (c) => c.text === text && (refs === undefined ? c.refs === undefined : sameRefs(c.refs, refs)));
+      }
+      if (text !== undefined || refs !== undefined) throw new Error(`task ${task} does not take ${text !== undefined ? 'text' : 'refs'}`);
+      if (!statement === !corpus) throw new Error('give a statement or a corpus, not both or neither');
+      const input = statement ? 'statement' : 'corpus';
       if (!chosen.takes.includes(input)) throw new Error(`task ${task} takes ${chosen.takes.join(' or ') || 'nothing a request can give'}, not a ${input}`);
       if (statement) {
         const source = await client.get(path(statement.namespace, 'Statement', statement.name), { apiVersion: CONTEXT_API });
@@ -92,10 +127,16 @@ export function register(server, ctxFor) {
         if (!found?.items?.length) throw new Error(`there is no corpus in ${corpus.namespace}`);
       }
       const target = statement ? { statement } : { corpus };
+      return write(client, ns, id, note, { task, ...target },
+        (c) => ['namespace', 'name'].every((k) => c[input]?.[k] === target[input][k]));
+    });
+
+  // Writes the request once. A retry with the same id finds it, and matches only the same task and inputs.
+  async function write(client, ns, id, note, context, matches) {
       const name = `request-${id}`;
       const read = () => orNull(client.get(path(ns, 'Event', name), { apiVersion: CORE }));
-      const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === task
-        && ['namespace', 'name'].every((k) => event.spec.context[input]?.[k] === target[input][k]);
+      const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === context.task
+        && matches(event.spec.context);
       let stored = await read();
       if (!stored) {
         const subject = await person(client);
@@ -106,7 +147,7 @@ export function register(server, ctxFor) {
               [CTX + 'protocol']: '1', [CTX + 'process']: 'task', [CTX + 'transition']: 'requested',
               ...(subject && { [CTX + 'participants']: [subject] }),
             } },
-            spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context: { task, ...target } },
+            spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context },
           });
           stored = await read();
         } catch (e) {
@@ -116,7 +157,7 @@ export function register(server, ctxFor) {
       }
       if (!same(stored)) throw new Error(stored ? `request ${id} is already used for something else` : `The request was not stored. Retry with id ${id}`);
       return { request: { namespace: ns, name }, id, state: 'open' };
-    });
+  }
 
   tool(server, 'open_work',
     'What the secretary needs on arrival: the tasks that can be requested, the caller\'s open requests, their latest results with evidence, and open intents that involve them. Read-only, with no model call. identified is false when the server does not know the caller; then everything in the namespace is listed and may belong to others.',

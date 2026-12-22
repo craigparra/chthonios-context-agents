@@ -35,10 +35,17 @@ A result is a finding with its evidence. It isn't added to a graph.
 The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in
 `context-requests` on the Chthonios server, tells the agent server what to do with a request. A route with a
 `dcterms.description` is offered to people. Its `agent.task` is the task's name, and `agent.takes` lists what a request
-may give it: `statement` or `corpus`. A task offered by two routes is offered by neither, and `open_work` names both in `problems`.
+may give it: `text`, `refs` or both, with `?` after an optional one. A check of a corpus takes `statement` or `corpus`
+instead. `agent.refKinds` limits the kinds a ref may be. A task offered by two routes is offered by neither, and
+`open_work` names both in `problems`.
+
+`text` is what you want, in your words, up to 8,000 characters. The agent reads it. `refs` are up to 10 links to
+resources on the Chthonios server, each `{apiVersion, kind, namespace, name}`. To ask about an earlier result, link
+`result-<request>`, an `Event` in `iac.chthonios.org/v1`. `request_task` checks each ref before it writes: a ref that
+doesn't exist, or to a result that failed, is refused. `note` stays a record, which the agent doesn't see.
 
 A route that calls a model names a released [kit](kit.md) skill named `task-<name>`, with exactly one persona, which is
-the agent that does the work. A step that only runs a tool is never a skill.
+the agent that does the work. It may also require other skills, its craft skills, which the agent gets with it. A step that only runs a tool is never a skill.
 
 1. Write `SKILL.md`, then publish and release it.
 
@@ -88,8 +95,10 @@ again.
 
 | Failure | Means |
 |---|---|
-| `request format` | The Event doesn't name a task and a Statement |
-| `statement namespace` | The agents server isn't allowed to read that namespace |
+| `request format` | The Event doesn't name a task |
+| `task input` | The request doesn't carry what the route takes, or its text or refs are out of bounds, or it is too big for the model profile |
+| `refs` | A ref doesn't exist, or links a result that failed |
+| `namespace` | The agents server isn't allowed to read that namespace |
 | `task release` | The task or its persona isn't released, or isn't a single document |
 | `statement evidence` | The Statement is missing or has no evidence |
 | `daily limit` | The agents server has used its model calls for the last 24 hours |

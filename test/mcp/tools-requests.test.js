@@ -211,3 +211,55 @@ test('a route whose takes is one string offers that input', async (t) => {
   const { call } = await setup(t, { routes: [route('check-corpus', { description: 'Check a corpus.', takes: 'corpus' })] });
   assert.deepEqual((await call('open_work', {})).json.tasks, [{ task: 'check-corpus', description: 'Check a corpus.', takes: ['corpus'] }]);
 });
+
+// A praxis's routes: draft takes text, review takes refs to results and optional text.
+const general = () => [route('draft', { takes: ['text'] }), route('review', { takes: ['refs', 'text?'], refKinds: [`${CORE}/Event`] })];
+const stored = (...docs) => docs.map((d) => ({ apiVersion: CORE, kind: 'Event', ...d }));
+const resultRef = (name) => ({ apiVersion: CORE, kind: 'Event', namespace: 'context-requests', name: `result-${name}` });
+
+test('a request may carry text, or refs to earlier results, as its route takes', async (t) => {
+  const { call, events } = await setup(t, { routes: general(), resources: stored(result('request-1', 'TaskCompleted', { answer: 'A heron' })) });
+  const draft = await call('request_task', { task: 'draft', text: 'A heron at dawn', note });
+  assert.equal(draft.isError, false, JSON.stringify(draft.json));
+  const review = await call('request_task', { task: 'review', refs: [resultRef('request-1')], text: 'Is it earned?', note });
+  assert.equal(review.isError, false, JSON.stringify(review.json));
+  const asked = events().filter((e) => e.spec.reason === 'TaskRequested').map((e) => e.spec.context);
+  assert.deepEqual(asked, [
+    { task: 'draft', text: 'A heron at dawn' },
+    { task: 'review', refs: [resultRef('request-1')], text: 'Is it earned?' },
+  ]);
+});
+
+test('text and refs a route does not take, or that are wrong, are refused before writing', async (t) => {
+  const { call, events } = await setup(t, { routes: general(), resources: stored(result('request-2', 'TaskFailed', { failure: 'route' })) });
+  const refused = async (args) => (await call('request_task', { note, ...args })).json.error;
+  assert.match(await refused({ task: 'draft', refs: [resultRef('request-2')], text: 'x' }), /draft does not take refs/);
+  assert.match(await refused({ task: 'review', text: 'x' }), /review needs refs/);
+  assert.match(await refused({ task: 'review', refs: [resultRef('gone')] }), /ref Event context-requests\/result-gone not found/);
+  assert.match(await refused({ task: 'review', refs: [resultRef('request-2')] }), /ref Event context-requests\/result-request-2 is a failed result/);
+  assert.match(await refused({ task: 'review', refs: [{ apiVersion: 'context.chthonios.org/v1', kind: 'Statement', ...statement }] }), /review may not take a Statement/);
+  assert.match(await refused({ task: 'draft', text: '   ' }), /text/);
+  assert.match(await refused({ task: 'draft', text: 'a'.repeat(8001) }), /8000|8,000/);
+  assert.match(await refused({ task: 'draft', text: 'x', statement }), /draft does not take statement/);
+  assert.equal(events().length, 1);
+});
+
+test('8,000 four-byte characters are within the text limit, and a retry matches only the same text', async (t) => {
+  const { call } = await setup(t, { routes: general() });
+  const text = '\u{1F426}'.repeat(8000);
+  const first = await call('request_task', { task: 'draft', text, note });
+  assert.equal(first.isError, false, JSON.stringify(first.json));
+  assert.equal((await call('request_task', { task: 'draft', text, note, id: first.json.id })).isError, false);
+  assert.match((await call('request_task', { task: 'draft', text: 'other', note, id: first.json.id })).json.error, /already used/);
+});
+
+test('open_work shows a request\'s text and refs, and a completed answer', async (t) => {
+  const { call, put } = await setup(t, { routes: general(), resources: stored(result('request-1', 'TaskCompleted', { answer: 'A heron' })) });
+  const { id } = (await call('request_task', { task: 'review', refs: [resultRef('request-1')], text: 'Earned?', note })).json;
+  put(result(`request-${id}`, 'TaskCompleted', { answer: 'Mostly', evidence: [] }));
+  const work = (await call('open_work')).json;
+  const row = work.finished.find((r) => r.request === `request-${id}`);
+  assert.deepEqual([row.text, row.refs, row.answer, row.state], ['Earned?', [resultRef('request-1')], 'Mostly', 'completed']);
+  assert.deepEqual(work.tasks.find((t) => t.task === 'review').takes, ['refs', 'text?']);
+  assert.deepEqual(work.tasks.find((t) => t.task === 'review').refKinds, [`${CORE}/Event`]);
+});
