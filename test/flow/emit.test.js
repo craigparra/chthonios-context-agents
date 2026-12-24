@@ -29,8 +29,10 @@ const pkg = (extra = []) => {
   const files = [{ path: 'src/p/f.py', content: 'one\n' }, { path: BODY, content: 'stub\n', once: true }, ...extra];
   return [...files, manifest([...files.map((f) => f.path), 'flow-manifest.json'])];
 };
-const reply = (files) => ({ files, digest: 'd'.repeat(64), output: 'o'.repeat(64), verdict: 'sound', generator: '0.2.0',
-  flow: 'f', binding: { language: 'python', component: 'library', package: 'p' }, record: 'f-p' });
+const reply = (files) => ({ files, digest: 'd'.repeat(64), output: 'o'.repeat(64), verdict: 'sound', generator: '0.3.0',
+  flow: 'f', binding: { language: 'python', component: 'library', package: 'p' }, bindingDigest: 'b'.repeat(64), record: 'f-python' });
+const SUMMARY = { flow: 'f', binding: 'f-python', record: 'f-python', package: 'p', verdict: 'sound', digest: 'd'.repeat(64),
+  bindingDigest: 'b'.repeat(64), output: 'o'.repeat(64), generator: '0.3.0', written: 3, unchanged: 0, removed: 0, kept: 0 };
 const tmp = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-emit-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -117,52 +119,57 @@ test('a file that is there and that the last emit did not write is not written o
   assert.equal(writeOut(dir, withProject).written, 1);
 });
 
-test('emit asks the Flow for its emit verb, with the binding', async (t) => {
+test('emit asks the Flow for its emit verb, with the name of the binding', async (t) => {
   const { fake, asked, client } = await setup(t, () => [200, reply(pkg())]);
   const dir = tmp(t);
-  const r = await emit(client, { namespace: 'ns', flow: 'f', binding: { package: 'p' }, allowOpen: true, out: dir });
+  const r = await emit(client, { namespace: 'ns', flow: 'f', binding: 'f-python', allowOpen: true, out: dir });
   assert.deepEqual(asked, [['emit', 'ns', 'Flow', 'f', 'flow.chthonios.org/v1']]);
-  assert.deepEqual(JSON.parse(fake.requests.at(-1).body), { binding: { package: 'p' }, allowOpen: true });
-  assert.deepEqual(r, { flow: 'f', record: 'f-p', verdict: 'sound', digest: 'd'.repeat(64), output: 'o'.repeat(64),
-    generator: '0.2.0', written: 3, unchanged: 0, removed: 0, kept: 0 });
+  assert.deepEqual(JSON.parse(fake.requests.at(-1).body), { binding: 'f-python', allowOpen: true });
+  assert.deepEqual(r, SUMMARY);
   assert.equal(read(dir, 'src/p/f.py'), 'one\n');
 });
 
 test('the command writes the folder and prints what it did', async (t) => {
   const { fake } = await setup(t, () => [200, reply(pkg())]);
   const dir = tmp(t);
-  const r = await run(['emit', 'f', '--base', fake.baseUrl, '--namespace', 'ns', '--package', 'p', '--out', dir]);
+  const r = await run(['emit', 'f', '--base', fake.baseUrl, '--namespace', 'ns', '--binding', 'f-python', '--out', dir]);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), { flow: 'f', record: 'f-p', verdict: 'sound', digest: 'd'.repeat(64), output: 'o'.repeat(64),
-    generator: '0.2.0', written: 3, unchanged: 0, removed: 0, kept: 0 });
-  assert.deepEqual(JSON.parse(fake.requests.at(-1).body), { binding: { package: 'p' } });
+  assert.deepEqual(JSON.parse(r.stdout), SUMMARY);
+  assert.deepEqual(JSON.parse(fake.requests.at(-1).body), { binding: 'f-python' });
   assert.equal(read(dir, 'src/p/f.py'), 'one\n');
 });
 
 test('a refusal is shown as the service gave it, with exit code 1 and nothing written', async (t) => {
   const { fake } = await setup(t, () => [400, { error: "the flow f is open, so it isn't emitted" }]);
   const dir = tmp(t);
-  const r = await run(['emit', 'f', '--base', fake.baseUrl, '--namespace', 'ns', '--package', 'p', '--out', dir]);
+  const r = await run(['emit', 'f', '--base', fake.baseUrl, '--namespace', 'ns', '--binding', 'f-python', '--out', dir]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^flow: the flow f is open, so it isn't emitted\n$/);
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 
-test('the command needs a flow, a namespace, a folder and a package or a binding', async () => {
-  for (const argv of [['emit'], ['emit', 'f', '--namespace', 'ns', '--out', '/tmp/x'], ['emit', 'f', '--package', 'p', '--out', '/tmp/x'],
-    ['emit', 'f', '--namespace', 'ns', '--package', 'p'], ['emit', 'f', '--namespace', 'ns', '--package', 'p', '--binding', 'b.json', '--out', '/tmp/x'], ['other']]) {
+test('the command needs a flow, a namespace, a folder and a binding', async () => {
+  for (const argv of [['emit'], ['emit', 'f', '--namespace', 'ns', '--out', '/tmp/x'], ['emit', 'f', '--binding', 'b', '--out', '/tmp/x'],
+    ['emit', 'f', '--namespace', 'ns', '--binding', 'b'], ['other']]) {
     const r = await run(argv);
     assert.equal(r.status, 2, argv.join(' '));
     assert.match(r.stderr, /usage: chth-ctx flow/);
   }
 });
 
-test('a binding file is sent as it is', async (t) => {
-  const { fake } = await setup(t, () => [200, reply(pkg())]);
+test('--package is gone: the binding names the package', async () => {
+  const r = await run(['emit', 'f', '--namespace', 'ns', '--package', 'p', '--binding', 'b', '--out', '/tmp/x']);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /package/);
+});
+
+test('a binding is a name, never a file: a path to a file that is there is sent as it is written', async (t) => {
+  const { fake } = await setup(t, () => [404, { error: 'no Binding is called that' }]);
   const dir = tmp(t);
   const file = path.join(dir, 'binding.json');
-  fs.writeFileSync(file, JSON.stringify({ language: 'python', component: 'library', package: 'p' }));
+  fs.writeFileSync(file, JSON.stringify({ package: 'p' }));
   const r = await run(['emit', 'f', '--base', fake.baseUrl, '--namespace', 'ns', '--binding', file, '--out', path.join(dir, 'out')]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(fake.requests.at(-1).body).binding, { language: 'python', component: 'library', package: 'p' });
+  assert.equal(r.status, 1);
+  assert.deepEqual(JSON.parse(fake.requests.at(-1).body), { binding: file });
+  assert.match(r.stderr, /no Binding is called that/);
 });

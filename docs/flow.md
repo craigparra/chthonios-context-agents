@@ -8,7 +8,7 @@ The server needs the `flow` vocabulary and the flow service. Only Python librari
 ## Emit
 
 ```zsh
-chth-ctx flow emit echo-text --namespace context-flows-echo --package fading_echo --out ./fading-echo
+chth-ctx flow emit echo-text --namespace context-flows-echo --binding echo-python --out ./fading-echo
 cd fading-echo && python3.12 -m unittest discover -s tests
 ```
 
@@ -17,12 +17,15 @@ It prints what it did:
 ```json
 {
  "flow": "echo-text",
- "record": "echo-text-fading_echo",
+ "binding": "echo-python",
+ "record": "echo-python",
+ "package": "fading_echo",
  "verdict": "sound",
  "digest": "03c6cb63…",
+ "bindingDigest": "5f0c2a91…",
  "output": "582420b5…",
- "generator": "0.2.0",
- "written": 17,
+ "generator": "0.3.0",
+ "written": 20,
  "unchanged": 0,
  "removed": 0,
  "kept": 0
@@ -33,8 +36,7 @@ It prints what it did:
 |---|---|
 | `--namespace NS` | The namespace that holds the flow. Required |
 | `--out DIR` | The folder to write. Required |
-| `--package NAME` | The package's name: small letters, digits and `_`, starting with a letter |
-| `--binding FILE` | A JSON file with `package`, and optionally `language` and `component`. Give this or `--package` |
+| `--binding NAME` | A `Binding` stored in the flow's namespace. It names the package and says what the flow is emitted as. Required |
 | `--allow-open` | Emits a flow whose check is `open`. An `unsound` flow is never emitted |
 | `--profile NAME`, `--base URL` | [The service](configure.md) |
 
@@ -62,13 +64,17 @@ A path in the reply that would leave the folder is refused before anything is wr
 
 ## The record
 
-Chthonios keeps a `FlowEmit` for each flow and package, named `<flow>-<package>`. It holds the digest of the graph, the
-digest of the package, the binding, the generator's version and the verdict. It holds no files.
+Chthonios keeps a `FlowEmit` for each binding, named as the binding. It holds a reference to the binding, the digest of
+the graph, the digest of what the binding says, the digest of the package, the package's name, the generator's version
+and the verdict. It holds no files.
 
 ```zsh
-curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowEmit/echo-text-fading_echo?apiVersion=flow.chthonios.org/v1"
+curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowEmit/echo-python?apiVersion=flow.chthonios.org/v1"
 ```
 
 - **`graph`** equals the `graph` of the flow's `FlowCheck` while the flow hasn't changed since the emit.
+- **`bindingDigest`** changes when the binding, its profile or a direction would change the package. The `Binding`'s
+  `check` verb says whether the record is still current: `POST …/Binding/<name>/check?apiVersion=flow-bind.chthonios.org/v1`
+  with `{}` replies with `current`.
 - **`output`** is the SHA-256 of the package's `flow-manifest.json`, so `shasum -a 256 flow-manifest.json` in the
   folder tells whether the folder is that emit.
