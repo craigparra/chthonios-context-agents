@@ -1,0 +1,77 @@
+// Emits a stored flow as a package, through the Flow kind's emit verb, and writes the files to a folder as
+// `flow emit --out` does. It reads nothing of the flow language: the flow service's Lean program made every byte.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const FLOW_API = 'flow.chthonios.org/v1';
+
+// A path that stays in the folder: relative, with no empty, `.` or `..` part and no backslash.
+const safePath = (p) => typeof p === 'string' && p !== '' && !p.startsWith('/')
+  && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !part.includes('\\'));
+
+// A body file: one a person writes in. It is written when it isn't there, and never again or removed.
+const isBody = (p) => {
+  const parts = p.split('/');
+  return parts.length === 5 && parts[0] === 'src' && parts[2] === 'bodies' && parts[4].endsWith('.py') && parts[4] !== '__init__.py';
+};
+
+// The paths the folder's last manifest lists, when it has one that can be read.
+function listedIn(dir) {
+  try {
+    const files = JSON.parse(fs.readFileSync(path.join(dir, 'flow-manifest.json'), 'utf8')).files;
+    return Array.isArray(files) ? files.map((f) => f?.path).filter((p) => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+// Writes `files` under `dir`. A file whose bytes are the same is left alone. A file the last manifest listed and this
+// package doesn't have is removed. A body file that is there is kept as it is, and none is ever removed. Nothing else
+// in the folder is touched. Every path is checked before the first write.
+export function writeOut(dir, files) {
+  if (!Array.isArray(files) || files.some((f) => typeof f?.content !== 'string' || (f.path !== undefined && typeof f.path !== 'string'))
+    || files.some((f) => f.path === undefined)) {
+    throw new Error('the reply is not a package: it needs files, each with a path and a content');
+  }
+  for (const f of files) {
+    if (!safePath(f.path)) throw new Error(`won't write outside the folder: ${JSON.stringify(f.path)}`);
+  }
+  const old = listedIn(dir);
+  const now = new Set(files.map((f) => f.path));
+  const count = { written: 0, unchanged: 0, removed: 0, kept: 0 };
+  for (const f of files) {
+    const target = path.join(dir, f.path);
+    const there = fs.existsSync(target);
+    if ((f.once === true || isBody(f.path)) && there) {
+      count.kept += 1;
+      continue;
+    }
+    const bytes = Buffer.from(f.content, 'utf8');
+    if (there && fs.readFileSync(target).equals(bytes)) {
+      count.unchanged += 1;
+      continue;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes);
+    count.written += 1;
+  }
+  for (const p of old) {
+    if (!safePath(p) || now.has(p) || !fs.existsSync(path.join(dir, p))) continue;
+    if (isBody(p)) {
+      count.kept += 1;
+      continue;
+    }
+    fs.rmSync(path.join(dir, p));
+    count.removed += 1;
+  }
+  return count;
+}
+
+// Asks Chthonios to emit the flow, and writes the package into `out`. The server keeps a FlowEmit named `record`.
+export async function emit(client, { namespace, flow, binding, allowOpen = false, out }) {
+  const reply = await client.post(`/namespaces/${encodeURIComponent(namespace)}/Flow/${encodeURIComponent(flow)}/emit`,
+    { apiVersion: FLOW_API }, { binding, ...(allowOpen && { allowOpen: true }) });
+  const count = writeOut(out, reply?.files);
+  const { record, verdict, digest, output, generator } = reply;
+  return { flow: reply.flow ?? flow, record, verdict, digest, output, generator, ...count };
+}

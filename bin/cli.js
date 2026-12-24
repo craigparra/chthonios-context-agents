@@ -18,6 +18,7 @@ const SUMMARY = {
   terms: 'search and look up vocabulary terms on the service',
   corpus: 'write a corpus\'s claims out, list what a check has to judge, and summarise its verdicts',
   praxis: 'install, list, check or remove a praxis: an area of agent work with its routes and rules',
+  flow: 'emit a stored flow as a package of software, into a folder',
   units: 'split a source into the units an ingest must account for',
   'query-check': 'check that a web query reveals nothing from a guarded corpus',
   check: 'check Statement files against the service\'s schemas and vocabulary',

@@ -1,0 +1,70 @@
+# Emit a flow as software
+
+A flow stored in Chthonios can be written out as a package of software. The flow service checks the flow, generates the
+files, and Chthonios keeps a record of the emit. `chth-ctx flow emit` asks for the files and writes them to a folder.
+
+The server needs the `flow` vocabulary and the flow service. Only Python libraries are generated yet.
+
+## Emit
+
+```zsh
+chth-ctx flow emit echo-text --namespace flow-demo --package fading_echo --out ./fading-echo
+cd fading-echo && python3.12 -m unittest discover -s tests
+```
+
+It prints what it did:
+
+```json
+{
+ "flow": "echo-text",
+ "record": "echo-text-fading_echo",
+ "verdict": "sound",
+ "digest": "0119a750…",
+ "output": "5b2c9e1f…",
+ "generator": "0.2.0",
+ "written": 17,
+ "unchanged": 0,
+ "removed": 0,
+ "kept": 0
+}
+```
+
+| Option | Does |
+|---|---|
+| `--namespace NS` | The namespace that holds the flow. Required |
+| `--out DIR` | The folder to write. Required |
+| `--package NAME` | The package's name: small letters, digits and `_`, starting with a letter |
+| `--binding FILE` | A JSON file with `package`, and optionally `language` and `component`. Give this or `--package` |
+| `--allow-open` | Emits a flow whose check is `open`. An `unsound` flow is never emitted |
+| `--profile NAME`, `--base URL` | [The service](configure.md) |
+
+The exit code is 0 when the folder is written, 1 when the service refuses or can't be reached, and 2 for a wrong
+command line. A refusal prints the service's own reason, and nothing is written.
+
+The check comes first and includes the flow's stored proofs, so an emit can take minutes.
+
+## What it writes
+
+Run it again and it writes nothing: the same graph, binding and generator give the same bytes.
+
+- **A file whose bytes are the same is left alone.**
+- **A file the last emit wrote and this one doesn't is removed.** The folder's `flow-manifest.json` lists what the
+  last emit wrote. Nothing else in the folder is touched.
+- **A body file is yours.** A node with an effect has a file under `src/<package>/bodies/`. It is written when it
+  isn't there, and never written again or removed. `kept` counts these.
+- **Don't edit a generated file.** Change the flow or the binding, and emit again.
+
+A path in the reply that would leave the folder is refused before anything is written.
+
+## The record
+
+Chthonios keeps a `FlowEmit` for each flow and package, named `<flow>-<package>`. It holds the digest of the graph, the
+digest of the package, the binding, the generator's version and the verdict. It holds no files.
+
+```zsh
+curl -s "$CHTHONIOS_BASE/namespaces/flow-demo/FlowEmit/echo-text-fading_echo?apiVersion=flow.chthonios.org/v1"
+```
+
+- **`graph`** equals the `graph` of the flow's `FlowCheck` while the flow hasn't changed since the emit.
+- **`output`** is the SHA-256 of the package's `flow-manifest.json`, so `shasum -a 256 flow-manifest.json` in the
+  folder tells whether the folder is that emit.
