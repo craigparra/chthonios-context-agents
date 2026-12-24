@@ -99,6 +99,24 @@ test('a folder whose manifest lists a path outside it loses nothing', (t) => {
   assert.equal(fs.readFileSync(outside, 'utf8'), 'keep');
 });
 
+test('a file that is there and that the last emit did not write is not written over', (t) => {
+  // An empty folder, a folder of someone's own, and a package with a file of someone's own beside it.
+  const dir = tmp(t);
+  fs.writeFileSync(path.join(dir, 'pyproject.toml'), 'mine\n');
+  const withProject = pkg([{ path: 'pyproject.toml', content: 'generated\n' }]);
+  assert.throws(() => writeOut(dir, withProject), /won't write over pyproject.toml/);
+  assert.deepEqual(fs.readdirSync(dir), ['pyproject.toml']);
+  assert.equal(read(dir, 'pyproject.toml'), 'mine\n');
+  fs.rmSync(path.join(dir, 'pyproject.toml'));
+  writeOut(dir, pkg());
+  fs.writeFileSync(path.join(dir, 'pyproject.toml'), 'mine\n');
+  assert.throws(() => writeOut(dir, withProject), /won't write over pyproject.toml/);
+  assert.equal(read(dir, 'pyproject.toml'), 'mine\n');
+  // The same bytes are no one's loss.
+  fs.writeFileSync(path.join(dir, 'pyproject.toml'), 'generated\n');
+  assert.equal(writeOut(dir, withProject).written, 1);
+});
+
 test('emit asks the Flow for its emit verb, with the binding', async (t) => {
   const { fake, asked, client } = await setup(t, () => [200, reply(pkg())]);
   const dir = tmp(t);

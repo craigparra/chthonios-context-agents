@@ -54,6 +54,10 @@ Run it again and it writes nothing: the same graph, binding and generator give t
   isn't there, and never written again or removed. `kept` counts these.
 - **Don't edit a generated file.** Change the flow or the binding, and emit again.
 
+- **A file of your own is never written over.** If the folder holds a file that the package also has, with other
+  bytes, and the last emit there didn't write it, the command refuses and writes nothing. Move the file, or emit
+  into another folder.
+
 A path in the reply that would leave the folder is refused before anything is written.
 
 ## The record

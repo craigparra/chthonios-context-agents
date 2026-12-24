@@ -27,7 +27,8 @@ function listedIn(dir) {
 
 // Writes `files` under `dir`. A file whose bytes are the same is left alone. A file the last manifest listed and this
 // package doesn't have is removed. A body file that is there is kept as it is, and none is ever removed. Nothing else
-// in the folder is touched. Every path is checked before the first write.
+// in the folder is touched, and a file of someone's own is never written over. Every path is checked before the
+// first write.
 export function writeOut(dir, files) {
   if (!Array.isArray(files) || files.some((f) => typeof f?.content !== 'string' || (f.path !== undefined && typeof f.path !== 'string'))
     || files.some((f) => f.path === undefined)) {
@@ -38,6 +39,15 @@ export function writeOut(dir, files) {
   }
   const old = listedIn(dir);
   const now = new Set(files.map((f) => f.path));
+  // A file that is there, that differs, and that the last emit here didn't write is someone's own.
+  const ours = new Set([...old, 'flow-manifest.json']);
+  for (const f of files) {
+    const target = path.join(dir, f.path);
+    if (ours.has(f.path) || f.once === true || isBody(f.path) || !fs.existsSync(target)) continue;
+    if (!fs.statSync(target).isFile() || !fs.readFileSync(target).equals(Buffer.from(f.content, 'utf8'))) {
+      throw new Error(`won't write over ${f.path}, which is in the folder and which the last emit there didn't write. Move it, or emit into another folder`);
+    }
+  }
   const count = { written: 0, unchanged: 0, removed: 0, kept: 0 };
   for (const f of files) {
     const target = path.join(dir, f.path);
