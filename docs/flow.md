@@ -8,7 +8,7 @@ The server needs the `flow` vocabulary and the flow service. Only Python librari
 ## Emit
 
 ```zsh
-chth-ctx flow emit echo-text --namespace flow-demo --package fading_echo --out ./fading-echo
+chth-ctx flow emit echo-text --namespace context-flows-echo --package fading_echo --out ./fading-echo
 cd fading-echo && python3.12 -m unittest discover -s tests
 ```
 
@@ -19,8 +19,8 @@ It prints what it did:
  "flow": "echo-text",
  "record": "echo-text-fading_echo",
  "verdict": "sound",
- "digest": "0119a750…",
- "output": "5b2c9e1f…",
+ "digest": "03c6cb63…",
+ "output": "582420b5…",
  "generator": "0.2.0",
  "written": 17,
  "unchanged": 0,
@@ -62,7 +62,7 @@ Chthonios keeps a `FlowEmit` for each flow and package, named `<flow>-<package>`
 digest of the package, the binding, the generator's version and the verdict. It holds no files.
 
 ```zsh
-curl -s "$CHTHONIOS_BASE/namespaces/flow-demo/FlowEmit/echo-text-fading_echo?apiVersion=flow.chthonios.org/v1"
+curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowEmit/echo-text-fading_echo?apiVersion=flow.chthonios.org/v1"
 ```
 
 - **`graph`** equals the `graph` of the flow's `FlowCheck` while the flow hasn't changed since the emit.
