@@ -106,7 +106,7 @@ It prints what it did:
  "record": "echo-python",
  "graph": "03c6cb63…",
  "output": "582420b5…",
- "generator": "0.4.0"
+ "generator": "0.3.0"
 }
 ```
 
