@@ -188,11 +188,11 @@ test('git gets a small environment of its own', () => {
 test('a key and a known-hosts file make the SSH command, and an awkward path is refused', () => {
   const base = { PATH: '/bin', HOME: '/home/x', FLOW_DELIVER_REMOTE: 'git@host.example:o/r.git' };
   assert.equal(settings({ ...base, FLOW_DELIVER_SSH_KEY: '/run/secrets/deploy_key' }).gitEnv.GIT_SSH_COMMAND,
-    'ssh -i /run/secrets/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes');
+    'ssh -i /run/secrets/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30');
   assert.equal(settings({ ...base, FLOW_DELIVER_SSH_KEY: '/run/secrets/deploy_key', FLOW_DELIVER_KNOWN_HOSTS: '/run/secrets/known_hosts' }).gitEnv.GIT_SSH_COMMAND,
-    'ssh -i /run/secrets/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=/run/secrets/known_hosts');
+    'ssh -i /run/secrets/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30 -o UserKnownHostsFile=/run/secrets/known_hosts');
   assert.equal(settings({ ...base, FLOW_DELIVER_KNOWN_HOSTS: '/run/secrets/known_hosts' }).gitEnv.GIT_SSH_COMMAND,
-    'ssh -o BatchMode=yes -o UserKnownHostsFile=/run/secrets/known_hosts');
+    'ssh -o BatchMode=yes -o ConnectTimeout=30 -o UserKnownHostsFile=/run/secrets/known_hosts');
   for (const bad of ['/run/my key', '/run/k\'ey', '/run/k"ey', '/run/k\ney', 'relative/key', '-oProxyCommand=x', '/run/$(x)', '/run/k`x`', '/run/k;x', '/run/k\\x']) {
     for (const name of ['FLOW_DELIVER_SSH_KEY', 'FLOW_DELIVER_KNOWN_HOSTS']) {
       assert.throws(() => settings({ ...base, [name]: bad }), (e) => e instanceof DeliveryError && e.step === 'environment' && e.message.includes(name)
@@ -417,4 +417,43 @@ test('the machine\'s git settings don\'t reach a delivery', async (t) => {
   await s.run();
   assert.deepEqual(log(s.remote, BRANCH, '%an'), ['Chthonios delivery']);
   assert.ok(!fs.existsSync(path.join(s.root, 'elsewhere')));
+});
+
+const left = (tmp) => fs.readdirSync(tmp).filter((n) => n.startsWith('flow-deliver-'));
+
+test('a delivery whose emit outlasts its limit fails at emit, and says it took too long', async (t) => {
+  const { tmp, env, remote } = await setup(t);
+  const never = { get: async () => binding('echo-python'), post: () => new Promise(() => {}) };
+  const started = Date.now();
+  await assert.rejects(deliver(never, { namespace: NS, binding: 'echo-python', env, tmp, limit: 300 }),
+    (e) => e instanceof DeliveryError && e.step === 'emit' && e.message === 'delivery failed at emit: it took too long');
+  assert.ok(Date.now() - started < 3000);
+  assert.deepEqual(left(tmp), []);
+  assert.equal(git(remote, 'for-each-ref'), '');
+});
+
+test('a delivery whose git outlasts its limit fails at that step, stops git and removes its folder', async (t) => {
+  const { tmp, env, remote, root } = await setup(t);
+  // A git that never answers, as a remote that hangs would make it.
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+  const started = Date.now();
+  await assert.rejects(deliver((await setup(t)).client, { namespace: NS, binding: 'echo-python', env: { ...env, PATH: `${bin}:${env.PATH}` }, tmp, limit: 1500 }),
+    (e) => e instanceof DeliveryError && e.step === 'fetch' && e.message === 'delivery failed at fetch: git took too long');
+  assert.ok(Date.now() - started < 6000, `it took ${Date.now() - started} ms`);
+  assert.deepEqual(left(tmp), []);
+  assert.equal(git(remote, 'for-each-ref'), '');
+});
+
+test('a delivery within its limit is delivered as before', async (t) => {
+  const { run, clone } = await setup(t);
+  const done = await run({ limit: 60000 });
+  assert.equal(done.committed, true);
+  assert.equal(git(clone(), 'rev-parse', 'HEAD'), done.commit);
+});
+
+test('ssh gives up on a host that does not answer', () => {
+  const ssh = settings({ PATH: '/bin', HOME: '/home/x', FLOW_DELIVER_REMOTE: 'git@host.example:o/r.git', FLOW_DELIVER_SSH_KEY: '/run/secrets/deploy_key' }).gitEnv.GIT_SSH_COMMAND;
+  assert.match(ssh, / -o ConnectTimeout=30( |$)/);
 });

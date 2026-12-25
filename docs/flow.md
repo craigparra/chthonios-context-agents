@@ -171,6 +171,11 @@ The exit code is 1, and the message names the step: `flow: delivery failed at <s
 For a git step the reason is only `git exited <code>`. Nothing git prints is repeated, because it can hold the
 remote's address.
 
+A delivery has six and a half minutes in all, and one git command has two. One that takes longer stops itself: it
+fails at the step it was in, with `it took too long` or `git took too long`, stops git and removes its folder. An `ssh`
+remote that doesn't answer is given up on after 30 seconds. A route that calls `deliver_flow` on the agent server needs
+a `timeout` longer than that, such as 420.
+
 ### The record
 
 ```zsh

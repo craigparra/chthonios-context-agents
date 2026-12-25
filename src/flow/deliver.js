@@ -82,7 +82,7 @@ export function settings(env) {
   const gitEnv = { ...(env.PATH !== undefined && { PATH: env.PATH }), ...(env.HOME !== undefined && { HOME: env.HOME }),
     GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ALLOW_PROTOCOL: 'file:ssh:https:http' };
   if (key || hosts) {
-    gitEnv.GIT_SSH_COMMAND = ['ssh', ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []), '-o', 'BatchMode=yes',
+    gitEnv.GIT_SSH_COMMAND = ['ssh', ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=30',
       ...(hosts ? ['-o', `UserKnownHostsFile=${hosts}`] : [])].join(' ');
   }
   const author = {
@@ -92,10 +92,17 @@ export function settings(env) {
   return { remote, gitEnv, author };
 }
 
-// Runs git and gives what it printed. A failure says only how git ended.
-function git(step, args, env, { also = [] } = {}) {
+// One git command may take two minutes, and a whole delivery six and a half: less than the seven the delivery route
+// gives its tool, so a delivery that takes too long ends itself, says at which step and removes its folder.
+const GIT_LIMIT = 120000;
+export const LIMIT = 390000;
+
+// Runs git and gives what it printed. A failure says only how git ended. `left` says how long the delivery still has.
+function git(step, args, env, { also = [], left = () => GIT_LIMIT } = {}) {
   return new Promise((resolve, reject) => {
-    execFile('git', args, { env, timeout: 120000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout) => {
+    const timeout = Math.min(GIT_LIMIT, left());
+    if (timeout <= 0) return reject(new DeliveryError(step, 'git took too long'));
+    return execFile('git', args, { env, timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout) => {
       if (!err) return resolve({ code: 0, stdout });
       if (also.includes(err.code)) return resolve({ code: err.code, stdout: '' });
       const how = typeof err.code === 'number' ? `git exited ${err.code}` : err.killed ? 'git took too long' : 'git could not be run';
@@ -137,14 +144,14 @@ function guard(work, files, links = new Set()) {
 }
 
 // One try: the branch into a new folder, the package over it, a commit when something changed, and the push.
-async function attempt({ remote, gitEnv, author, branch, files, message, tmp }) {
+async function attempt({ remote, gitEnv, author, branch, files, message, tmp, left }) {
   const folder = fs.mkdtempSync(path.join(tmp, 'flow-deliver-'));
   try {
     const work = path.join(folder, 'work');
     fs.mkdirSync(work);
     // Git's folder is beside the work, so no file of the package or the branch can be in it.
     const env = { ...gitEnv, GIT_DIR: path.join(folder, 'git'), GIT_WORK_TREE: work };
-    const run = (step, args, opts) => git(step, args, env, opts);
+    const run = (step, args, opts) => git(step, args, env, { ...opts, left });
     await run('fetch', ['init', '-q']);
     // A link on the branch is checked out as a plain file, no hook or signing runs, and no ignore rule of the machine's is read.
     for (const [k, v] of [['core.symlinks', 'false'], ['core.hooksPath', '/dev/null'], ['commit.gpgsign', 'false'], ['gc.auto', '0'],
@@ -187,18 +194,27 @@ async function attempt({ remote, gitEnv, author, branch, files, message, tmp }) 
 
 // Delivers the stored Binding called `binding`. The same package delivered again makes no commit, and the record is
 // written again. A push the remote refuses is tried once more on what the branch then holds.
-export async function deliver(client, { namespace, binding, env = process.env, tmp = os.tmpdir() }) {
+export async function deliver(client, { namespace, binding, env = process.env, tmp = os.tmpdir(), limit = LIMIT }) {
   const branch = branchOf(namespace, binding);
   const set = settings(env);
+  const until = Date.now() + limit;
+  const left = () => until - Date.now();
+  // What the Chthonios server is asked may not outlast the delivery either. The request itself has the client's limit.
+  const within = (step, work) => {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new DeliveryError(step, 'it took too long')), Math.max(0, left())); });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  };
 
   let flow;
   let reply;
   try {
-    const stored = await client.get(`/namespaces/${encodeURIComponent(namespace)}/Binding/${encodeURIComponent(binding)}`, { apiVersion: BIND_API });
+    const stored = await within('emit', client.get(`/namespaces/${encodeURIComponent(namespace)}/Binding/${encodeURIComponent(binding)}`, { apiVersion: BIND_API }));
     flow = stored?.spec?.['flow-bind']?.binds?.name;
     if (typeof flow !== 'string' || !/^[^\s/\\]+$/.test(flow)) throw new Error('the binding names no flow');
-    reply = await ask(client, { namespace, flow, binding });
+    reply = await within('emit', ask(client, { namespace, flow, binding }));
   } catch (e) {
+    if (e instanceof DeliveryError) throw e;
     throw new DeliveryError('emit', reasonOf(e));
   }
   const { digest: graph, output, generator, verdict, files } = reply ?? {};
@@ -209,7 +225,7 @@ export async function deliver(client, { namespace, binding, env = process.env, t
   }
 
   const message = [`Deliver ${flow} as ${binding}`, `namespace: ${namespace}\ngraph: ${graph}\noutput: ${output}\ngenerator: ${generator}`];
-  const one = () => attempt({ ...set, branch, files, message, tmp });
+  const one = () => attempt({ ...set, branch, files, message, tmp, left });
   const done = await one().catch((e) => {
     if (e instanceof DeliveryError && e.step === 'push') return one();
     throw e;
@@ -219,8 +235,9 @@ export async function deliver(client, { namespace, binding, env = process.env, t
     spec: { flow: { delivers: { apiVersion: FLOW_API, kind: 'Flow', name: flow }, binding: { apiVersion: BIND_API, kind: 'Binding', name: binding },
       graph, output, generator, branch, commit: done.commit, computedBy: `chthonios-context-agents ${VERSION}, ${new Date().toISOString()}` } } };
   try {
-    await client.post('/resources', {}, record);
+    await within('record', client.post('/resources', {}, record));
   } catch (e) {
+    if (e instanceof DeliveryError) throw e;
     throw new DeliveryError('record', reasonOf(e));
   }
   const { commit, committed, written, unchanged, removed, kept } = done;
