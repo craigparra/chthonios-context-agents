@@ -347,6 +347,43 @@ test('a link on the branch doesn\'t lead a write out of the folder', async (t) =
   assert.deepEqual(fs.readdirSync(s.tmp), []);
 });
 
+test('a link in place of a generated file stops the delivery, and is never committed as the package', async (t) => {
+  const s = await setup(t);
+  await s.run();
+  const theirs = s.clone();
+  fs.rmSync(path.join(theirs, 'src/p/f.py'));
+  fs.symlinkSync('/etc/hosts', path.join(theirs, 'src/p/f.py'));
+  git(theirs, 'add', '-A');
+  git(theirs, 'commit', '-q', '-m', 'A link');
+  git(theirs, 'push', '-q', 'origin', `HEAD:refs/heads/${BRANCH}`);
+  const before = log(s.remote);
+  const e = await fails(s.run(), 'write');
+  assert.match(e.message, /src\/p\/f\.py on the branch is not a file/);
+  assert.deepEqual(log(s.remote), before);
+  assert.deepEqual(fs.readdirSync(s.tmp), []);
+});
+
+test('no ignore rule, of the machine or of the branch, leaves a file of the package out', async (t) => {
+  let files = pkg();
+  const s = await setup(t, { answer: () => [200, reply(files)] });
+  fs.mkdirSync(path.join(s.root, '.config', 'git'), { recursive: true });
+  fs.writeFileSync(path.join(s.root, '.config', 'git', 'ignore'), '*.toml\n');
+  fs.writeFileSync(path.join(s.root, '.config', 'git', 'attributes'), '*.py text eol=crlf\n');
+  await s.run();
+  assert.deepEqual(tree(s.remote), [BODY, 'flow-manifest.json', 'pyproject.toml', 'src/p/f.py'].sort());
+  assert.equal(git(s.remote, 'cat-file', '-p', `${BRANCH}:src/p/f.py`), 'one');
+  const theirs = s.clone();
+  fs.writeFileSync(path.join(theirs, '.gitignore'), '*\n');
+  git(theirs, 'add', '-f', '.gitignore');
+  git(theirs, 'commit', '-q', '-m', 'Ignore everything');
+  git(theirs, 'push', '-q', 'origin', `HEAD:refs/heads/${BRANCH}`);
+  files = pkg([{ path: 'src/p/f.py', content: 'one\n' }, { path: 'src/p/new.py', content: 'new\n' }, { path: 'pyproject.toml', content: '[project]\n' },
+    { path: BODY, content: 'stub\n', once: true }]);
+  const done = await s.run();
+  assert.equal(done.committed, true);
+  assert.equal(show(s.remote, 'src/p/new.py'), 'new');
+});
+
 test('a record that is refused fails at record, the push stays, and delivering again mends it', async (t) => {
   let refuse = true;
   const s = await setup(t, { refuse: (m, p, doc) => refuse && doc.kind === 'FlowDelivery' });
@@ -374,8 +411,8 @@ test('no failure says where the remote is', async (t) => {
 
 test('the machine\'s git settings don\'t reach a delivery', async (t) => {
   const s = await setup(t);
-  // A home whose settings would sign every commit, and so fail it.
-  fs.writeFileSync(path.join(s.root, '.gitconfig'), '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent\n[user]\n\tname = Someone\n');
+  // A home whose settings would send the remote nowhere.
+  fs.writeFileSync(path.join(s.root, '.gitconfig'), `[url "${path.join(s.root, 'nowhere.git')}"]\n\tinsteadOf = ${s.remote}\n[user]\n\tname = Someone\n`);
   Object.assign(s.env, { GIT_DIR: path.join(s.root, 'elsewhere'), GIT_AUTHOR_NAME: 'Leaked' });
   await s.run();
   assert.deepEqual(log(s.remote, BRANCH, '%an'), ['Chthonios delivery']);

@@ -127,8 +127,9 @@ The environment says where, and nothing else can. **Without `FLOW_DELIVER_REMOTE
 - **Keep a credential out of the remote.** A URL with a password is refused, and so is an `http` or `https` URL with
   a user. Use an SSH key, or a path.
 - **A remote, a key or a hosts file with a space in it is refused.** So is a relative path.
-- **Git reads none of the machine's settings:** no system or user configuration, no credential helper, no hook, and no
-  prompt.
+- **Git reads none of the machine's settings:** no system or user configuration, no ignore file, no credential helper,
+  no hook, and no prompt. An SSH key with a passphrase, or one held by an agent, can't be used.
+- **An ignore rule on the branch leaves nothing out.** Every file of the package is committed.
 
 The branch is `flow/<namespace>/<binding>`, in small letters. A namespace or a binding whose name can't be part of a
 branch's name is refused: one that starts with `-` or `.`, holds `..`, or ends in `.` or `.lock`.
@@ -162,7 +163,7 @@ The exit code is 1, and the message names the step: `flow: delivery failed at <s
 | `environment` | No remote is set, or a variable or a name can't be used. Nothing was asked of Chthonios |
 | `emit` | The binding isn't stored, or Chthonios refuses the emit: the flow is open or unsound, or the binding has a fault. The reason is the server's own |
 | `fetch` | Git can't reach the repository |
-| `write` | A file a person added differs from the package's, or a path would leave the folder |
+| `write` | A file a person added differs from the package's, a path would leave the folder, or the branch holds a link where the package has a file or a folder |
 | `commit` | Git can't commit |
 | `push` | The remote refuses the push twice |
 | `record` | Chthonios refuses the `FlowDelivery`. The commit is pushed: deliver again, and the record is written with no new commit |

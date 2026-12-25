@@ -115,13 +115,14 @@ function reasonOf(e) {
 }
 
 // Refuses a package that would write into git's folder, or through anything on the branch that isn't a folder.
-function guard(work, files) {
+function guard(work, files, links = new Set()) {
   if (!Array.isArray(files)) return;
   for (const f of files) {
     if (typeof f?.path !== 'string') continue;
     const parts = f.path.split('/');
     if (f.path.startsWith('/') || parts.includes('..')) continue; // writeOut refuses these itself
     if (parts.some((p) => p.toLowerCase() === '.git')) throw new Error(`won't write into git's own folder: ${JSON.stringify(f.path)}`);
+    if (links.has(f.path)) throw new Error(`won't write ${f.path}: ${f.path} on the branch is not a file`);
     let at = work;
     parts.forEach((part, i) => {
       at = path.join(at, part);
@@ -145,8 +146,9 @@ async function attempt({ remote, gitEnv, author, branch, files, message, tmp }) 
     const env = { ...gitEnv, GIT_DIR: path.join(folder, 'git'), GIT_WORK_TREE: work };
     const run = (step, args, opts) => git(step, args, env, opts);
     await run('fetch', ['init', '-q']);
-    // A link on the branch is checked out as a plain file, and no hook or signing runs.
-    for (const [k, v] of [['core.symlinks', 'false'], ['core.hooksPath', '/dev/null'], ['commit.gpgsign', 'false'], ['gc.auto', '0']]) {
+    // A link on the branch is checked out as a plain file, no hook or signing runs, and no ignore rule of the machine's is read.
+    for (const [k, v] of [['core.symlinks', 'false'], ['core.hooksPath', '/dev/null'], ['commit.gpgsign', 'false'], ['gc.auto', '0'],
+      ['core.excludesFile', '/dev/null'], ['core.attributesFile', '/dev/null']]) {
       await run('fetch', ['config', k, v]);
     }
     await run('fetch', ['remote', 'add', '--', 'origin', remote]);
@@ -158,14 +160,18 @@ async function attempt({ remote, gitEnv, author, branch, files, message, tmp }) 
       await run('fetch', ['fetch', '-q', '--depth', '1', '--no-tags', 'origin', ref]);
       await run('fetch', ['checkout', '-q', '-B', 'delivery', 'FETCH_HEAD']);
     }
+    // What the branch holds that isn't a plain file: a link, which is checked out looking like one.
+    const links = new Set((await run('fetch', ['ls-files', '-s', '-z'])).stdout.split('\0').filter((l) => l !== '' && !/^100(644|755) /.test(l))
+      .map((l) => l.slice(l.indexOf('\t') + 1)));
     let count;
     try {
-      guard(work, files);
+      guard(work, files, links);
       count = writeOut(work, files);
     } catch (e) {
       throw new DeliveryError('write', String(e.message).split(folder).join('the folder'));
     }
-    await run('commit', ['add', '-A']);
+    // Forced, so that no ignore rule on the branch leaves a file of the package out.
+    await run('commit', ['add', '-A', '-f']);
     const committed = (await run('commit', ['status', '--porcelain'])).stdout.trim() !== '';
     if (committed) {
       await git('commit', ['commit', '-q', '-m', message[0], '-m', message[1]], { ...env, GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email,
