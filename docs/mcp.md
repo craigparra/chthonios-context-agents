@@ -92,6 +92,12 @@ These only read. A check of a corpus uses them, and so can you.
 | `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
 | `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text |
 
+### Deliver a flow
+
+| Tool | Does |
+|---|---|
+| `deliver_flow` | [Delivers a stored `Binding`](flow.md#deliver-a-flow): the flow is emitted, and the package is committed on the binding's own branch and pushed. The repository comes from the MCP server's environment, never from the call. It may take minutes |
+
 ### Ask for background work
 
 An agent on the service's side does the work. See [The secretary](secretary.md).

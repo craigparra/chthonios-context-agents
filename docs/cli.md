@@ -49,7 +49,7 @@ With no command, it runs `install`.
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
 | `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge, and summarises the verdicts. It only reads |
 | `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
-| `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder. It evaluates nothing itself |
+| `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder, or [delivers it](flow.md#deliver-a-flow) to its own branch of a git repository. It evaluates nothing itself |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
 | `check` | Checks Statement files before you apply them |
 | `extract` | Makes an inventory of an OpenAPI or WSDL file |

@@ -78,3 +78,104 @@ curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowEmit/echo-python?apiV
   with `{}` replies with `current`.
 - **`output`** is the SHA-256 of the package's `flow-manifest.json`, so `shasum -a 256 flow-manifest.json` in the
   folder tells whether the folder is that emit.
+
+## Deliver a flow
+
+`chth-ctx flow deliver` emits a stored binding and puts the package in a git repository, on a branch of the binding's
+own. It needs git 2.32 or later on the machine.
+
+```zsh
+export FLOW_DELIVER_REMOTE=/srv/git/flows.git
+chth-ctx flow deliver --namespace context-flows-echo --binding echo-python
+```
+
+It prints what it did:
+
+```json
+{
+ "flow": "echo-text",
+ "binding": "echo-python",
+ "namespace": "context-flows-echo",
+ "branch": "flow/context-flows-echo/echo-python",
+ "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+ "committed": true,
+ "written": 28,
+ "unchanged": 0,
+ "removed": 0,
+ "kept": 0,
+ "record": "echo-python",
+ "graph": "03c6cb63…",
+ "output": "582420b5…",
+ "generator": "0.4.0"
+}
+```
+
+The command takes no flow: the binding names it. It takes no folder and no `--allow-open`: only a sound flow is
+delivered. The MCP tool `deliver_flow` does the same, with `namespace` and `binding`.
+
+### Where it goes
+
+The environment says where, and nothing else can. **Without `FLOW_DELIVER_REMOTE`, nothing is delivered.**
+
+| Variable | Holds |
+|---|---|
+| `FLOW_DELIVER_REMOTE` | The repository: an absolute path, a `file://`, `ssh://`, `https://` or `http://` URL, or `user@host:path`. Required |
+| `FLOW_DELIVER_SSH_KEY` | The file of a private key for an SSH remote, such as a deploy key |
+| `FLOW_DELIVER_KNOWN_HOSTS` | The file of the hosts that key may meet. Without it, SSH uses the user's own |
+| `FLOW_DELIVER_AUTHOR_NAME`, `FLOW_DELIVER_AUTHOR_EMAIL` | The commits' author. The default is `Chthonios delivery <delivery@chthonios.invalid>` |
+
+- **Keep a credential out of the remote.** A URL with a password is refused, and so is an `http` or `https` URL with
+  a user. Use an SSH key, or a path.
+- **A remote, a key or a hosts file with a space in it is refused.** So is a relative path.
+- **Git reads none of the machine's settings:** no system or user configuration, no credential helper, no hook, and no
+  prompt.
+
+The branch is `flow/<namespace>/<binding>`, in small letters. A namespace or a binding whose name can't be part of a
+branch's name is refused: one that starts with `-` or `.`, holds `..`, or ends in `.` or `.lock`.
+
+### What a delivery does
+
+1. Chthonios emits the flow with the binding, as `flow emit` asks it to.
+2. The branch is fetched into a temporary folder. The first delivery starts a branch with no history.
+3. The package is written over it, [as an emit writes a folder](#what-it-writes).
+4. If anything changed, one commit is made. Its message names the flow, the binding, the namespace, the graph's
+   digest, the package's digest and the generator.
+5. The commit is pushed to the branch. The push is never forced.
+6. Chthonios is given a `FlowDelivery`, named as the binding, with the branch and the commit.
+
+The temporary folder is removed whatever happens.
+
+- **Deliver again and nothing is committed.** `committed` is `false`, `commit` is the one already there, and the record
+  is written again.
+- **A body file a person wrote on the branch is kept.** A generated file they edited is written over.
+- **A file a person added is left alone,** unless the package now has a file of that name with other bytes. Then the
+  delivery stops, and the branch is as it was.
+- **If the branch moved while the delivery worked,** the push is refused. The delivery is done once more on what the
+  branch then holds. A second refusal stops it.
+
+### What stops one
+
+The exit code is 1, and the message names the step: `flow: delivery failed at <step>: <reason>`.
+
+| Step | Stops when |
+|---|---|
+| `environment` | No remote is set, or a variable or a name can't be used. Nothing was asked of Chthonios |
+| `emit` | The binding isn't stored, or Chthonios refuses the emit: the flow is open or unsound, or the binding has a fault. The reason is the server's own |
+| `fetch` | Git can't reach the repository |
+| `write` | A file a person added differs from the package's, or a path would leave the folder |
+| `commit` | Git can't commit |
+| `push` | The remote refuses the push twice |
+| `record` | Chthonios refuses the `FlowDelivery`. The commit is pushed: deliver again, and the record is written with no new commit |
+
+For a git step the reason is only `git exited <code>`. Nothing git prints is repeated, because it can hold the
+remote's address.
+
+### The record
+
+```zsh
+curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowDelivery/echo-python?apiVersion=flow.chthonios.org/v1"
+```
+
+A `FlowDelivery` holds references to the flow and the binding, the `graph`, `output` and `generator` of the emit, the
+`branch` and the `commit`. It holds no address of the repository. A delivery is current while those three are the
+`FlowEmit`'s.
