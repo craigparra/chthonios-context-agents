@@ -77,11 +77,16 @@ export function writeOut(dir, files) {
   return count;
 }
 
+// The emit verb's reply: the package's files and its digests. It writes nothing here.
+export function ask(client, { namespace, flow, binding, allowOpen = false }) {
+  return client.post(`/namespaces/${encodeURIComponent(namespace)}/Flow/${encodeURIComponent(flow)}/emit`,
+    { apiVersion: FLOW_API }, { binding, ...(allowOpen && { allowOpen: true }) });
+}
+
 // Asks Chthonios to emit the flow with the stored Binding called `binding`, and writes the package into `out`. The
 // server keeps a FlowEmit named `record`. The binding is a name: this never reads or checks what a binding says.
 export async function emit(client, { namespace, flow, binding, allowOpen = false, out }) {
-  const reply = await client.post(`/namespaces/${encodeURIComponent(namespace)}/Flow/${encodeURIComponent(flow)}/emit`,
-    { apiVersion: FLOW_API }, { binding, ...(allowOpen && { allowOpen: true }) });
+  const reply = await ask(client, { namespace, flow, binding, allowOpen });
   const count = writeOut(out, reply?.files);
   const { record, verdict, digest, bindingDigest, output, generator } = reply;
   return { flow: reply.flow ?? flow, binding, record, package: reply.binding?.package, verdict, digest, bindingDigest, output, generator,
