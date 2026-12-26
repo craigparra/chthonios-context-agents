@@ -9,17 +9,19 @@ export const FLOW_API = 'flow.chthonios.org/v1';
 const safePath = (p) => typeof p === 'string' && p !== '' && !p.startsWith('/')
   && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !part.includes('\\'));
 
-// A body file: one a person writes in. It is written when it isn't there, and never again or removed.
+// A body file: one a person writes in. It is written when it isn't there, and never again or removed. A package says
+// which of its files are bodies with `once`, in its reply and in its manifest. This is the path of a Python body, for
+// a folder whose manifest is from before it said.
 const isBody = (p) => {
   const parts = p.split('/');
   return parts.length === 5 && parts[0] === 'src' && parts[2] === 'bodies' && parts[4].endsWith('.py') && parts[4] !== '__init__.py';
 };
 
-// The paths the folder's last manifest lists, when it has one that can be read.
+// The paths the folder's last manifest lists, each with whether it was made once, when it has one that can be read.
 function listedIn(dir) {
   try {
     const files = JSON.parse(fs.readFileSync(path.join(dir, 'flow-manifest.json'), 'utf8')).files;
-    return Array.isArray(files) ? files.map((f) => f?.path).filter((p) => typeof p === 'string') : [];
+    return Array.isArray(files) ? files.filter((f) => typeof f?.path === 'string').map((f) => ({ path: f.path, once: f.once === true })) : [];
   } catch {
     return [];
   }
@@ -37,7 +39,9 @@ export function writeOut(dir, files) {
   for (const f of files) {
     if (!safePath(f.path)) throw new Error(`won't write outside the folder: ${JSON.stringify(f.path)}`);
   }
-  const old = listedIn(dir);
+  const listed = listedIn(dir);
+  const old = listed.map((f) => f.path);
+  const once = new Set(listed.filter((f) => f.once).map((f) => f.path));
   const now = new Set(files.map((f) => f.path));
   // A file that is there, that differs, and that the last emit here didn't write is someone's own.
   const ours = new Set([...old, 'flow-manifest.json']);
@@ -67,7 +71,7 @@ export function writeOut(dir, files) {
   }
   for (const p of old) {
     if (!safePath(p) || now.has(p) || !fs.existsSync(path.join(dir, p))) continue;
-    if (isBody(p)) {
+    if (once.has(p) || isBody(p)) {
       count.kept += 1;
       continue;
     }

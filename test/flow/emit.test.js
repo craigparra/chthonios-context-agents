@@ -76,6 +76,18 @@ test('a written body is kept, and kept again when its node leaves the flow', (t)
   assert.equal(read(dir, BODY), 'written by a person\n');
 });
 
+test('a body of another language, which the manifest marks as made once, is kept when its node leaves the flow', (t) => {
+  const dir = tmp(t);
+  const body = 'src/main/java/flows/p/bodies/Ask.java';
+  const listing = (files) => ({ path: 'flow-manifest.json', content: JSON.stringify({ files: files.map((f) => ({ path: f.path, ...(f.once && { once: true }) })) }) });
+  const lib = { path: 'pom.xml', content: 'one\n' };
+  const withBody = [lib, { path: body, content: 'stub\n', once: true }];
+  writeOut(dir, [...withBody, listing(withBody)]);
+  fs.writeFileSync(path.join(dir, body), 'written by a person\n');
+  assert.deepEqual(writeOut(dir, [lib, listing([lib])]), { written: 1, unchanged: 1, removed: 0, kept: 1 });
+  assert.equal(read(dir, body), 'written by a person\n');
+});
+
 test('a path that leaves the folder is refused, and nothing is written', (t) => {
   for (const bad of ['../x', '/etc/x', 'a/../../x', 'a//b', 'a\\b', '', './x']) {
     const dir = tmp(t);
