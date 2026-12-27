@@ -12,13 +12,14 @@ const RULES = {
 const same = (a, b) => a.member === b.member && a.claim === b.claim && a.unit === b.unit;
 
 // How many Verdicts found the item: those listed by the checks in a row that list it, counting back from the latest,
-// and its current one. Listings without judged count as one together.
+// and its current one. A listing without judged adds nothing: no repair came before judged was stored, so it can only
+// be the first Verdict.
 function findings(item, history) {
   const judged = new Set();
   for (let i = history.length - 1; i >= 0; i--) {
     const listing = history[i].listed.find((l) => same(l, item));
     if (!listing) break;
-    judged.add(listing.judged);
+    if (listing.judged !== undefined) judged.add(listing.judged);
   }
   if (item.judged !== undefined) judged.add(item.judged);
   return judged.size;

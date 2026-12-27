@@ -94,3 +94,8 @@ test('a Verdict judged after the latest check is counted once', async () => {
   assert.equal(corpusRepairs(s, summary, history([FAULT])).repair[0].pass, 2);
   assert.equal(corpusRepairs(s, summary, checks([[FAULT], at(1)])).repair[0].pass, 1);
 });
+
+test('older results add nothing to a dated Verdict', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(0) });
+  assert.equal(corpusRepairs(s, summary, checks([[FAULT]], [[FAULT]])).repair[0].pass, 1);
+});
