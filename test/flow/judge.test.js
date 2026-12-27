@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { judge } from '../../src/flow/judge.js';
+import { judge, runCommand } from '../../src/flow/judge.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
@@ -21,7 +21,7 @@ function folder(t, tests = TESTS, change = {}) {
   fs.writeFileSync(path.join(dir, 'src/p/f.py'), 'one\n');
   fs.writeFileSync(path.join(dir, BODY), 'written\n');
   const manifest = {
-    tests, bodies: [{ path: BODY, flow: 'f', node: 'n' }],
+    tests, bodies: [{ path: BODY, flow: 'f', node: 'n', stub: 'stub\n' }],
     files: [{ path: 'src/p/f.py', sha256: sha256('one\n') }, { path: BODY, sha256: sha256('stub\n'), once: true }], ...change,
   };
   fs.writeFileSync(path.join(dir, 'flow-manifest.json'), JSON.stringify(manifest));
@@ -31,7 +31,7 @@ function folder(t, tests = TESTS, change = {}) {
 const GOOD = {
   install: { code: 0, stdout: '' },
   gate: { code: 0, stdout: 'OK\n' },
-  examples: { code: 0, stdout: 'noise\n{"passed": 3, "of": 3, "failed": []}\n' },
+  examples: { code: 0, stdout: 'noise\n{"passed": 3, "of": 3, "failed": [], "contract": [], "notes": []}\n' },
   mutation: { code: 0, stdout: '{"breaks": 5, "survivors": []}\n' },
 };
 // Answers each command by its last argument, and keeps what was asked.
@@ -39,7 +39,8 @@ function fake(answers = {}) {
   const calls = [];
   const run = async (file, args, options) => {
     calls.push({ file, args, options });
-    return { ...GOOD, ...answers }[args.at(-1)] ?? { code: 0, stdout: '' };
+    const answer = { ...GOOD, ...answers }[args.at(-1)] ?? { code: 0, stdout: '' };
+    return typeof answer === 'function' ? answer(options) : answer;
   };
   return { run, calls, steps: () => calls.map((c) => c.args.at(-1)).filter((s) => s in GOOD) };
 }
@@ -49,15 +50,81 @@ const survived = (n) => ({ mutation: { code: 0, stdout: JSON.stringify({ breaks:
 test('a body that passes everything is accepted', async (t) => {
   const f = fake();
   assert.deepEqual(await judge(folder(t), { local: true, run: f.run }), {
-    gate: 'passed', examples: { passed: 3, of: 3, failed: [] },
+    gate: 'passed', examples: { passed: 3, of: 3, failed: [], contract: [] },
     mutation: { breaks: 5, survived: 0, survivors: [], within: null }, verdict: 'accepted' });
   assert.deepEqual(f.steps(), ['gate', 'examples', 'mutation']);
 });
 
-test('a failed gate refuses the body, and nothing after it runs', async (t) => {
-  const f = fake({ gate: { code: 1, stdout: '' } });
+// A gate that fails on what is written, and passes on the stub, as the tests do when the fault is the body's.
+const byTheBody = ({ cwd }) => ({ code: fs.readFileSync(path.join(cwd, BODY), 'utf8') === 'stub\n' ? 0 : 1, stdout: '' });
+
+test('a gate that fails on the body and passes on its stub refuses the body, and nothing after it runs', async (t) => {
+  const f = fake({ gate: byTheBody });
   assert.deepEqual(await judge(folder(t), { local: true, run: f.run }), { gate: 'failed', examples: null, mutation: null, verdict: 'refused' });
-  assert.deepEqual(f.steps(), ['gate']);
+  assert.deepEqual(f.steps(), ['gate', 'gate']);
+});
+
+test('a gate that fails with nothing written says nothing of the body', async (t) => {
+  const r = await judge(folder(t), { local: true, run: fake({ gate: { code: 1, stdout: '' } }).run });
+  assert.deepEqual([r.gate, r.verdict], ['error', 'error']);
+  assert.match(r.reason, /no body written/);
+});
+
+test('a body that breaks its contract on an input that is no example is refused, and nothing is broken', async (t) => {
+  const line = { passed: 3, of: 3, failed: [], contract: ['f/n/case 2'], notes: ['f/n/case 2: NotImplementedError: later'] };
+  const f = fake({ examples: { code: 1, stdout: JSON.stringify(line) } });
+  const said = [];
+  const r = await judge(folder(t), { local: true, run: f.run, say: (text) => said.push(text) });
+  assert.deepEqual([r.examples, r.mutation, r.verdict], [{ passed: 3, of: 3, failed: [], contract: ['f/n/case 2'] }, null, 'refused']);
+  assert.match(said.join('\n'), /case 2: NotImplementedError/);
+});
+
+test('an example no body may satisfy is an error that names it', async (t) => {
+  const f = fake({ examples: { code: 2, stdout: '{"error": "the example f/n/bad breaks what n ensures"}' } });
+  const r = await judge(folder(t), { local: true, run: f.run });
+  assert.equal(r.verdict, 'error');
+  assert.match(r.reason, /f\/n\/bad/);
+});
+
+test('what a body prints beside its examples is never shown', async (t) => {
+  const said = [];
+  const say = (text) => said.push(text);
+  const line = '{"passed": 2, "of": 3, "failed": ["f/n/x"], "contract": [], "notes": ["f/n/x: failed"]}';
+  await judge(folder(t), { local: true, say, run: fake({ examples: { code: 1, stdout: `hidden-in\n${line}`, stderr: 'hidden-in' } }).run });
+  await judge(folder(t), { local: true, say, run: fake({ examples: { code: 1, stdout: 'hidden-in', stderr: 'hidden-in' } }).run });
+  await judge(folder(t), { local: true, say, run: fake({ mutation: { code: 2, stdout: 'hidden-in', stderr: 'hidden-in' } }).run });
+  assert.deepEqual(said, ['f/n/x: failed']);
+});
+
+test('only the files the manifest lists are judged, never what an earlier build left', async (t) => {
+  const dir = folder(t);
+  fs.mkdirSync(path.join(dir, 'target'));
+  fs.writeFileSync(path.join(dir, 'target', 'old.class'), 'stale');
+  let had;
+  const gate = ({ cwd }) => { had = fs.readdirSync(cwd).sort(); return { code: 0, stdout: '' }; };
+  assert.equal((await judge(dir, { local: true, run: fake({ gate }).run })).verdict, 'accepted');
+  assert.deepEqual(had, ['flow-manifest.json', 'src']);
+});
+
+test('a body that is not there, or is a link, is an error', async (t) => {
+  const gone = folder(t);
+  fs.rmSync(path.join(gone, BODY));
+  assert.equal((await judge(gone, { local: true, run: fake().run })).verdict, 'error');
+  fs.symlinkSync('/etc/hosts', path.join(gone, BODY));
+  const f = fake();
+  assert.equal((await judge(gone, { local: true, run: f.run })).verdict, 'error');
+  assert.deepEqual(f.calls, []);
+});
+
+test('a command that takes too long is stopped, with everything it started', async (t) => {
+  const pidFile = path.join(folder(t), 'pid');
+  const child = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`;
+  const parent = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: 'inherit' }); setInterval(() => {}, 1000)`;
+  const done = await runCommand(process.execPath, ['-e', parent], { env: process.env, timeout: 1500 });
+  assert.match(done.error, /too long/);
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
 
 test('what a package needs is installed first, and an install that fails says nothing of the body', async (t) => {
@@ -73,9 +140,9 @@ test('what a package needs is installed first, and an install that fails says no
 });
 
 test('a failed example refuses the body, and nothing is broken', async (t) => {
-  const f = fake({ examples: { code: 1, stdout: '{"passed": 2, "of": 3, "failed": ["f/n/empty"]}\n' } });
+  const f = fake({ examples: { code: 1, stdout: '{"passed": 2, "of": 3, "failed": ["f/n/empty"], "contract": [], "notes": []}\n' } });
   assert.deepEqual(await judge(folder(t), { local: true, run: f.run }),
-    { gate: 'passed', examples: { passed: 2, of: 3, failed: ['f/n/empty'] }, mutation: null, verdict: 'refused' });
+    { gate: 'passed', examples: { passed: 2, of: 3, failed: ['f/n/empty'], contract: [] }, mutation: null, verdict: 'refused' });
   assert.deepEqual(f.steps(), ['gate', 'examples']);
 });
 
@@ -109,10 +176,12 @@ for (const [name, answers, word] of [
   ['a gate whose tool is missing', { gate: { code: 127, stdout: '' } }, /127/],
   ['examples that crash', { examples: { code: 139, stdout: '' } }, /examples/],
   ['examples that print no last line', { examples: { code: 0, stdout: 'fine\n' } }, /examples/],
-  ['examples that pass by their line and fail by their exit', { examples: { code: 1, stdout: '{"passed": 3, "of": 3, "failed": []}' } }, /examples/],
-  ['examples that fail by their line and pass by their exit', { examples: { code: 0, stdout: '{"passed": 2, "of": 3, "failed": ["a"]}' } }, /examples/],
-  ['examples whose counts do not add up', { examples: { code: 0, stdout: '{"passed": 3, "of": 4, "failed": []}' } }, /examples/],
-  ['examples that ran none', { examples: { code: 0, stdout: '{"passed": 0, "of": 0, "failed": []}' } }, /examples/],
+  ['examples that pass by their line and fail by their exit', { examples: { code: 1, stdout: '{"passed": 3, "of": 3, "failed": [], "contract": [], "notes": []}' } }, /examples/],
+  ['examples that fail by their line and pass by their exit', { examples: { code: 0, stdout: '{"passed": 2, "of": 3, "failed": ["a"], "contract": [], "notes": []}' } }, /examples/],
+  ['examples whose counts do not add up', { examples: { code: 0, stdout: '{"passed": 3, "of": 4, "failed": [], "contract": [], "notes": []}' } }, /examples/],
+  ['examples that ran none', { examples: { code: 0, stdout: '{"passed": 0, "of": 0, "failed": [], "contract": [], "notes": []}' } }, /examples/],
+  ['examples that say nothing of the contract', { examples: { code: 0, stdout: '{"passed": 3, "of": 3, "failed": []}' } }, /examples/],
+  ['a body that ends the process early', { examples: { code: 0, stdout: '' } }, /examples/],
   ['a mutation run that crashes', { mutation: { code: 2, stdout: '' } }, /mutation/],
   ['a mutation run that prints no result', { mutation: { code: 0, stdout: 'done' } }, /mutation/],
   ['a mutation run with more survivors than breaks', { mutation: { code: 0, stdout: JSON.stringify({ breaks: 0, survivors: [survivor] }) } }, /mutation/],
@@ -129,7 +198,8 @@ for (const [name, tests, change, word] of [
   ['a manifest that does not say how the package is tested', null, {}, /how the package is tested/],
   ['a command that is text', { ...TESTS, tests: 'py gate' }, {}, /tests/],
   ['an image that would be an option', { ...TESTS, image: '--privileged' }, {}, /image/],
-  ['a body outside the folder', TESTS, { bodies: [{ path: '../n.py', flow: 'f', node: 'n' }] }, /\.\.\/n\.py/],
+  ['a body outside the folder', TESTS, { bodies: [{ path: '../n.py', flow: 'f', node: 'n', stub: '' }] }, /\.\.\/n\.py/],
+  ['a body whose stub the manifest does not hold', TESTS, { bodies: [{ path: BODY, flow: 'f', node: 'n' }] }, /emit it again/],
   ['a generated file that was changed', TESTS, { files: [{ path: 'src/p/f.py', sha256: sha256('two\n') }] }, /src\/p\/f\.py/],
   ['a generated file that is gone', TESTS, { files: [{ path: 'src/p/g.py', sha256: sha256('one\n') }] }, /src\/p\/g\.py/],
 ]) {
@@ -164,13 +234,13 @@ test('on the machine, each command runs in one copy, which is gone afterwards, w
   assert.equal(fs.readFileSync(path.join(dir, BODY), 'utf8'), before);
 });
 
-test('in the image, the folder is read-only, no shell reads a command, and the container is removed', async (t) => {
+test('in the image, the folder is never given to Docker, no shell reads a command, and the container is removed', async (t) => {
   const dir = folder(t);
   const f = fake({ '7200': { code: 0, stdout: 'abc123\n' } });
   const r = await judge(dir, { run: f.run });
   assert.equal(r.verdict, 'accepted');
   assert.ok(f.calls.every((c) => c.file === 'docker'));
-  assert.ok(f.calls[0].args.some((a) => a.includes(`source=${fs.realpathSync(dir)}`) && a.includes('readonly')));
+  assert.ok(!JSON.stringify(f.calls).includes(fs.realpathSync(dir)) && !f.calls[0].args.some((a) => /mount|volume|^-v$/.test(a)));
   assert.ok(f.calls[0].args.includes('python:3.12-slim'));
   assert.ok(!f.calls.some((c) => c.args.includes('sh') || c.args.includes('-c')));
   assert.deepEqual(f.calls.at(-1).args.slice(0, 2), ['rm', '-f']);
@@ -190,9 +260,9 @@ test('the command prints the result, and its exit says the verdict', (t) => {
     const p = spawnSync(process.execPath, [CLI, 'flow', 'judge', folder(t, { image: 'x', ...tests }), '--local'], { encoding: 'utf8' });
     return [p.status, JSON.parse(p.stdout).verdict];
   };
-  const examples = js(0, { passed: 1, of: 1, failed: [] });
+  const examples = js(0, { passed: 1, of: 1, failed: [], contract: [], notes: [] });
   assert.deepEqual(at({ tests: js(0), examples }), [0, 'accepted']);
-  assert.deepEqual(at({ tests: js(1), examples }), [1, 'refused']);
+  assert.deepEqual(at({ tests: [process.execPath, '-e', `process.exit(require('node:fs').readFileSync(${JSON.stringify(BODY)}, 'utf8') === 'stub\\n' ? 0 : 1)`], examples }), [1, 'refused']);
   assert.deepEqual(at({ tests: ['no-such-tool-here'], examples }), [2, 'error']);
   assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'judge'], { encoding: 'utf8' }).status, 2);
 });
