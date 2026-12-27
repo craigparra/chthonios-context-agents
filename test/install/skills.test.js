@@ -81,6 +81,18 @@ test('the ingest skill says how to repair what a check found', () => {
   assert.match(repair, /cite\s+that\s+unit\s+in\s+the\s+claim's\s+`context`/);
   assert.match(repair, /changed\s+no\s+Statement\s+and\s+no\s+claim's\s+`context`/);
   assert.match(repair, /Never\s+request\s+a\s+check\s+after\s+a\s+pass\s+that\s+changed\s+nothing/);
+  // An acceptance of the old wording must not stand for the new one: rescore changes only a candidate or an eval gate.
+  assert.match(repair, /call\s+`set_status`\s+with\s+`context:candidate`\s+on\s+each\s+corrected\s+Statement/);
+  assert.ok(repair.indexOf('`set_status`') < repair.indexOf('run `rescore`'));
+  assert.match(repair, /which\s+corrected\s+Statements\s+a\s+person\s+had\s+accepted/);
+  assert.match(repair, /no\s+evidence[^.]*stay\s+candidates/);
+  assert.doesNotMatch(repair, /keeps\s+its\s+old\s+gate/);
+  // A rebuilt claim loses its modality, and check tests a negated claim only with it.
+  assert.match(repair, /`negated`/);
+  // A folder from an earlier session is used only when its ledger is the stored one.
+  assert.match(repair, /diff -r <folder>\/ledger <ingest folder>\/ledger/);
+  // An item that can't be judged is never a reason to ask for a check.
+  assert.match(repair, /`over 8 KB`\s+can't\s+be\s+judged/);
   const skill = files.get('SKILL.md');
   assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
   assert.match(skill, /\]\(repair\.md\)/);
