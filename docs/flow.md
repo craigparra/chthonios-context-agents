@@ -185,3 +185,45 @@ curl -s "$CHTHONIOS_BASE/namespaces/context-flows-echo/FlowDelivery/echo-python?
 A `FlowDelivery` holds references to the flow and the binding, the `graph`, `output` and `generator` of the emit, the
 `branch` and the `commit`. It holds no address of the repository. A delivery is current while those three are the
 `FlowEmit`'s.
+
+## Judge a body
+
+The generator can't write the body of an effect or a relation node. It writes a stub, and a person or a model writes
+the rest. `flow judge` says whether what they wrote is right:
+
+```zsh
+chth-ctx flow judge ./corpus-check
+```
+
+It asks no service, needs no profile and changes nothing in the folder. It runs three checks, in this order, and stops
+at the first that refuses:
+
+| Check | Asks |
+| --- | --- |
+| The gate | Do the package's generated tests pass? They hold an output to its type and the node's contract, and skip a body that isn't written |
+| The examples | Does the body give exactly the output of each example? The binding names them in `judgedBy`. A body that isn't written fails them all |
+| The mutation | When the body is broken in small ways, do the examples notice? It judges the examples, not the body |
+
+```json
+{
+ "gate": "passed",
+ "examples": { "passed": 8, "of": 8, "failed": [] },
+ "mutation": { "breaks": 24, "survived": 1, "survivors": [{ "file": "src/…", "line": 12, "change": "< to >=" }], "within": null },
+ "verdict": "accepted"
+}
+```
+
+| Verdict | Exit | Means |
+| --- | --- | --- |
+| `accepted` | 0 | Each check the package has passed |
+| `refused` | 1 | The gate or an example failed, or more breaks survived than the examples' `survivors` allows |
+| `error` | 2 | It can't tell. `reason` says why: a tool is missing, a command crashed or took too long, or a generated file was changed |
+
+- **A survivor is a break that every example still passes.** It shows a case the examples don't cover, or a break
+  that changes nothing. Add an example, or leave it. `within` is `null` unless the examples set `survivors`.
+- **A check that didn't run is `null`.** A package whose binding names no examples is judged by its gate alone, which a
+  body that returns one constant can pass.
+- **The commands run in a container** of the image that `flow-manifest.json` names, on a copy of the folder, and Docker
+  is needed. `--local` runs them on this machine, on a copy in a temporary folder, with the language's tools that are
+  here. A body is code, so use `--local` only where you would run it. It is given `PATH`, `HOME` and the tools' own
+  folders, and nothing else of the environment.

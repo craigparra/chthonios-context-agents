@@ -6,7 +6,7 @@ import path from 'node:path';
 export const FLOW_API = 'flow.chthonios.org/v1';
 
 // A path that stays in the folder: relative, with no empty, `.` or `..` part and no backslash.
-const safePath = (p) => typeof p === 'string' && p !== '' && !p.startsWith('/')
+export const safePath = (p) => typeof p === 'string' && p !== '' && !p.startsWith('/')
   && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !part.includes('\\'));
 
 // A body file: one a person writes in. It is written when it isn't there, and never again or removed. A package says
