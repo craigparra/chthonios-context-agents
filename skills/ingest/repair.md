@@ -5,29 +5,38 @@ This page repairs what it found. The source decides, not the check.
 
 ## 1. Find the workspace
 
-Use the folder the corpus was ingested in if this session has it. Otherwise run this in an empty folder:
+Use the folder the corpus was ingested in if this session has it. Otherwise run this, with a new or empty folder as
+`<folder>`:
 
 ```sh
 {{CLI}} corpus workspace <namespace> <folder>
 ```
 
-Add `--base "$BASE"` to read the same Chthonios server as your other commands. Say that the claim files are rebuilt.
-There is one for each document part, `claims/<member>.<part>.yaml`. A claim's `text` there is its Statements as a judge
-reads them, not the words an ingest wrote, and its `note` says it was rebuilt. `statements.yaml` holds the corpus's
-Statements and each one's `-status` Statement. The folder has no `plan.yaml`, `entities.yaml`, `terms.yaml` or
-`review.md`.
+Add `--base "$BASE"` to read the same Chthonios server as your other commands, and `--profile <name>` for a server that
+needs auth. Then work inside `<folder>`: the paths below are relative to it. If the command refuses because the corpus's
+parts interleave, tell the user the corpus can't be rebuilt, and stop.
+
+Say that the claim files are rebuilt. There is one for each document part, `claims/<member>.<part>.yaml`, and
+`claims/<member>.yaml` holds the claims whose Statements name the source itself. A claim's `text` there is its
+Statements as a judge reads them, not the words an ingest wrote, and its `note` says it was rebuilt. `statements.yaml`
+holds the corpus's Statements and each one's `-status` Statement. The folder has no `plan.yaml`, `entities.yaml`,
+`terms.yaml` or `review.md`.
 
 ## 2. Read what to repair
 
 Call `corpus_repairs`. If `unchecked` isn't 0, tell the user and ask whether to request a check first. Work only on
 `repair`. An item's `pass` of `of` says which repair this is.
 
+Before the first change, tell the user that the repair requests a check after each pass, up to three, and that each one
+judges only what changed and can incur a model charge. Get their go-ahead once, for the whole repair, and keep their
+words for the requests. Don't ask again each round. Without a go-ahead, change nothing.
+
 ## 3. Go back to the source for each item
 
 Read the unit and its context. A `correction` or an omission from the check is a suggestion. If the source agrees,
 correct the claim in its claim file and its Statements, and keep the claim's ID. For an omission, add a claim, or widen
 the one that should have held it. Follow Phases 3 to 6 of `chth-ctx-ingest`. A new Statement in a rebuilt claim file
-takes its `context.chthonios.org/source` from that file's document part, because one file can't name two.
+takes the same `context.chthonios.org/source` as the file's other Statements, because one file can't name two.
 
 ## 4. When the source disagrees with the check
 
@@ -55,19 +64,28 @@ A Statement that a correction replaces under another name stays on the Chthonios
 Remove it and its `-status` Statement from `statements.yaml` before the check, and delete them with `delete`.
 
 A corrected or added Statement is reviewed in the corpus's own mode, as in Phase 8 of `chth-ctx-ingest`, and the repair
-never marks its own correction `accepted`. In eval mode, give it its evidence as [eval.md](eval.md) says, run `rescore`
-and let the gate set its status; in full ontologist review, set a corrected one to `context:draft`, start an added one as
-`context:candidate`, and show both to the ontologist. A rebuilt folder has no `plan.yaml`, so ask the user which mode
-the corpus uses.
+never marks its own correction `accepted`. A rebuilt folder has no `plan.yaml`, so ask the user which mode the corpus
+uses. In full ontologist review, set a corrected one to `context:draft`, start an added one as `context:candidate`, and
+show both to the ontologist.
 
-Then upload the new ledger beside its source, with `upload_document`.
+In eval mode, evidence stays linked to a Statement's name, so support for the old wording would still count. For each
+corrected or replaced Statement, call `query_statements` with `object` set to
+`context.chthonios.org/v1/<ns>/Statement/<name>`. Its `eval:supports` and `eval:refutes` rows are the evidence links.
+Read the Evidence of each, and delete each one that was about the old wording with `delete`. That removes the link and
+leaves the Evidence. A person's answer about the old wording is one of them. Keep a link that still bears on the new
+wording. For a replaced Statement, link that Evidence to the new name, and delete every link to the old one. Remove
+deleted links from your files too. Then give each corrected or added Statement its evidence as [eval.md](eval.md) says.
+A Statement with no evidence isn't rescored, and keeps its old gate.
+
+Then upload the new ledger beside its source, with `upload_document`. In eval mode, run `rescore` after the upload: the
+gate sets each status, and the `CorpusAssessment` is made from the new ledger.
 
 ## 7. Ask for another check
 
 Call `request_task` for `check-corpus` with the corpus's `Corpus` as the ref, once. The ref's `apiVersion` is
 `eval.chthonios.org/v1`, and `corpus_work` gives the `Corpus`'s name as `corpus`. Only what changed is judged again.
-Read the result with `open_work`. If the check is still running, say so and stop there. When it lists faults, start
-again from step 2.
+Give the user's go-ahead from step 2, in their words, as `note`. Read the result with `open_work`. If the check is still
+running, say so and stop there. When it lists faults or unsure items, start again from step 2.
 
 ## 8. Stop
 

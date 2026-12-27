@@ -71,6 +71,10 @@ test('the ingest skill says how to repair what a check found', () => {
   for (const name of ['corpus_repairs', 'overrule_verdict', 'check-corpus', 'rescore', 'Never write, change or delete a Verdict yourself.']) {
     assert.ok(repair.includes(name), name);
   }
+  // Evidence for the old wording must not count for the new one.
+  assert.match(repair, /`query_statements`[^.]*`object`/);
+  assert.match(repair, /`eval:supports` and `eval:refutes`/);
+  assert.match(repair, /delete each one that was about the old wording/);
   const skill = files.get('SKILL.md');
   assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
   assert.match(skill, /\]\(repair\.md\)/);
