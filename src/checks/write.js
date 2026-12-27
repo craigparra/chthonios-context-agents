@@ -51,6 +51,9 @@ function writer(s, m) {
   return { cut, line, unitLine, section };
 }
 
+// The lines of one claim's Statements.
+const claimLines = (w, own) => (own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']);
+
 function finish(s, m, w, focus, context, claims, judged) {
   const byStart = (a, b) => a.range[0] - b.range[0];
   focus.sort(byStart);
@@ -64,7 +67,7 @@ function finish(s, m, w, focus, context, claims, judged) {
   const objects = new Set();
   for (const c of claims) {
     const own = judged.filter((x) => x.claim === c);
-    lines.push('Claim ' + c + ':', ...(own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']));
+    lines.push('Claim ' + c + ':', ...claimLines(w, own));
     for (const x of own) if (x.object.name && !isType(x.predicate)) objects.add(key(x.object, s.namespace));
   }
   const background = s.statements.filter(
@@ -88,6 +91,11 @@ const contextOf = (m, focus, claims) => {
   const parents = new Set(focus.map((u) => u.parent).filter((p) => !!p));
   return m.ledger.units.filter((u) => !ids.has(u.id) && (parents.has(u.id) || (u.citedBy ?? []).some((c) => claims.includes(c))));
 };
+
+// The lines under `Claim <id>:` alone, whatever the claim's size or Statements.
+export function writeClaimLines(s, m, id) {
+  return claimLines(writer(s, m), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
+}
 
 export function writeClaim(s, member, id) {
   const m = memberNamed(s, member);

@@ -8,7 +8,7 @@ import { splitUnits, SPLITTER } from './units.js';
 const FORMAT = 'chthonios-ledger/1';
 const STRUCTURE = new Set(['heading', 'header']);
 const UNQUOTED_WORDS = 3;
-const norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
+export const norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
 
 function load({ name, bytes }) {

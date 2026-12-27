@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { clientReader, readSnapshot } from '../checks/snapshot.js';
 import { writeClaim, writeUnit } from '../checks/write.js';
 import { corpusWork } from '../checks/work.js';
 import { corpusSummary } from '../checks/summary.js';
+import { corpusWorkspace, readStored } from '../checks/workspace.js';
 import { checkFailures, listVerdicts, repairs } from '../mcp/tools/corpus.js';
 import { openTarget, parseToolArgs } from '../tools/runtime.js';
 
@@ -10,11 +13,31 @@ const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim 
        chth-ctx corpus [--base URL] [--profile NAME] work <namespace> [--again]
        chth-ctx corpus [--base URL] [--profile NAME] summary <namespace> [--check NAME]
        chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
+       chth-ctx corpus [--base URL] [--profile NAME] workspace <namespace> <folder>
 Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary and repairs
-print JSON. Nothing is written.
+print JSON. workspace rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for
+each document part, and prints each file it writes. Nothing is written to the server.
 `;
 
-const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, repairs: 1 };
+const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, repairs: 1, workspace: 2 };
+
+// Refuses a folder that holds anything. A missing one is made when the first file is written.
+function checkEmpty(folder) {
+  let held = [];
+  try { held = fs.readdirSync(folder); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (held.length) throw new Error(`${folder} isn't empty: give a new or empty folder`);
+}
+
+function writeFiles(folder, files) {
+  const root = path.resolve(folder);
+  const targets = Object.entries(files).map(([name, data]) => [name, path.resolve(root, name), data]);
+  for (const [name, file] of targets) if (!file.startsWith(root + path.sep)) throw new Error(`${name} is outside the folder`);
+  for (const [name, file, data] of targets) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, data);
+    process.stdout.write(`${path.join(folder, name)}\n`);
+  }
+}
 
 export async function run(argv) {
   if (argv[0] === '--help' || argv[0] === '-h') {
@@ -36,7 +59,13 @@ export async function run(argv) {
   try {
     const { client } = openTarget({ base: values.base, profile: values.profile });
     const [ns, member, id] = rest;
-    const s = await readSnapshot(clientReader(client), ns);
+    if (sub === 'workspace') checkEmpty(rest[1]);
+    const reader = clientReader(client);
+    const s = await readSnapshot(reader, ns);
+    if (sub === 'workspace') {
+      writeFiles(rest[1], corpusWorkspace(s, await readStored(reader, s)).files);
+      return 0;
+    }
     if (sub === 'write-claim' || sub === 'write-unit') {
       const w = (sub === 'write-claim' ? writeClaim : writeUnit)(s, member, id);
       if (w.unchecked) {

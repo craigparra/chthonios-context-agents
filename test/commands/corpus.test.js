@@ -105,6 +105,61 @@ test('corpus repairs exits 1 when the stored ledger doesn\'t match the source', 
   assert.match(r.stderr, /supplier-handbook has a ledger that can't be used/);
 });
 
+const temporary = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-workspace-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test('corpus workspace refuses a folder that holds files', async (t) => {
+  const base = await served(t);
+  const dir = temporary(t);
+  fs.writeFileSync(path.join(dir, 'mine.txt'), 'mine');
+  const refused = await run(['--base', base, 'workspace', ns, dir]);
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(dir), refused.stderr);
+  assert.deepEqual(fs.readdirSync(dir), ['mine.txt']);
+  assert.equal(fs.readFileSync(path.join(dir, 'mine.txt'), 'utf8'), 'mine');
+
+  const names = ['source/handbook.md', 'ledger/handbook.md.3218befe.ledger.json', ...['s01', 's02', 's03', 's04', 's05'].map((p) => `claims/${member}.${p}.yaml`), 'statements.yaml', 'resources.yaml'];
+  for (const folder of [temporary(t), path.join(temporary(t), 'new', 'folder')]) {
+    const r = await run(['--base', base, 'workspace', ns, folder]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.trim().split('\n').sort(), names.map((n) => path.join(folder, n)).sort());
+    for (const n of names) assert.ok(fs.statSync(path.join(folder, n)).size > 0, n);
+  }
+});
+
+test('corpus workspace writes nothing when the stored ledger doesn\'t match the source', async (t) => {
+  const fixture = handbookServed();
+  const name = Object.keys(fixture.documents).find((n) => n.endsWith('.ledger.json'));
+  const ledger = JSON.parse(fixture.documents[name]);
+  ledger.source.sha256 = 'another';
+  fixture.documents[name] = JSON.stringify(ledger);
+  const fake = await startFake(fixture);
+  t.after(() => fake.close());
+  const dir = path.join(temporary(t), 'new');
+  const r = await run(['--base', fake.baseUrl, 'workspace', ns, dir]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /supplier-handbook has a ledger that can't be used/);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('corpus workspace writes nothing when the parts interleave', async (t) => {
+  const fixture = handbookServed();
+  for (const { metadata: { annotations: a } } of fixture.resources) {
+    if (a?.['context.chthonios.org/claim'] === 's02-c01') a['context.chthonios.org/source'] = `bibo.chthonios.org/v1/${ns}/DocumentPart/s03`;
+  }
+  const fake = await startFake(fixture);
+  t.after(() => fake.close());
+  const dir = path.join(temporary(t), 'new');
+  const r = await run(['--base', fake.baseUrl, 'workspace', ns, dir]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /DocumentPart\/s02/);
+  assert.match(r.stderr, /DocumentPart\/s03/);
+  assert.equal(fs.existsSync(dir), false);
+});
+
 test('an unknown subcommand or missing arguments exit 2', async () => {
   assert.equal((await run(['frobnicate'])).status, 2);
   assert.equal((await run(['write-claim', ns])).status, 2);

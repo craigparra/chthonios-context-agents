@@ -63,7 +63,7 @@ export async function readSnapshot(reader, namespace) {
     const ledger = JSON.parse(Buffer.from(raw).toString('utf8'));
     if (ledger.format !== LEDGER || ledger.source?.sha256 !== sha256 || !Array.isArray(ledger.units))
       throw Error(ref.name + " has a ledger that can't be used");
-    members.push({ ref, file, source: new TextDecoder('utf8', { fatal: true }).decode(data), sha256, ledger });
+    members.push({ ref, file, source: new TextDecoder('utf8', { fatal: true }).decode(data), sha256, ledger, bytes: data, ledgerBytes: raw });
   }
 
   // A Statement belongs to a member through its source: the member itself, or a part of it.
