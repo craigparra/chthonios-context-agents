@@ -224,7 +224,7 @@ test('the report leads with how many passed and ends with where to repair', asyn
     verdictFor(s, 'faithful', 's02-c04', 'overstated'),
     verdictFor(s, 'faithful', 's02-c05', 'unsure'),
   ]);
-  assert.ok(sum.text.startsWith(`The check of ${ns}: 1 of 24 claims say what their passages say, and 0 of 21 units leave nothing out.\n`), sum.text);
+  assert.ok(sum.text.startsWith(`The check of ${ns}: 1 of 24 claims say what their passages say, and 0 of 21 units leave nothing out. 2 units are recorded as gaps.\n`), sum.text);
   assert.match(sum.text, /\nUnsure:\n- supplier-handbook, claim s02-c05: Because\.\n/);
   assert.ok(sum.text.endsWith('\nTo repair them, use chth-ctx-ingest: "Repair after a check".\n'), sum.text);
 });
@@ -235,7 +235,7 @@ test('a clean report names no repair', async () => {
     ? verdictFor(s, 'faithful', i.claim, 'entailed')
     : verdictFor(s, 'complete', i.unit, 'complete')));
   const { text } = corpusSummary(s, verdicts);
-  assert.ok(text.startsWith(`The check of ${ns}: 24 of 24 claims say what their passages say, and 21 of 21 units leave nothing out.\n`), text);
+  assert.ok(text.startsWith(`The check of ${ns}: 24 of 24 claims say what their passages say, and 21 of 21 units leave nothing out. 2 units are recorded as gaps.\n`), text);
   assert.doesNotMatch(text, /To repair|Unsure:/);
 });
 
@@ -255,4 +255,40 @@ test('the summary gives when each fault and unsure item was judged', async () =>
   assert.equal(sum.unsure[0].judged, judged);
   const undated = corpusSummary(s, [verdictFor(s, 'faithful', 's02-c04', 'overstated')]);
   assert.ok(!('judged' in undated.faults[0]));
+});
+
+// The handbook's own gap units, in ledger order.
+const GAPS = [
+  { member, unit: 'u20-998e', reason: "'it' could mean the Trust or the contractor, so who missed the deadline is not recorded. The telling itself is claim s03-c10" },
+  { member, unit: 'u25-55e0', reason: 'image escalation.png is not in the corpus and cannot be read' },
+];
+const unitOf = (s, id) => s.members[0].ledger.units.find((u) => u.id === id);
+
+test("the summary lists the ledger's gaps, and a gap alone names no repair", async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, verdictsOf(s));
+  assert.deepEqual(sum.gaps, GAPS);
+  assert.ok(sum.text.endsWith(`\n\nGaps:\n${GAPS.map((g) => `- ${member}, unit ${g.unit}: ${g.reason}`).join('\n')}\n`), sum.text);
+  assert.doesNotMatch(sum.text, /To repair/);
+});
+
+test('a unit that becomes a gap leaves the counts and is listed with its reason', async () => {
+  const s = await snap();
+  Object.assign(unitOf(s, 'u9-33de'), { state: 'gap', reason: 'the check still finds a fault after 3 repairs' });
+  const sum = corpusSummary(s, [verdictFor(s, 'faithful', 's02-c04', 'overstated')]);
+  assert.deepEqual(sum.gaps, [{ member, unit: 'u9-33de', reason: 'the check still finds a fault after 3 repairs' }, ...GAPS]);
+  assert.equal(sum.units.checked + sum.units.unchecked, 20);
+  assert.match(sum.text, /^The check of .* 0 of 20 units leave nothing out\. 3 units are recorded as gaps\.$/m);
+  assert.match(sum.text, /\nNot checked:\n[^]*\n\nGaps:\n- supplier-handbook, unit u9-33de: the check still finds a fault after 3 repairs\n[^]*\n\nTo repair them/);
+});
+
+test('the report counts one gap in the singular, and says nothing of gaps when there are none', async () => {
+  const s = await snap();
+  unitOf(s, 'u20-998e').state = 'skipped';
+  assert.match(corpusSummary(s, []).text, /units leave nothing out\. 1 unit is recorded as a gap\.\n/);
+  unitOf(s, 'u25-55e0').state = 'skipped';
+  const none = corpusSummary(s, []);
+  assert.deepEqual(none.gaps, []);
+  assert.match(none.text, /units leave nothing out\.\n/);
+  assert.doesNotMatch(none.text, /gap/i);
 });

@@ -1,7 +1,9 @@
 import { corpusItems, currentVerdicts } from './work.js';
 
 // The summary of a corpus's check, from every current Verdict of the corpus, not only one check's. Code counts; no
-// model does. failures: [{ member, claim | unit, failure }], the reasons items failed to be judged.
+// model does. failures: [{ member, claim | unit, failure }], the reasons items failed to be judged. A unit the ledger
+// records as a gap isn't an item, so it is in no count: gaps lists each one, so that the report still says what is
+// missing.
 
 const PASSING = new Set(['entailed', 'complete']);
 
@@ -11,13 +13,14 @@ function parsed(text) {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-// The summary as a person reads it: how much passed, the counts, then each fault, each unsure item and what wasn't
-// checked, and where to repair.
-function written({ namespace, claims, units, faults, unsure, byPerson, unchecked }) {
+// The summary as a person reads it: how much passed, the counts, then each fault, each unsure item, what wasn't
+// checked and each recorded gap, and where to repair.
+function written({ namespace, claims, units, faults, unsure, byPerson, unchecked, gaps }) {
   const line = (what, c) => `${what}: ${c.passed} passed, ${c.failed} failed, ${c.unsure} unsure, ${c.unchecked} unchecked.`;
   const where = (f) => `${f.member}, ${f.claim !== undefined ? `claim ${f.claim}` : `unit ${f.unit}`}`;
   const passed = (c) => `${c.passed} of ${c.checked + c.unchecked}`;
-  const lead = `The check of ${namespace}: ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`;
+  const lead = `The check of ${namespace}: ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`
+    + (gaps.length ? ` ${gaps.length === 1 ? '1 unit is recorded as a gap' : `${gaps.length} units are recorded as gaps`}.` : '');
   const out = [lead, '', line('Claims', claims), line('Units', units)];
   if (byPerson > 0) out.push(`Passed on a person's word: ${byPerson}.`);
   if (faults.length) out.push('', 'Faults:');
@@ -30,6 +33,7 @@ function written({ namespace, claims, units, faults, unsure, byPerson, unchecked
   }
   if (unsure.length) out.push('', 'Unsure:', ...unsure.map((u) => `- ${where(u)}: ${u.reason ?? 'unsure'}`));
   if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${where(u)}: ${u.reason}`));
+  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${where(g)}: ${g.reason}`));
   if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
   return out.join('\n') + '\n';
 }
@@ -37,7 +41,8 @@ function written({ namespace, claims, units, faults, unsure, byPerson, unchecked
 export function corpusSummary(s, verdicts, failures = []) {
   const current = currentVerdicts(s, verdicts);
   const failed = new Map(failures.map((f) => [`${f.member}\0${f.claim ?? ''}\0${f.unit ?? ''}`, f.failure]));
-  const out = { namespace: s.namespace, claims: counts(), units: counts(), faults: [], unsure: [], byPerson: 0, unchecked: [] };
+  const out = { namespace: s.namespace, claims: counts(), units: counts(), faults: [], unsure: [], byPerson: 0, unchecked: [],
+    gaps: s.members.flatMap((m) => m.ledger.units.filter((u) => u.state === 'gap').map((u) => ({ member: m.ref.name, unit: u.id, reason: u.reason }))) };
   for (const item of corpusItems(s)) {
     const tally = item.claim !== undefined ? out.claims : out.units;
     const head = { question: item.question, member: item.member, ...(item.claim !== undefined ? { claim: item.claim } : { unit: item.unit }) };
