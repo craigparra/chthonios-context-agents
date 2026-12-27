@@ -223,6 +223,9 @@ at the first that refuses:
   that changes nothing. Add an example, or leave it. `within` is `null` unless the examples set `survivors`.
 - **A failed gate is tried again with no body written.** When it fails then too, the fault is the machine's or the
   package's, and the verdict is `error`.
+- **`--node FLOW/NODE` judges one body alone,** so that another which nobody has written yet doesn't count against it. When
+  the gate fails because of another body, the verdict is `error`.
+- **The count of examples must be the manifest's.** Any other is an `error`.
 - **A hidden example is named, and its values are never shown.** Nor is anything a body prints while its examples run.
 - **A check that didn't run is `null`.** A package whose binding names no examples is judged by its gate alone, which a
   body that returns one constant can pass.
@@ -230,3 +233,5 @@ at the first that refuses:
   manifest lists, and Docker is needed. Anything else in the folder, such as an earlier build, is left out. `--local` runs them on this machine, on a copy in a temporary folder, with the language's tools that are
   here. A body is code, so use `--local` only where you would run it. It is given `PATH`, `HOME` and the tools' own
   folders, and nothing else of the environment.
+- **A machine can say which images' tools it has,** in `FLOW_JUDGE_IMAGES`, their names with a space between. `--local` then
+  judges no other image's package. Without it, `--local` uses whatever tools are here.

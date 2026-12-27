@@ -11,6 +11,7 @@ import { judge, runCommand } from '../../src/flow/judge.js';
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 const BODY = 'src/p/bodies/f/n.py';
+const LIFE = '7200';
 const TESTS = { image: 'python:3.12-slim', tests: ['py', 'gate'], examples: ['py', 'examples'], mutation: ['py', 'mutation'] };
 
 // A package's folder: a generated file, a body and a manifest.
@@ -22,7 +23,8 @@ function folder(t, tests = TESTS, change = {}) {
   fs.writeFileSync(path.join(dir, BODY), 'written\n');
   const manifest = {
     tests, bodies: [{ path: BODY, flow: 'f', node: 'n', stub: 'stub\n' }],
-    files: [{ path: 'src/p/f.py', sha256: sha256('one\n') }, { path: BODY, sha256: sha256('stub\n'), once: true }], ...change,
+    files: [{ path: 'src/p/f.py', sha256: sha256('one\n') }, { path: BODY, sha256: sha256('stub\n'), once: true }],
+    flow: 'f', bound: { judgedBy: { n: { cases: [{ name: 'x' }, { name: 'y' }, { name: 'z' }] } } }, ...change,
   };
   fs.writeFileSync(path.join(dir, 'flow-manifest.json'), JSON.stringify(manifest));
   return dir;
@@ -62,6 +64,74 @@ test('a gate that fails on the body and passes on its stub refuses the body, and
   const f = fake({ gate: byTheBody });
   assert.deepEqual(await judge(folder(t), { local: true, run: f.run }), { gate: 'failed', examples: null, mutation: null, verdict: 'refused' });
   assert.deepEqual(f.steps(), ['gate', 'gate']);
+});
+
+// A package with a second body, which nobody has written.
+const OTHER = 'src/p/bodies/f/m.py';
+function two(t, other = 'stub m\n') {
+  const dir = folder(t, TESTS, {
+    bodies: [{ path: BODY, flow: 'f', node: 'n', stub: 'stub\n' }, { path: OTHER, flow: 'f', node: 'm', stub: 'stub m\n' }],
+    files: [{ path: BODY, sha256: sha256('stub\n'), once: true }, { path: OTHER, sha256: sha256('stub m\n'), once: true }],
+    bound: { judgedBy: { n: { cases: [{ name: 'x' }, { name: 'y' }, { name: 'z' }] }, 'f/m': { cases: [{ name: 'x' }] } } },
+  });
+  fs.writeFileSync(path.join(dir, OTHER), other);
+  return dir;
+}
+
+test('one node is judged alone: the examples and the breaks are told which, and the gate is not', async (t) => {
+  const f = fake();
+  assert.equal((await judge(two(t), { local: true, only: 'f/n', run: f.run })).verdict, 'accepted');
+  assert.deepEqual(f.calls.map((c) => [c.args.at(-1), c.options.env.FLOW_JUDGE_ONLY]), [['gate', undefined], ['examples', 'f/n'], ['mutation', 'f/n']]);
+  const all = await judge(two(t), { local: true, run: fake().run });
+  assert.match(all.reason, /3 examples, and flow-manifest.json names 4/);
+});
+
+test('in a container the node is told to the command there', async (t) => {
+  const f = fake({ [LIFE]: { code: 0, stdout: 'abc123\n' } });
+  assert.equal((await judge(two(t), { only: 'f/n', run: f.run })).verdict, 'accepted');
+  const execs = f.calls.filter((c) => c.args[0] === 'exec').map((c) => c.args.join(' '));
+  assert.deepEqual(execs, ['exec -w /work abc123 py gate', 'exec -w /work -e FLOW_JUDGE_ONLY=f/n abc123 py examples', 'exec -w /work -e FLOW_JUDGE_ONLY=f/n abc123 py mutation']);
+});
+
+test('a node the package has no body for is an error, and nothing runs', async (t) => {
+  const f = fake();
+  const r = await judge(two(t), { local: true, only: 'f/no-such', run: f.run });
+  assert.equal(r.verdict, 'error');
+  assert.match(r.reason, /no body for f\/no-such/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('judging one node, a gate another body fails is an error that says so', async (t) => {
+  const gate = ({ cwd }) => ({ code: fs.readFileSync(path.join(cwd, OTHER), 'utf8') === 'stub m\n' ? 0 : 1, stdout: '' });
+  const r = await judge(two(t, 'old\n'), { local: true, only: 'f/n', run: fake({ gate }).run });
+  assert.deepEqual([r.gate, r.verdict], ['error', 'error']);
+  assert.match(r.reason, /another body of the package fails its tests/);
+  const own = await judge(two(t), { local: true, only: 'f/n', run: fake({ gate: byTheBody }).run });
+  assert.deepEqual([own.gate, own.verdict], ['failed', 'refused']);
+  const machine = await judge(two(t), { local: true, only: 'f/n', run: fake({ gate: { code: 1, stdout: '' } }).run });
+  assert.match(machine.reason, /no body written/);
+});
+
+test('the whole judgement keeps to its limit', async (t) => {
+  const slow = async () => { await new Promise((r) => setTimeout(r, 60)); return { code: 0, stdout: '' }; };
+  const f = fake({ gate: slow });
+  const r = await judge(folder(t), { local: true, limit: 50, run: f.run });
+  assert.equal(r.verdict, 'error');
+  assert.match(r.reason, /it took too long/);
+  assert.deepEqual(f.steps(), ['gate']);
+  assert.ok(f.calls[0].options.timeout <= 50);
+});
+
+test('a machine that says whose tools it has judges no other image\'s package on them', async (t) => {
+  t.after(() => delete process.env.FLOW_JUDGE_IMAGES);
+  process.env.FLOW_JUDGE_IMAGES = 'node:22.24.0-slim rust:1.100.1-slim';
+  const f = fake();
+  const r = await judge(folder(t), { local: true, run: f.run });
+  assert.equal(r.verdict, 'error');
+  assert.match(r.reason, /no tools for python:3\.12-slim/);
+  assert.deepEqual(f.calls, []);
+  process.env.FLOW_JUDGE_IMAGES = 'node:22.24.0-slim python:3.12-slim';
+  assert.equal((await judge(folder(t), { local: true, run: fake().run })).verdict, 'accepted');
 });
 
 test('a gate that fails with nothing written says nothing of the body', async (t) => {
@@ -257,7 +327,7 @@ test('an image that can not be started is an error, and one that fails midway st
 test('the command prints the result, and its exit says the verdict', (t) => {
   const js = (code, line) => [process.execPath, '-e', `${line ? `console.log(${JSON.stringify(JSON.stringify(line))});` : ''}process.exit(${code})`];
   const at = (tests) => {
-    const p = spawnSync(process.execPath, [CLI, 'flow', 'judge', folder(t, { image: 'x', ...tests }), '--local'], { encoding: 'utf8' });
+    const p = spawnSync(process.execPath, [CLI, 'flow', 'judge', folder(t, { image: 'x', ...tests }, { bound: { judgedBy: { n: { cases: [{ name: 'x' }] } } } }), '--local', '--node', 'f/n'], { encoding: 'utf8' });
     return [p.status, JSON.parse(p.stdout).verdict];
   };
   const examples = js(0, { passed: 1, of: 1, failed: [], contract: [], notes: [] });

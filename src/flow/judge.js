@@ -105,7 +105,10 @@ function readPackage(dir) {
     files.set(f.path, bytes);
   }
   for (const at of bodies.keys()) if (!files.has(at)) throw new JudgeError(`flow-manifest.json: ${at} is a body and none of the package's files`);
-  return { tests, bodies, allowed, files };
+  // How many examples each node has. A node of the bound flow is named alone, and another's after its flow.
+  const cases = new Map(Object.entries(manifest.bound?.judgedBy ?? {}).map(([key, e]) =>
+    [(key.includes('/') ? key : `${manifest.flow}/${key}`).toLowerCase(), Array.isArray(e?.cases) ? e.cases.length : 0]));
+  return { tests, bodies, allowed, files, cases };
 }
 
 // The last line of what a command printed, as JSON, or undefined.
@@ -128,7 +131,7 @@ const count = (n) => Number.isInteger(n) && n >= 0;
 
 const names = (xs) => Array.isArray(xs) && xs.every((n) => typeof n === 'string');
 
-function readExamples(done, say) {
+function readExamples(done, say, named) {
   const code = exitOf('examples', done);
   const said = lastLine(done.stdout);
   // An example no body may satisfy is the examples' fault.
@@ -138,6 +141,7 @@ function readExamples(done, say) {
   }
   const { passed, of, failed, contract, notes } = said;
   if (of === 0 || passed + failed.length !== of) throw new JudgeError('examples: the counts of the result do not add up');
+  if (of !== named) throw new JudgeError(`examples: the command ran ${of} examples, and flow-manifest.json names ${named}`);
   if ((code === 0) !== (failed.length + contract.length === 0)) {
     throw new JudgeError(`examples: the result says ${failed.length + contract.length} failed, and the command exited ${code}`);
   }
@@ -184,7 +188,7 @@ async function place(files, image, local, run) {
   };
   try {
     for (const [at, content] of files) write(at, content);
-    if (local) return { exec: ([file, ...args], timeout) => run(file, args, { cwd, env, timeout }), rewrite: async (at, content) => write(at, content), close };
+    if (local) return { exec: ([file, ...args], timeout, more = {}) => run(file, args, { cwd, env: { ...env, ...more }, timeout }), rewrite: async (at, content) => write(at, content), close };
     const started = await docker(['run', '-d', '--rm', '--init', '--entrypoint', 'sleep', image, LIFE], LIMITS.tests);
     const said = (started.stdout ?? '').trim().split('\n').at(-1);
     if (started.error || started.code !== 0 || !/^[0-9a-f]+$/.test(said)) {
@@ -197,7 +201,7 @@ async function place(files, image, local, run) {
     };
     await copy(`${cwd}/.`, '/work');
     return {
-      exec: (command, timeout) => docker(['exec', '-w', '/work', id, ...command], timeout),
+      exec: (command, timeout, more = {}) => docker(['exec', '-w', '/work', ...Object.entries(more).flatMap(([k, v]) => ['-e', `${k}=${v}`]), id, ...command], timeout),
       rewrite: async (at, content) => {
         write(at, content);
         await copy(path.join(cwd, at), `/work/${at}`);
@@ -212,8 +216,10 @@ async function place(files, image, local, run) {
 
 // What the package's own commands find of its bodies. `run` is how a command is run. `say` is given what an install or
 // a gate that didn't pass printed, and the examples' own notes: what a body prints beside its examples may hold a hidden
-// one, and is shown to nobody.
-export async function judge(folder, { local = false, run = runCommand, say = () => {} } = {}) {
+// one, and is shown to nobody. `only`, a body's node as <flow>/<node>, judges that body alone, so that another nobody has
+// written yet doesn't count against it. `limit` is how long the whole judgement may take, in milliseconds.
+export async function judge(folder, { local = false, run = runCommand, say = () => {}, only, limit = Infinity } = {}) {
+  const until = Date.now() + limit;
   const result = { gate: null, examples: null, mutation: null, verdict: 'error' };
   let at;
   let stopped = false;
@@ -226,11 +232,19 @@ export async function judge(folder, { local = false, run = runCommand, say = () 
   try {
     let dir;
     try { dir = fs.realpathSync(folder); } catch { throw new JudgeError('the folder is not there'); }
-    const { tests, bodies, allowed, files } = readPackage(dir);
+    const { tests, bodies, allowed, files, cases } = readPackage(dir);
+    const one = [...bodies].filter(([, b]) => b.node === only);
+    if (only !== undefined && one.length !== 1) throw new JudgeError(`the package has no body for ${only}`);
+    // A machine may say which images' tools it has: a body judged by another version's is not judged as the package says.
+    const has = process.env.FLOW_JUDGE_IMAGES?.split(/\s+/).filter(Boolean);
+    if (local && has && !has.includes(tests.image)) throw new JudgeError(`this machine has no tools for ${tests.image}`);
     at = await place(files, tests.image, local, run);
     const step = async (name) => {
       if (stopped) throw new JudgeError('it was stopped');
-      const done = await at.exec(tests[name], LIMITS[name]);
+      const left = until - Date.now();
+      if (left <= 0) throw new JudgeError(`${name}: it took too long`);
+      const named = only !== undefined && (name === 'examples' || name === 'mutation') ? { FLOW_JUDGE_ONLY: only } : {};
+      const done = await at.exec(tests[name], Math.min(LIMITS[name], left), named);
       return done;
     };
     const told = (done) => {
@@ -247,13 +261,19 @@ export async function judge(folder, { local = false, run = runCommand, say = () 
     if (exitOf('tests', told(await step('tests'))) !== 0) {
       // The body is at fault only where the same tests pass without it. A wrong version of a tool, or too little memory,
       // fails them either way.
-      for (const [file, { stub }] of bodies) await at.rewrite(file, stub);
-      if (exitOf('tests', await step('tests')) !== 0) throw new JudgeError('tests: they fail with no body written too, so they say nothing of the body');
+      for (const [file, { stub }] of only === undefined ? bodies : one) await at.rewrite(file, stub);
+      let failing = exitOf('tests', await step('tests')) !== 0;
+      if (failing && only !== undefined) {
+        for (const [file, { stub }] of bodies) await at.rewrite(file, stub);
+        failing = exitOf('tests', await step('tests')) !== 0;
+        if (!failing) throw new JudgeError('tests: another body of the package fails its tests, so they say nothing of this one');
+      }
+      if (failing) throw new JudgeError('tests: they fail with no body written too, so they say nothing of the body');
       return { ...result, gate: 'failed', verdict: 'refused' };
     }
     result.gate = 'passed';
     if (tests.examples) {
-      result.examples = readExamples(await step('examples'), say);
+      result.examples = readExamples(await step('examples'), say, only === undefined ? [...cases.values()].reduce((a, n) => a + n, 0) : cases.get(only.toLowerCase()) ?? 0);
       if (result.examples.failed.length + result.examples.contract.length) return { ...result, verdict: 'refused' };
       if (tests.mutation) result.mutation = readMutation(await step('mutation'), bodies, allowed);
     }
