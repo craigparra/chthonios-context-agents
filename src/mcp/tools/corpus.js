@@ -64,7 +64,7 @@ export async function checkHistory(client, ns, requests = REQUESTS) {
       const listed = [...faults, ...unsure].map(({ member, claim, unit }) => ({ member, ...(claim !== undefined ? { claim } : { unit }) }));
       return [{ check: e.metadata.name, finished: final.spec.time, listed }];
     })
-    .sort((a, b) => Date.parse(a.finished) - Date.parse(b.finished) || a.check.localeCompare(b.check));
+    .sort((a, b) => a.finished - b.finished || a.check.localeCompare(b.check));
 }
 
 // What may still be repaired in a corpus, from its current Verdicts and its earlier checks.

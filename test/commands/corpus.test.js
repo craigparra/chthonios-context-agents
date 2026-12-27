@@ -9,7 +9,10 @@ import { startFake } from '../mcp/fake-server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
-import { handbookServed, member, ns } from '../corpus/handbook.js';
+import { readSnapshot } from '../../src/checks/snapshot.js';
+import { writeClaim } from '../../src/checks/write.js';
+import { verdictName } from '../../src/checks/work.js';
+import { handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 
@@ -66,12 +69,27 @@ async function toolResult(t, baseUrl, name, args) {
   return JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
 }
 
+// One faulting Verdict, and one completed check that lists it.
+async function faulted() {
+  const written = writeClaim(await readSnapshot(handbookReader(), ns), member, 's02-c04');
+  const verdict = { apiVersion: 'eval.chthonios.org/v1', kind: 'Verdict', metadata: { namespace: ns, name: verdictName('faithful', member, 's02-c04') },
+    spec: { eval: { question: 'faithful', claim: 's02-c04', sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer: 'overstated' } } };
+  const event = (name, spec) => ({ apiVersion: 'iac.chthonios.org/v1', kind: 'Event', metadata: { namespace: 'context-requests', name }, spec });
+  const corpus = { apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', namespace: ns, name: 'handbook' };
+  return [verdict,
+    event('request-a', { reason: 'TaskRequested', context: { task: 'check-corpus', refs: [corpus] } }),
+    event('result-request-a-final', { reason: 'TaskCompleted', time: 1797724800000, context: { output: { faults: [{ member, claim: 's02-c04' }] } } })];
+}
+
 test('corpus repairs prints the same as the tool', async (t) => {
-  const base = await served(t);
+  const fixture = handbookServed();
+  const fake = await startFake({ ...fixture, resources: [...fixture.resources, ...await faulted()] });
+  t.after(() => fake.close());
+  const base = fake.baseUrl;
   const r = await run(['--base', base, 'repairs', ns]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), await toolResult(t, base, 'corpus_repairs', { namespace: ns }));
-  assert.equal(JSON.parse(r.stdout).namespace, ns);
+  assert.deepEqual(JSON.parse(r.stdout).repair.map((x) => [x.claim, x.pass, x.of]), [['s02-c04', 1, 3]]);
 });
 
 test('corpus repairs exits 1 when the stored ledger doesn\'t match the source', async (t) => {

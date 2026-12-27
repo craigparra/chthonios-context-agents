@@ -188,7 +188,7 @@ test('overrule_verdict refuses a faulting Verdict that is no longer current', as
 });
 
 // A check-corpus request and its final result. reason: the result's, or nothing for a check still running.
-function check(name, target, reason, faults, time = '2026-12-20T00:00:00Z') {
+function check(name, target, reason, faults, time = 1797724800000) {
   const event = (eventName, spec) => ({ apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: eventName }, spec });
   return [
     event(name, { reason: 'TaskRequested', context: { task: 'check-corpus', refs: [{ apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', namespace: target, name: 'handbook' }] } }),
@@ -211,12 +211,12 @@ test('checks of another corpus, failed checks and running checks don\'t count', 
 });
 
 test('checkHistory gives the checks oldest first, with faults and unsure items together', async (t) => {
-  const older = check('request-z', ns, 'TaskCompleted', [{ member, claim: 's02-c04', reason: 'x' }], '2026-12-20T00:00:00Z');
-  const newer = check('request-a', ns, 'TaskCompleted', [], '2026-12-20T00:00:00.500Z');
+  const older = check('request-z', ns, 'TaskCompleted', [{ member, claim: 's02-c04', reason: 'x' }], 1797724800000);
+  const newer = check('request-a', ns, 'TaskCompleted', [], 1797724800500);
   newer[1].spec.context.output.unsure = [{ member, unit: 'u9-33de', reason: 'y' }];
   const { fake } = await setup(t, { resources: [...newer, ...older] });
   assert.deepEqual(await checkHistory(new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} }), ns), [
-    { check: 'request-z', finished: '2026-12-20T00:00:00Z', listed: [{ member, claim: 's02-c04' }] },
-    { check: 'request-a', finished: '2026-12-20T00:00:00.500Z', listed: [{ member, unit: 'u9-33de' }] },
+    { check: 'request-z', finished: 1797724800000, listed: [{ member, claim: 's02-c04' }] },
+    { check: 'request-a', finished: 1797724800500, listed: [{ member, unit: 'u9-33de' }] },
   ]);
 });

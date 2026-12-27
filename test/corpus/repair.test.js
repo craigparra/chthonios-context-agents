@@ -22,7 +22,7 @@ async function checked(answers) {
 
 // One earlier check per entry, oldest first, listing those claims.
 const history = (...checks) => checks.map((claims, i) => (
-  { check: `request-${i}`, finished: `2026-12-2${i}T00:00:00Z`, listed: claims.map((claim) => ({ member, claim })) }));
+  { check: `request-${i}`, finished: 1797724800000 + i, listed: claims.map((claim) => ({ member, claim })) }));
 
 test('a fault no check has listed is on its first pass', async () => {
   const { s, summary } = await checked({ [FAULT]: 'overstated' });
