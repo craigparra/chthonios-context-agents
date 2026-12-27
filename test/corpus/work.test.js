@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readSnapshot } from '../../src/checks/snapshot.js';
+import { key, readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { corpusItems, corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
 import { personVerdict } from '../../src/checks/verdict.js';
@@ -84,6 +84,13 @@ function cite(s, claim) {
   unit.citedBy = [...(unit.citedBy ?? []), claim];
 }
 
+// One more fact about an object of claim s02-c01, and one more name for it, as another claim's ingest would add them.
+function addBackground(s) {
+  const own = s.statements.find((x) => x.claim === 's02-c01' && x.object.name === 'harbour-water-trust');
+  s.resources.get(key(own.object, s.namespace)).alt.push('the Water Trust');
+  s.statements.push({ ...own, name: 'trust-founded', claim: 's09-c01', subject: own.object, predicate: { name: 'founded' }, object: { value: '1990' } });
+}
+
 // A Verdict for every item, as a check of this snapshot gives them.
 const verdictsOf = (s) => corpusItems(s).map((i) => verdictFor(s, i.question, i.claim ?? i.unit, i.question === 'faithful' ? 'entailed' : 'complete'));
 const idsOf = (items) => items.map((i) => i.claim ?? i.unit);
@@ -91,17 +98,28 @@ const idsOf = (items) => items.map((i) => i.claim ?? i.unit);
 test("a verdict goes stale when the ledger cites another unit as the claim's context", async () => {
   const s = await snap();
   const verdicts = verdictsOf(s);
-  const before = new Map(corpusItems(s).map((i) => [i.claim ?? i.unit, i.written]));
+  const before = writeClaim(s, member, 's02-c01');
   cite(s, 's02-c01');
-  const after = corpusItems(s);
-  const changed = after.filter((i) => i.written.text !== before.get(i.claim ?? i.unit).text);
-  const written = after.find((i) => i.claim === 's02-c01').written;
-  assert.equal(written.sourceDigest, before.get('s02-c01').sourceDigest);
-  assert.deepEqual(written.statements, before.get('s02-c01').statements);
+  const written = writeClaim(s, member, 's02-c01');
+  assert.equal(written.sourceDigest, before.sourceDigest);
+  assert.deepEqual(written.statements, before.statements);
   const w = corpusWork(s, verdicts);
-  assert.deepEqual(idsOf(w.items), idsOf(changed));
-  assert.deepEqual(w.items.filter((i) => i.claim).map((i) => i.claim), ['s02-c01']);
-  assert.equal(w.current, after.length - changed.length);
+  // The two units that show the claim's context gain the line too. Every other item shows the passages it showed before.
+  assert.deepEqual(idsOf(w.items), ['s02-c01', 'u5-fe1a', 'u6-de25']);
+  assert.equal(w.current, verdicts.length - 3);
+});
+
+test("a new background Statement and label leave a claim's verdict current", async () => {
+  const s = await snap();
+  const written = writeClaim(s, member, 's02-c01');
+  const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+  addBackground(s);
+  const now = writeClaim(s, member, 's02-c01');
+  assert.match(now.text, /^- Entity 1 \| addressee \| Harbour Water Trust \(also: the Trust, the Water Trust\)$/m);
+  assert.match(now.text, /^- Harbour Water Trust \(also: the Trust, the Water Trust\) \| founded \| 1990$/m);
+  assert.deepEqual(now.statements, written.statements);
+  assert.ok(isCurrent(v, now));
+  assert.ok(!corpusWork(s, [v]).items.some((i) => i.claim === 's02-c01'));
 });
 
 test('a verdict with no judgedText is judged by the digest and revisions alone', async () => {
@@ -113,15 +131,15 @@ test('a verdict with no judgedText is judged by the digest and revisions alone',
   assert.ok(!corpusWork(s, [v]).items.some((i) => i.claim === 's02-c01'));
 });
 
-test("a person's verdict goes stale when what was judged has changed", async () => {
+test("a person's verdict follows the same rule", async () => {
   const s = await snap();
   const written = writeClaim(s, member, 's02-c01');
   const { resource } = personVerdict({ member: written.source, question: 'faithful', id: 's02-c01', written, reason: 'It does.' });
-  assert.ok(isCurrent(resource, written));
+  addBackground(s);
+  assert.ok(isCurrent(resource, writeClaim(s, member, 's02-c01')));
   cite(s, 's02-c01');
   assert.ok(!isCurrent(resource, writeClaim(s, member, 's02-c01')));
-  assert.ok(corpusWork(s, [resource], { again: true }).items.some((i) => i.claim === 's02-c01'));
-  assert.ok(corpusWork(s, [resource]).items.some((i) => i.claim === 's02-c01'));
+  for (const again of [false, true]) assert.ok(corpusWork(s, [resource], { again }).items.some((i) => i.claim === 's02-c01'));
 });
 
 test('an item whose write-out is unchecked is reported, not listed', async () => {

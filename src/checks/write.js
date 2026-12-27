@@ -7,6 +7,10 @@ import { isType, key, strings, words } from './snapshot.js';
 
 const LIMIT = 8192;
 
+// The passages a written text shows its judge: the section, the unit and the context lines. They are all that comes
+// before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it.
+export const passagesOf = (text) => text.split(/^Claim \S+:\n- /m)[0];
+
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
 function writer(s, m) {
   const points = Array.from(m.source);

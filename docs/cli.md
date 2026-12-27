@@ -102,7 +102,7 @@ the same corpus always gives the same text. A claim or unit that can't be judged
 
 `work` lists each claim with Statements and each claimed unit that has no current `Verdict`, and in `requests` the
 `check-claim` or `check-unit` request that would judge each one. A `Verdict` is current while its source, its Statements
-and the text its judge saw are unchanged. With `--again`, it lists them all, except those with a person's current
+and the passages its judge saw are unchanged. With `--again`, it lists them all, except those with a person's current
 `Verdict`. `summary` counts the current `Verdict`s of the whole corpus, lists each fault with its correction and each
 unsure item, and counts what a person passed. With `--check`, it also gives the reason each of that check's failed items
 wasn't judged.

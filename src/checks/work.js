@@ -1,4 +1,4 @@
-import { writeClaim, writeUnit } from './write.js';
+import { passagesOf, writeClaim, writeUnit } from './write.js';
 
 // What a check of a corpus has to judge: one faithful question for each claim with Statements, and one complete
 // question for each unit in the state "claimed". An item with a current Verdict needs no new judgement.
@@ -25,13 +25,14 @@ export function corpusItems(s) {
 
 const revisionKey = (r) => `${r?.name}\0${r?.revision}`;
 
-// A Verdict is current while the source and the Statements it judged, with their revisions, are unchanged, and the
-// text its judge saw is still the written text: a claim's context can change with neither. A Verdict with no
-// judgedText is judged by the source and the Statements alone.
+// A Verdict is current while the source and the Statements it judged, with their revisions, are unchanged, and so are
+// the passages its judge saw: a claim's context can change with neither. The rest of the judged text, such as labels
+// and background, isn't compared, so that a new fact about a shared thing doesn't stale every claim about it. A Verdict
+// with no judgedText is judged by the source and the Statements alone.
 export function isCurrent(verdict, written) {
   const e = verdict?.spec?.eval;
   if (!e || !written?.text || e.sourceDigest !== written.sourceDigest) return false;
-  if (e.judgedText && e.judgedText !== written.text) return false;
+  if (e.judgedText && passagesOf(e.judgedText) !== passagesOf(written.text)) return false;
   let judged;
   try { judged = JSON.parse(e.revisions); } catch { return false; }
   if (!Array.isArray(judged) || judged.length !== written.statements.length) return false;
