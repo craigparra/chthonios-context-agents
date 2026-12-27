@@ -47,7 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
-| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge, and summarises the verdicts. It only reads |
+| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, and rebuilds an ingest workspace. It only reads the Chthonios server |
 | `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
 | `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder, or [delivers it](flow.md#deliver-a-flow) to its own branch of a git repository. It evaluates nothing itself |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
@@ -93,16 +93,38 @@ chth-ctx corpus write-claim context-bench-supplier-handbook-r4 supplier-handbook
 chth-ctx corpus write-unit context-bench-supplier-handbook-r4 supplier-handbook u9-33de
 chth-ctx corpus work context-bench-supplier-handbook-r4 [--again]
 chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
+chth-ctx corpus repairs context-bench-supplier-handbook-r4
+chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
 ```
 
 `write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
 the same corpus always gives the same text. A claim or unit that can't be judged prints its reason and exits 1.
 
 `work` lists each claim with Statements and each claimed unit that has no current `Verdict`, and in `requests` the
-`check-claim` or `check-unit` request that would judge each one. With `--again`, it lists them all. `summary` counts the current `Verdict`s of the whole corpus and lists each fault with its correction. With
-`--check`, it also gives the reason each of that check's failed items wasn't judged. Both print JSON.
+`check-claim` or `check-unit` request that would judge each one. With `--again`, it lists them all, except those with a
+person's current `Verdict`. `summary` counts the current `Verdict`s of the whole corpus, lists each fault with its
+correction and each unsure item, and counts what a person passed. With `--check`, it also gives the reason each of that
+check's failed items wasn't judged.
 
-The MCP tools `write_claim`, `write_unit`, `corpus_work` and `corpus_summary` do the same.
+`repairs` lists what the checks found that may still be repaired, and what is out of passes. A fault gets 3 repairs and
+an unsure item 1, counted over the completed checks in a row that list it. `work`, `summary` and `repairs` print JSON.
+
+`workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
+each file it writes:
+
+| File | Holds |
+|---|---|
+| `source/<file>` | Each source |
+| `ledger/<file>.<digest>.ledger.json` | Each source's ledger |
+| `claims/<member>.<part>.yaml` | The claims of one document part. Claims whose Statements name the source itself are in `claims/<member>.yaml`. A claim's `text` is its Statements as a judge reads them |
+| `resources.yaml` | The `Corpus`, its sources, the document parts and what else the Statements name in the corpus's namespace |
+| `statements.yaml` | The corpus's Statements and each one's `-status` Statement |
+
+The folder must be new or empty: a folder that holds files is refused. A corpus whose document parts interleave is
+refused too, because its claims can't be split into one file for each part.
+
+The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary` and `corpus_repairs` do the same as the
+commands of those names. `workspace` has no tool.
 
 ### `query-check`
 

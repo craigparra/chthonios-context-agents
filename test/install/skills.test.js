@@ -62,6 +62,20 @@ test('the skills find and index corpora with tools the server has', async () => 
   }
 });
 
+test('the ingest skill says how to repair what a check found', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-ingest');
+  const repair = files.get('repair.md');
+  assert.match(repair, /^# Repair after a check\n/);
+  assert.doesNotMatch(repair, /{{CLI}}/);
+  assert.ok(repair.includes(`${CLI} corpus workspace <namespace> <folder>`));
+  for (const name of ['corpus_repairs', 'overrule_verdict', 'check-corpus', 'Never write, change or delete a Verdict yourself.']) {
+    assert.ok(repair.includes(name), name);
+  }
+  const skill = files.get('SKILL.md');
+  assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
+  assert.match(skill, /\]\(repair\.md\)/);
+});
+
 test('the bootstrap routes tasks to the packaged skills and renders the pinned CLI', () => {
   assert.equal(BOOTSTRAP, 'skills');
   const out = renderBootstrap({ cli: CLI, profile: 'shared' });

@@ -81,7 +81,7 @@ asks for it. Kind names such as `Statement` and `Resource` exist in more than on
 
 ### Check a corpus
 
-These only read. A check of a corpus uses them, and so can you.
+These store nothing. A check of a corpus and a repair after it use them, and so can you.
 
 | Tool | Does |
 |---|---|
@@ -90,7 +90,9 @@ These only read. A check of a corpus uses them, and so can you.
 | `write_statement` | Writes one Statement out with its evidence, as JSON, as a judge of one Statement reads it |
 | `corpus_work` | Lists each claim and claimed unit that has no current `Verdict`, with the `check-claim` or `check-unit` request for each |
 | `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
-| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text |
+| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text. It also lists what is unsure and counts what a person passed |
+| `overrule_verdict` | Makes the `Verdict` that passes a claim or unit that a check faulted or was unsure of, on a person's word and with their reason. It stores nothing: `apply` stores it. A later check leaves it alone until the source or the Statements change |
+| `corpus_repairs` | Lists what a check found that may still be repaired, and what is out of passes. A fault gets 3 repairs and an unsure item 1 |
 
 ### Deliver a flow
 

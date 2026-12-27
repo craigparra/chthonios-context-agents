@@ -144,7 +144,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_summary',
-    'Summarise the check of a whole corpus from its current Verdicts: how many claims and units passed, failed, were unsure or unchecked, each fault with its correction or omissions, and why anything is unchecked, with all of it written out in text. Read-only. With check, failures of that check\'s items explain what is unchecked.',
+    'Summarise the check of a whole corpus from its current Verdicts: how many claims and units passed, failed, were unsure or unchecked, each fault with its correction or omissions, each unsure item, how many a person passed, and why anything is unchecked, with all of it written out in text. Read-only. With check, failures of that check\'s items explain what is unchecked.',
     {
       namespace,
       check: segment.optional().describe('The check-corpus request\'s name'),

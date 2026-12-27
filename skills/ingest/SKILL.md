@@ -1,6 +1,6 @@
 ---
 name: chth-ctx-ingest
-description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph. Ingest with evidence scoring by default when eval is configured, or use full ontologist review on request. Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support.
+description: Use when turning unstructured text (a document, report, specification, policy, notes, a set of pages) into chthonios context Statements, triples or a knowledge graph. Ingest with evidence scoring by default when eval is configured, or use full ontologist review on request. Also use when an earlier text-to-graph attempt produced free-text predicates, sentence-sized literals, duplicate entities, dangling references or facts the text doesn't support. Also use to repair what a check of the corpus found.
 ---
 
 # Ingest a corpus
@@ -14,6 +14,8 @@ Turn a text corpus into a curated set of `context.chthonios.org/v1` Statements t
 Direct text-to-triples fails in predictable ways: predicates invented or left as free text, whole sentences stored as literals, one person under three names, references to terms that don't exist, n-ary facts squashed into lossy triples, and facts the text never stated. Each phase below exists to block one of those, and the checker enforces them.
 
 Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim doesn't fit a single triple.
+
+To repair what a check of the corpus found, follow [repair.md](repair.md).
 
 ## Requirements
 
@@ -443,3 +445,5 @@ Once review and apply are verified, make the corpus discoverable if writes are a
 | Eval mode: reapplying local candidate statuses on retry | Read back each batch and omit existing statuses from retries |
 | Eval mode: one long evidence paragraph | One short claim per Evidence, each with its own basis and source |
 | Re-proposing a rejected claim in a later round | Read the claim files' rejections first |
+| Correcting a claim from the check's suggestion without reading the source | Read the unit and its context first ([repair.md](repair.md)) |
+| Repairing past the passes `corpus_repairs` gives | Work only on `repair`. Record each entry of `gaps` in its claim file |
