@@ -101,10 +101,11 @@ chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
 the same corpus always gives the same text. A claim or unit that can't be judged prints its reason and exits 1.
 
 `work` lists each claim with Statements and each claimed unit that has no current `Verdict`, and in `requests` the
-`check-claim` or `check-unit` request that would judge each one. With `--again`, it lists them all, except those with a
-person's current `Verdict`. `summary` counts the current `Verdict`s of the whole corpus, lists each fault with its
-correction and each unsure item, and counts what a person passed. With `--check`, it also gives the reason each of that
-check's failed items wasn't judged.
+`check-claim` or `check-unit` request that would judge each one. A `Verdict` is current while its source, its Statements
+and the text its judge saw are unchanged. With `--again`, it lists them all, except those with a person's current
+`Verdict`. `summary` counts the current `Verdict`s of the whole corpus, lists each fault with its correction and each
+unsure item, and counts what a person passed. With `--check`, it also gives the reason each of that check's failed items
+wasn't judged.
 
 `repairs` lists what the checks found that may still be repaired, and what is a gap. A fault gets 3 repairs and an unsure
 item 1. A repair is counted for each new `Verdict` that the completed checks in a row list for it. A check that judges

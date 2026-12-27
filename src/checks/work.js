@@ -25,10 +25,13 @@ export function corpusItems(s) {
 
 const revisionKey = (r) => `${r?.name}\0${r?.revision}`;
 
-// A Verdict is current while the source and the Statements it judged, with their revisions, are unchanged.
+// A Verdict is current while the source and the Statements it judged, with their revisions, are unchanged, and the
+// text its judge saw is still the written text: a claim's context can change with neither. A Verdict with no
+// judgedText is judged by the source and the Statements alone.
 export function isCurrent(verdict, written) {
   const e = verdict?.spec?.eval;
   if (!e || !written?.text || e.sourceDigest !== written.sourceDigest) return false;
+  if (e.judgedText && e.judgedText !== written.text) return false;
   let judged;
   try { judged = JSON.parse(e.revisions); } catch { return false; }
   if (!Array.isArray(judged) || judged.length !== written.statements.length) return false;
@@ -55,7 +58,7 @@ export function corpusWork(s, verdicts, { again = false } = {}) {
     const head = { question: item.question, member: item.member, ...idOf(item) };
     if (item.written.unchecked) out.unchecked.push({ ...head, reason: item.written.unchecked });
     else {
-      // A person's Verdict stands until the source or the Statements change, even when everything is judged again.
+      // A person's Verdict stands while it is current, even when everything is judged again.
       const v = current(item);
       if (v && (!again || v.spec.eval.judgedBy === 'person')) out.current++;
       else out.items.push(head);

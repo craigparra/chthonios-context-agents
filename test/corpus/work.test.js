@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
-import { corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
+import { corpusItems, corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
+import { personVerdict } from '../../src/checks/verdict.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { handbookReader, member, ns } from './handbook.js';
 
@@ -18,7 +19,7 @@ function verdictFor(s, question, id, answer, extra = {}) {
       rdfs: { comment: { value: 'Because.', language: 'en' } },
       eval: {
         question, [question === 'faithful' ? 'claim' : 'unit']: id, sourceDigest: written.sourceDigest,
-        revisions: JSON.stringify(written.statements), answer, ...extra,
+        revisions: JSON.stringify(written.statements), judgedText: written.text, answer, ...extra,
       },
     },
   };
@@ -74,6 +75,53 @@ test('a verdict with missing or broken revisions is not current, and nothing thr
     v.spec.eval.revisions = revisions;
     assert.ok(corpusWork(s, [v]).items.some((i) => i.claim === 's02-c01'), String(revisions));
   }
+});
+
+// What a repair does when it only adds a unit to a claim's context: the ledger cites it, and nothing else moves.
+// The unit cited is one no claim holds, so it is no item of its own.
+function cite(s, claim) {
+  const unit = s.members[0].ledger.units.find((u) => u.state !== 'claimed' && u.kind !== 'heading' && !(u.citedBy ?? []).includes(claim));
+  unit.citedBy = [...(unit.citedBy ?? []), claim];
+}
+
+// A Verdict for every item, as a check of this snapshot gives them.
+const verdictsOf = (s) => corpusItems(s).map((i) => verdictFor(s, i.question, i.claim ?? i.unit, i.question === 'faithful' ? 'entailed' : 'complete'));
+const idsOf = (items) => items.map((i) => i.claim ?? i.unit);
+
+test("a verdict goes stale when the ledger cites another unit as the claim's context", async () => {
+  const s = await snap();
+  const verdicts = verdictsOf(s);
+  const before = new Map(corpusItems(s).map((i) => [i.claim ?? i.unit, i.written]));
+  cite(s, 's02-c01');
+  const after = corpusItems(s);
+  const changed = after.filter((i) => i.written.text !== before.get(i.claim ?? i.unit).text);
+  const written = after.find((i) => i.claim === 's02-c01').written;
+  assert.equal(written.sourceDigest, before.get('s02-c01').sourceDigest);
+  assert.deepEqual(written.statements, before.get('s02-c01').statements);
+  const w = corpusWork(s, verdicts);
+  assert.deepEqual(idsOf(w.items), idsOf(changed));
+  assert.deepEqual(w.items.filter((i) => i.claim).map((i) => i.claim), ['s02-c01']);
+  assert.equal(w.current, after.length - changed.length);
+});
+
+test('a verdict with no judgedText is judged by the digest and revisions alone', async () => {
+  const s = await snap();
+  const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+  delete v.spec.eval.judgedText;
+  cite(s, 's02-c01');
+  assert.ok(isCurrent(v, writeClaim(s, member, 's02-c01')));
+  assert.ok(!corpusWork(s, [v]).items.some((i) => i.claim === 's02-c01'));
+});
+
+test("a person's verdict goes stale when what was judged has changed", async () => {
+  const s = await snap();
+  const written = writeClaim(s, member, 's02-c01');
+  const { resource } = personVerdict({ member: written.source, question: 'faithful', id: 's02-c01', written, reason: 'It does.' });
+  assert.ok(isCurrent(resource, written));
+  cite(s, 's02-c01');
+  assert.ok(!isCurrent(resource, writeClaim(s, member, 's02-c01')));
+  assert.ok(corpusWork(s, [resource], { again: true }).items.some((i) => i.claim === 's02-c01'));
+  assert.ok(corpusWork(s, [resource]).items.some((i) => i.claim === 's02-c01'));
 });
 
 test('an item whose write-out is unchecked is reported, not listed', async () => {
