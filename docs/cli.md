@@ -107,7 +107,8 @@ correction and each unsure item, and counts what a person passed. With `--check`
 check's failed items wasn't judged.
 
 `repairs` lists what the checks found that may still be repaired, and what is out of passes. A fault gets 3 repairs and
-an unsure item 1, counted over the completed checks in a row that list it. `work`, `summary` and `repairs` print JSON.
+an unsure item 1. A repair is counted for each new `Verdict` that the completed checks in a row list for it. A check with
+nothing changed counts none. `work`, `summary` and `repairs` print JSON.
 
 `workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
 each file it writes:

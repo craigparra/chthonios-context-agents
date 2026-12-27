@@ -61,7 +61,8 @@ export async function checkHistory(client, ns, requests = REQUESTS) {
       const final = events.get(`result-${e.metadata.name}-final`);
       if (final?.spec?.reason !== 'TaskCompleted') return [];
       const { faults = [], unsure = [] } = final.spec.context?.output ?? {};
-      const listed = [...faults, ...unsure].map(({ member, claim, unit }) => ({ member, ...(claim !== undefined ? { claim } : { unit }) }));
+      const listed = [...faults, ...unsure].map(({ member, claim, unit, judged }) => (
+        { member, ...(claim !== undefined ? { claim } : { unit }), ...(judged !== undefined && { judged }) }));
       return [{ check: e.metadata.name, finished: final.spec.time, listed }];
     })
     .sort((a, b) => a.finished - b.finished || a.check.localeCompare(b.check));
@@ -158,7 +159,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_repairs',
-    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1, counted over the completed checks in a row that list it. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
+    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks in a row list for it, so checking again with nothing changed counts none. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
     { namespace, requests: segment.optional().describe('The namespace that holds requests and results. Default: context-requests') },
     async ({ profile, namespace: ns, requests }) => repairs(ctxFor(profile).client, await snapshot(profile, ns), requests));
 }

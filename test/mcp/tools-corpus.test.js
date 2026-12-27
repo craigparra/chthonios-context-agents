@@ -220,3 +220,16 @@ test('checkHistory gives the checks oldest first, with faults and unsure items t
     { check: 'request-a', finished: 1797724800500, listed: [{ member, unit: 'u9-33de' }] },
   ]);
 });
+
+test('two checks of the same Verdict are no repair', async (t) => {
+  const judged = '2026-12-27T10:00:00.000Z';
+  const verdict = await currentVerdict('s02-c04', 'overstated');
+  verdict.spec.prov = { generatedAtTime: judged };
+  const listed = [{ member, claim: 's02-c04', judged }];
+  const { call } = await setup(t, { resources: [verdict,
+    ...check('request-first', ns, 'TaskCompleted', listed, 1797724800000),
+    ...check('request-again', ns, 'TaskCompleted', listed, 1797724800500)] });
+  const r = await call('corpus_repairs', { namespace: ns });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.deepEqual(r.json.repair.map((x) => [x.claim, x.pass]), [['s02-c04', 1]]);
+});

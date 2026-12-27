@@ -10,19 +10,23 @@ import { handbookReader, member, ns } from './handbook.js';
 const FAULT = 's02-c04';
 const UNSURE = 's02-c05';
 
-async function checked(answers) {
+async function checked(answers, prov) {
   const s = await readSnapshot(handbookReader(), ns);
   const verdicts = Object.entries(answers).map(([claim, answer]) => {
     const written = writeClaim(s, member, claim);
     return { metadata: { name: verdictName('faithful', member, claim) },
-      spec: { eval: { question: 'faithful', claim, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer } } };
+      spec: { eval: { question: 'faithful', claim, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer }, ...(prov && { prov }) } };
   });
   return { s, summary: corpusSummary(s, verdicts) };
 }
 
-// One earlier check per entry, oldest first, listing those claims.
-const history = (...checks) => checks.map((claims, i) => (
-  { check: `request-${i}`, finished: 1797724800000 + i, listed: claims.map((claim) => ({ member, claim })) }));
+// One earlier check per entry, oldest first, listing those claims, each with the Verdict judged at that time.
+const listing = (claims, judged) => claims.map((claim) => ({ member, claim, ...(judged !== undefined && { judged }) }));
+const checks = (...entries) => entries.map(([claims, judged], i) => (
+  { check: `request-${i}`, finished: 1797724800000 + i, listed: listing(claims, judged) }));
+// Every check lists Verdicts of its own, as when a repair came before each.
+const history = (...entries) => checks(...entries.map((claims, i) => [claims, at(i)]));
+const at = (i) => `2026-12-2${i}T00:00:00.000Z`;
 
 test('a fault no check has listed is on its first pass', async () => {
   const { s, summary } = await checked({ [FAULT]: 'overstated' });
@@ -64,4 +68,29 @@ test('a gap the ledger already has is recorded', async () => {
   const { s, summary } = await checked({ [FAULT]: 'overstated' });
   for (const u of s.members[0].ledger.units) if (u.claims?.includes(FAULT)) u.state = 'gap';
   assert.equal(corpusRepairs(s, summary, history(...Array(4).fill([FAULT]))).gaps[0].recorded, true);
+});
+
+test('asking twice isn\'t a repair', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(0) });
+  assert.equal(corpusRepairs(s, summary, checks([[FAULT], at(0)], [[FAULT], at(0)])).repair[0].pass, 1);
+});
+
+test('each new Verdict is a pass', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(2) });
+  assert.equal(corpusRepairs(s, summary, history([FAULT], [FAULT], [FAULT])).repair[0].pass, 3);
+  const { s: later, summary: fourth } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(3) });
+  const r = corpusRepairs(later, fourth, history([FAULT], [FAULT], [FAULT], [FAULT]));
+  assert.deepEqual(r.repair, []);
+  assert.equal(r.gaps.length, 1);
+});
+
+test('older results count once', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' });
+  assert.equal(corpusRepairs(s, summary, checks([[FAULT]], [[FAULT]], [[FAULT]])).repair[0].pass, 1);
+});
+
+test('a Verdict judged after the latest check is counted once', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(1) });
+  assert.equal(corpusRepairs(s, summary, history([FAULT])).repair[0].pass, 2);
+  assert.equal(corpusRepairs(s, summary, checks([[FAULT], at(1)])).repair[0].pass, 1);
 });

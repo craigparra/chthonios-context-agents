@@ -50,17 +50,20 @@ export function corpusSummary(s, verdicts, failures = []) {
     }
     const e = v.spec.eval;
     const reason = v.spec?.rdfs?.comment?.value;
+    // Tells one judgement from another, so that asking twice about the same Verdict isn't counted as a repair.
+    const at = v.spec.prov?.generatedAtTime;
+    const judged = at !== undefined && { judged: at };
     tally.checked++;
     if (PASSING.has(e.answer)) {
       tally.passed++;
       if (e.judgedBy === 'person') out.byPerson++;
     } else if (e.answer === 'unsure') {
       tally.unsure++;
-      out.unsure.push({ ...head, reason });
+      out.unsure.push({ ...head, reason, ...judged });
     } else {
       tally.failed++;
       out.faults.push({
-        ...head, answer: e.answer, reason,
+        ...head, answer: e.answer, reason, ...judged,
         ...(e.correction !== undefined && { correction: e.correction }),
         ...(e.omissions !== undefined && { omissions: parsed(e.omissions) }),
       });

@@ -1,7 +1,8 @@
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
-// checks, so that repairing and checking again comes to an end.
+// checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
+// the checks: a check of an unchanged item lists the same Verdict again.
 //
-// history: [{ check, finished, listed: [{ member, claim | unit }] }], oldest first.
+// history: [{ check, finished, listed: [{ member, claim | unit, judged? }] }], oldest first.
 
 const RULES = {
   fault: { limit: 3, reason: 'the check still finds a fault after 3 repairs' },
@@ -10,11 +11,17 @@ const RULES = {
 
 const same = (a, b) => a.member === b.member && a.claim === b.claim && a.unit === b.unit;
 
-// How many checks in a row, counting back from the latest, list the item.
-function failedInARow(item, history) {
-  let n = 0;
-  while (n < history.length && history[history.length - 1 - n].listed.some((l) => same(l, item))) n++;
-  return n;
+// How many Verdicts found the item: those listed by the checks in a row that list it, counting back from the latest,
+// and its current one. Listings without judged count as one together.
+function findings(item, history) {
+  const judged = new Set();
+  for (let i = history.length - 1; i >= 0; i--) {
+    const listing = history[i].listed.find((l) => same(l, item));
+    if (!listing) break;
+    judged.add(listing.judged);
+  }
+  if (item.judged !== undefined) judged.add(item.judged);
+  return judged.size;
 }
 
 // Whether the ledger already gives the item's unit, or every unit that holds the claim, the state "gap".
@@ -32,8 +39,8 @@ export function corpusRepairs(s, summary, history) {
   ];
   for (const item of items) {
     const { limit, reason } = RULES[item.state];
-    // The latest check that lists the item found it. Each one before it in the row followed a repair.
-    const repaired = Math.max(0, failedInARow(item, history) - 1);
+    // The first Verdict found the item. Each one after it followed a repair.
+    const repaired = Math.max(0, findings(item, history) - 1);
     if (repaired < limit) out.repair.push({ ...item, pass: repaired + 1, of: limit });
     else out.gaps.push({ ...item, reason, recorded: recorded(s, item) });
   }

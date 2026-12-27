@@ -179,3 +179,14 @@ test('the report says when a person passed something', async () => {
   assert.match(by('person'), /^Passed on a person's word: 1\.$/m);
   assert.doesNotMatch(by('agents-server'), /person's word/);
 });
+
+test('the summary gives when each fault and unsure item was judged', async () => {
+  const s = await snap();
+  const judged = '2026-12-27T10:00:00.000Z';
+  const dated = (v) => ({ ...v, spec: { ...v.spec, prov: { generatedAtTime: judged } } });
+  const sum = corpusSummary(s, [dated(verdictFor(s, 'faithful', 's02-c04', 'overstated')), dated(verdictFor(s, 'faithful', 's02-c05', 'unsure'))]);
+  assert.equal(sum.faults[0].judged, judged);
+  assert.equal(sum.unsure[0].judged, judged);
+  const undated = corpusSummary(s, [verdictFor(s, 'faithful', 's02-c04', 'overstated')]);
+  assert.ok(!('judged' in undated.faults[0]));
+});
