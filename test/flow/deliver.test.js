@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startFake } from '../mcp/fake-server.js';
 import { Client } from '../../src/mcp/client.js';
-import { DeliveryError, branchOf, deliver, settings } from '../../src/flow/deliver.js';
+import { DeliveryError, branchOf, candidateBranch, commitPackage, deliver, readBranch, settings } from '../../src/flow/deliver.js';
 
 const FLOW_API = 'flow.chthonios.org/v1';
 const BIND_API = 'flow-bind.chthonios.org/v1';
@@ -456,4 +456,99 @@ test('a delivery within its limit is delivered as before', async (t) => {
 test('ssh gives up on a host that does not answer', () => {
   const ssh = settings({ PATH: '/bin', HOME: '/home/x', FLOW_DELIVER_REMOTE: 'git@host.example:o/r.git', FLOW_DELIVER_SSH_KEY: '/run/secrets/deploy_key' }).gitEnv.GIT_SSH_COMMAND;
   assert.match(ssh, / -o ConnectTimeout=30( |$)/);
+});
+
+// Candidates' branches
+
+const OTHER = 'src/p/bodies/f/tell.py';
+const two = () => pkg([{ path: 'src/p/f.py', content: 'one\n' }, { path: BODY, content: 'stub\n', once: true }, { path: OTHER, content: 'stub\n', once: true }]);
+const CANDIDATE = 'flow-candidates/echo-flows/echo-python/echo-text.ask/1';
+const at = (s, more) => ({ ...settings(s.env), tmp: s.tmp, branch: CANDIDATE, base: BRANCH, files: two(), message: ['Candidate 1', 'for ask'], ...more });
+
+test('a candidate has a branch of its own, named by its node and its number', () => {
+  assert.equal(candidateBranch(NS, 'echo-python', 'Echo-Text', 'ask', 1), CANDIDATE);
+  for (const bad of [['..', 1], ['a/b', 1], ['ask.', 1], ['ask', 0], ['ask', 100], ['ask', '1/x']]) {
+    assert.throws(() => candidateBranch(NS, 'echo-python', 'echo-text', ...bad), { step: 'environment' });
+  }
+});
+
+test('a candidate starts from the binding\'s branch, keeps its other bodies, and moves nothing there', async (t) => {
+  const s = await setup(t, { answer: () => [200, reply(two())] });
+  const first = await s.run();
+  const dir = s.clone();
+  fs.writeFileSync(path.join(dir, OTHER), 'a person wrote this\n');
+  git(dir, 'commit', '-qam', 'Write tell');
+  git(dir, 'push', '-q');
+  const tip = log(s.remote)[0].split(' ')[0];
+  const done = await commitPackage(at(s, { bodies: new Map([[BODY, 'written\n']]) }));
+  assert.equal(done.committed, true);
+  assert.deepEqual(log(s.remote, CANDIDATE), [`${done.commit} ${tip}`, `${tip} ${first.commit}`, first.commit]);
+  assert.equal(show(s.remote, BODY, CANDIDATE), 'written');
+  assert.deepEqual([...done.bodies], [[BODY, 'written\n'], [OTHER, 'a person wrote this\n']]);
+  assert.equal(log(s.remote)[0].split(' ')[0], tip);
+  assert.deepEqual(fs.readdirSync(s.tmp), []);
+});
+
+test('the same candidate again makes no commit, and a different one is the next on its branch', async (t) => {
+  const s = await setup(t);
+  const one = await commitPackage(at(s, { bodies: new Map([[BODY, 'one\n']]) }));
+  const same = await commitPackage(at(s, { bodies: new Map([[BODY, 'one\n']]) }));
+  assert.deepEqual([one.committed, same.committed, same.commit], [true, false, one.commit]);
+  const next = await commitPackage(at(s, { bodies: new Map([[BODY, 'two\n']]) }));
+  assert.deepEqual(log(s.remote, CANDIDATE), [`${next.commit} ${one.commit}`, one.commit]);
+});
+
+test('a later candidate starts again from what the binding\'s branch then holds', async (t) => {
+  const s = await setup(t, { answer: () => [200, reply(two())] });
+  await s.run();
+  await commitPackage(at(s, { bodies: new Map([[BODY, 'one\n']]) }));
+  const dir = s.clone();
+  fs.writeFileSync(path.join(dir, OTHER), 'later\n');
+  fs.writeFileSync(path.join(dir, 'NOTES'), 'kept\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'Write tell');
+  git(dir, 'push', '-q');
+  const next = await commitPackage(at(s, { bodies: new Map([[BODY, 'two\n']]) }));
+  assert.equal(next.bodies.get(OTHER), 'later\n');
+  assert.deepEqual([show(s.remote, OTHER, CANDIDATE), show(s.remote, 'NOTES', CANDIDATE), show(s.remote, BODY, CANDIDATE)], ['later', 'kept', 'two']);
+});
+
+test('a candidate that is what the binding\'s branch holds still gets its branch', async (t) => {
+  const s = await setup(t, { answer: () => [200, reply(two())] });
+  const first = await s.run();
+  const done = await commitPackage(at(s, { bodies: new Map([[BODY, 'stub\n']]) }));
+  assert.deepEqual([done.committed, done.commit], [false, first.commit]);
+  assert.deepEqual(log(s.remote, CANDIDATE), [first.commit]);
+});
+
+test('only a body of the package is written, and only under the two prefixes', async (t) => {
+  const s = await setup(t);
+  await fails(commitPackage(at(s, { bodies: new Map([['src/p/f.py', 'mine\n']]) })), 'write');
+  await fails(commitPackage(at(s, { bodies: new Map([['../out.py', 'mine\n']]) })), 'write');
+  for (const branch of ['main', 'flow', 'flow/a/b/c', 'flow-candidates/a/b/c', 'flow-candidates/a/../b.c/1', 'refs/heads/main', '-f']) {
+    await fails(commitPackage(at(s, { branch })), 'environment');
+    await fails(readBranch({ ...settings(s.env), tmp: s.tmp, branch, paths: [] }), 'environment');
+  }
+  assert.equal(git(s.remote, 'for-each-ref'), '');
+});
+
+test('what a branch holds can stop a commit before anything is written', async (t) => {
+  const s = await setup(t);
+  const first = await s.run();
+  const seen = [];
+  const expect = (held) => { seen.push(held(BODY), held('no/such')); throw new DeliveryError('write', 'someone wrote it'); };
+  await fails(commitPackage(at(s, { branch: BRANCH, base: undefined, bodies: new Map([[BODY, 'mine\n']]), expect })), 'write');
+  assert.deepEqual(seen, ['stub\n', undefined]);
+  assert.deepEqual(log(s.remote), [first.commit]);
+});
+
+test('a branch is read: its commit and what its files hold, and nothing when there is none', async (t) => {
+  const s = await setup(t);
+  const read = (branch) => readBranch({ ...settings(s.env), tmp: s.tmp, branch, paths: [BODY, 'no/such', '../x'] });
+  assert.equal(await read(BRANCH), undefined);
+  const { commit } = await s.run();
+  const found = await read(BRANCH);
+  assert.equal(found.commit, commit);
+  assert.deepEqual([...found.files], [[BODY, 'stub\n'], ['no/such', undefined], ['../x', undefined]]);
+  assert.deepEqual(fs.readdirSync(s.tmp), []);
 });
