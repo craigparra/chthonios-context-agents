@@ -5,6 +5,7 @@ import { writeStatement } from '../../checks/statement.js';
 import { corpusWork, currentVerdicts } from '../../checks/work.js';
 import { corpusSummary } from '../../checks/summary.js';
 import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
+import { corpusRepairs } from '../../checks/repair.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
@@ -29,19 +30,47 @@ async function notFound(promise, fallback) {
 export const listVerdicts = async (client, ns) =>
   (await notFound(client.listAll(`/namespaces/${enc(ns)}/Verdict`, { apiVersion: EVAL }), { items: [] })).items;
 
+const listEvents = async (client, requests) =>
+  (await notFound(client.listAll(`/namespaces/${enc(requests)}/Event`, { apiVersion: CORE }), { items: [] })).items;
+
+const byName = (events) => new Map(events.map((e) => [e.metadata?.name, e]));
+
 // The items of one check that failed: each item request labelled part-of: <check>, with a TaskFailed result.
 export async function checkFailures(client, check, requests = REQUESTS) {
-  const { items } = await notFound(client.listAll(`/namespaces/${enc(requests)}/Event`, { apiVersion: CORE }), { items: [] });
-  const byName = new Map(items.map((e) => [e.metadata?.name, e]));
+  const items = await listEvents(client, requests);
+  const events = byName(items);
   return items
     .filter((e) => e.metadata?.labels?.['part-of'] === check && e.spec?.reason === 'TaskRequested')
     .flatMap((e) => {
-      const result = byName.get(`result-${e.metadata.name}`);
+      const result = events.get(`result-${e.metadata.name}`);
       const { task, refs: [target] = [] } = e.spec.context ?? {};
       if (result?.spec?.reason !== 'TaskFailed' || !target?.part) return [];
       const id = task === 'check-claim' ? { claim: target.part } : { unit: target.part };
       return [{ member: target.name, ...id, failure: result.spec.context?.failure ?? 'failed' }];
     });
+}
+
+// The completed checks of one corpus namespace, oldest first, each with the items it found at fault or was unsure of.
+export async function checkHistory(client, ns, requests = REQUESTS) {
+  const items = await listEvents(client, requests);
+  const events = byName(items);
+  return items
+    .flatMap((e) => {
+      const { task, refs: [target] = [] } = e.spec?.context ?? {};
+      if (e.spec?.reason !== 'TaskRequested' || task !== 'check-corpus' || target?.namespace?.toLowerCase() !== ns.toLowerCase()) return [];
+      const final = events.get(`result-${e.metadata.name}-final`);
+      if (final?.spec?.reason !== 'TaskCompleted') return [];
+      const { faults = [], unsure = [] } = final.spec.context?.output ?? {};
+      const listed = [...faults, ...unsure].map(({ member, claim, unit }) => ({ member, ...(claim !== undefined ? { claim } : { unit }) }));
+      return [{ check: e.metadata.name, finished: final.spec.time, listed }];
+    })
+    .sort((a, b) => Date.parse(a.finished) - Date.parse(b.finished) || a.check.localeCompare(b.check));
+}
+
+// What may still be repaired in a corpus, from its current Verdicts and its earlier checks.
+export async function repairs(client, s, requests) {
+  const summary = corpusSummary(s, await listVerdicts(client, s.namespace));
+  return corpusRepairs(s, summary, await checkHistory(client, s.namespace, requests));
 }
 
 // What was written out, with the question it asks a judge and the revision of the source it was cut from.
@@ -104,9 +133,9 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_work',
-    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, corpus, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',
+    'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, corpus, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored, except a person\'s.',
     { namespace, corpus: segment.optional().describe('The Corpus to check. Refused unless it is the namespace\'s current one'),
-      again: z.boolean().optional().describe('Judge everything again') },
+      again: z.boolean().optional().describe('Judge everything again. A person\'s current Verdict is still kept') },
     async ({ profile, namespace: ns, corpus, again = false }) => {
       const { client } = ctxFor(profile);
       const s = await snapshot(profile, ns);
@@ -127,4 +156,9 @@ export function register(server, ctxFor) {
       const failures = check ? await checkFailures(client, check, requests) : [];
       return corpusSummary(s, await listVerdicts(client, ns), failures);
     });
+
+  tool(server, 'corpus_repairs',
+    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1, counted over the completed checks in a row that list it. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
+    { namespace, requests: segment.optional().describe('The namespace that holds requests and results. Default: context-requests') },
+    async ({ profile, namespace: ns, requests }) => repairs(ctxFor(profile).client, await snapshot(profile, ns), requests));
 }

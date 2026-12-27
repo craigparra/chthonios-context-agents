@@ -8,8 +8,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { readSnapshot } from '../../src/checks/snapshot.js';
-import { writeClaim } from '../../src/checks/write.js';
+import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
+import { Client as ChthoniosClient } from '../../src/mcp/client.js';
+import { checkHistory } from '../../src/mcp/tools/corpus.js';
 import { handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CORE = 'iac.chthonios.org/v1';
@@ -156,4 +158,65 @@ test('corpus_work refuses a Corpus that is not the current one', async (t) => {
   assert.equal(typeof corpus, 'string');
   assert.equal((await call('corpus_work', { namespace: ns, corpus })).isError, false);
   assert.match((await call('corpus_work', { namespace: ns, corpus: 'earlier' })).json.error, /earlier is not the current corpus.*Link /);
+});
+
+async function currentUnitVerdict(unit, answer) {
+  const written = writeUnit(await readSnapshot(handbookReader(), ns), member, unit);
+  return { apiVersion: 'eval.chthonios.org/v1', kind: 'Verdict', metadata: { namespace: ns, name: verdictName('complete', member, unit) },
+    spec: { eval: { question: 'complete', unit, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer } } };
+}
+
+test('overrule_verdict passes a unit found incomplete', async (t) => {
+  const { call } = await setup(t, { resources: [await currentUnitVerdict('u9-33de', 'incomplete')] });
+  const r = await call('overrule_verdict', { namespace: ns, member, unit: 'u9-33de', reason: 'Nothing is left out.' });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.equal(r.json.resource.metadata.name, verdictName('complete', member, 'u9-33de'));
+  assert.equal(r.json.resource.spec.eval.answer, 'complete');
+});
+
+test('overrule_verdict refuses a faulting Verdict that is no longer current', async (t) => {
+  const changedSource = await currentVerdict('s02-c04', 'overstated');
+  changedSource.spec.eval.sourceDigest = 'earlier';
+  const changedStatements = await currentVerdict('s02-c05', 'overstated');
+  changedStatements.spec.eval.revisions = JSON.stringify([{ name: 'gone', revision: '1' }]);
+  const { call } = await setup(t, { resources: [changedSource, changedStatements] });
+  for (const claim of ['s02-c04', 's02-c05']) {
+    const r = await call('overrule_verdict', { namespace: ns, member, claim, reason: 'The passage says so.' });
+    assert.equal(r.isError, true, claim);
+    assert.match(r.json.error, /no current Verdict/);
+  }
+});
+
+// A check-corpus request and its final result. reason: the result's, or nothing for a check still running.
+function check(name, target, reason, faults, time = '2026-12-20T00:00:00Z') {
+  const event = (eventName, spec) => ({ apiVersion: CORE, kind: 'Event', metadata: { namespace: 'context-requests', name: eventName }, spec });
+  return [
+    event(name, { reason: 'TaskRequested', context: { task: 'check-corpus', refs: [{ apiVersion: 'eval.chthonios.org/v1', kind: 'Corpus', namespace: target, name: 'handbook' }] } }),
+    ...(reason ? [event(`result-${name}-final`, { reason, time, context: { output: { faults } } })] : []),
+  ];
+}
+
+test('checks of another corpus, failed checks and running checks don\'t count', async (t) => {
+  const listed = [{ member, claim: 's02-c04' }];
+  const { fake, call } = await setup(t, { resources: [await currentVerdict('s02-c04', 'overstated'),
+    ...check('request-done', ns, 'TaskCompleted', listed),
+    ...check('request-other', 'elsewhere', 'TaskCompleted', listed),
+    ...check('request-failed', ns, 'TaskFailed', listed),
+    ...check('request-running', ns)] });
+  const r = await call('corpus_repairs', { namespace: ns });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.equal(r.json.repair.length, 1);
+  assert.equal(r.json.repair[0].pass, 1);
+  assert.deepEqual(fake.requests.filter((x) => x.method !== 'GET'), []);
+});
+
+test('checkHistory gives the checks oldest first, with faults and unsure items together', async (t) => {
+  const older = check('request-z', ns, 'TaskCompleted', [{ member, claim: 's02-c04', reason: 'x' }], '2026-12-20T00:00:00Z');
+  const newer = check('request-a', ns, 'TaskCompleted', [], '2026-12-20T00:00:00.500Z');
+  newer[1].spec.context.output.unsure = [{ member, unit: 'u9-33de', reason: 'y' }];
+  const { fake } = await setup(t, { resources: [...newer, ...older] });
+  assert.deepEqual(await checkHistory(new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} }), ns), [
+    { check: 'request-z', finished: '2026-12-20T00:00:00Z', listed: [{ member, claim: 's02-c04' }] },
+    { check: 'request-a', finished: '2026-12-20T00:00:00.500Z', listed: [{ member, unit: 'u9-33de' }] },
+  ]);
 });

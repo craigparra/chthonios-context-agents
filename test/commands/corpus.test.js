@@ -6,6 +6,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startFake } from '../mcp/fake-server.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
@@ -50,6 +53,38 @@ test('corpus summary prints the summary as JSON', async (t) => {
   const r = await run(['--base', base, 'summary', ns]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).claims.unchecked, 24);
+});
+
+async function toolResult(t, baseUrl, name, args) {
+  const config = { profile: 'p', profiles: { p: { baseUrl, headers: {}, kit: 'off' } }, env: {},
+    cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-')), timeoutMs: 10000, applyBatch: 150, cacheTtlHours: 1 };
+  const server = createServer({ config, ctxFor: makeCtxFor(config) });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  t.after(() => client.close());
+  return JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+}
+
+test('corpus repairs prints the same as the tool', async (t) => {
+  const base = await served(t);
+  const r = await run(['--base', base, 'repairs', ns]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), await toolResult(t, base, 'corpus_repairs', { namespace: ns }));
+  assert.equal(JSON.parse(r.stdout).namespace, ns);
+});
+
+test('corpus repairs exits 1 when the stored ledger doesn\'t match the source', async (t) => {
+  const fixture = handbookServed();
+  const name = Object.keys(fixture.documents).find((n) => n.endsWith('.ledger.json'));
+  const ledger = JSON.parse(fixture.documents[name]);
+  ledger.source.sha256 = 'another';
+  fixture.documents[name] = JSON.stringify(ledger);
+  const fake = await startFake(fixture);
+  t.after(() => fake.close());
+  const r = await run(['--base', fake.baseUrl, 'repairs', ns]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /supplier-handbook has a ledger that can't be used/);
 });
 
 test('an unknown subcommand or missing arguments exit 2', async () => {

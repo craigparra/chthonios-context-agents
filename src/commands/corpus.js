@@ -2,18 +2,19 @@ import { clientReader, readSnapshot } from '../checks/snapshot.js';
 import { writeClaim, writeUnit } from '../checks/write.js';
 import { corpusWork } from '../checks/work.js';
 import { corpusSummary } from '../checks/summary.js';
-import { checkFailures, listVerdicts } from '../mcp/tools/corpus.js';
+import { checkFailures, listVerdicts, repairs } from '../mcp/tools/corpus.js';
 import { openTarget, parseToolArgs } from '../tools/runtime.js';
 
 const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim <namespace> <member> <claim>
        chth-ctx corpus [--base URL] [--profile NAME] write-unit <namespace> <member> <unit>
        chth-ctx corpus [--base URL] [--profile NAME] work <namespace> [--again]
        chth-ctx corpus [--base URL] [--profile NAME] summary <namespace> [--check NAME]
-Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work and summary print
-JSON. Nothing is written.
+       chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
+Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary and repairs
+print JSON. Nothing is written.
 `;
 
-const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1 };
+const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, repairs: 1 };
 
 export async function run(argv) {
   if (argv[0] === '--help' || argv[0] === '-h') {
@@ -43,6 +44,10 @@ export async function run(argv) {
         return 1;
       }
       process.stdout.write(w.text);
+      return 0;
+    }
+    if (sub === 'repairs') {
+      process.stdout.write(JSON.stringify(await repairs(client, s), null, 1) + '\n');
       return 0;
     }
     const verdicts = await listVerdicts(client, ns);
