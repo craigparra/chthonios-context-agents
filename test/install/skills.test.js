@@ -68,7 +68,7 @@ test('the ingest skill says how to repair what a check found', () => {
   assert.match(repair, /^# Repair after a check\n/);
   assert.doesNotMatch(repair, /{{CLI}}/);
   assert.ok(repair.includes(`${CLI} corpus workspace <namespace> <folder>`));
-  for (const name of ['corpus_repairs', 'overrule_verdict', 'check-corpus', 'Never write, change or delete a Verdict yourself.']) {
+  for (const name of ['corpus_repairs', 'overrule_verdict', 'check-corpus', 'rescore', 'Never write, change or delete a Verdict yourself.']) {
     assert.ok(repair.includes(name), name);
   }
   const skill = files.get('SKILL.md');

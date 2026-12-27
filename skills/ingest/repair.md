@@ -54,6 +54,12 @@ rebuilt file has the server's own annotations removed, and `apply` restores what
 A Statement that a correction replaces under another name stays on the Chthonios server, and the next check judges it.
 Remove it and its `-status` Statement from `statements.yaml` before the check, and delete them with `delete`.
 
+A corrected or added Statement is reviewed in the corpus's own mode, as in Phase 8 of `chth-ctx-ingest`, and the repair
+never marks its own correction `accepted`. In eval mode, give it its evidence as [eval.md](eval.md) says, run `rescore`
+and let the gate set its status; in full ontologist review, set a corrected one to `context:draft`, start an added one as
+`context:candidate`, and show both to the ontologist. A rebuilt folder has no `plan.yaml`, so ask the user which mode
+the corpus uses.
+
 Then upload the new ledger beside its source, with `upload_document`.
 
 ## 7. Ask for another check
