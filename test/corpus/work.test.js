@@ -126,3 +126,46 @@ test('corpus work gives one request for each item', async () => {
   const unit = work.items.findIndex((i) => i.unit !== undefined);
   assert.deepEqual(work.requests[unit], { task: 'check-unit', refs: [{ ...ref, part: work.items[unit].unit }] });
 });
+
+test('the summary lists each unsure item with its reason', async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, [verdictFor(s, 'faithful', 's02-c01', 'unsure')]);
+  assert.deepEqual(sum.unsure, [{ question: 'faithful', member, claim: 's02-c01', reason: 'Because.' }]);
+  assert.equal(sum.claims.unsure, 1);
+});
+
+test('the summary counts passes a person gave', async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, [verdictFor(s, 'faithful', 's02-c01', 'entailed', { judgedBy: 'person' })]);
+  assert.equal(sum.byPerson, 1);
+  assert.equal(sum.claims.passed, 1);
+});
+
+test('the report leads with how many passed and ends with where to repair', async () => {
+  const s = await snap();
+  const sum = corpusSummary(s, [
+    verdictFor(s, 'faithful', 's02-c01', 'entailed'),
+    verdictFor(s, 'faithful', 's02-c04', 'overstated'),
+    verdictFor(s, 'faithful', 's02-c05', 'unsure'),
+  ]);
+  assert.ok(sum.text.startsWith(`The check of ${ns}: 1 of 24 claims say what their passages say, and 0 of 21 units leave nothing out.\n`), sum.text);
+  assert.match(sum.text, /\nUnsure:\n- supplier-handbook, claim s02-c05: Because\.\n/);
+  assert.ok(sum.text.endsWith('\nTo repair them, use chth-ctx-ingest: "Repair after a check".\n'), sum.text);
+});
+
+test('a clean report names no repair', async () => {
+  const s = await snap();
+  const verdicts = corpusWork(s, []).items.map((i) => (i.claim !== undefined
+    ? verdictFor(s, 'faithful', i.claim, 'entailed')
+    : verdictFor(s, 'complete', i.unit, 'complete')));
+  const { text } = corpusSummary(s, verdicts);
+  assert.ok(text.startsWith(`The check of ${ns}: 24 of 24 claims say what their passages say, and 21 of 21 units leave nothing out.\n`), text);
+  assert.doesNotMatch(text, /To repair|Unsure:/);
+});
+
+test('the report says when a person passed something', async () => {
+  const s = await snap();
+  const by = (judgedBy) => corpusSummary(s, [verdictFor(s, 'faithful', 's02-c01', 'entailed', { judgedBy })]).text;
+  assert.match(by('person'), /^Passed on a person's word: 1\.$/m);
+  assert.doesNotMatch(by('agents-server'), /person's word/);
+});
