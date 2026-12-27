@@ -20,6 +20,10 @@ async function checked(answers, prov) {
   return { s, summary: corpusSummary(s, verdicts) };
 }
 
+function recordGap(s, claim) {
+  for (const u of s.members[0].ledger.units) if (u.claims?.includes(claim)) u.state = 'gap';
+}
+
 // One earlier check per entry, oldest first, listing those claims, each with the Verdict judged at that time.
 const listing = (claims, judged) => claims.map((claim) => ({ member, claim, ...(judged !== undefined && { judged }) }));
 const checks = (...entries) => entries.map(([claims, judged], i) => (
@@ -66,8 +70,18 @@ test('a pass in between starts the count again', async () => {
 
 test('a gap the ledger already has is recorded', async () => {
   const { s, summary } = await checked({ [FAULT]: 'overstated' });
-  for (const u of s.members[0].ledger.units) if (u.claims?.includes(FAULT)) u.state = 'gap';
-  assert.equal(corpusRepairs(s, summary, history(...Array(4).fill([FAULT]))).gaps[0].recorded, true);
+  recordGap(s, FAULT);
+  const [gap] = corpusRepairs(s, summary, history(...Array(4).fill([FAULT]))).gaps;
+  assert.equal(gap.recorded, true);
+  assert.equal(gap.reason, 'the check still finds a fault after 3 repairs');
+});
+
+test('a recorded gap takes an item out of repair on any pass', async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' });
+  recordGap(s, FAULT);
+  const r = corpusRepairs(s, summary, []);
+  assert.deepEqual(r.repair, []);
+  assert.deepEqual(r.gaps, [{ ...summary.faults[0], state: 'fault', reason: 'the ledger records a gap', recorded: true }]);
 });
 
 test('asking twice isn\'t a repair', async () => {

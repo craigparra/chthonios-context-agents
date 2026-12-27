@@ -106,9 +106,11 @@ person's current `Verdict`. `summary` counts the current `Verdict`s of the whole
 correction and each unsure item, and counts what a person passed. With `--check`, it also gives the reason each of that
 check's failed items wasn't judged.
 
-`repairs` lists what the checks found that may still be repaired, and what is out of passes. A fault gets 3 repairs and
-an unsure item 1. A repair is counted for each new `Verdict` that the completed checks in a row list for it. A check with
-nothing changed counts none. `work`, `summary` and `repairs` print JSON.
+`repairs` lists what the checks found that may still be repaired, and what is a gap. A fault gets 3 repairs and an unsure
+item 1. A repair is counted for each new `Verdict` that the completed checks in a row list for it. A check that judges
+nothing anew counts none. A check requested with `again` judges unchanged items anew, and uses up a pass. An item that is
+out of passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. `work`,
+`summary` and `repairs` print JSON.
 
 `workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
 each file it writes:

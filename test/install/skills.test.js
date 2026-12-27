@@ -75,6 +75,9 @@ test('the ingest skill says how to repair what a check found', () => {
   assert.match(repair, /`query_statements`[^.]*`object`/);
   assert.match(repair, /`eval:supports` and `eval:refutes`/);
   assert.match(repair, /delete each one that was about the old wording/);
+  // Every item leaves a pass changed, overruled or recorded as a gap, so that the repair ends.
+  assert.match(repair, /neither\s+correct\s+nor\s+have\s+overruled\s+gets\s+a\s+`gaps`\s+entry\s+for\s+its\s+unit/);
+  assert.match(repair, /Never\s+request\s+a\s+check\s+after\s+a\s+pass\s+that\s+changed\s+nothing/);
   const skill = files.get('SKILL.md');
   assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
   assert.match(skill, /\]\(repair\.md\)/);

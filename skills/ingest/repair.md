@@ -38,6 +38,10 @@ correct the claim in its claim file and its Statements, and keep the claim's ID.
 the one that should have held it. Follow Phases 3 to 6 of `chth-ctx-ingest`. A new Statement in a rebuilt claim file
 takes the same `context.chthonios.org/source` as the file's other Statements, because one file can't name two.
 
+Every item of `repair` leaves the pass changed, overruled or recorded as a gap. An item that you can neither correct nor
+have overruled gets a `gaps` entry for its unit in the claim file, with a reason in plain words and no quotation. Leave
+its Statements as they are, and tell the user.
+
 ## 4. When the source disagrees with the check
 
 Show the user the passage, the claim and the check's reason, and ask. Only on their explicit word that the check is
@@ -81,6 +85,9 @@ Then upload the new ledger beside its source, with `upload_document`. In eval mo
 gate sets each status, and the `CorpusAssessment` is made from the new ledger.
 
 ## 7. Ask for another check
+
+If the pass changed no Statement, recorded no gap and stored no overrule, stop and report what is left. Never request a
+check after a pass that changed nothing.
 
 Call `request_task` for `check-corpus` with the corpus's `Corpus` as the ref, once. The ref's `apiVersion` is
 `eval.chthonios.org/v1`, and `corpus_work` gives the `Corpus`'s name as `corpus`. Only what changed is judged again.

@@ -1,6 +1,7 @@
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
 // checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
-// the checks: a check of an unchanged item lists the same Verdict again.
+// the checks: a check that judges nothing anew lists the same Verdicts and counts none. A check requested with again
+// judges unchanged items anew, so it uses up a pass. An item whose gap the ledger records is not repaired.
 //
 // history: [{ check, finished, listed: [{ member, claim | unit, judged? }] }], oldest first.
 
@@ -42,8 +43,10 @@ export function corpusRepairs(s, summary, history) {
     const { limit, reason } = RULES[item.state];
     // The first Verdict found the item. Each one after it followed a repair.
     const repaired = Math.max(0, findings(item, history) - 1);
-    if (repaired < limit) out.repair.push({ ...item, pass: repaired + 1, of: limit });
-    else out.gaps.push({ ...item, reason, recorded: recorded(s, item) });
+    const gap = recorded(s, item);
+    if (repaired >= limit) out.gaps.push({ ...item, reason, recorded: gap });
+    else if (gap) out.gaps.push({ ...item, reason: 'the ledger records a gap', recorded: true });
+    else out.repair.push({ ...item, pass: repaired + 1, of: limit });
   }
   return out;
 }
