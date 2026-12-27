@@ -214,10 +214,12 @@ test('checkHistory gives the checks oldest first, with faults and unsure items t
   const older = check('request-z', ns, 'TaskCompleted', [{ member, claim: 's02-c04', reason: 'x' }], 1797724800000);
   const newer = check('request-a', ns, 'TaskCompleted', [], 1797724800500);
   newer[1].spec.context.output.unsure = [{ member, unit: 'u9-33de', reason: 'y' }];
+  newer[1].spec.context.output.unchecked = [{ question: 'faithful', member, claim: 's02-c04', reason: 'model' }, { question: 'complete', member, unit: 'u6-de25', reason: 'over 8 KB' }];
   const { fake } = await setup(t, { resources: [...newer, ...older] });
   assert.deepEqual(await checkHistory(new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} }), ns), [
-    { check: 'request-z', finished: 1797724800000, listed: [{ member, claim: 's02-c04' }] },
-    { check: 'request-a', finished: 1797724800500, listed: [{ member, unit: 'u9-33de' }] },
+    { check: 'request-z', finished: 1797724800000, listed: [{ member, claim: 's02-c04' }], unchecked: [] },
+    { check: 'request-a', finished: 1797724800500, listed: [{ member, unit: 'u9-33de' }],
+      unchecked: [{ member, claim: 's02-c04' }, { member, unit: 'u6-de25' }] },
   ]);
 });
 
@@ -232,4 +234,20 @@ test('two checks of the same Verdict are no repair', async (t) => {
   const r = await call('corpus_repairs', { namespace: ns });
   assert.equal(r.isError, false, JSON.stringify(r.json));
   assert.deepEqual(r.json.repair.map((x) => [x.claim, x.pass]), [['s02-c04', 1]]);
+});
+
+test("corpus_repairs keeps an item's passes through a check that couldn't judge it", async (t) => {
+  const day = (i) => `2026-12-2${i}T10:00:00.000Z`;
+  const found = (i) => check(`request-${i}`, ns, 'TaskCompleted', [{ member, claim: 's02-c04', judged: day(i) }], 1797724800000 + i);
+  const failed = check('request-2', ns, 'TaskCompleted', [], 1797724800002);
+  failed[1].spec.context.output.unchecked = [{ question: 'faithful', member, claim: 's02-c04', reason: 'model' }];
+  for (const [days, repair, gaps] of [[[1, 3, 4], [['s02-c04', 3]], []], [[0, 1, 3, 4], [], ['s02-c04']]]) {
+    const verdict = await currentVerdict('s02-c04', 'overstated');
+    verdict.spec.prov = { generatedAtTime: day(4) };
+    const { call } = await setup(t, { resources: [verdict, ...days.flatMap(found), ...failed] });
+    const r = await call('corpus_repairs', { namespace: ns });
+    assert.equal(r.isError, false, JSON.stringify(r.json));
+    assert.deepEqual(r.json.repair.map((x) => [x.claim, x.pass]), repair);
+    assert.deepEqual(r.json.gaps.map((x) => x.claim), gaps);
+  }
 });

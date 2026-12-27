@@ -1,9 +1,11 @@
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
 // checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
 // the checks: a check that judges nothing anew lists the same Verdicts and counts none. A check requested with again
-// judges unchanged items anew, so it uses up a pass. An item whose gap the ledger records is not repaired.
+// judges unchanged items anew, so it uses up a pass. A check that couldn't judge an item says nothing of it. An item
+// whose gap the ledger records is not repaired.
 //
-// history: [{ check, finished, listed: [{ member, claim | unit, judged? }] }], oldest first.
+// history: [{ check, finished, listed: [{ member, claim | unit, judged? }], unchecked: [{ member, claim | unit }] }],
+// oldest first.
 
 const RULES = {
   fault: { limit: 3, reason: 'the check still finds a fault after 3 repairs' },
@@ -12,13 +14,15 @@ const RULES = {
 
 const same = (a, b) => a.member === b.member && a.claim === b.claim && a.unit === b.unit;
 
-// How many Verdicts found the item: those listed by the checks in a row that list it, counting back from the latest,
-// and its current one. A listing without judged adds nothing: no repair came before judged was stored, so it can only
-// be the first Verdict.
+// How many Verdicts found the item: those listed by the checks since the last one it passed, and its current one. It
+// passed a check that lists it as neither found nor unchecked. A listing without judged adds nothing: no repair came
+// before judged was stored, so it can only be the first Verdict.
 function findings(item, history) {
   const judged = new Set();
   for (let i = history.length - 1; i >= 0; i--) {
-    const listing = history[i].listed.find((l) => same(l, item));
+    const { listed, unchecked } = history[i];
+    if (unchecked.some((u) => same(u, item))) continue;
+    const listing = listed.find((l) => same(l, item));
     if (!listing) break;
     if (listing.judged !== undefined) judged.add(listing.judged);
   }

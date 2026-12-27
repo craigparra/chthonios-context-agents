@@ -90,9 +90,9 @@ These store nothing. A check of a corpus and a repair after it use them, and so 
 | `write_statement` | Writes one Statement out with its evidence, as JSON, as a judge of one Statement reads it |
 | `corpus_work` | Lists each claim and claimed unit that has no current `Verdict`, with the `check-claim` or `check-unit` request for each |
 | `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
-| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text. It also lists what is unsure and counts what a person passed |
+| `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text. It also lists what is unsure, counts what a person passed, and lists each unit that the ledger records as a gap |
 | `overrule_verdict` | Makes the `Verdict` that passes a claim or unit that a check faulted or was unsure of, on a person's word and with their reason. It stores nothing: `apply` stores it. A later check leaves it alone until the source, the Statements or the passages the judge sees change |
-| `corpus_repairs` | Lists what a check found that may still be repaired, and what is out of passes. A fault gets 3 repairs and an unsure item 1, counted by new `Verdict`s, not by checks. A check requested with `again` gives new ones, and uses up a pass. A gap that the ledger records takes an item out of `repair` |
+| `corpus_repairs` | Lists what a check found that may still be repaired, and what is out of passes. A fault gets 3 repairs and an unsure item 1, counted by new `Verdict`s since the item last passed a check. A check that couldn't judge the item neither counts nor starts the count again. A check requested with `again` gives new ones, and uses up a pass. A gap that the ledger records takes an item out of `repair` |
 
 ### Deliver a flow
 

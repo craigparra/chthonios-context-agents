@@ -27,7 +27,7 @@ function recordGap(s, claim) {
 // One earlier check per entry, oldest first, listing those claims, each with the Verdict judged at that time.
 const listing = (claims, judged) => claims.map((claim) => ({ member, claim, ...(judged !== undefined && { judged }) }));
 const checks = (...entries) => entries.map(([claims, judged], i) => (
-  { check: `request-${i}`, finished: 1797724800000 + i, listed: listing(claims, judged) }));
+  { check: `request-${i}`, finished: 1797724800000 + i, listed: listing(claims, judged), unchecked: [] }));
 // Every check lists Verdicts of its own, as when a repair came before each.
 const history = (...entries) => checks(...entries.map((claims, i) => [claims, at(i)]));
 const at = (i) => `2026-12-2${i}T00:00:00.000Z`;
@@ -112,4 +112,22 @@ test('a Verdict judged after the latest check is counted once', async () => {
 test('older results add nothing to a dated Verdict', async () => {
   const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(0) });
   assert.equal(corpusRepairs(s, summary, checks([[FAULT]], [[FAULT]])).repair[0].pass, 1);
+});
+
+// A check that couldn't judge those claims, put after the first n of the checks.
+const withUnchecked = (list, n, claims) => list.toSpliced(n, 0, { check: 'request-unchecked', finished: 0, listed: [], unchecked: listing(claims) });
+
+test("a check that couldn't judge the item neither counts nor starts the count again", async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(2) });
+  const three = history([FAULT], [FAULT], [FAULT]);
+  for (const n of [1, 2, 3]) assert.equal(corpusRepairs(s, summary, withUnchecked(three, n, [FAULT])).repair[0].pass, 3);
+  // Another item's trouble says nothing of this one, which the check passed.
+  assert.equal(corpusRepairs(s, summary, withUnchecked(three, 2, [UNSURE])).repair[0].pass, 1);
+});
+
+test("a fault found four times is out of passes, whatever a check between couldn't judge", async () => {
+  const { s, summary } = await checked({ [FAULT]: 'overstated' }, { generatedAtTime: at(3) });
+  const r = corpusRepairs(s, summary, withUnchecked(history([FAULT], [FAULT], [FAULT], [FAULT]), 2, [FAULT]));
+  assert.deepEqual(r.repair, []);
+  assert.equal(r.gaps[0].reason, 'the check still finds a fault after 3 repairs');
 });
