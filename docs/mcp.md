@@ -99,6 +99,9 @@ These store nothing. A check of a corpus and a repair after it use them, and so 
 | Tool | Does |
 |---|---|
 | `deliver_flow` | [Delivers a stored `Binding`](flow.md#deliver-a-flow): the flow is emitted, and the package is committed on the binding's own branch and pushed. The repository comes from the MCP server's environment, never from the call. It may take minutes |
+| `body_requests` | [Lists the requests that have a node's body written](flow.md#have-a-model-write-a-body), one for each candidate |
+| `body_brief` | Writes out what the writer of one candidate is told. No hidden example is in it |
+| `choose_body` | Commits each candidate on its own branch, judges it on this machine, and moves the binding's branch to the best. It runs the bodies |
 
 ### Ask for background work
 

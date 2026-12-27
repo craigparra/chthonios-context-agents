@@ -235,3 +235,35 @@ at the first that refuses:
   folders, and nothing else of the environment.
 - **A machine can say which images' tools it has,** in `FLOW_JUDGE_IMAGES`, their names with a space between. `--local` then
   judges no other image's package. Without it, `--local` uses whatever tools are here.
+
+## Have a model write a body
+
+The bodies praxis on the agent server has a model write a node's body, several times over, and takes the best. No person
+is in the path, and no model has a say in the choice. Ask the Secretary, with a link to the binding whose `part` is the node:
+
+| `part` | Asks for |
+| --- | --- |
+| `check-item/check-claim` | Three candidates |
+| `check-item/check-claim?count=5` | One to five of them |
+| `check-item/check-claim?replace` | Another body where the binding's branch already holds one. Put `&` between options |
+
+The binding must name an `Examples` for the node in `judgedBy`, with at least one example hidden. Say in words what the body
+must do, in the description (`dcterms.description`) of the `Examples` or in the request's text. Examples show whether a
+body is right, and don't tell a writer the rule.
+
+It takes three steps, each an MCP tool:
+
+1. **`body_requests`** lists one request for each candidate, or refuses with the reason, before any model is called.
+2. **`body_brief`** writes out what a writer is told: the words, the stub, what a body may not do, the types and the
+   shown examples. A hidden example isn't there, not even by name.
+3. **`choose_body`** commits each candidate on the branch `flow-candidates/<namespace>/<binding>/<flow>.<node>/<n>`, and
+   judges it with `flow judge --local` on that node. The accepted one with the fewest survivors goes on the binding's
+   branch, and the first of them on a tie. A `FlowDelivery` is written.
+
+- **With none accepted nothing moves.** The result says what was wrong with each, in counts, and holds no body.
+- **A body that someone wrote after the request stays.** So does one that was there, without `replace`.
+- **A flow or a binding that changed meanwhile** stops the choice. Ask again.
+- **The same request run again** ends in the same place, with no second commit.
+- **The judge is no sandbox.** A body runs with the rights of the process that judges it. The writer is told what a body may
+  not do, its commands get little of the environment, and nothing makes a breach impossible. A body that sets out to can
+  read what that user can, or print a false result. Run it where that is acceptable.

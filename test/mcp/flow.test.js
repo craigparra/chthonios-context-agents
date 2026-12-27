@@ -73,3 +73,24 @@ test('deliver_flow takes no remote, flow or folder', async (t) => {
   assert.ok(!fs.existsSync('/elsewhere.git'));
   if (!r.isError) assert.equal(r.json.commit, git(remote, 'rev-parse', 'flow/ns/f-python'));
 });
+
+test('the three steps for a body are tools, each refusing with its reason', async (t) => {
+  const { remote } = bareRemote(t);
+  const { call } = await setup(t, remote);
+  const given = { namespace: 'ns', binding: 'f-python', part: 'n' };
+  for (const [name, more] of [['body_requests', {}], ['body_brief', { text: 'Say yes.' }], ['choose_body', { request: 'request-1', requests: 'context-requests' }]]) {
+    const r = await call(name, { ...given, ...more });
+    assert.equal(r.isError, true, name);
+    assert.match(r.json.error, /no node of this package has a body to write/, name);
+    assert.equal((await call(name, { ...given, ...more, part: undefined })).isError, true);
+  }
+});
+
+test('no step for a body takes the repository, the environment or a limit from a caller', async (t) => {
+  const { call, fake } = await setup(t, undefined);
+  for (const [name, more] of [['body_requests', {}], ['choose_body', { request: 'request-1', requests: 'context-requests' }]]) {
+    const r = await call(name, { namespace: 'ns', binding: 'f-python', part: 'n', ...more, env: { FLOW_DELIVER_REMOTE: '/elsewhere.git' }, limit: 1, tmp: '/tmp/x' });
+    assert.equal(r.json.step, 'environment', name);
+  }
+  assert.deepEqual(fake.requests, []);
+});

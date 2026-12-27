@@ -262,24 +262,27 @@ export const commitTwice = (one) => one().catch((e) => {
   throw e;
 });
 
-// Delivers the stored Binding called `binding`. The same package delivered again makes no commit, and the record is
-// written again. A push the remote refuses is tried once more on what the branch then holds.
-export async function deliver(client, { namespace, binding, env = process.env, tmp = os.tmpdir(), limit = LIMIT }) {
-  const branch = branchOf(namespace, binding);
-  const set = settings(env);
+// How long a piece of work has left. What the Chthonios server is asked may not outlast it either: the request itself has
+// the client's limit.
+export function clock(limit) {
   const until = Date.now() + limit;
   const left = () => until - Date.now();
-  // What the Chthonios server is asked may not outlast the delivery either. The request itself has the client's limit.
   const within = (step, work) => {
     let timer;
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new DeliveryError(step, 'it took too long')), Math.max(0, left())); });
     return Promise.race([work, late]).finally(() => clearTimeout(timer));
   };
+  return { left, within };
+}
 
+// Emits the stored Binding called `binding`: the binding as it is stored, its flow's name and the emit verb's reply.
+// Only a sound flow goes any further.
+export async function emitBinding(client, { namespace, binding, within }) {
+  let stored;
   let flow;
   let reply;
   try {
-    const stored = await within('emit', client.get(`/namespaces/${encodeURIComponent(namespace)}/Binding/${encodeURIComponent(binding)}`, { apiVersion: BIND_API }));
+    stored = await within('emit', client.get(`/namespaces/${encodeURIComponent(namespace)}/Binding/${encodeURIComponent(binding)}`, { apiVersion: BIND_API }));
     flow = stored?.spec?.['flow-bind']?.binds?.name;
     if (typeof flow !== 'string' || !/^[^\s/\\]+$/.test(flow)) throw new Error('the binding names no flow');
     reply = await within('emit', ask(client, { namespace, flow, binding }));
@@ -293,19 +296,35 @@ export async function deliver(client, { namespace, binding, env = process.env, t
     || CONTROL.test(generator)) {
     throw new DeliveryError('emit', 'the reply is not an emit: it needs the digests of the graph and the package, and the generator');
   }
+  return { stored, flow, graph, output, generator, files };
+}
 
-  const message = [`Deliver ${flow} as ${binding}`, `namespace: ${namespace}\ngraph: ${graph}\noutput: ${output}\ngenerator: ${generator}`];
-  const done = await commitTwice(() => commitPackage({ ...set, branch, files, message, tmp, left }));
+// What a commit of a package says of where it came from.
+export const origin = ({ namespace, graph, output, generator }) => `namespace: ${namespace}\ngraph: ${graph}\noutput: ${output}\ngenerator: ${generator}`;
 
+// Writes the FlowDelivery: what was emitted, and the branch and the commit that hold it.
+export async function recordDelivery(client, { namespace, binding, flow, graph, output, generator, branch, commit, within }) {
   const record = { apiVersion: FLOW_API, kind: 'FlowDelivery', metadata: { namespace, name: binding },
     spec: { flow: { delivers: { apiVersion: FLOW_API, kind: 'Flow', name: flow }, binding: { apiVersion: BIND_API, kind: 'Binding', name: binding },
-      graph, output, generator, branch, commit: done.commit, computedBy: `chthonios-context-agents ${VERSION}, ${new Date().toISOString()}` } } };
+      graph, output, generator, branch, commit, computedBy: `chthonios-context-agents ${VERSION}, ${new Date().toISOString()}` } } };
   try {
     await within('record', client.post('/resources', {}, record));
   } catch (e) {
     if (e instanceof DeliveryError) throw e;
     throw new DeliveryError('record', reasonOf(e));
   }
+}
+
+// Delivers the stored Binding called `binding`. The same package delivered again makes no commit, and the record is
+// written again. A push the remote refuses is tried once more on what the branch then holds.
+export async function deliver(client, { namespace, binding, env = process.env, tmp = os.tmpdir(), limit = LIMIT }) {
+  const branch = branchOf(namespace, binding);
+  const set = settings(env);
+  const { left, within } = clock(limit);
+  const { flow, graph, output, generator, files } = await emitBinding(client, { namespace, binding, within });
+  const message = [`Deliver ${flow} as ${binding}`, origin({ namespace, graph, output, generator })];
+  const done = await commitTwice(() => commitPackage({ ...set, branch, files, message, tmp, left }));
+  await recordDelivery(client, { namespace, binding, flow, graph, output, generator, branch, commit: done.commit, within });
   const { commit, committed, written, unchanged, removed, kept } = done;
   return { flow, binding, namespace, branch, commit, committed, written, unchanged, removed, kept, record: binding, graph, output, generator };
 }
