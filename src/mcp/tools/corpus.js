@@ -2,14 +2,15 @@ import { z } from 'zod';
 import { clientReader, readSnapshot } from '../../checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../checks/write.js';
 import { writeStatement } from '../../checks/statement.js';
-import { corpusWork } from '../../checks/work.js';
+import { corpusWork, currentVerdicts } from '../../checks/work.js';
 import { corpusSummary } from '../../checks/summary.js';
-import { recordVerdict } from '../../checks/verdict.js';
+import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
-// Read-only tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, and
-// turn a judge's answer into a Verdict, and summarise the Verdicts. A local session and the agent server call the same ones.
+// Read-only tools over one corpus: write a claim or unit out for a judge, list what a check has to judge,
+// turn a judge's answer or a person's word into a Verdict, and summarise the Verdicts. A local session and the agent
+// server call the same ones.
 
 const EVAL = 'eval.chthonios.org/v1';
 const CORE = 'iac.chthonios.org/v1';
@@ -76,6 +77,31 @@ export function register(server, ctxFor) {
       versions: z.looseObject({}).optional().describe('The versions of the skill and persona that judged'),
     },
     async ({ request, prepared, judgement, versions }) => recordVerdict({ request, prepared, judgement, versions }));
+
+  tool(server, 'overrule_verdict',
+    'Make the Verdict that passes a claim or unit a check faulted or was unsure of. Call it only on the user\'s explicit word that the check is wrong, with their reason. It stores nothing: apply stores the result. Returns {resource}. Give claim or unit, not both. Refused unless the item\'s current Verdict fails or is unsure.',
+    {
+      namespace, member,
+      claim: z.string().min(1).optional().describe('The claim ID, such as "s02-c01"'),
+      unit: z.string().min(1).optional().describe('The unit ID, such as "u9-33de"'),
+      reason: z.string().describe('The user\'s reason the check is wrong'),
+    },
+    async ({ profile, namespace: ns, member: m, claim, unit, reason }) => {
+      if ((claim === undefined) === (unit === undefined)) throw new Error('Give claim or unit, and not both');
+      if (!reason.trim()) throw new Error("The reason is blank. Give the user's reason");
+      const s = await snapshot(profile, ns);
+      const [question, id, write] = claim !== undefined ? ['faithful', claim, writeClaim] : ['complete', unit, writeUnit];
+      const written = write(s, m, id);
+      const what = `${claim !== undefined ? 'claim' : 'unit'} ${id} of ${m}`;
+      if (written.unchecked) throw new Error(`Nothing to overrule: ${what} is unchecked: ${written.unchecked}`);
+      const verdicts = await listVerdicts(ctxFor(profile).client, ns);
+      const v = currentVerdicts(s, verdicts)({ question, member: m, claim, unit, written });
+      if (!v) throw new Error(`Nothing to overrule: ${what} has no current Verdict`);
+      if (v.spec.eval.answer === ACCEPT[question]) {
+        throw new Error(`Nothing to overrule: the current Verdict of ${what} passes it`);
+      }
+      return personVerdict({ member: written.source, question, id, written, reason });
+    });
 
   tool(server, 'corpus_work',
     'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, corpus, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored.',

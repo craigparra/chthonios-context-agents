@@ -89,6 +89,34 @@ test('a namespace with no corpus is an error result naming "no corpus"', async (
   assert.match((await call('write_claim', { namespace: 'elsewhere', member, claim: 's02-c01' })).json.error, /no corpus/);
 });
 
+test('overrule_verdict refuses what no check faulted', async (t) => {
+  const { fake, call } = await setup(t, { resources: [await currentVerdict('s02-c01', 'entailed'), await currentVerdict('s02-c04', 'overstated'),
+    await currentVerdict('s02-c05', 'unsure')] });
+  const overrule = (args) => call('overrule_verdict', { namespace: ns, member, reason: 'The passage says so.', ...args });
+  for (const [args, why] of [
+    [{ unit: 'u9-33de' }, /no current Verdict/],
+    [{ claim: 's02-c01' }, /passes/],
+    [{ claim: 's99-c99' }, /unknown claim/],
+    [{ unit: 'u99-0000' }, /unknown unit/],
+    [{}, /claim or unit/],
+    [{ claim: 's02-c04', unit: 'u9-33de' }, /claim or unit/],
+    [{ claim: 's02-c04', reason: '  ' }, /reason/],
+  ]) {
+    const r = await overrule(args);
+    assert.equal(r.isError, true, JSON.stringify(args));
+    assert.match(r.json.error, why);
+  }
+  for (const claim of ['s02-c04', 's02-c05']) {
+    const r = await overrule({ claim });
+    assert.equal(r.isError, false, JSON.stringify(r.json));
+    assert.equal(r.json.resource.metadata.name, verdictName('faithful', member, claim));
+    assert.equal(r.json.resource.spec.eval.answer, 'entailed');
+    assert.equal(r.json.resource.spec.eval.judgedBy, 'person');
+    assert.equal(r.json.resource.spec.rdfs.comment.value, 'The passage says so.');
+  }
+  assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET'), []);
+});
+
 test('nothing is written to the Chthonios server by any corpus tool', async (t) => {
   const { fake, call } = await setup(t);
   await call('write_claim', { namespace: ns, member, claim: 's02-c01' });

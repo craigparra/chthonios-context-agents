@@ -44,6 +44,16 @@ test('a current verdict removes its item, and again lists it once more', async (
   assert.ok(corpusWork(s, [v], { again: true }).items.some((i) => i.claim === 's02-c01'));
 });
 
+test("again leaves a person's current verdict alone", async () => {
+  const s = await snap();
+  const all = corpusWork(s, []).items.length;
+  const w = corpusWork(s, [verdictFor(s, 'faithful', 's02-c01', 'entailed', { judgedBy: 'person' })], { again: true });
+  assert.equal(w.items.length, all - 1);
+  assert.equal(w.requests.length, all - 1);
+  assert.ok(!w.items.some((i) => i.claim === 's02-c01'));
+  assert.equal(w.current, 1);
+});
+
 test('a verdict on another revision or digest is not current', async () => {
   const s = await snap();
   const written = writeClaim(s, member, 's02-c01');

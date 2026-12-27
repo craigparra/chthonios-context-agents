@@ -8,7 +8,7 @@ import { verdictName } from './work.js';
 // prepared: what write_claim or write_unit returned. judgement: { verdict, votes, answer, model, provider }.
 // Returns { resource }, or { refused: reason } for an answer that can't be used and is worth asking for again.
 
-const ACCEPT = { faithful: 'entailed', complete: 'complete' };
+export const ACCEPT = { faithful: 'entailed', complete: 'complete' };
 const KINDS = new Set(['fact', 'condition', 'exception', 'date', 'party', 'modality']);
 const squash = (text) => text.split(/\s+/).filter(Boolean).join(' ').toLowerCase();
 
@@ -56,6 +56,32 @@ export function recordVerdict({ request, prepared, judgement, versions = {} }, n
           judgeProvider: judgement.provider,
           skillVersion: versions.skill,
           personaVersion: versions.persona,
+        },
+        prov: { generatedAtTime: now.toISOString() },
+      },
+    },
+  };
+}
+
+// A person's word that a check is wrong: the same Verdict, under the same name, passing the item as it is now.
+// member: the member's ref. written: what writeClaim or writeUnit returned.
+export function personVerdict({ member, question, id, written, reason }, now = new Date()) {
+  return {
+    resource: {
+      apiVersion: EVAL,
+      kind: 'Verdict',
+      metadata: { namespace: member.namespace, name: verdictName(question, member.name, id) },
+      spec: {
+        rdfs: { comment: { value: reason, language: 'en' } },
+        eval: {
+          question,
+          ...(question === 'faithful' ? { claim: id } : { unit: id }),
+          inSource: written.source,
+          sourceDigest: written.sourceDigest,
+          revisions: JSON.stringify(written.statements),
+          judgedText: written.text,
+          answer: ACCEPT[question],
+          judgedBy: 'person',
         },
         prov: { generatedAtTime: now.toISOString() },
       },

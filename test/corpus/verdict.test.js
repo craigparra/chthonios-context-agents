@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { recordVerdict } from '../../src/checks/verdict.js';
+import { personVerdict, recordVerdict } from '../../src/checks/verdict.js';
+import { isCurrent, verdictName } from '../../src/checks/work.js';
 
 const source = { namespace: 'h', apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', name: 'supplier-handbook' };
 const prepared = (question, more = {}) => ({ question, text: 'Passage: five days.\nClaim: two days.', statements: [{ name: 's1', revision: '1' }],
@@ -50,4 +51,26 @@ test('a request without a part, a judgement without a verdict, or an input nobod
   assert.throws(() => record('faithful', undefined, judged('entailed', 'entailed: y')), /part/);
   assert.throws(() => record('faithful', 'c1', { answer: 'a', model: 'm', provider: 'p' }), /verdict/);
   assert.throws(() => record(undefined, 'c1', judged('entailed', 'a')), /write_claim or write_unit/);
+});
+
+test("a person's verdict passes the item as it is now", () => {
+  const member = { ...source };
+  for (const [question, id, answer] of [['faithful', 's02-c01', 'entailed'], ['complete', 'u2-cfa2', 'complete']]) {
+    const written = prepared(question);
+    const { resource } = personVerdict({ member, question, id, written, reason: 'The passage does say two days.' }, now);
+    assert.deepEqual(resource, {
+      apiVersion: 'eval.chthonios.org/v1',
+      kind: 'Verdict',
+      metadata: { namespace: 'h', name: verdictName(question, member.name, id) },
+      spec: {
+        rdfs: { comment: { value: 'The passage does say two days.', language: 'en' } },
+        eval: {
+          question, [question === 'faithful' ? 'claim' : 'unit']: id, inSource: source, sourceDigest: 'abc',
+          revisions: '[{"name":"s1","revision":"1"}]', judgedText: written.text, answer, judgedBy: 'person',
+        },
+        prov: { generatedAtTime: '2026-12-21T10:00:00.000Z' },
+      },
+    });
+    assert.ok(isCurrent(resource, written));
+  }
 });

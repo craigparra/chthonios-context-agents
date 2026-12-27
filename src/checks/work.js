@@ -54,8 +54,12 @@ export function corpusWork(s, verdicts, { again = false } = {}) {
   for (const item of corpusItems(s)) {
     const head = { question: item.question, member: item.member, ...idOf(item) };
     if (item.written.unchecked) out.unchecked.push({ ...head, reason: item.written.unchecked });
-    else if (!again && current(item)) out.current++;
-    else out.items.push(head);
+    else {
+      // A person's Verdict stands until the source or the Statements change, even when everything is judged again.
+      const v = current(item);
+      if (v && (!again || v.spec.eval.judgedBy === 'person')) out.current++;
+      else out.items.push(head);
+    }
   }
   // Each request links the member, with the claim or unit as its part.
   out.requests = out.items.map((i) => {
