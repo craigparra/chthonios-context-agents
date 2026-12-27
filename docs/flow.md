@@ -261,6 +261,8 @@ It takes three steps, each an MCP tool:
    branch, and the first of them on a tie. A `FlowDelivery` is written.
 
 - **With none accepted nothing moves.** The result says what was wrong with each, in counts, and holds no body.
+- **A writer that failed is an error,** such as one stopped by the day's limit of calls. The result gives its reason. When
+  no candidate could be judged, the request fails with the first one's.
 - **A body that someone wrote after the request stays.** So does one that was there, without `replace`.
 - **A flow or a binding that changed meanwhile** stops the choice. Ask again.
 - **The same request run again** ends in the same place, with no second commit.

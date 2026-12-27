@@ -40,7 +40,7 @@ export function register(server, ctxFor) {
 
   const at = {
     namespace: segment.describe('The namespace that holds the binding and its flow'), binding: segment.describe('The Binding\'s name'),
-    part: z.string().min(1).max(253).describe('The node whose body to write, as <node> or <flow>/<node>. After it, options: ?count=1 to 5, how many candidates (3 when it isn\'t said), and ?replace, to write again a body that is there, with & between'),
+    part: z.string().max(253).optional().describe('Needed. The node whose body to write, as <node> or <flow>/<node>. After it, options: ?count=1 to 5, how many candidates (3 when it isn\'t said), and ?replace, to write again a body that is there, with & between'),
   };
   const text = z.string().max(8000).optional().describe('What the body must do, or anything more a writer should know, besides what the node\'s Examples say in words');
 

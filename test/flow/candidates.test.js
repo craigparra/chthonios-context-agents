@@ -155,7 +155,7 @@ test('a file is taken from an answer with one fence around it, and is otherwise 
 });
 
 test('the accepted candidate with the fewest survivors goes on the binding\'s branch, and every candidate has its own', async (t) => {
-  const s = await setup(t, { events: finished(['one', '```\ntwo\n```', 'three', { failure: 'model or citation' }]) });
+  const s = await setup(t, { events: finished(['one', '```\ntwo\n```', 'three', { failure: 'model or citation', detail: 'the reply was cut off' }]) });
   await s.deliver();
   s.write(OTHER, 'told by hand\n');
   const j = judging({ one: failed, two: passed(4), three: passed(1) });
@@ -163,7 +163,7 @@ test('the accepted candidate with the fewest survivors goes on the binding\'s br
   assert.equal(done.chosen, 3);
   assert.deepEqual(done.candidates.map(({ n, verdict, passed: p, of, survived, reason }) => [n, verdict, p, of, survived, reason]), [
     [1, 'refused', 1, 2, undefined, '1 example failed'], [2, 'accepted', 2, 2, 4, undefined], [3, 'accepted', 2, 2, 1, undefined],
-    [4, 'refused', undefined, undefined, undefined, 'its writer gave no file']]);
+    [4, 'error', undefined, undefined, undefined, 'its writer failed: model or citation, the reply was cut off']]);
   const own = (n) => `flow-candidates/flows/check-python/item.ask/${n}`;
   assert.deepEqual(s.branches(), [BRANCH, own(1), own(2), own(3)].sort());
   assert.deepEqual([s.show(own(2), BODY), s.show(BRANCH, BODY), s.show(BRANCH, OTHER)], ['two', 'three', 'told by hand']);
@@ -234,4 +234,30 @@ test('the package\'s own judge decides, on this machine and on the one node', as
   const done = await s.choose();
   assert.deepEqual([done.chosen, done.candidates.map((c) => c.verdict)], [2, ['refused', 'accepted']]);
   assert.equal(s.show(BRANCH, BODY), 'right');
+});
+
+test('when every writer failed the request fails, and says why', async (t) => {
+  const s = await setup(t, { events: finished([1, 2].map(() => ({ failure: 'daily limit', detail: '200 calls' }))) });
+  await assert.rejects(s.choose({ judging: judging({}).run }), /no candidate for item\/ask could be judged: its writer failed: daily limit, 200 calls/);
+});
+
+test('a last candidate that takes all the time it is given leaves enough to deliver an earlier one', async (t) => {
+  const s = await setup(t, { events: finished(['good', 'hangs', 'hangs more']) });
+  const judge = async (folder, { limit }) => {
+    if (fs.readFileSync(path.join(folder, BODY), 'utf8') === 'good\n') return passed(0);
+    await new Promise((done) => { setTimeout(done, limit); });
+    return { ...broken, reason: 'examples: it took too long' };
+  };
+  const done = await s.choose({ limit: 12000, judging: judge });
+  assert.equal(done.chosen, 1);
+  assert.equal(s.show(BRANCH, BODY), 'good');
+});
+
+test('what an examples command says of an example stays out of the result', async (t) => {
+  const s = await setup(t, { events: finished(['one', 'two']) });
+  const says = { ...broken, reason: 'examples: the example secret-case breaks what ask ensures' };
+  const done = await s.choose({ judging: judging({ one: says, two: failed }).run });
+  assert.equal(done.candidates[0].reason, 'its examples gave no result to judge by. Run flow judge on its branch to see why');
+  assert.ok(!JSON.stringify(done).includes('secret-case'));
+  await assert.rejects(s.choose({ judging: judging({ one: says, two: says }).run }), (e) => /gave no result/.test(e.message) && !e.message.includes('secret-case'));
 });

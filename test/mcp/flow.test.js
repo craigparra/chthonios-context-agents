@@ -82,7 +82,8 @@ test('the three steps for a body are tools, each refusing with its reason', asyn
     const r = await call(name, { ...given, ...more });
     assert.equal(r.isError, true, name);
     assert.match(r.json.error, /no node of this package has a body to write/, name);
-    assert.equal((await call(name, { ...given, ...more, part: undefined })).isError, true);
+    const none = await call(name, { ...given, ...more, part: undefined });
+    assert.match(none.json?.error ?? none.text, /must say which node, as its part: name a node as/, name);
   }
 });
 

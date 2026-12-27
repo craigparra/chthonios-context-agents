@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startFake } from '../mcp/fake-server.js';
 import { Client } from '../../src/mcp/client.js';
-import { DeliveryError, branchOf, candidateBranch, commitPackage, deliver, readBranch, settings } from '../../src/flow/deliver.js';
+import { commitTwice, DeliveryError, branchOf, candidateBranch, commitPackage, deliver, readBranch, settings } from '../../src/flow/deliver.js';
 
 const FLOW_API = 'flow.chthonios.org/v1';
 const BIND_API = 'flow-bind.chthonios.org/v1';
@@ -551,4 +551,12 @@ test('a branch is read: its commit and what its files hold, and nothing when the
   assert.equal(found.commit, commit);
   assert.deepEqual([...found.files], [[BODY, 'stub\n'], ['no/such', undefined], ['../x', undefined]]);
   assert.deepEqual(fs.readdirSync(s.tmp), []);
+});
+
+test('a commit that fails at fetch or at push is tried once more, and no other step is', async () => {
+  for (const [step, tries] of [['fetch', 2], ['push', 2], ['write', 1]]) {
+    let n = 0;
+    await assert.rejects(commitTwice(async () => { n += 1; throw new DeliveryError(step, 'x'); }));
+    assert.equal(n, tries, step);
+  }
 });

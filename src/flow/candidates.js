@@ -17,6 +17,8 @@ const USUAL = 3;
 // The whole of the last step, under the hour its route gives it, and the most one candidate may take of it.
 const CHOOSING = 3420000;
 const JUDGING = 1200000;
+// Kept back from the judging, for the commit and the record that deliver the best one.
+const DELIVERING = 300000;
 // What a writer may be told. The agent server gives a model 256 KB in all, with the skill and the persona.
 const TOLD = 160 * 1024;
 const CORE = 'iac.chthonios.org/v1';
@@ -162,9 +164,20 @@ async function answers(client, { request, requests, within }) {
     const context = (await event(`result-${item}`))?.spec?.context ?? {};
     const { candidate } = partOf(context.refs?.[0]?.part);
     if (candidate === undefined || found.some((f) => f.n === candidate)) throw new Error(`${item} doesn't say which candidate it is`);
-    found.push({ n: candidate, content: context.failure === undefined ? fileIn(context.answer) : undefined, output: context.judged?.output });
+    found.push({ n: candidate, content: context.failure === undefined ? fileIn(context.answer) : undefined,
+      failed: context.failure === undefined ? undefined : [context.failure, context.detail].filter((x) => typeof x === 'string').join(', '), output: context.judged?.output });
   }
   return { found: found.sort((a, b) => a.n - b.n), held: record.output?.found };
+}
+
+// Why a body wasn't accepted, for a result that anyone may read. What an examples command says in its own words may name
+// a hidden example, so it stays out.
+function why({ gate, examples, reason }) {
+  if (reason?.startsWith('examples: ') && !reason.endsWith('it took too long')) return 'its examples gave no result to judge by. Run flow judge on its branch to see why';
+  if (reason) return reason;
+  if (gate === 'failed') return 'the generated tests fail';
+  if (examples?.failed.length) return `${plural(examples.failed.length, 'example')} failed`;
+  return examples?.contract.length ? `it breaks its contract on ${plural(examples.contract.length, 'input')}` : 'too many breaks survive';
 }
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -176,6 +189,7 @@ export async function chooseBody(client, { namespace, binding, part, request, re
   const branch = branchOf(namespace, binding);
   const set = settings(env);
   const { left, within } = clock(limit);
+  const kept = Math.min(DELIVERING, limit / 5);
   const { flow, graph, output, generator, files, body, key } = await asked(client, { namespace, binding, part, within });
   const { found, held } = await answers(client, { request, requests, within });
   if (found.some((f) => f.output !== undefined && f.output !== output)) throw new Error(`the flow, the binding or its examples changed after the bodies of ${key} were asked for. Ask again`);
@@ -183,7 +197,12 @@ export async function chooseBody(client, { namespace, binding, part, request, re
 
   const judged = new Map(); // What was found of each content, so that the same body twice is judged once.
   const candidates = [];
-  for (const [i, { n, content }] of found.entries()) {
+  for (const [i, { n, content, failed }] of found.entries()) {
+    // A call that failed says nothing of a body, so it is an error, and not a body refused.
+    if (failed !== undefined) {
+      candidates.push({ n, verdict: 'error', reason: `its writer failed: ${failed}` });
+      continue;
+    }
     if (content === undefined) {
       candidates.push({ n, verdict: 'refused', reason: 'its writer gave no file' });
       continue;
@@ -198,17 +217,16 @@ export async function chooseBody(client, { namespace, binding, part, request, re
           fs.mkdirSync(path.dirname(path.join(folder, f.path)), { recursive: true });
           fs.writeFileSync(path.join(folder, f.path), done.bodies.get(f.path) ?? f.content);
         }
-        // What is left is shared among those still to be judged, so that one that hangs leaves the others their time.
-        judged.set(content, await judging(folder, { only: key, limit: Math.min(JUDGING, Math.max(1, left() / (found.length - i))) }));
+        // What is left, but for the delivery's part, is shared among those still to be judged, so that one that hangs leaves
+        // the others their time.
+        judged.set(content, await judging(folder, { only: key, limit: Math.min(JUDGING, Math.max(1, (left() - kept) / (found.length - i))) }));
       } finally {
         fs.rmSync(folder, { recursive: true, force: true });
       }
     }
-    const { verdict, gate, examples, mutation, reason } = judged.get(content);
+    const { verdict, examples, mutation } = judged.get(content);
     candidates.push({ n, branch: own, commit: done.commit, verdict, ...(examples && { passed: examples.passed, of: examples.of }),
-      ...(mutation && { survived: mutation.survived }), ...(verdict !== 'accepted' && { reason: reason ?? (gate === 'failed' ? 'the generated tests fail'
-        : examples?.failed.length ? `${plural(examples.failed.length, 'example')} failed`
-          : examples?.contract.length ? `it breaks its contract on ${plural(examples.contract.length, 'input')}` : 'too many breaks survive') }) });
+      ...(mutation && { survived: mutation.survived }), ...(verdict !== 'accepted' && { reason: why(judged.get(content)) }) });
   }
   if (candidates.every((c) => c.verdict === 'error')) throw new Error(`no candidate for ${key} could be judged: ${candidates[0].reason}`);
 

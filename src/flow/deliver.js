@@ -256,9 +256,10 @@ export async function commitPackage({ author, branch, base, files, bodies = new 
   });
 }
 
-// A commit, tried once more on what the branch then holds when the remote refuses the push.
+// A commit, tried once more on what the branch then holds when the remote refuses the push, or when the fetch fails: git
+// now and then misreads a repository in a shared folder.
 export const commitTwice = (one) => one().catch((e) => {
-  if (e instanceof DeliveryError && e.step === 'push') return one();
+  if (e instanceof DeliveryError && ['push', 'fetch'].includes(e.step)) return one();
   throw e;
 });
 
