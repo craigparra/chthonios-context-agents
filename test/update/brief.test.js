@@ -503,7 +503,7 @@ test('for want of room the farthest of the section goes first, and what the earl
   assert.deepEqual(passageBrief(s, { member, source, ...segment, terms: termsOf(s), limit }).text, text);
 });
 
-test('the words of a long earlier passage are cut to what fits, and its claims are whole', async () => {
+test('the words of a long earlier passage are cut to a few KB, whatever fits, and its claims are whole', async () => {
   const s = await snapshot();
   const u = s.members[0].ledger.units.find((x) => x.id.startsWith('u10-'));
   u.waits = [{ unit: 'u10-0000', text: `Keep ${'a very '.repeat(25_000)}named contact.`, claims: [{ id: 's02-c04', cites: [] }] }];
@@ -512,10 +512,13 @@ test('the words of a long earlier passage are cut to what fits, and its claims a
   const source = s.members[0].bytes;
   const { text, unchecked } = passageBrief(s, { member, source, units: [u.id], terms: termsOf(s) });
   assert.equal(unchecked, undefined);
-  assert.ok(Buffer.byteLength(text) <= 160 * 1024);
+  assert.ok(Buffer.byteLength(text) < 40 * 1024, String(Buffer.byteLength(text)));
   const old = section(text, 'What stood here before');
   assert.match(old[0], /^Earlier unit u10-0000: Keep a very .*\.\.\. \(cut here: it had 175019 characters\)$/);
-  assert.match(text, /Long passages are cut for want of room\. Their claims are whole\./);
+  assert.match(text, /Long passages are cut\. Their claims are whole\./);
+  assert.ok(old[0].length > 4000 && old[0].length < 4200);
   assert.ok(old.some((l) => l.startsWith('By ID: ')) && old.length > 4);
-  assert.ok(shownIn(text, EXCEPTION), 'the context comes before them');
+  // One that isn't long is whole.
+  u.waits[0].text = `Keep ${'a very '.repeat(500)}named contact.`;
+  assert.ok(!passageBrief(s, { member, source, units: [u.id], terms: termsOf(s) }).text.includes('cut here'));
 });

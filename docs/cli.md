@@ -121,10 +121,6 @@ The counts leave those out, and the first line says how many weren't judged and 
   count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.
 - `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
   is unexamined.
-- `lost`, when there are any: each passage whose claims may have lost a condition in an update. The earlier claims cited
-  another passage, and the new ones don't. It stays until a claim there cites that passage, the passage is gone from the
-  source, or a repair takes it out of `lost` in the claim file. The notice compares citations and not meaning. In a passage
-  with two rules, a citation by one rule's claim hides the other's loss.
 - `leftOut`, when there are any: each passage whose brief had no room for others that may limit what it says, with their IDs.
   It stays until the passage is asked about again, or a repair takes it out of `leftOut` in the claim file.
 - `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
@@ -211,11 +207,15 @@ The source must be in its corpus's own namespace. Any other is refused.
 The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version):
 
 1. `update_work` compares the two versions, and lists one request for each run of changed passages. A passage is asked
-   about again too when a claim that went is cited there, or when a person said something was wrong or missing.
+   about again too when a claim that went is cited there, when a person said something was wrong or missing, or when no model
+   has answered for it yet.
 2. `passage_brief` writes out each of those for a model, with the corpus's own terms and what stood there before. It also
    shows the rest of the section and every passage that the earlier claims cited, so that a rule is read with its exceptions.
-   A brief has at most 160 KB. If something has to be left out or cut for that, the brief says what.
-3. `finish_update` stores the new version when each passage has an answer or a failure.
+   A brief has at most 160 KB. If something has to be left out for that, the brief says what. The words of a long earlier
+   passage are cut to 4,000 characters.
+3. `finish_update` stores the new version when each passage has an answer or a failure. A judge sees only what a claim cites.
+   So code cites for each new claim what the earlier claims in its place cited, when the model didn't. A rule that lost its
+   exception is then judged beside it. `counts.citationsAdded` says how many citations code added.
 
 An update builds on the one before it. So the first and the last step first finish an update that stopped after the member
 took its version, and refuse, naming it, if that fails. When the earlier version's file or ledger is missing, the message

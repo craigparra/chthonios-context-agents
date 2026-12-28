@@ -3,9 +3,8 @@ import { test } from 'node:test';
 import { UNANSWERED } from '../../src/checks/summary.js';
 import { planAgain } from '../../src/update/again.js';
 import { splitUnits } from '../../src/ledger/units.js';
-import { alignUnits, segments } from '../../src/update/align.js';
-import { carryLedger } from '../../src/update/carry.js';
-import { follow, moved, runsOf, stoodBefore } from '../../src/update/waits.js';
+import { alignment as align, alignUnits, segments } from '../../src/update/align.js';
+import { follow, moved, passedOn, runsOf, stoodBefore } from '../../src/update/waits.js';
 import { corpusOf, member } from './helpers.js';
 
 const waits = [{ unit: 'u9-0000', text: 'Beta ran.', claims: [{ id: 'b', cites: [] }] }];
@@ -58,29 +57,52 @@ test('a passage is followed to its own words, to what is nearly the same, or els
   assert.deepEqual(followed([RULE, EXCEPT, last], [RULE, last], EXCEPT), [], 'gone');
 });
 
-test('what waits and what was lost follow a passage that changed, each once', () => {
+test('what waits follows a passage that changed, each once', () => {
   const after = (id) => ({ a: ['x', 'y'], b: ['y'] })[id] ?? [];
-  assert.deepEqual(moved([{ unit: 'u', text: 't', cited: ['a', 'b', 'c'], claims: [{ id: 'k', cites: ['b', 'a'] }] }, { unit: 'v', text: 'w', cited: ['c'] }], after),
-    [{ unit: 'u', text: 't', cited: ['x', 'y'], claims: [{ id: 'k', cites: ['y', 'x'] }] }, { unit: 'v', text: 'w' }]);
+  assert.deepEqual(moved([{ unit: 'u', text: 't', claims: [{ id: 'k', cites: ['b', 'a', 'c'] }] }, { unit: 'v', text: 'w' }], after),
+    [{ unit: 'u', text: 't', claims: [{ id: 'k', cites: ['y', 'x'] }] }, { unit: 'v', text: 'w' }]);
   assert.deepEqual(runsOf(['u10-a', 'u2-b', 'u3-c', 'u4-d', 'u9-e', 'u20-f']), ['u2-b to u4-d', 'u9-e to u10-a', 'u20-f']);
-  const s = corpusOf('Alpha runs. Beta runs. Gamma runs.\n', { a: ['Alpha runs.'] });
-  const { ledger } = s.members[0];
-  const [alpha, beta, gamma] = ledger.units;
-  alpha.lost = [{ unit: beta.id, text: 'b' }, { unit: gamma.id, text: 'c' }];
-  const now = splitUnits('Alpha runs. Delta runs.\n');
-  const [first] = carryLedger(ledger, alignUnits(splitUnits('Alpha runs. Beta runs. Gamma runs.\n'), now), now, { after: () => [now[1].id] });
-  assert.deepEqual(first.lost, [{ unit: now[1].id, text: 'c' }]);
-  // A gap that stays as it is waits with what the changed passage is called now.
-  delete alpha.claims;
-  Object.assign(alpha, { state: 'gap', reason: `${UNANSWERED}model`, waits: [{ unit: 'u9-0000', text: 'It ran.', claims: [{ id: 'k', cites: [beta.id] }] }] });
-  const [gap] = carryLedger(ledger, alignUnits(splitUnits('Alpha runs. Beta runs. Gamma runs.\n'), now), now, { after: () => [now[1].id] });
-  assert.deepEqual(gap.waits[0].claims, [{ id: 'k', cites: [now[1].id] }]);
 });
 
-test('a passage without claims keeps what its lost named, though its words are there already', () => {
-  const { ledger, gamma } = corpus();
-  gamma.reason = `${UNANSWERED}model`;
-  gamma.waits = [{ unit: 'u8-0000', text: 'its words' }];
-  gamma.lost = [{ unit: 'u1-0000', text: 'x' }];
-  assert.deepEqual(stoodBefore(ledger, () => 'its words', { units: [], replaces: [gamma.id] }, false).map((w) => w.cited), [undefined, ['u1-0000']]);
+// The citations that go to each new passage, by their words. were: each earlier passage that claims, with what it cites.
+// again: one that is asked about though its words are the same.
+function passed(before, now, were, again) {
+  const [old, is] = [before, now].map((x) => splitUnits(`${x.join('\n\n')}\n`));
+  const found = alignUnits(old, is);
+  const alignment = again ? align(new Map([...found.same].filter(([, id]) => old.find((u) => u.id === id).text !== again)), found.alike, old, is) : found;
+  const [was, text] = [old, is].map((xs) => new Map(xs.map((u) => [u.id, u])));
+  const idOf = (w) => old.find((u) => u.text === w).id;
+  const ledger = { units: old.map((u) => ({ ...u, ...(were[u.text] && { claims: [`c-${u.id}`] }), citedBy: Object.keys(were).filter((w) => were[w].includes(u.text)).map((w) => `c-${idOf(w)}`) })) };
+  const plan = { alignment, segments: segments(alignment, is) };
+  const stood = plan.segments.map((g) => stoodBefore(ledger, (id) => was.get(id).text, g, false));
+  return Object.fromEntries([...passedOn(ledger, plan, stood, follow(plan, was, text), was, text)].map(([id, to]) => [text.get(id).text, [...to].map((c) => text.get(c).text)]));
+}
+
+test('a passage with the words of an earlier one gets its citations, and the other new ones those of all that have no match', () => {
+  const [X, Y, Z] = ['Xylophones are exempt.', 'Yaks are exempt.', 'Zebras are exempt.'];
+  const [A, B, C] = ['Apples must be red and round.', 'Boats need paint.', 'Cats must sleep.'];
+  // Three replaced by two: no place in the order says which is which.
+  assert.deepEqual(passed([X, Y, A, B, C, 'End.'], [X, Y, 'New one.', 'New two.', 'End.'], { [A]: [X], [B]: [X], [C]: [Y] }), { 'New one.': [X, Y], 'New two.': [X, Y] });
+  // One that is there still gets its own, and no other's.
+  assert.deepEqual(passed([X, Y, A, B, 'End.'], [X, Y, A, 'New one.', 'End.'], { [A]: [X], [B]: [Y] }, A), { [A]: [X], 'New one.': [Y] });
+  // A lead-in that went has no other in its place.
+  assert.deepEqual(passed(['Shops must do this:', '- open early', 'End.'], ['Stores are good.', 'So it goes.', 'End.'], { 'open early': ['Shops must do this:'] }), {});
+  // One that has a match elsewhere gives its citations only there.
+  assert.deepEqual(passed([X, Y, A, 'Mid.', C, 'End.'], [X, Y, 'New one.', 'Mid.', 'End.', A], { [A]: [X], [C]: [Y] }), { [A]: [X] });
+  // What is nearly the same, in the next segment, gets them too.
+  const more = ['One is new.', 'Two is new.', 'Three is new.', 'Four is new.'];
+  const far = passed([X, A, 'End.'], [X, ...more, 'Apples must be red and very round.', 'End.'], { [A]: [X] });
+  assert.deepEqual([far['Apples must be red and very round.'], far['One is new.']], [[X], [X]]);
+  assert.deepEqual(passed([X, Z, A, 'End.'], [X, 'New one.', 'End.'], { [A]: [Z] }), { 'New one.': ['New one.'] }, 'the exception went into it');
+});
+
+test('a gap that waits gets the citations of what waits for it, though its own words are the same', () => {
+  const { s, ledger, alpha, beta } = corpus();
+  const texts = new Map(splitUnits(s.members[0].source).map((u) => [u.id, u]));
+  for (const same of [true, false]) for (const text of ['Beta ran.', 'Beta runs.']) {
+    beta.waits = [{ unit: 'u9-0000', text, claims: [{ id: 'b', cites: [alpha.id] }] }];
+    const plan = { alignment: { alike: new Map([...texts.keys()].map((id) => [id, id])) }, segments: [{ units: [beta.id], replaces: same ? [] : [beta.id] }] };
+    const stood = [stoodBefore(ledger, (id) => texts.get(id).text, plan.segments[0], same)];
+    assert.deepEqual([...passedOn(ledger, plan, stood, follow(plan, texts, texts), texts, texts)].map(([k, v]) => [k, [...v]]), [[beta.id, [alpha.id]]], String(same));
+  }
 });

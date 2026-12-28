@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { splitUnits } from '../ledger/units.js';
+import { isUnanswered } from '../checks/summary.js';
 import { alignUnits, segments } from './align.js';
+import { notesIn, wordsIn } from './assemble.js';
 import { carryLedger, carryVerdicts, settle } from './carry.js';
 import { citedBefore, follow } from './waits.js';
 
@@ -34,6 +36,9 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
 
   const source = textOf(bytes);
   const said = misses.filter((x) => x.member === member).map((x) => ({ unit: x.unit, words: x.reason }));
+  // A passage that no model has answered for is asked about again, though it is as it was, with what a person said of it.
+  const waiting = m.ledger.units.filter(isUnanswered);
+  for (const u of waiting) for (const words of notesIn(u.reason).map(wordsIn)) if (words !== undefined) said.push({ unit: u.id, words });
   const heldBefore = new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
   const [was, now] = [oldUnits, newUnits].map((xs) => new Map(xs.map((u) => [u.id, u])));
   const followed = (alignment, runs) => follow({ alignment, segments: runs }, was, now).after;
@@ -51,7 +56,7 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
 
   // A person's failing Verdict that can't be carried reopens its unit, which can stop another from being carried.
   const byPerson = verdicts.filter((v) => v?.spec?.eval?.judgedBy === 'person');
-  const reopen = new Set(said.map((x) => x.unit));
+  const reopen = new Set([...said, ...waiting.map((u) => ({ unit: u.id }))].map((x) => x.unit));
   let alignment;
   for (let before = -1; before !== reopen.size;) {
     before = reopen.size;

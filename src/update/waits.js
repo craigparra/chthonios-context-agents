@@ -1,14 +1,14 @@
 import { refs } from '../checks/snapshot.js';
 import { isUnanswered } from '../checks/summary.js';
+import { STRUCTURE } from '../ledger/ledger.js';
 
 // What waits for a passage. When no model answers for a changed passage, its unit in the new ledger is a gap, and what stood
 // there before stays stored until it has an answer. The gap says what that is, in waits:
 //
-//   [{ unit, text, cited, claims: [{ id, cites, links }] }]
+//   [{ unit, text, claims: [{ id, cites, links }] }]
 //
 // unit is the earlier unit's ID in its own version, text is its words, and claims are those it held, if any. cites is the units
-// that a claim cites, by their IDs in the ledger that this is in. cited, if any, is the passages that its lost named: the
-// claims before those cited them. links, if any, are the links from a person's evidence to the
+// that a claim cites, by their IDs in the ledger that this is in. links, if any, are the links from a person's evidence to the
 // claim's Statements, each as { name, spec }: they are removed while it waits, because eval would accept it by them. No claim in
 // waits is one that the ledger holds, so no check judges it and eval doesn't count it. Nothing here reads or writes.
 
@@ -35,12 +35,11 @@ export function stoodBefore(ledger, textOf, { units, replaces = [] }, same) {
   const cites = (claim) => ledger.units.filter((u) => u.citedBy?.includes(claim)).map((u) => u.id);
   const own = (id) => {
     const claims = (byId.get(id)?.claims ?? []).map((claim) => ({ id: claim, cites: cites(claim) }));
-    const cited = (byId.get(id)?.lost ?? []).map((x) => x.unit);
-    return { unit: id, text: textOf(id), ...(cited.length && { cited }), ...(claims.length && { claims }) };
+    return { unit: id, text: textOf(id), ...(claims.length && { claims }) };
   };
   const seen = new Set();
   return (same ? units : replaces).flatMap((at) => [...(stillWaits(byId.get(at) ?? {}) ?? []), ...(same ? [] : [own(at)])].flatMap((w) => {
-    if (!w.claims && !w.cited && seen.has(w.text)) return [];
+    if (!w.claims && seen.has(w.text)) return [];
     seen.add(w.text);
     return [{ at, ...w }];
   }));
@@ -80,15 +79,35 @@ export function follow({ alignment, segments }, before, now) {
 // The passages that the earlier claims on a segment cited, as the new version has them: [{ was, units }]. One that is gone
 // isn't here. after: follow's.
 export const citedBefore = (ledger, segment, after, same) => [...new Set(stoodBefore(ledger, () => '', segment, same)
-  .flatMap((w) => [...(w.cited ?? []), ...(w.claims ?? []).flatMap((c) => c.cites)]))].map((was) => ({ was, units: after(was) })).filter((x) => x.units.length);
+  .flatMap((w) => (w.claims ?? []).flatMap((c) => c.cites)))].map((was) => ({ was, units: after(was) })).filter((x) => x.units.length);
 
-// What a unit's claims may have lost, in the unit's lost: [{ unit, text }], a passage that the earlier claims there cited and
-// the words of it. One that a claim there cites by now is lost no more, and neither is one of a unit without claims.
-export const stillLost = (units) => units.flatMap((u) => (u.lost ?? []).filter((x) => {
-  const from = units.find((y) => y.id === x.unit);
-  return from && u.claims?.length && !u.claims.some((c) => from.citedBy?.includes(c));
-}).map((x) => ({ unit: u.id, cites: x.unit, text: x.text })));
-export const lostReason = ({ cites, text }) => `it may have lost what unit ${cites} says, "${text}": the earlier claims here cited that passage, and the new ones don't. Read both. If it limits what the claims say, correct them`;
+// The citations that code gives to the new claims on each passage: Map<new unit, Set<new unit>>. A judge sees only what a claim
+// cites, so a claim that leaves an exception out would pass if it didn't cite it. A passage with the words of an earlier one
+// gets the citations of its claims. The other new ones of a segment get those of all the earlier ones there that have no
+// match, because their order doesn't say which took whose place. stood: stoodBefore's, for each segment.
+export function passedOn(ledger, { segments }, stood, { like, after }, before, now) {
+  const waiting = new Set(ledger.units.filter(stillWaits).map((u) => u.id));
+  const out = new Map();
+  segments.forEach((g, i) => {
+    const textOf = (id) => now.get(id).text;
+    // The words of a gap that waits are no earlier passage's: what waits for it stood there before.
+    const known = new Set(stood[i].filter((w) => w.claims || !waiting.has(w.at)).map((w) => w.text));
+    const others = g.units.filter((id) => !known.has(textOf(id)));
+    for (const w of stood[i]) {
+      const cites = (w.claims ?? []).flatMap((c) => c.cites).flatMap((was) => {
+        // A claim has its own lead-ins, so another passage at the place of one that went isn't one.
+        const { kind } = before.get(was) ?? {};
+        return STRUCTURE.has(kind) || kind === 'lead-in' ? [like(was)].filter(Boolean) : after(was);
+      });
+      const own = g.units.filter((id) => textOf(id) === w.text);
+      const near = w.unit === w.at ? like(w.at) : undefined;
+      const to = own.length ? own : near && textOf(near) === w.text ? [near] : [...others, ...(near ? [near] : [])];
+      for (const id of to) out.set(id, new Set([...(out.get(id) ?? []), ...cites]));
+    }
+  });
+  for (const [id, cites] of out) if (!cites.size) out.delete(id);
+  return out;
+}
 
 // What the brief that a unit's claims come from left out for want of room, in the unit's leftOut: the IDs of those passages.
 export const stillLeftOut = (units) => units.filter((u) => u.leftOut?.length && u.claims?.length).map((u) => ({ unit: u.id, reason: leftOutReason(u.leftOut) }));
@@ -106,8 +125,5 @@ export function runsOf(ids) {
 
 // The same, as the ledger of the next version has it. after: follow's.
 export const movedTo = (ids, after) => [...new Set(ids.flatMap(after))];
-export const moved = (waits, after) => waits.map(({ unit, text, cited, claims }) => {
-  const own = movedTo(cited ?? [], after);
-  return { unit, text, ...(own.length && { cited: own }),
-    ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: movedTo(cites, after), ...(links && { links }) })) }) };
-});
+export const moved = (waits, after) => waits.map(({ unit, text, claims }) => ({ unit, text,
+  ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: movedTo(cites, after), ...(links && { links }) })) }) }));

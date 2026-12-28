@@ -1,4 +1,5 @@
 import { corpusItems, currentVerdicts } from './work.js';
+import { numbered } from './write.js';
 
 // The summary of a corpus's check, from every current Verdict of the corpus, not only one check's. Code counts; no
 // model does. failures: [{ member, claim | unit, failure }], the reasons items failed to be judged. A unit the ledger
@@ -26,19 +27,27 @@ export function gapReason(gap) {
   return `not answered yet: give the file again (${why})${said.length ? `. ${said.join('; ')}` : ''}`;
 }
 
+// The numbers that a reason has for things that the judge was given no name of, each with the thing's name.
+function namesIn(s, item, reason) {
+  const said = new Set(reason?.match(/[A-Z][A-Za-z]* \d+/g));
+  const names = said.size ? [...numbered(s, item.member, item)].filter(([n]) => said.has(n)) : [];
+  return names.length && { names: Object.fromEntries(names) };
+}
+const namesLines = ({ names = {} }) => Object.entries(names).map(([n, name]) => `  ${n} is ${name}.`);
+
 // The lines that list each fault, each unsure item, what wasn't checked and each recorded gap, and where to repair.
 export function writtenLists({ faults, unsure, unchecked, gaps }) {
   const out = [];
   if (faults.length) out.push('', 'Faults:');
   for (const f of faults) {
     const said = f.judgedBy !== 'person' ? '' : f.claim !== undefined ? 'a person found it wrong: ' : 'a person found something missing: ';
-    out.push(`- ${itemName(f)}: ${said}${f.reason ?? f.answer}${f.corrected ? ` ${f.corrected}` : ''}`);
+    out.push(`- ${itemName(f)}: ${said}${f.reason ?? f.answer}${f.corrected ? ` ${f.corrected}` : ''}`, ...namesLines(f));
     if (f.correction !== undefined && !f.reason?.includes(f.correction)) out.push(`  Correction: ${f.correction}`);
     if (Array.isArray(f.omissions)) {
       for (const o of f.omissions) if (!f.reason?.includes(o.words)) out.push(`  Left out: "${o.words}". ${o.add}`);
     } else if (f.omissions !== undefined) out.push(`  Left out: ${f.omissions}`);
   }
-  if (unsure.length) out.push('', 'Unsure:', ...unsure.map((u) => `- ${itemName(u)}: ${u.reason ?? 'unsure'}`));
+  if (unsure.length) out.push('', 'Unsure:', ...unsure.flatMap((u) => [`- ${itemName(u)}: ${u.reason ?? 'unsure'}`, ...namesLines(u)]));
   if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${itemName(u)}: ${u.reason}`));
   if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${itemName(g)}: ${gapReason(g)}`));
   if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
@@ -92,11 +101,11 @@ export function corpusSummary(s, verdicts, failures = []) {
       if (e.judgedBy === 'person') out.byPerson++;
     } else if (e.answer === 'unsure') {
       tally.unsure++;
-      out.unsure.push({ ...head, reason, ...judged });
+      out.unsure.push({ ...head, reason, ...namesIn(s, item, reason), ...judged });
     } else {
       tally.failed++;
       out.faults.push({
-        ...head, answer: e.answer, reason, ...judged,
+        ...head, answer: e.answer, reason, ...namesIn(s, item, reason), ...judged,
         ...(e.judgedBy === 'person' && { judgedBy: 'person' }),
         ...(e.correction !== undefined && { correction: e.correction }),
         ...(e.omissions !== undefined && { omissions: parsed(e.omissions) }),

@@ -172,7 +172,7 @@ function writer(s, view) {
   const line = (x, background = false) =>
     '- ' + (background ? object(x.subject, {}) : subject(x.subject)) + ' | ' +
     predicate(x) + ' | ' + object(x.object, x.predicate);
-  return { view, line };
+  return { view, line, numbers };
 }
 
 // The lines of one claim's Statements.
@@ -234,6 +234,15 @@ export function claimLineWriter(s, m) {
 }
 
 export const writeClaimLines = (s, m, id) => claimLineWriter(s, m)(id);
+
+// What each number in a written text stands for, such as "Concept 1": Map<number, thing's name>. A judge has only the number.
+export function numbered(s, member, { claim, unit }) {
+  const m = memberNamed(s, member);
+  const w = writer(s, viewOf(m));
+  const claims = claim !== undefined ? [claim] : claimsOn(m.ledger.units.find((u) => u.id === unit) ?? {});
+  for (const c of claims) claimLines(w, s.statements.filter((x) => x.member === member && x.claim === c));
+  return new Map([...w.numbers].map(([k, n]) => [n, k.split('/').pop()]));
+}
 
 export function writeClaim(s, member, id) {
   const m = memberNamed(s, member);

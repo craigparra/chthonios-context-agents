@@ -10,7 +10,7 @@ import { SPLITTER } from '../ledger/units.js';
 import { readAnswer } from './answer.js';
 import { heldOnly, oneLine, unitsIn, vocabularyOf, wordsLine } from './brief.js';
 import { carryVerdicts } from './carry.js';
-import { follow, linksIn, lostReason, moved, stillLeftOut, stillLost, stoodBefore, waitingIn } from './waits.js';
+import { follow, linksIn, moved, passedOn, stillLeftOut, stoodBefore, waitingIn } from './waits.js';
 
 // Builds the whole of a new version from the plan of an update and the answers on its passages: the things, the
 // Statements, their evidence and the ledger. It reads and writes nothing, and the same input always gives the same
@@ -232,8 +232,8 @@ function graphsOf({ namespace, contexts, raw, entities, heldNow }) {
 // candidates: thingsOf's. stored: the resources under those names. raw: the namespace's Statements as the Chthonios server
 // has them, and entities its prov Entities, which graphs are. kept: the Statements with a status that a person set, whose claims go. models: what wrote the answers.
 //
-// Returns { ledger, things, statements, statuses, evidence, kept, problems, unplaced }. unplaced has what a person said that no
-// gap could hold.
+// Returns { ledger, things, statements, statuses, evidence, kept, problems, unplaced, citationsAdded }. unplaced has what a person
+// said that no gap could hold.
 export function assemble({ old, member, bytes, file, sha256, plan, read, candidates, stored, raw, entities = [], verdicts, kept, models }) {
   const m = old.members.find((x) => x.ref.name === member);
   const { namespace } = old;
@@ -251,8 +251,10 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
   // What stood where each segment is: its claims have the graph and the document part that new ones take.
   const oldTexts = unitsIn(m.bytes);
   const text = unitsIn(bytes);
-  const { like, after } = follow(plan, oldTexts, text);
+  const followed = follow(plan, oldTexts, text);
   const stoodIn = new Map(plan.segments.map((g) => [g, stoodBefore(m.ledger, (id) => oldTexts.get(id).text, g, sha256 === m.sha256)]));
+  const cites = passedOn(m.ledger, plan, plan.segments.map((g) => stoodIn.get(g)), followed, oldTexts, text);
+  let citationsAdded = 0;
   const claimsBefore = (segment) => stoodIn.get(segment).flatMap((w) => w.claims ?? []).map((c) => c.id);
   const graphFor = (segment) => claimsBefore(segment).map((c) => graphOf.get(c)).find((g) => g && !graphs.isSomeones(g)) ?? graphs.own;
   const partOf = new Map(ownRaw.map((x) => [x.claim, x.doc.metadata.annotations[SOURCE]]));
@@ -269,14 +271,15 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
   const things = new Map();
   const [statements, statuses, evidence, fresh] = [[], [], [], []];
   const recorded = linksIn(m.ledger.units);
-  const addClaim = ({ unit: at, evidence: quote, own, segment, context }, cited) => {
+  // cited: what the model cites. more: what code cites for it. The claim's ID doesn't come from that.
+  const addClaim = ({ unit: at, evidence: quote, own, segment, context }, cited, more = []) => {
     const claim = `c-${digest([m.sha256, sha256, member, at, cited, quote, own], 12)}`;
     const source = sourceFor(at, segment);
     const unit = byId.get(at);
     unit.claims = [...(unit.claims ?? []), claim];
     // One that waited is held again. The ledger has its person's links until settleVersion has stored them.
     if (recorded.has(claim)) unit.links = [...(unit.links ?? []), ...recorded.get(claim)];
-    for (const id of cited) byId.get(id).citedBy = [...(byId.get(id).citedBy ?? []), claim];
+    for (const id of [...cited, ...more]) byId.get(id).citedBy = [...(byId.get(id).citedBy ?? []), claim];
     // The strength of a Statement is another one about it, after all of the claim's own.
     const nameOf = (n) => `${claim}-${n + 1}`;
     const strong = own.flatMap(({ strength }, n) => (strength ? [{ subject: { namespace, apiVersion: CTX, kind: 'Statement', name: nameOf(n) }, predicate: STRENGTH, object: strength }] : []));
@@ -318,22 +321,20 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     return attributions.get(k).graph;
   };
 
-  // The units of a segment where an old one stood: the one with its words or nearly, or else those at its place.
-  const targetsOf = (segment, was) => {
-    const own = like(was);
-    if (segment.units.includes(own)) return [own];
+  // Where in a segment what stood at an old unit waits: at the unit with its words or nearly, or else at one in its place.
+  const targetOf = (segment, was) => {
+    const own = followed.like(was);
+    if (segment.units.includes(own)) return own;
     const fresh = segment.units.filter((id) => !plan.alignment.alike.has(id));
     const to = fresh.length ? fresh : segment.units;
-    const [i, n] = [segment.replaces.indexOf(was), segment.replaces.length];
-    const from = Math.floor((i * to.length) / n);
-    return to.slice(from, Math.max(from + 1, Math.floor(((i + 1) * to.length) / n)));
+    return to[Math.floor((segment.replaces.indexOf(was) * to.length) / segment.replaces.length)];
   };
 
   // Leaves what stood where a segment is to wait for its answer, each with the unit that has its words, or else one in its place.
   const waitFor = (segment) => {
     const all = new Map();
     for (const { at, ...w } of stoodIn.get(segment)) {
-      const [unit] = targetsOf(segment, at);
+      const unit = targetOf(segment, at);
       all.set(unit, [...(all.get(unit) ?? []), w]);
     }
     for (const [unit, waits] of all) {
@@ -341,7 +342,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
       const claims = waitingIn([{ waits }]);
       const n = old.statements.filter((x) => x.member === member && claims.has(x.claim)).length;
       if (n) u.reason += `; ${n} earlier ${n === 1 ? 'Statement waits' : 'Statements wait'} for the answer`;
-      u.waits = moved(waits, after);
+      u.waits = moved(waits, followed.after);
     }
   };
 
@@ -356,7 +357,9 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     for (const c of r.claims) {
       const own = c.statements.map((x) => ({ subject: settle(x.subject), predicate: { ...x.predicate }, object: settle(x.object), ...(x.strength && { strength: { ...x.strength } }) }));
       const segment = plan.segments[i];
-      addClaim({ ...c, own, segment, context: c.holder ? holdersGraph(settle(c.holder), c, segment, r.things) : graphFor(segment) }, c.context);
+      const more = [...(cites.get(c.unit) ?? [])].filter((id) => id !== c.unit && !c.context.includes(id));
+      citationsAdded += more.length;
+      addClaim({ ...c, own, segment, context: c.holder ? holdersGraph(settle(c.holder), c, segment, r.things) : graphFor(segment) }, c.context, more);
     }
     const [skips, gaps] = [r.skipped, r.gaps].map((xs) => new Map(xs.map((x) => [x.unit, shortReason(x.reason)])));
     for (const id of plan.segments[i].units) {
@@ -365,7 +368,6 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
       const reason = gaps.get(id) ?? skips.get(id);
       if (reason !== undefined) u.reason = reason; else delete u.reason;
       delete u.waits; // An answer lets go of them.
-      delete u.lost;
     }
     if (r.unanswered) waitFor(plan.segments[i]);
   });
@@ -378,29 +380,11 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     if (u.state === 'skipped' || u.state === 'unexamined') { u.state = 'claimed'; delete u.reason; }
   }
 
-  // A passage that the earlier claims cited, that is still there or changed, and that no new claim in their place cites: it can
-  // be an exception that they lost. The claims stay as they are, and the ledger tells the report. Lead-ins are always cited.
-  // What an earlier update found lost is kept for a passage without claims too, because it can have some again.
-  const isAbove = (id) => { const kind = oldTexts.get(id)?.kind; return STRUCTURE.has(kind) || kind === 'lead-in'; };
   plan.segments.forEach((g, i) => {
-    for (const { at, cited = [], claims = [] } of stoodIn.get(g)) {
-      const own = targetsOf(g, at);
-      const to = own.map((id) => byId.get(id)).filter((u) => u.claims?.length);
-      const holder = to[0] ?? byId.get(own[0]);
-      const ids = [...cited, ...(to.length ? claims.flatMap((c) => c.cites) : [])].filter((id) => !isAbove(id)).flatMap(after);
-      for (const id of new Set(ids)) {
-        const from = byId.get(id);
-        if (from === holder || to.includes(from) || to.some((u) => u.claims.some((c) => from.citedBy?.includes(c)))) continue;
-        if (!holder.lost?.some((x) => x.unit === id)) holder.lost = [...(holder.lost ?? []), { unit: id }];
-      }
-    }
     const first = g.units.map((id) => byId.get(id)).find((u) => u.claims?.length);
     if (first && read[i].leftOut?.length) first.leftOut = read[i].leftOut;
   });
-  // One that was carried can have new words.
-  for (const u of units) for (const x of u.lost ?? []) x.text = shortReason(oneLine(text.get(x.unit).text));
   const askedOf = new Set(plan.segments.flatMap((g) => g.units));
-  for (const x of stillLost(units)) if (askedOf.has(x.unit)) problems.push({ unit: x.unit, reason: lostReason(x) });
   for (const x of stillLeftOut(units)) if (askedOf.has(x.unit)) problems.push(x);
 
   // What people said. A model that made a claim of the passage has taken it into account, and the check judges that. One that
@@ -458,7 +442,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     ...(madeBy !== undefined && { madeBy: statements.length ? [madeBy, ...makers].join('; ') : madeBy }),
     source: { name: file, sha256 }, counts: undefined,
   }, units);
-  return { ledger, things: [...things.values()], statements, statuses, evidence, kept: placed, problems, unplaced };
+  return { ledger, things: [...things.values()], statements, statuses, evidence, kept: placed, problems, unplaced, citationsAdded };
 }
 
 // Whether the words of a person's failing Verdict are in no gap, and weren't shown to a model that answered. shown: what

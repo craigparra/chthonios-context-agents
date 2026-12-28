@@ -5,7 +5,7 @@ import { clean } from '../checks/workspace.js';
 import { passagesIn } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { alignment as alignmentOf } from './align.js';
-import { moved, movedTo, stillWaits } from './waits.js';
+import { movedTo } from './waits.js';
 
 // Carries over what a new version of a source leaves unchanged: the ledger's units with their claims, and the Verdicts.
 // It reads and writes nothing. planUpdate in plan.js calls these in the right order.
@@ -121,7 +121,7 @@ function settled(oldLedger, { same, changed, alike }, newUnits, reopen = []) {
 export const settle = (oldLedger, alignment, newUnits, { reopen } = {}) => settled(oldLedger, alignment, newUnits, reopen).alignment;
 
 // The new ledger's units. A matched one keeps its state, claims, citations and reason, without the citations of claims
-// that went, and its reason names units by their new IDs. A gap keeps what waits for it. A changed one is unexamined until it has an answer.
+// that went, and its reason names units by their new IDs. A changed one is unexamined until it has an answer.
 // statements: those of the old version's claims. With them, a lead-in that was claimed by citations alone, beside claims
 // that say nothing, becomes the gap that the ledger's own rules make of it. after: follow's. Without it, only a unit with the
 // same words is followed.
@@ -142,15 +142,12 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements, after 
       state = 'gap';
       reason = `rejected: ${old.claims.join(', ')}`;
     }
-    const textOf = new Map((old?.lost ?? []).flatMap((x) => next(x.unit).map((unit) => [unit, x.text])));
     const leftOut = movedTo(old?.leftOut ?? [], next);
     return {
       id, kind, range, lines, parent, state,
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
       ...(reason && { reason }),
-      ...(old && stillWaits(old) && { waits: moved(old.waits, next) }),
-      ...(textOf.size && { lost: [...textOf].map(([unit, text]) => ({ unit, text })) }),
       ...(leftOut.length && { leftOut }),
     };
   });

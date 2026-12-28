@@ -696,7 +696,7 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
     counts: {
       passages: again ? parts.length : done.plan.segments.length, claims: fresh.length,
       statements: done.now.statements.filter((x) => fresh.includes(x.claim) && x.member === member).length,
-      ...(built && { things: built.things.length }),
+      ...(built && { things: built.things.length, citationsAdded: built.citationsAdded }),
       verdictsCarried: done.carried.count, statementsRemoved: done.removed.statements, verdictsRemoved: done.removed.verdicts,
     },
     gaps: done.units.filter((u) => u.state === 'gap' && (again ? askedOf.has(u.id) : !(planUnits.get(u.id)?.state === 'gap' && planUnits.get(u.id).reason === u.reason))).map((u) => ({ unit: u.id, lines: u.lines, reason: u.reason })),

@@ -11,7 +11,8 @@ import { curie, isPlainStrength, namer, ownTerms, PACK, rulesAndViews, viewConte
 
 const FORMAT = 'passage-brief/4';
 const LIMIT = 160 * 1024;
-const WORDS = 200; // characters that a long earlier passage keeps, before the context has to give way
+const LONGEST = 4000; // characters that a long earlier passage keeps, whatever fits
+const WORDS = 200; // those it keeps before the context has to give way
 const TERMS = /^(Class|Datatype|Statement)$|Property$/; // kinds that no new thing may have, beside those of other vocabularies
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
@@ -316,7 +317,7 @@ export function passageBrief(all, { member, source, units, context: near = [], c
       ...(holders.length ? [`## Whose views the corpus has\n\nEach with the units that name them. A view of theirs cites one.\n\n${fenced(holders.map((h) => row({ holder: idOf.get(keyOf(h.ref)) ?? h.ref.name, cite: h.units })))}`] : []),
       ...(said.length ? [`${SAID}\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
         fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${wordsLine(x.words)}`))}`] : []),
-      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said, and neither the passages nor their context say.${cut ? ' Long passages are cut for want of room. Their claims are whole.' : ''}\n\n${fenced(lines)}`] : []),
+      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said, and neither the passages nor their context say.${cut ? ' Long passages are cut. Their claims are whole.' : ''}\n\n${fenced(lines)}`] : []),
       rulesAndViews((name) => packId.get(name.toLowerCase()), own),
       `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given. Where "to" is "a predicate", the object is the ID of one.\n\n${fenced(predicateRows)}`,
       `## Classes\n\n${fenced(classRows)}`,
@@ -326,8 +327,9 @@ export function passageBrief(all, { member, source, units, context: near = [], c
     ].join('\n\n') + '\n';
   };
 
-  // What gives way for want of room, in this order: the things that aren't named, the words of long earlier passages, the
-  // passages beside the ones asked about, from the farthest, and the rest of the earlier words. The earlier claims never do.
+  // Long earlier passages are cut first, whatever fits, so that one doesn't fill each later brief. Then what gives way for want
+  // of room, in this order: the things that aren't named, more of the words of those passages, the passages
+  // beside the ones asked about, from the farthest, and the rest of the earlier words. The earlier claims never do.
   const fits = (text) => Buffer.byteLength(text) <= limit;
   // The most for which ok holds, from 0, or -1. More never makes the text shorter, except for the sentence that all make needless.
   const mostOf = (top, ok) => {
@@ -339,7 +341,7 @@ export function passageBrief(all, { member, source, units, context: near = [], c
     }
     return low;
   };
-  const longest = Math.max(0, ...old.map((x) => (x.unit ? x.words.length : 0)));
+  const longest = Math.min(LONGEST, Math.max(0, ...old.map((x) => (x.unit ? x.words.length : 0))));
   // No more of them than the limit has room for by themselves, so that a long section is quick to lay out.
   let [top, size] = [0, 0];
   while (top < more.length && (size += Buffer.byteLength(lineOf('Context', now.get(more[top])))) <= limit) top++;

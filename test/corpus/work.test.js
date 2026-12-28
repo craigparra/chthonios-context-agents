@@ -4,6 +4,7 @@ import { key, readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { corpusItems, corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
 import { personVerdict } from '../../src/checks/verdict.js';
+import { corpusReport } from '../../src/checks/report.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { corpusWorkspace, readStored } from '../../src/checks/workspace.js';
 import { handbookReader, member, ns } from './handbook.js';
@@ -341,4 +342,18 @@ test('the first line says what was not judged, and why', async () => {
   assert.match(lead([], []), /^The check of \S+ judged nothing: 45 of 45 items were not judged\. /);
   assert.match(lead([verdictFor(s, 'faithful', 's02-c04', 'entailed')], failures.slice(0, 3)),
     /^The check of \S+ isn't complete: 44 of 45 items were not judged \(no attempt recorded: 41, daily limit: 2, model or citation: 1\)\. 1 of 24 /);
+});
+
+test('a reason that names a thing by its number says what the thing is', async () => {
+  const s = await readSnapshot(handbookReader(), ns);
+  const { text } = writeClaim(s, member, 's02-c04');
+  const [, called] = /^- (\S+ 1) \| /m.exec(text);
+  const { name } = s.statements.find((x) => x.claim === 's02-c04').subject;
+  const why = (reason, answer = 'overstated') => { const v = verdictFor(s, 'faithful', 's02-c04', answer); v.spec.rdfs = { comment: { value: reason, language: 'en' } }; return corpusSummary(s, [v]); };
+  const sum = why(`It never identifies ${called}, nor Thing 99.`);
+  assert.deepEqual(sum.faults[0].names, { [called]: name });
+  assert.ok(sum.text.includes(`\n  ${called} is ${name}.\n`), sum.text);
+  assert.deepEqual(corpusReport({ snapshot: s, summary: sum }).faults[0].names, { [called]: name });
+  assert.ok(why(`What is ${called}?`, 'unsure').text.includes(`\n  ${called} is ${name}.\n`));
+  assert.equal(why(`It says ${called}0.`).faults[0].names, undefined);
 });

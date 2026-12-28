@@ -25,10 +25,7 @@ row `unknown claim` below has you correct its claim file.
 A `gaps` entry with `waits` is a passage that no model has answered for yet, and `waits` is what stood there before. Leave it
 as it is, and give no claim an ID that the file lists in `taken`.
 
-A claim file's `lost` names units whose claims may have lost an exception or a condition in an update: the earlier claims cited
-the passage in `cited`, and the new ones don't. `corpus_report` lists them too. Read both passages. If the cited one limits a
-claim, correct the claim and cite it in `context`. If it doesn't, remove the entry from `lost`. Leave the entry of a unit that
-has no claims. `leftOut` names units whose claims were made without the listed `passages`, for want of room. Read those beside
+A claim file's `leftOut` names units whose claims were made without the listed `passages`, for want of room. Read those beside
 the claims, correct what they limit, and then remove the entry.
 
 If you have an ingest folder from an earlier session, it may be behind the Chthonios server. Compare the ledgers:

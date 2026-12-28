@@ -23,7 +23,7 @@ export function planAgain({ snapshot, member }) {
       ...g, cited: citedBefore(ledger, g, (id) => [id], true), words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
     })),
     units: units.map((u) => {
-      const { reason, waits: _w, links: _l, ...rest } = u;
+      const { reason, waits: _w, links: _l, lost: _o, ...rest } = u; // an earlier toolkit wrote lost
       const waits = stillWaits(u);
       return { ...rest, ...(asked.has(u.id) ? { state: 'unexamined' } : reason !== undefined && { reason }), ...(waits && { waits }) };
     }),
