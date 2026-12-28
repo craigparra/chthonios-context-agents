@@ -4,10 +4,11 @@ import { isUnanswered } from '../checks/summary.js';
 // What waits for a passage. When no model answers for a changed passage, its unit in the new ledger is a gap, and what stood
 // there before stays stored until it has an answer. The gap says what that is, in waits:
 //
-//   [{ unit, text, claims: [{ id, cites, links }] }]
+//   [{ unit, text, cited, claims: [{ id, cites, links }] }]
 //
 // unit is the earlier unit's ID in its own version, text is its words, and claims are those it held, if any. cites is the units
-// that a claim cites, by their IDs in the ledger that this is in. links, if any, are the links from a person's evidence to the
+// that a claim cites, by their IDs in the ledger that this is in. cited, if any, is the passages that its lost named: the
+// claims before those cited them. links, if any, are the links from a person's evidence to the
 // claim's Statements, each as { name, spec }: they are removed while it waits, because eval would accept it by them. No claim in
 // waits is one that the ledger holds, so no check judges it and eval doesn't count it. Nothing here reads or writes.
 
@@ -34,27 +35,52 @@ export function stoodBefore(ledger, textOf, { units, replaces = [] }, same) {
   const cites = (claim) => ledger.units.filter((u) => u.citedBy?.includes(claim)).map((u) => u.id);
   const own = (id) => {
     const claims = (byId.get(id)?.claims ?? []).map((claim) => ({ id: claim, cites: cites(claim) }));
-    return { unit: id, text: textOf(id), ...(claims.length && { claims }) };
+    const cited = (byId.get(id)?.lost ?? []).map((x) => x.unit);
+    return { unit: id, text: textOf(id), ...(cited.length && { cited }), ...(claims.length && { claims }) };
   };
   const seen = new Set();
   return (same ? units : replaces).flatMap((at) => [...(stillWaits(byId.get(at) ?? {}) ?? []), ...(same ? [] : [own(at)])].flatMap((w) => {
-    if (!w.claims && seen.has(w.text)) return [];
+    if (!w.claims && !w.cited && seen.has(w.text)) return [];
     seen.add(w.text);
     return [{ at, ...w }];
   }));
 }
 
-// The passages that the earlier claims on a segment cited, as the new version has them: [{ was, units, stands }]. stands is true
-// for one that has the same words. For one that changed, units is what took its place. One that is gone isn't here.
-export function citedBefore(ledger, segment, { alignment, segments }, same) {
+const LIKE = 0.6; // how much of their words two passages share when one is taken for the other, changed
+
+// Follows an old unit into the new version. after gives the units that have its words or took its place, or none when it is
+// gone. like gives only the one that is nearly the same, if any. before and now: each version's units by ID, with their text.
+export function follow({ alignment, segments }, before, now) {
   const newOf = new Map([...alignment.alike].map(([n, o]) => [o, n]));
-  const cites = stoodBefore(ledger, () => '', segment, same).flatMap((w) => (w.claims ?? []).flatMap((c) => c.cites));
-  return [...new Set(cites)].flatMap((was) => {
-    if (newOf.has(was)) return [{ was, units: [newOf.get(was)], stands: true }];
-    const units = segments.find((g) => g.replaces.includes(was))?.units.filter((id) => !alignment.alike.has(id)) ?? [];
-    return units.length ? [{ was, units, stands: false }] : [];
-  });
+  const changed = segments.map((g) => g.units.filter((id) => !alignment.alike.has(id)));
+  const byText = new Map(changed.flat().reverse().map((id) => [now.get(id).text, id]));
+  const placeOf = new Map(segments.flatMap((g, i) => g.replaces.map((id) => [id, i])));
+  const bags = new Map();
+  const bagOf = (text) => bags.get(text) ?? bags.set(text, new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu))).get(text);
+  const alike = (a, b) => { const [x, y] = [bagOf(a), bagOf(b)]; return (2 * [...x].filter((w) => y.has(w)).length) / (x.size + y.size || 1); };
+  const found = new Map();
+  const search = (was) => {
+    const { text } = before.get(was) ?? {};
+    if (text === undefined) return undefined;
+    if (byText.has(text)) return byText.get(text);
+    const i = placeOf.get(was);
+    if (i === undefined) return undefined;
+    // A place can be cut into several segments, so what took its place can be in the next one.
+    const [best] = [i, i - 1, i + 1].flatMap((j) => changed[j] ?? []).map((id) => ({ id, n: alike(text, now.get(id).text) })).sort((a, b) => b.n - a.n);
+    return best?.n >= LIKE ? best.id : undefined;
+  };
+  const like = (was) => {
+    if (newOf.has(was)) return newOf.get(was);
+    if (!found.has(was)) found.set(was, search(was));
+    return found.get(was);
+  };
+  return { like, after: (was) => { const one = like(was); return one ? [one] : changed[placeOf.get(was)] ?? []; } };
 }
+
+// The passages that the earlier claims on a segment cited, as the new version has them: [{ was, units }]. One that is gone
+// isn't here. after: follow's.
+export const citedBefore = (ledger, segment, after, same) => [...new Set(stoodBefore(ledger, () => '', segment, same)
+  .flatMap((w) => [...(w.cited ?? []), ...(w.claims ?? []).flatMap((c) => c.cites)]))].map((was) => ({ was, units: after(was) })).filter((x) => x.units.length);
 
 // What a unit's claims may have lost, in the unit's lost: [{ unit, text }], a passage that the earlier claims there cited and
 // the words of it. One that a claim there cites by now is lost no more, and neither is one of a unit without claims.
@@ -64,6 +90,24 @@ export const stillLost = (units) => units.flatMap((u) => (u.lost ?? []).filter((
 }).map((x) => ({ unit: u.id, cites: x.unit, text: x.text })));
 export const lostReason = ({ cites, text }) => `it may have lost what unit ${cites} says, "${text}": the earlier claims here cited that passage, and the new ones don't. Read both. If it limits what the claims say, correct them`;
 
-// The same, as the ledger of the next version has it. newOf: the new ID of each unit with the same words.
-export const moved = (waits, newOf) => waits.map(({ unit, text, claims }) => ({ unit, text,
-  ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: cites.flatMap((u) => newOf.get(u) ?? []), ...(links && { links }) })) }) }));
+// What the brief that a unit's claims come from left out for want of room, in the unit's leftOut: the IDs of those passages.
+export const stillLeftOut = (units) => units.filter((u) => u.leftOut?.length && u.claims?.length).map((u) => ({ unit: u.id, reason: leftOutReason(u.leftOut) }));
+const leftOutReason = (ids) => `the model wasn't shown ${ids.length} ${ids.length === 1 ? 'passage' : 'passages'} that may limit what it says here, for want of room: ${runsOf(ids).join(', ')}. Read them beside the claims. If one limits what the claims say, correct them`;
+
+// Units in runs, as a source has them: "u3-1f2e to u9-77aa".
+const placeIn = (id) => Number(/^u(\d+)-/.exec(id)[1]);
+export function runsOf(ids) {
+  const runs = [];
+  for (const id of [...ids].sort((a, b) => placeIn(a) - placeIn(b))) {
+    if (runs.length && placeIn(runs.at(-1).at(-1)) === placeIn(id) - 1) runs.at(-1).push(id); else runs.push([id]);
+  }
+  return runs.map((r) => (r.length > 1 ? `${r[0]} to ${r.at(-1)}` : r[0]));
+}
+
+// The same, as the ledger of the next version has it. after: follow's.
+export const movedTo = (ids, after) => [...new Set(ids.flatMap(after))];
+export const moved = (waits, after) => waits.map(({ unit, text, cited, claims }) => {
+  const own = movedTo(cited ?? [], after);
+  return { unit, text, ...(own.length && { cited: own }),
+    ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: movedTo(cites, after), ...(links && { links }) })) }) };
+});

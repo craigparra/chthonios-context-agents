@@ -1,4 +1,4 @@
-import { lostReason, stillLost } from '../update/waits.js';
+import { lostReason, stillLeftOut, stillLost } from '../update/waits.js';
 import { strings } from './snapshot.js';
 import { corpusItems } from './work.js';
 import { gapReason, isUnanswered, itemName, writtenLists } from './summary.js';
@@ -255,6 +255,7 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     [gaps.filter(isUnanswered), 'passage not answered yet', 'passages not answered yet', 'give the file of its source again'],
     [gaps.filter((g) => !isUnanswered(g)), 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
     [report.lost ?? [], 'passage that may have lost a condition', 'passages that may have lost a condition', 'read it beside the one it cited, and correct or clear it in a repair'],
+    [report.leftOut ?? [], 'passage whose brief left something out', 'passages whose briefs left something out', 'read what was left out beside its claims, and correct or clear it in a repair'],
     [undecided, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],
     [unchecked, 'item not checked', 'items not checked', 'request a check, or read why it could not run'],
   ].filter(([list]) => list.length);
@@ -279,6 +280,7 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     out.push('', 'Held back by the checks:', ...heldBack.map(line));
   }
   if (report.lost) out.push('', 'May have lost a condition:', ...report.lost.map((x) => `- ${itemName(x)}: ${x.reason}.`));
+  if (report.leftOut) out.push('', 'Left out of a brief for want of room:', ...report.leftOut.map((x) => `- ${itemName(x)}: ${x.reason}.`));
   if (sample?.notShown.length) out.push('', "Passages that can't be shown:", ...sample.notShown.map((n) => `- ${itemName(n)}: ${n.reason}`));
   out.push(...writtenLists({ faults, unsure, unchecked, gaps }));
   return out.join('\n') + '\n';
@@ -296,12 +298,14 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
   const unexamined = units.filter((u) => u.state === 'unexamined')
     .map((u) => ({ question: 'complete', member: u.member, unit: u.id, reason: 'the ledger says that nothing accounts for it yet' }));
   const lost = s.members.flatMap((m) => stillLost(m.ledger.units).map((x) => ({ member: m.ref.name, unit: x.unit, cites: x.cites, reason: lostReason(x) }))).sort(byItem);
+  const leftOut = s.members.flatMap((m) => stillLeftOut(m.ledger.units).map((x) => ({ member: m.ref.name, ...x }))).sort(byItem);
   const report = {
     namespace: s.namespace, corpus: s.corpus, figures: figuresOf(assessment, unknown),
     notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments),
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
     ...(lost.length && { lost }),
+    ...(leftOut.length && { leftOut }),
     ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses, open, notShown: sample.notShown } }),
     ...(spotChecks && { misses: missCounts(spotChecks, s.namespace) }),
   };

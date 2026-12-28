@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { splitUnits } from '../ledger/units.js';
 import { alignUnits, segments } from './align.js';
 import { carryLedger, carryVerdicts, settle } from './carry.js';
-import { citedBefore } from './waits.js';
+import { citedBefore, follow } from './waits.js';
 
 // As the ledger splits a source, and as readSnapshot decodes one: only the second leaves out a byte order mark.
 const unitsOf = (bytes) => splitUnits(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
@@ -28,14 +28,18 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
   if (!m) throw new Error(`the corpus has no member ${member}`);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const newUnits = unitsOf(bytes);
-  const found = alignUnits(unitsOf(m.bytes), newUnits);
+  const oldUnits = unitsOf(m.bytes);
+  const found = alignUnits(oldUnits, newUnits);
   if (sha256 === m.sha256) return { alignment: found, segments: [], units: m.ledger.units, store: [], remove: [], gone: [] };
 
   const source = textOf(bytes);
   const said = misses.filter((x) => x.member === member).map((x) => ({ unit: x.unit, words: x.reason }));
   const heldBefore = new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
+  const [was, now] = [oldUnits, newUnits].map((xs) => new Map(xs.map((u) => [u.id, u])));
+  const followed = (alignment, runs) => follow({ alignment, segments: runs }, was, now).after;
   const carryWith = (alignment, judged) => {
-    const units = carryLedger(m.ledger, alignment, newUnits, { statements: snapshot.statements.filter((x) => x.member === member) });
+    const after = followed(alignment, segments(alignment, newUnits));
+    const units = carryLedger(m.ledger, alignment, newUnits, { after, statements: snapshot.statements.filter((x) => x.member === member) });
     const held = new Set(units.flatMap((u) => u.claims ?? []));
     const next = {
       ...snapshot,
@@ -60,11 +64,12 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
   const newId = new Map([...alignment.alike].map(([n, o]) => [o, n]));
   const byId = new Map(m.ledger.units.map((u) => [u.id, u]));
   const runs = segments(alignment, newUnits);
+  const after = followed(alignment, runs);
   return {
     alignment,
     segments: runs.map((g) => ({
       ...g,
-      cited: citedBefore(m.ledger, g, { alignment, segments: runs }),
+      cited: citedBefore(m.ledger, g, after),
       words: g.replaces.flatMap((was) => said.filter((x) => x.unit === was).map(({ unit, ...rest }) => ({ ...(newId.has(unit) && { unit: newId.get(unit) }), was, ...rest }))),
     })),
     units, store, remove,

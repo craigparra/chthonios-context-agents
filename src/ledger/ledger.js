@@ -112,6 +112,10 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
       const u = find(unit, 'lost');
       if (u && list(cited).length) u.lost = cited;
     }
+    for (const { unit, passages } of list(doc?.leftOut)) {
+      const u = find(unit, 'leftOut');
+      if (u && list(passages).length) u.leftOut = passages;
+    }
     for (const [key, what] of [['skipped', 'skipped'], ['gaps', 'gap']]) {
       for (const entry of list(doc?.[key])) {
         const ids = list(entry.units);
@@ -180,6 +184,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         ...(reason ? { reason } : {}),
         ...(state === 'gap' && u.waits ? { waits: u.waits } : {}),
         ...(u.lost ? { lost: u.lost } : {}),
+        ...(u.leftOut ? { leftOut: u.leftOut } : {}),
       };
     });
     if (outside.length) {

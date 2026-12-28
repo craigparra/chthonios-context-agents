@@ -222,7 +222,8 @@ export async function passageText(client, ns, member, part, { requests = REQUEST
   const { old, plan } = await planned(client, s, member, bytes);
   const g = plan.segments.find((x) => x.units[0] === first && x.units.length === Number(count));
   if (!g) return { unchecked: 'the corpus has changed since this passage was listed, so it is no longer one to ask about' };
-  return briefOf({ old, terms: await readTerms(client, old) }, member, bytes, g);
+  const { leftOut: _l, ...brief } = briefOf({ old, terms: await readTerms(client, old) }, member, bytes, g);
+  return brief;
 }
 
 // What update_work planned, and what came of each part.
@@ -307,10 +308,13 @@ async function compose(client, s, job) {
   const own = plan.segments.map((g) => byPart.get(passageOf(to.file, g)));
   const changed = `the corpus has changed since the update was planned, so its answers don't fit. Nothing was switched. ${AGAIN}`;
   if (own.length !== parts.length || own.includes(undefined)) throw new Error(changed);
-  plan.segments.forEach((g, i) => {
-    if (own[i].failure === undefined && own[i].revision !== briefOf({ old, terms }, member, bytes, g).revision) throw new Error(changed);
+  const leftOut = plan.segments.map((g, i) => {
+    if (own[i].failure !== undefined) return undefined;
+    const brief = briefOf({ old, terms }, member, bytes, g);
+    if (own[i].revision !== brief.revision) throw new Error(changed);
+    return brief.leftOut;
   });
-  const got = readParts({ old, plan, bytes, parts: own, terms });
+  const got = readParts({ old, plan, bytes, parts: own, terms }).map((r, i) => (leftOut[i] ? { ...r, leftOut: leftOut[i] } : r));
   const candidates = thingsOf({ old, terms, read: got });
   const forms = candidates.flatMap((byId) => [...byId.values()].flat());
   const stored = new Map((await readAll(client, ns, forms.map((r) => ({ apiVersion: r.apiVersion, namespace: ns, kind: r.kind, name: r.metadata.name }))))

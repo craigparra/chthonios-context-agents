@@ -122,8 +122,11 @@ The counts leave those out, and the first line says how many weren't judged and 
 - `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
   is unexamined.
 - `lost`, when there are any: each passage whose claims may have lost a condition in an update. The earlier claims cited
-  another passage, and the new ones don't. It stays until a claim there cites that passage, or a repair takes it out of `lost`
-  in the claim file.
+  another passage, and the new ones don't. It stays until a claim there cites that passage, the passage is gone from the
+  source, or a repair takes it out of `lost` in the claim file. The notice compares citations and not meaning. In a passage
+  with two rules, a citation by one rule's claim hides the other's loss.
+- `leftOut`, when there are any: each passage whose brief had no room for others that may limit what it says, with their IDs.
+  It stays until the passage is asked about again, or a repair takes it out of `leftOut` in the claim file.
 - `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
   and `text` says so and doesn't count it among what needs a person.
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. Only `context:accepted` and

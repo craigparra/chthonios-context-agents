@@ -145,6 +145,8 @@ function claimFile(s, m, annotations, { from, to }) {
   if (taken.length) doc.taken = taken;
   const lost = units.slice(from, to + 1).filter((u) => u.lost).map((u) => ({ unit: u.id, cited: u.lost }));
   if (lost.length) doc.lost = lost;
+  const leftOut = units.slice(from, to + 1).filter((u) => u.leftOut).map((u) => ({ unit: u.id, passages: u.leftOut }));
+  if (leftOut.length) doc.leftOut = leftOut;
   return doc;
 }
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isType, key, words } from '../checks/snapshot.js';
 import { claimLineWriter } from '../checks/write.js';
 import { splitUnits } from '../ledger/units.js';
-import { stoodBefore, waitingIn } from './waits.js';
+import { runsOf, stoodBefore, waitingIn } from './waits.js';
 import { curie, isPlainStrength, namer, ownTerms, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
 
 // What a model is told so that it can turn a few changed passages into claims. It has no tools, so all it needs is here.
@@ -221,7 +221,8 @@ function withPassages(m, stood) {
 // Writes the brief of one segment. source is the new version, as bytes or text. units, context, replaces and words are a
 // segment's, as planUpdate gives them, so spread it. terms is the resources of termsToRead.
 //
-// Returns { text, revision }, or { unchecked: reason }. The revision covers the text, both versions of the source and
+// Returns { text, revision, leftOut }, or { unchecked: reason }. leftOut, if any, is the passages that
+// there was no room for. The revision covers the text, both versions of the source and
 // every reference that an ID stands for, listed or not. An answer to a brief with another revision isn't for this one.
 // What no ledger holds changes nothing in it, so an update that stores its own claims leaves its briefs as they were.
 export function passageBrief(all, { member, source, units, context: near = [], cited = [], replaces = [], words: said = [], terms = [], limit = LIMIT }) {
@@ -290,7 +291,6 @@ export function passageBrief(all, { member, source, units, context: near = [], c
     const { own: names, alt } = called(ref);
     return { texts: [...names, ...alt, ref.name], rank: needed.has(id) ? 1 : used.has(keyOf(ref)) ? 2 : 3, row: row({ id, kind: ref.kind, ...(names.length && { label: names[0] }), ...(alt.length && { also: alt }) }) };
   });
-  const place = new Map([...now.keys()].map((id, i) => [id, i]));
   // The brief's lines for the first of more, and the first of the things that aren't named.
   const layout = (count) => {
     const shown = new Set([...beside, ...more.slice(0, count)]);
@@ -298,17 +298,13 @@ export function passageBrief(all, { member, source, units, context: near = [], c
     const named = isNamedIn([...units, ...context]);
     const ranked = [[], [], [], []];
     for (const x of thingRows) ranked[x.texts.some(named) ? 0 : x.rank].push(x.row);
-    // Runs of what is left out, as the source has them.
-    const runs = [];
-    for (const id of more.slice(count).sort((a, b) => place.get(a) - place.get(b))) {
-      if (runs.length && place.get(runs.at(-1).at(-1)) === place.get(id) - 1) runs.at(-1).push(id); else runs.push([id]);
-    }
-    return { context, first: [...ranked[0], ...ranked[1]], others: [...ranked[2], ...ranked[3]], left: more.length - count, runs: runs.map((r) => (r.length > 1 ? `${r[0]} to ${r.at(-1)}` : r[0])) };
+    const left = more.slice(count);
+    return { context, first: [...ranked[0], ...ranked[1]], others: [...ranked[2], ...ranked[3]], left };
   };
   const stands = cited.filter((x) => x.units.some((id) => !beside.has(id) && !units.includes(id))).flatMap((x) => x.units);
 
   const inUnits = new Set(units);
-  const write = ({ context, first, others, left: hidden, runs }, count, most = Infinity) => {
+  const write = ({ context, first, others, left: hidden }, count, most = Infinity) => {
     const left = others.length - count;
     const cut = old.some((x) => x.unit && x.words.length > most);
     const lines = old.map((x) => (x.unit ? `Earlier unit ${x.unit}: ${x.words.length > most ? `${x.words.slice(0, most).replace(/[\ud800-\udbff]$/, '')}... (cut here: it had ${x.words.length} characters)` : x.words}` : x));
@@ -316,7 +312,7 @@ export function passageBrief(all, { member, source, units, context: near = [], c
       '# Turn changed passages into claims',
       RULES,
       `## The passages you are asked about\n\n${fenced(units.map((id) => lineOf('Unit', now.get(id))))}`,
-      ...(context.length ? [`## Their context\n\nIt is here to read them by. Don't account for it. Cite what a claim depends on. The source's title and first unit are always here, and so is the rest of the section, unless it says otherwise.${stands.length ? ` The earlier claims cited ${[...new Set(stands)].join(', ')}: see whether that still limits what you say.` : ''}${hidden ? ` ${hidden} ${hidden === 1 ? 'passage' : 'passages'} of it ${hidden === 1 ? 'is' : 'are'} left out for want of room: ${runs.join(', ')}. If a claim could hang on one of them, give a gap that says so.` : ''}\n\n${fenced(context.map((id) => lineOf('Context', now.get(id))))}`] : []),
+      ...(context.length ? [`## Their context\n\nIt is here to read them by. Don't account for it. Cite what a claim depends on. The source's title and first unit are always here, and so is the rest of the section, unless it says otherwise.${stands.length ? ` The earlier claims cited ${[...new Set(stands)].join(', ')}: see whether that still limits what you say.` : ''}${hidden.length ? ` ${hidden.length} ${hidden.length === 1 ? 'passage' : 'passages'} of it ${hidden.length === 1 ? 'is' : 'are'} left out for want of room: ${runsOf(hidden).join(', ')}. If a claim could hang on one of them, give a gap that says so.` : ''}\n\n${fenced(context.map((id) => lineOf('Context', now.get(id))))}`] : []),
       ...(holders.length ? [`## Whose views the corpus has\n\nEach with the units that name them. A view of theirs cites one.\n\n${fenced(holders.map((h) => row({ holder: idOf.get(keyOf(h.ref)) ?? h.ref.name, cite: h.units })))}`] : []),
       ...(said.length ? [`${SAID}\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
         fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${wordsLine(x.words)}`))}`] : []),
@@ -357,5 +353,5 @@ export function passageBrief(all, { member, source, units, context: near = [], c
   }
   const text = write(page, mostOf(page.others.length, (n) => fits(write(page, n, most))), most);
   const ids = [predicates, classes, things].map((xs) => xs.map((x) => [x.id, key(x.ref, namespace), ...(x.literals ? [[...x.literals.keys()].sort()] : [])]));
-  return { text, revision: sha256(JSON.stringify([FORMAT, namespace, snapshot.corpus, member, m.sha256, sha256(source), text, ids])) };
+  return { text, ...(page.left.length && { leftOut: page.left }), revision: sha256(JSON.stringify([FORMAT, namespace, snapshot.corpus, member, m.sha256, sha256(source), text, ids])) };
 }

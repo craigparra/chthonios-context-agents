@@ -20,7 +20,7 @@ export function planAgain({ snapshot, member }) {
   return {
     alignment,
     segments: segments(alignment, units).map((g) => ({
-      ...g, cited: citedBefore(ledger, g, { alignment, segments: [] }, true), words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
+      ...g, cited: citedBefore(ledger, g, (id) => [id], true), words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
     })),
     units: units.map((u) => {
       const { reason, waits: _w, links: _l, ...rest } = u;
