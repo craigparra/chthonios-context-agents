@@ -97,8 +97,8 @@ In eval mode, once the corrected Statements are applied, call `set_status` with 
 Statement. `rescore` changes only a candidate or an eval gate, so an acceptance of the old wording would stand. From
 each result's `before`, tell the user which corrected Statements a person had accepted.
 
-Then upload the new ledger beside its source, with `upload_document`. In eval mode, wait 10 seconds before you go on to the
-evidence. An added claim whose evidence goes first is accepted without a check.
+Then upload the new ledger beside its source, with `upload_document`. In eval mode, do this before you go on to
+the evidence. An added claim whose evidence goes first is accepted without a check.
 
 In eval mode, evidence stays linked to a Statement's name, so support for the old wording would still count. For each
 corrected or replaced Statement, call `query_statements` with `object` set to

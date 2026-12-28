@@ -327,13 +327,13 @@ check --source source/<file> --claims claims --ledger ledger resources.yaml stat
 
 Fix every error before applying a batch or presenting it for full review. Check for schema and reference errors, name collisions, missing graph, section, status, claim or evidence, non-verbatim evidence, invalid literals, and domain, range or datatype violations. `check` verifies that quoted evidence occurs in the source. Read the passage in context to decide whether it supports the Statement. Carry warnings into the evidence round or full review as open questions.
 
-**Eval mode: the ledger goes up before the evidence.** Each time `check` passes, upload every file in `ledger/`, then wait 10 seconds before you apply evidence. Do this for every batch, and on a resumed run. Eval accepts a claim that no ledger has on its evidence alone, and the claim then keeps that acceptance without a check. See [the ledger goes up first](eval.md#the-ledger-goes-up-first).
+**Eval mode: the ledger goes up before the evidence.** Each time `check` passes, upload every file in `ledger/` before you apply evidence. Do this for every batch, and on a resumed run. Eval accepts a claim that no ledger has on its evidence alone, and the claim then keeps that acceptance without a check. See [the ledger goes up first](eval.md#the-ledger-goes-up-first).
 
 ### Phase 8. Review the batch
 
 #### Eval mode
 
-Follow [eval.md](eval.md) including independent review for the type batch in Phase 4 and for the relation batch here. Bring proposed terms to the ontologist before applying Statements that depend on them. With write authorisation, apply checked new candidates and their initial statuses, [upload the ledger](eval.md#the-ledger-goes-up-first) and wait 10 seconds, then apply evidence before its support or refutation links. Read the resulting gates. A relation whose Assessment has an `evidenceGate` waits for a check of the corpus: leave it pending, and go on to the next batch. For any other `eval:insufficient` or `eval:escalated`, run one targeted follow-up pass and re-read the gates. Bring remaining escalations and competing-type conflicts to the ontologist with the scores, evidence and dependent claims. Record the person's answers as `human` evidence and verify the resulting gates. Leave insufficient or unreadable outcomes pending.
+Follow [eval.md](eval.md) including independent review for the type batch in Phase 4 and for the relation batch here. Bring proposed terms to the ontologist before applying Statements that depend on them. With write authorisation, apply checked new candidates and their initial statuses, [upload the ledger](eval.md#the-ledger-goes-up-first), then apply evidence before its support or refutation links. Read the resulting gates. A relation whose Assessment has an `evidenceGate` waits for a check of the corpus: leave it pending, and go on to the next batch. For any other `eval:insufficient` or `eval:escalated`, run one targeted follow-up pass and re-read the gates. Bring remaining escalations and competing-type conflicts to the ontologist with the scores, evidence and dependent claims. Record the person's answers as `human` evidence and verify the resulting gates. Leave insufficient or unreadable outcomes pending.
 
 #### Full ontologist review
 
@@ -397,11 +397,12 @@ Run the Phase 7 check once more with `--complete`, which also fails on segments 
 
 **Eval mode: ask for the corpus assessment after the upload.** Uploading a ledger doesn't start one. Call `rescore` on any Statement of the corpus, then read the `CorpusAssessment` and each `CorpusGap` (`eval.chthonios.org/v1`) in its namespace. Compare the counts with the summary that `check` printed. If there is no assessment, or its `rdfs.comment` says that a ledger is missing or unusable, fix that and rescore. If it still fails, report it. An older eval service writes none.
 
-**Eval mode: request the check once, after the last batch.** In a corpus with a ledger, a relation stays `eval:insufficient` until the task `check-corpus` passes its claim. Types don't wait. If the `CorpusAssessment` has `gatesHeldBack` above 0, or any Assessment has an `evidenceGate`, follow [held back by the checks](eval.md#held-back-by-the-checks). An older eval service holds nothing back, so there is nothing to request.
+**Eval mode: request the check once, after the last batch.** In a corpus with a ledger, a relation stays `eval:insufficient` until the task `check-corpus` passes its claim. Types don't wait. If a ledger is on the server, [request the check](eval.md#request-a-check), even if nothing is held back: a claim accepted before its ledger went up has never been checked. Then read the gates again, and follow [held back by the checks](eval.md#held-back-by-the-checks) for each Statement whose Assessment has an `evidenceGate`.
 
 Report the selected mode and the verified outcomes to the ontologist:
 - **Accounted for**: the counts of claimed, skipped and gap units, from the `CorpusAssessment` in `eval` mode and the ledger otherwise, with every gap and skip reason. Say that this shows each unit has a claim, not that the claims are complete.
 - **Coverage**: claims per segment by human-reviewed status in `ontologist` mode or by observed gate in `eval` mode, unbounded Statements left. Include pending, insufficient or escalated claims, those that the checks hold back and why, scoring failures and deferred relations. Identify batches awaiting independent review.
+- **Not checked** (eval mode): each source that couldn't be uploaded, or whose ledger couldn't. Say that its claims are scored on evidence alone and nothing checks them.
 - **Competency questions**: for each, the query that answers it against the server and its result. A question that can't be answered is a gap. Name the missing claims or terms.
 - **New terms** accepted, for adding to a vocabulary later.
 
@@ -448,7 +449,7 @@ Once review and apply are verified, make the corpus discoverable if writes are a
 | Treating a pass from `check` as acceptance | In full review, acceptance requires a human decision. In eval, read the service's gate |
 | Eval mode: writing an Assessment or a gate status by hand | Apply evidence and let the service write Assessments and gates |
 | Eval mode: reapplying local candidate statuses on retry | Read back each batch and omit existing statuses from retries |
-| Eval mode: applying evidence before the ledger is uploaded | Upload the ledger, wait 10 seconds, then apply the evidence |
+| Eval mode: applying evidence before the ledger is uploaded | Upload the ledger, then apply the evidence |
 | Eval mode: one long evidence paragraph | One short claim per Evidence, each with its own basis and source |
 | Re-proposing a rejected claim in a later round | Read the claim files' rejections first |
 | Correcting a claim from the check's suggestion without reading the source | Read the unit and its context first ([repair.md](repair.md)) |

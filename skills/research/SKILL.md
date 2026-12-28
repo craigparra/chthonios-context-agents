@@ -34,7 +34,7 @@ This skill only reads. To add or correct knowledge, use chth-ctx-ingest. To comp
 |---|---|
 | `context:published`, `context:accepted`, or a gate whose `skos:broader` chain reaches one of them (such as `eval:auto-accepted`) | What the graph says |
 | `context:draft` | Reviewed but changed, and due for another look. Say so |
-| `context:candidate`, `eval:escalated`, `eval:insufficient` | Unreviewed. Leave it out, or list it separately as "proposed, not yet reviewed" |
+| `context:candidate`, `eval:escalated`, `eval:insufficient` | Not accepted: unreviewed, or held back by a check. Leave it out, or list it separately as "proposed, not accepted" |
 | No status Statement | Unknown provenance. Say so, and don't rely on it alone |
 
 Find an unfamiliar gate concept with `get_term`, then follow `skos:broader` to a core status. When accepted and unreviewed Statements disagree, report the accepted one and mention the disagreement.

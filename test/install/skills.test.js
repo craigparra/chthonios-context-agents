@@ -108,19 +108,20 @@ test('the ingest skill uploads the ledger before the evidence, and requests a ch
   const evalPage = files.get('eval.md');
   const skill = files.get('SKILL.md');
   const evalRound = skill.slice(skill.indexOf('#### Eval mode'), skill.indexOf('#### Full ontologist review'));
-  inOrder(evalRound, 'apply checked new candidates', '[upload the ledger]', 'wait 10 seconds', 'then apply evidence');
-  inOrder(evalPage, '[upload the ledger]', 'wait 10 seconds', 'then apply the Evidence resources');
-  inOrder(files.get('repair.md'), 'upload the new ledger', 'wait 10 seconds', 'link that Evidence to the new name', 'its evidence as [eval.md]', 'run `rescore`');
+  inOrder(evalRound, 'apply checked new candidates', '[upload the ledger]', 'then apply evidence');
+  inOrder(evalPage, '[upload the ledger]', 'then apply the Evidence resources');
+  inOrder(files.get('repair.md'), 'upload the new ledger', 'link that Evidence to the new name', 'its evidence as [eval.md]', 'run `rescore`');
   // Eval's own words for each reason, and what to do.
-  for (const reason of ['Held back by the checks: ', 'has not been checked', 'was found <answer>', 'has changed since its check', 'is a gap', "the checks couldn't be read"]) {
+  for (const reason of ['Held back by the checks: ', 'has not been checked', 'was found <answer>', 'has changed since its check', 'is a gap', "the checks couldn't be read", "its check can't be found"]) {
     assert.ok(evalPage.includes(reason), reason);
   }
   assert.match(evalPage, /`request_task` for `check-corpus` once/);
-  for (const [rel, anchor] of [['SKILL.md', 'the-ledger-goes-up-first'], ['SKILL.md', 'held-back-by-the-checks'], ['repair.md', 'held-back-by-the-checks']]) {
+  for (const [rel, anchor] of [['SKILL.md', 'the-ledger-goes-up-first'], ['SKILL.md', 'held-back-by-the-checks'], ['SKILL.md', 'request-a-check'], ['repair.md', 'held-back-by-the-checks']]) {
     assert.ok(files.get(rel).includes(`(eval.md#${anchor})`), `${rel} links ${anchor}`);
   }
   assert.match(evalPage, /^## The ledger goes up first$/m);
   assert.match(evalPage, /^## Held back by the checks$/m);
+  assert.match(evalPage, /^## Request a check$/m);
 });
 
 test('the bootstrap routes tasks to the packaged skills and renders the pinned CLI', () => {
