@@ -236,7 +236,7 @@ A passage can be asked about though its own words are the same, because somethin
 passed a claim on it, an answer with a gap, a skip or a refused claim takes nothing away. The passage's earlier claims stay,
 with their Statements, and none of the answer's are taken. They cite what they cited, as it is now, and any new passage that
 now stands between. Their `Verdict`s don't count any more, so the check judges them again. Until then their Statements have
-no status from eval, unless they are types, which no check judges. A status that a person set stays. The result lists them in
+no status from eval, unless they are types, which no check judges. Any other status stays, such as `context:draft`. The result lists them in
 `stayed`, with what the answer said, and the ledger's unit has the same in `stays`. `stays` also says which had `passed`. That
 counts in later updates too, until a check says otherwise. The claims go, and the gap stands, when:
 

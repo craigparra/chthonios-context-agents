@@ -436,7 +436,7 @@ function givenBy(doc, ns) {
   return to && keptFor(`${to.namespace ?? ns}:${to.name}`);
 }
 
-const isCandidate = (doc) => refs(doc.spec?.object).some((t) => t.namespace === 'context' && t.name === 'candidate');
+const isEvals = (doc) => refs(doc.spec?.object).some((t) => t.namespace === 'eval');
 
 // Stores each Verdict that still holds. What a person says meanwhile comes first: a Verdict on the new version is never
 // replaced, and when one has changed since the list was read, what to carry is worked out again. first gets what each round
@@ -536,13 +536,14 @@ async function settleVersion(client, live, job) {
     return dropStatuses(statuses);
   };
   // Claims that stay in spite of an answer were accepted on a check of the earlier text. So their Statements lose the status
-  // that eval or a draft set, until the check has a Verdict on the new version: eval then sets one again. They keep their
-  // links. A type isn't checked, so it keeps its status too, and a candidate says already that nobody has accepted it.
+  // that eval set, until the check has a Verdict on the new version: eval then sets one again. They keep their links. A type
+  // isn't checked, so it keeps its status too. A draft and a candidate stay: neither says that it is accepted, and without a
+  // draft's, eval would accept what is due for another look.
   const suspend = async (raw) => {
     for (const claim of new Set(units.flatMap((u) => (u.stays && !u.stays.earlier ? u.stays.claims : [])))) {
       if ((await read(client, EVAL, ns, 'Verdict', verdictName('faithful', member, claim)))?.spec?.eval?.sourceDigest === to.sha256) continue;
       for (const x of now.statements.filter((s) => s.member === member && s.claim === claim && !isType(s.predicate))) {
-        await dropStatuses((await statusesOf(x, raw)).filter((r) => !isCandidate(r)));
+        await dropStatuses((await statusesOf(x, raw)).filter(isEvals));
       }
     }
   };

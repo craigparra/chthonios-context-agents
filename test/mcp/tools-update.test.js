@@ -2392,7 +2392,7 @@ test('the Statements of a claim that stays are not accepted until its check pass
     let raced = false;
     let x;
     const accept = (n) => meanwhile(x, { ...statusOf(n, 'eval:auto-accepted'), metadata: { namespace: ns, name: `${n}-status` } });
-    x = await setup(t, { extra: () => [statusOf(draft, 'context:draft'), statusOf(theirs, 'context:legal-approved')], htmlErrorFor: (m, at) => {
+    x = await setup(t, { extra: () => [{ ...statusOf(draft, 'context:draft'), metadata: { namespace: ns, name: `${draft}-status` } }, statusOf(theirs, 'context:legal-approved')], htmlErrorFor: (m, at) => {
       if (armed && m === 'DELETE') return 500;
       // Eval had begun before the switch, and accepts one again.
       if (!raced && m === 'DELETE' && at.includes('/Verdict/')) {
@@ -2411,7 +2411,8 @@ test('the Statements of a claim that stays are not accepted until its check pass
     assert.equal((await p.finish()).json.error, undefined);
     let is = await now();
     assert.ok(raced);
-    assert.deepEqual([draft, ...rest].map(is), [draft, ...rest].map(() => undefined), 'neither eval nor a draft says anything of it now');
+    assert.deepEqual(rest.map(is), rest.map(() => undefined), 'eval says nothing of it now');
+    assert.equal(is(draft), 'context:draft', 'due for another look');
     assert.equal(is(theirs), 'context:legal-approved', 'a person did');
     assert.deepEqual(types.map(is), types.map(() => 'eval:auto-accepted'), 'no check judges a type');
     for (const { metadata: { name } } of own) assert.ok(about(x, name).some(isLink), 'it keeps its evidence');
@@ -2423,6 +2424,7 @@ test('the Statements of a claim that stays are not accepted until its check pass
     assert.equal((await p.finish()).json.error, undefined);
     is = await now();
     assert.deepEqual(rest.map(is), rest.map(() => 'eval:auto-accepted'), 'a rerun leaves them alone');
+    assert.equal(is(draft), 'context:draft', 'still, after a check that passed');
     // So does an update elsewhere, which carries their Verdicts over.
     await ended(x, REQUEST);
     await update(x, 2, LIMITED.replace('\n\n', `\n\n${FIRST}\n\n`), allGaps);
