@@ -289,7 +289,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
     if (!holder) return undefined;
     const label = fresh.get(holder.name.toLowerCase())?.thing?.label;
     if (!accepted(unit, holder) && !cited.some((id) => viewing.names(holder, label === undefined ? undefined : [label], byId.get(id)))) {
-      fault(`a claim is a view, and it cites no unit that names who holds it, ${shown(holder.name)}`);
+      fault(`a claim gives the view of ${shown(holder.name)}, and no passage that it cites names them`);
     }
     return holder;
   };

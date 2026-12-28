@@ -355,7 +355,7 @@ test('a judge that passed a view of a holder on a passage has accepted how it na
     const old = heldOnly(s);
     const earlier = earlierIn({ old, member: 'essay', plan, bytes: source, verdicts });
     const got = readParts({ old, plan, bytes: source, parts: plan.segments.map((_, n) => (n === i ? { answer } : { failure: 'model' })), terms: [], earlier })[i];
-    assert.deepEqual([got.claims.filter((c) => c.unit === at).length, got.gaps.some((g) => g.unit === at && /names who holds it/.test(g.reason))], [kept ? 1 : 0, !kept]);
+    assert.deepEqual([got.claims.filter((c) => c.unit === at).length, got.gaps.some((g) => g.unit === at && /no passage that it cites names them/.test(g.reason))], [kept ? 1 : 0, !kept]);
   }
 });
 

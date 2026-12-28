@@ -123,6 +123,8 @@ The counts leave those out, and the first line says how many weren't judged and 
   is unexamined. An item `over 32 KB` is too long for a check, so a person has to accept its claims.
 - `leftOut`, when there are any: each passage whose brief had no room for others that may limit what it says, with their IDs.
   It stays until the passage is asked about again, or a repair takes it out of `leftOut` in the claim file.
+- `stayed`, when there are any: each passage that kept its earlier claims because an update couldn't use the new answer, with
+  the reason. A check judges those claims again, and only a fault then needs a person. A passage leaves the list when they pass.
 - `heldBack`: the name of each Statement that the checks hold back, with the reason. One that a person has decided stays in
   the list. `text` says so and doesn't count it among what needs a person.
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. Only `context:accepted` and
@@ -138,7 +140,7 @@ The counts leave those out, and the first line says how many weren't judged and 
   `removed` means that no check judges it any more, or it is gone.
 - `text`: the report for the corpus's owner, shortened. What needs a person comes first, then the figures, what changed and
   the lists. Each passage has its first words. A fault says what to put right. What is held back is counted for each passage
-  and reason, without names: `heldBack` has the names, and `faults` and `unsure` have each whole reason.
+  and reason, without names: `heldBack` has the names, and `faults`, `unsure` and `stayed` have each whole reason.
 
 With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last
 one, and the next report is compared with it. Without `--keep`, it writes nothing.

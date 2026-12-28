@@ -477,3 +477,32 @@ test("a judge's rejection of an item that has since grown too long stays in the 
   assert.equal(await said('claim s02-c01 was found unsure and unit u6-de25 has not been checked'), 'The check is unsure of claim s02-c01, which is now too long for a check. The passage is too long for a check.');
   assert.equal(await said('claim s02-c01 has changed since its check'), 'Claim s02-c01 is too long for a check.');
 });
+
+const KEPT = "Passages that kept their earlier claims, because the new answer couldn't be used. After their check, only a fault needs you:";
+
+test('a passage that kept its claims is shown with the reason until they pass', async () => {
+  const s = await snap();
+  const units = s.members[0].ledger.units;
+  const at = units.find((u) => u.id === 'u6-de25');
+  const report = (answers) => corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s, answers)), assessment: corpusAssessment(), assessments: [] });
+  assert.equal(report({}).stayed, undefined);
+  at.stays = { claims: at.claims, reason: 'no term says\nwhat this is' };
+  const other = units.find((u) => u.id === 'u11-6e75');
+  other.stays = { claims: other.claims, reason: 'skipped: only an example' };
+  const [claim] = at.claims;
+  // Not judged yet, unsure or faulted: it is shown. So it is while only the passage waits.
+  for (const answers of [{ [claim]: undefined }, { [claim]: 'unsure' }, { [claim]: 'overstated' }, { 'u6-de25': undefined }]) {
+    const r = report(answers);
+    assert.deepEqual(r.stayed, [{ member, unit: 'u6-de25', claims: at.claims, reason: at.stays.reason }]);
+    assert.deepEqual(listOf(r.text, KEPT), ['- unit u6-de25, "notify the Trust within 2 days": no term says what this is.']);
+    assert.ok(!needs(r.text).includes('kept their earlier claims'));
+  }
+  const passed = report({});
+  assert.equal(passed.stayed, undefined);
+  assert.ok(!passed.text.includes(KEPT));
+  at.stays.reason = 'Long words. '.repeat(40);
+  const long = report({ [claim]: undefined });
+  assert.ok(listOf(long.text, KEPT)[0].length < 220);
+  assert.equal(long.stayed[0].reason, at.stays.reason);
+  assert.match(long.text, /each whole reason in .*`stayed`/);
+});

@@ -352,20 +352,20 @@ test('a view has its holder, and a fact, a denied fact or a rule has none', () =
 });
 
 test('a view cites the unit that names its holder, unless its own does', () => {
-  assert.match(why(viewed([...said, byJo], { cite: [] })), /cites no unit that names.*"jo-smith"/);
-  assert.match(why(viewed([...said, byJo], { cite: ['Who pays for books'] })), /cites no unit that names/);
+  assert.match(why(viewed([...said, byJo], { cite: [] })), /the view of "jo-smith", and no passage that it cites names them/);
+  assert.match(why(viewed([...said, byJo], { cite: ['Who pays for books'] })), /no passage that it cites names them/);
   assert.equal(viewed([...said, byJo], { cite: [], to: 'Jo Smith says shops hurt readers.' }).claims.length, 1);
   // The title names an author who is known by nothing else.
   const author = [{ id: 'author-of-essay', kind: KIND, label: 'the author of Who pays for books' }];
   const by = st3('node', 'dcterms:creator', 'author-of-essay');
   assert.equal(viewed([...said, by], { cite: ['Who pays for books'], things: author }).claims.length, 1);
-  assert.match(why(viewed([...said, by], { cite: ['The trade'], things: author })), /isn't a unit it was shown|cites no unit/);
+  assert.match(why(viewed([...said, by], { cite: ['The trade'], things: author })), /isn't a unit it was shown|no passage that it cites names them/);
   // What an earlier view of a holder cites names them, though not by the label.
   const from = essay.essay();
   for (const x of from.statements) if (x.object.name === 'jo-smith') x.object = essay.ref('the-writer');
   assert.equal(viewed([...said, st3('node', 'dcterms:creator', 'the-writer')], { from }).claims.length, 1);
   // Only the title does that for "the author of".
-  assert.match(why(viewed([...said, st3('node', 'dcterms:creator', 'trader')], { cite: ['The trade'], things: [{ id: 'trader', kind: KIND, label: 'the trade author' }] })), /cites no unit/);
+  assert.match(why(viewed([...said, st3('node', 'dcterms:creator', 'trader')], { cite: ['The trade'], things: [{ id: 'trader', kind: KIND, label: 'the trade author' }] })), /no passage that it cites names them/);
 });
 
 test('the title, the first unit and a holder\'s unit can be cited, and no other', () => {

@@ -309,6 +309,14 @@ function heldGroups(report, s, statuses, { name, holder }) {
   return [...groups.values()].sort((a, b) => (a.unit === undefined) - (b.unit === undefined) || compare(a.member, b.member) || compare(a.unit, b.unit) || compare(a.reason, b.reason));
 }
 
+// The passages that kept their earlier claims because an update couldn't use the new answer, until those claims and the passage
+// pass. One that is only too long for a check is listed as that.
+function stayedIn(s, summary) {
+  const open = new Set([...summary.faults, ...summary.unsure, ...summary.unchecked.filter((u) => u.reason !== TOO_LONG)].map((i) => `${i.member}\0${i.claim ?? i.unit}`));
+  return s.members.flatMap((m) => m.ledger.units.filter((u) => u.stays && [u.id, ...u.stays.claims].some((id) => open.has(`${m.ref.name}\0${id}`)))
+    .map((u) => ({ member: m.ref.name, unit: u.id, claims: u.stays.claims, reason: u.stays.reason }))).sort(byItem);
+}
+
 // The report as its owner reads it: what needs a person, the figures, what changed, then each list. The data beside it has
 // each reason whole and each Statement's name.
 function written(report, { snapshot: s, previous, unassessed, claimed, statuses }) {
@@ -383,9 +391,13 @@ function written(report, { snapshot: s, previous, unassessed, claimed, statuses 
   if (sample?.notShown.length) out.push('', "Passages that can't be shown:", ...sample.notShown.map((n) => `- ${itemName(n)}: ${n.reason}`));
   if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${name(u)}: ${u.reason === TOO_LONG ? 'too long for a check' : u.reason}`));
   if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${name(g)}: ${gapReason(g)}`));
+  if (report.stayed) {
+    out.push('', "Passages that kept their earlier claims, because the new answer couldn't be used. After their check, only a fault needs you:",
+      ...report.stayed.map((x) => `- ${name(x)}: ${sentence(cut(x.reason, SHOWN / 2))}`));
+  }
   if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
-  if (faults.length || unsure.length || heldBack.length) {
-    out.push('', 'This text is shortened. The data of `corpus report`, or of `corpus_report`, has the name of each Statement held back in `heldBack`, and each whole reason in `faults` and `unsure`.');
+  if (faults.length || unsure.length || heldBack.length || report.stayed) {
+    out.push('', `This text is shortened. The data of \`corpus report\`, or of \`corpus_report\`, has the name of each Statement held back in \`heldBack\`, and each whole reason in ${report.stayed ? '`faults`, `unsure` and `stayed`' : '`faults` and `unsure`'}.`);
   }
   return out.join('\n') + '\n';
 }
@@ -402,12 +414,14 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
   const unexamined = units.filter((u) => u.state === 'unexamined')
     .map((u) => ({ question: 'complete', member: u.member, unit: u.id, reason: UNACCOUNTED }));
   const leftOut = s.members.flatMap((m) => stillLeftOut(m.ledger.units).map((x) => ({ member: m.ref.name, ...x }))).sort(byItem);
+  const stayed = stayedIn(s, summary);
   const report = {
     namespace: s.namespace, corpus: s.corpus, figures: figuresOf(assessment, unknown),
     notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments),
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
     ...(leftOut.length && { leftOut }),
+    ...(stayed.length && { stayed }),
     ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses, open, notShown: sample.notShown } }),
     ...(spotChecks && { misses: missCounts(spotChecks, s.namespace) }),
   };
