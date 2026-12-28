@@ -28,10 +28,10 @@ export const PACK = {
   kinds: ['owl.chthonios.org/v1/Thing', 'owl.chthonios.org/v1/NegativePropertyAssertion', 'skos.chthonios.org/v1/Concept'],
 };
 
-// A strength that the pack has, and one of those that hold a "not". A plain Statement can't have one of the second kind: it
-// would still say what is forbidden.
+// Whether something is a strength that the pack has, and whether a plain Statement can have it. Only a plain "must" has no
+// node: the triple of any other would read as a fact, or say what is forbidden.
 export const isStrength = (ref) => PACK.strengths.some((s) => curie(s) === curie(ref));
-export const holdsNot = (ref) => isStrength(ref) && /_NOT$/i.test(ref.name);
+export const isPlainStrength = (ref) => curie(ref) === 'bcp14:must';
 
 const ROLES = {
   'rdf:subject': 'subject', 'rdf:predicate': 'predicate', 'rdf:object': 'object',

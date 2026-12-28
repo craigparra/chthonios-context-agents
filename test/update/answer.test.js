@@ -376,7 +376,7 @@ test('a view or a rule with "not" that the answer itself gives as a bare triple'
   assert.match(why(viewed([...denied, st3('shops', 'hurts', 'readers')])), /plain/);
   // A strength with "not" on a Statement, which would leave the Statement saying the opposite.
   const from = essay.essay({ more: [[essay.ref('fact-0', 'context.chthonios.org/v1/Statement'), essay.ref('dcterms:type'), essay.ref('bcp14:MUST')]] });
-  for (const strength of ['MUST_NOT', 'SHOULD_NOT']) assert.match(why(viewed([st3('fact-0', 'dcterms:type', `bcp14:${strength}`)], { from })), /plain Statement.*use a node/);
+  for (const strength of ['MUST_NOT', 'SHOULD_NOT', 'SHOULD', 'MAY']) assert.match(why(viewed([st3('fact-0', 'dcterms:type', `bcp14:${strength}`)], { from })), /plain Statement.*use a node/);
   // One without goes on the claim's own Statement, not on one of the earlier version.
   assert.match(why(viewed([st3('fact-0', 'dcterms:type', 'bcp14:MUST')], { from })), /earlier Statement.*"strength"/);
   // The handbook's own rules are nodes of another form, and stay as they are.
@@ -388,7 +388,7 @@ const strong = (strength, options) => viewed([{ ...plain, strength }], { cite: [
 const withNotRequired = () => essay.essay({ more: [[essay.ref('view-jo-smith-law-hurts-readers'), essay.ref('dcterms:type'), essay.ref('exempt', essay.CONCEPT)]], labels: { 'jo-smith': ['Jo Smith'], exempt: ['not required'] } });
 
 test('a Statement has a strength, as a whole reference', () => {
-  for (const [id, name] of [['bcp14:MUST', 'MUST'], ['BCP14:must', 'MUST'], ['bcp14:SHOULD', 'SHOULD'], ['bcp14:MAY', 'MAY']]) {
+  for (const [id, name] of [['bcp14:MUST', 'MUST'], ['BCP14:must', 'MUST']]) {
     const r = strong(id);
     assert.deepEqual(r.gaps, []);
     assert.deepEqual(r.claims[0].statements, [{ subject: essay.ref('shops', essay.CONCEPT), predicate: essay.property('hurts'), object: essay.ref('readers', essay.CONCEPT), strength: essay.ref(`bcp14:${name}`) }]);
@@ -396,8 +396,9 @@ test('a Statement has a strength, as a whole reference', () => {
   assert.ok(!('strength' in viewed([plain], { cite: [] }).claims[0].statements[0]));
 });
 
-test('a strength that holds a "not" needs a node', () => {
+test('any strength but MUST needs a node', () => {
   for (const id of ['bcp14:MUST_NOT', 'bcp14:SHOULD_NOT']) assert.match(why(strong(id)), /"bcp14:\w+_NOT".*use a node/);
+  for (const id of ['bcp14:SHOULD', 'bcp14:MAY', 'bcp14:may']) assert.match(why(strong(id)), /"bcp14:\w+".*only MUST.*use a node/);
   assert.match(why(strong('exempt', { from: withNotRequired() })), /"exempt".*use a node/);
 });
 
@@ -416,7 +417,7 @@ test('a node has its strength in a Statement of its own', () => {
 test('one Statement can\'t have two strengths, or have one and not', () => {
   const must = { ...plain, strength: 'bcp14:MUST' };
   assert.match(why(viewed([must, plain])), /twice.*strength/);
-  assert.match(why(viewed([must, { ...plain, strength: 'bcp14:MAY' }])), /twice.*strength/);
+  assert.match(why(viewed([must, { ...plain, strength: 'bcp14:MAY' }])), /use a node/);
   assert.equal(viewed([must, must]).claims[0].statements.length, 1);
 });
 

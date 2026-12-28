@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { literalProblem, Ontology } from '../tools/check.js';
 import { above, holdersIn, isProperty, literalType, oneLine, typeKey, unitsIn, vocabularyOf } from './brief.js';
-import { curie, holdsNot, isStrength, namer, nodesOf, ownTerms } from './views.js';
+import { curie, isPlainStrength, isStrength, namer, nodesOf, ownTerms } from './views.js';
 
 // Reads a model's answer to a brief. The answer is data: each ID, quotation, literal and name in it is checked here, and
 // what fails is a gap with the reason. Nothing is repaired by guessing, and nothing is dropped without a word.
@@ -184,8 +184,8 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 // Returns, in the order of the source:
 // - claims: [{ unit, context, evidence, statements: [{ subject, predicate, object, strength? }], holder? }] with whole references. context has
 //   the unit's own lead-ins, which the ledger wants cited, whether or not the answer names them. holder is the reference of the
-//   thing whose view the claim is, and only a view has it. It can be one of things. strength is the reference of a bcp14
-//   Keyword, such as MUST, and is to be stored as the dcterms:type of that Statement;
+//   thing whose view the claim is, and only a view has it. It can be one of things. strength is the reference of the
+//   bcp14 Keyword MUST, and is to be stored as the dcterms:type of that Statement;
 // - skipped and gaps: [{ unit, reason }], at most one of each for a unit. Every unit is in claims, skipped or gaps. One in
 //   both claims and gaps had another claim refused;
 // - things: [{ apiVersion, namespace, kind, name, label }], the new ones that these claims name. Whether the Chthonios
@@ -268,8 +268,8 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
     const nodes = nodesOf(statements, snapshot.namespace);
     for (const x of statements) {
       if (x.subject.kind === 'Statement' && curie(x.predicate) === 'dcterms:type' && isStrength(x.object)) {
-        fault(holdsNot(x.object) ? `a claim gives a plain Statement the strength ${x.object.name}, so it still says what is forbidden: use a node`
-          : `a claim gives an earlier Statement the strength ${x.object.name}: give it in the field "strength" of the claim's own Statement`);
+        fault(isPlainStrength(x.object) ? `a claim gives an earlier Statement the strength ${x.object.name}: give it in the field "strength" of the claim's own Statement`
+          : `a claim gives a plain Statement the strength ${x.object.name}, and only MUST can be there: use a node`);
       }
       if (x.strength && nodes.some((n) => same(n.node, x.subject))) fault('a claim gives a Statement of its node the field "strength": a node has its strength as its dcterms:type');
     }
@@ -340,9 +340,8 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
     const strengthOf = (x) => {
       const id = typeof x.strength === 'string' ? x.strength.toLowerCase() : '';
       const ref = known.get(id)?.ref;
-      const not = !!ref && id === notRequired;
-      if (!ref || !(not || isStrength(ref))) fault(`${shown(x.strength)} isn't a strength that a Statement can have`);
-      if (not || holdsNot(ref)) fault(`a claim gives a plain Statement the strength ${shown(x.strength)}, which holds a "not", so it would still say the opposite: use a node`);
+      if (!ref || !(id === notRequired || isStrength(ref))) fault(`${shown(x.strength)} isn't a strength that a Statement can have`);
+      if (!isPlainStrength(ref)) fault(`a claim gives a plain Statement the strength ${shown(x.strength)}, and only MUST can be there: use a node`);
       return ref;
     };
     const statements = new Map(); // by what each says, so that one given twice is kept once

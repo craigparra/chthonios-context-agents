@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isType, key, words } from '../checks/snapshot.js';
 import { claimLineWriter } from '../checks/write.js';
 import { splitUnits } from '../ledger/units.js';
-import { curie, holdsNot, isStrength, namer, ownTerms, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
+import { curie, isPlainStrength, namer, ownTerms, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
 
 // What a model is told so that it can turn a few changed passages into claims. It has no tools, so all it needs is here.
 // It may use only the terms that the corpus uses, and the pack's own for rules and views. answer.js reads what it gives back, with the same vocabulary. Nothing
@@ -200,8 +200,8 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
       const own = snapshot.statements.filter((x) => x.member === member && x.claim === c);
       for (const x of own) for (const t of [x.subject, x.object]) if (t?.name) used.add(keyOf(t));
       const term = (t) => (t?.name ? idOf.get(keyOf(t)) ?? t.name : { value: String(t?.value ?? t), ...literalType(t, namespace) });
-      // A strength that is stored of a Statement is shown as that Statement's, which is how an answer gives it.
-      const strengthOf = new Map(own.filter((x) => x.subject.kind === 'Statement' && curie(x.predicate) === 'dcterms:type' && isStrength(x.object) && !holdsNot(x.object) && own.some((y) => y.name === x.subject.name)).map((x) => [x.subject.name, x]));
+      // A "must" that is stored of a Statement is shown as that Statement's, which is how an answer gives it.
+      const strengthOf = new Map(own.filter((x) => x.subject.kind === 'Statement' && curie(x.predicate) === 'dcterms:type' && isPlainStrength(x.object) && own.some((y) => y.name === x.subject.name)).map((x) => [x.subject.name, x]));
       const apart = new Set(strengthOf.values());
       const byId = own.filter((x) => !apart.has(x)).map((x) => ({ subject: term(x.subject), predicate: term(x.predicate), object: term(x.object), ...(strengthOf.has(x.name) && { strength: term(strengthOf.get(x.name).object) }) }));
       old.push(`Claim ${c}:`, ...claimLines(c).map(oneLine), ...(byId.length ? [`By ID: ${JSON.stringify(byId)}`] : []));
@@ -245,7 +245,7 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
       ...(holders.length ? [`## Whose views the corpus has\n\nEach with the units that name them. A view of theirs cites one.\n\n${fenced(holders.map((h) => row({ holder: idOf.get(keyOf(h.ref)) ?? h.ref.name, cite: h.units })))}`] : []),
       ...(said.length ? [`## What a person said was wrong\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
         fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${oneLine(x.words ?? '') || '(they marked it wrong, and gave no reason)'}`))}`] : []),
-      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or a rule with "not", in plain Statements, store it as said below. Say nothing that only they said.\n\n${fenced(old)}`] : []),
+      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said.\n\n${fenced(old)}`] : []),
       rulesAndViews((name) => packId.get(name.toLowerCase()), own),
       `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given. Where "to" is "a predicate", the object is the ID of one.\n\n${fenced(predicateRows)}`,
       `## Classes\n\n${fenced(classRows)}`,

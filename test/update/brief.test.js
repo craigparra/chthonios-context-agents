@@ -297,6 +297,7 @@ test('it says that a plain "must" is the strength of a plain Statement, and that
   const rule = text.split('\n').find((l) => l.startsWith('| A rule'));
   assert.match(rule, /plain "must".*"strength".*Otherwise.*node/i);
   assert.ok(text.includes('"strength": "bcp14:MUST"'));
+  assert.match(text, /a view, or any rule but a plain "must", in plain Statements/);
   assert.match(text.slice(text.indexOf('## The answer')), /"strength"/);
 });
 
@@ -310,8 +311,8 @@ test('an earlier "must" on a Statement is shown by ID in the form that an answer
   };
   const plain = { subject: 'law', predicate: 'hurts', object: 'shops' };
   assert.deepEqual(shown('bcp14:MUST').slice(1), [{ ...plain, strength: 'bcp14:MUST' }]);
-  // With a "not" that form would be refused, so it stays as it is stored.
-  assert.deepEqual(shown('bcp14:MUST_NOT').slice(1), [plain, { subject: 'fact-1', predicate: 'dcterms:type', object: 'bcp14:MUST_NOT' }]);
+  // Any other would be refused in that form, so it stays as it is stored.
+  for (const object of ['bcp14:MUST_NOT', 'bcp14:SHOULD', 'bcp14:MAY']) assert.deepEqual(shown(object).slice(1), [plain, { subject: 'fact-1', predicate: 'dcterms:type', object }]);
 });
 
 test('it offers the pack\'s own terms for rules and views, whether or not the corpus uses them', async () => {
