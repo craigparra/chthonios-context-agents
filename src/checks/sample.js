@@ -65,8 +65,13 @@ function holds(check, m, u, written) {
 }
 
 // Whether a later clean answer on the same source corrected this miss. It stays corrected when that answer goes stale.
-const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => c.spec.eval.answer === CLEAN
-  && c.spec.eval.sourceDigest === check.spec.eval.sourceDigest && (timeOf(c) || 0) > (timeOf(check) || 0));
+// A clean answer corrects a miss only when both were about the same thing: the same Statements, or a unit skipped both
+// times. One given after a repair says that the repair worked, and not that nothing was missing.
+const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => {
+  const [e, miss] = [c.spec.eval, check.spec.eval];
+  return e.answer === CLEAN && e.sourceDigest === miss.sourceDigest && (timeOf(c) || 0) > (timeOf(check) || 0)
+    && (e.revisions === miss.revisions || (e.unitState === 'skipped' && miss.unitState === 'skipped'));
+});
 
 // Gives the newest answer that still holds for one unit: (member, unit, write) -> SpotCheck or undefined, where member
 // and unit are the snapshot's own, and write gives the written unit. It is called only for a unit with an answer. A newer answer corrects an older one. Of two at the same moment, the miss counts.

@@ -466,3 +466,20 @@ test('a corrected miss does not come back when the unit is skipped later', async
   const elsewhere = { ...clean, spec: { ...clean.spec, eval: { ...clean.spec.eval, sourceDigest: 'another' } } };
   assert.equal(openMisses(s, [miss, elsewhere]).length, 1, 'an answer on another source corrects nothing');
 });
+
+test('a clean answer after a repair corrects no miss, so the miss is open when the unit is skipped again', async () => {
+  const s = await snap();
+  const { claims } = unitOf(s, 'u2-cfa2');
+  const own = s.statements.filter((x) => claims.includes(x.claim));
+  s.statements = s.statements.filter((x) => !own.includes(x));
+  skip(s, 'u2-cfa2');
+  const [miss] = answered(s, 'u2-cfa2', { missing: 'It names the owner.', when: 1000 });
+  const without = s.statements;
+  s.statements = [...without, ...own].sort((x, y) => (x.name < y.name ? -1 : 1));
+  unitOf(s, 'u2-cfa2').state = 'claimed';
+  const [clean] = answered(s, 'u2-cfa2', { when: 2000 });
+  assert.deepEqual(openMisses(s, [miss, clean]), []);
+  s.statements = without;
+  skip(s, 'u2-cfa2');
+  assert.deepEqual(openMisses(s, [miss, clean]).map((x) => [x.state, x.reason]), [['wrong-skip', 'It names the owner.']]);
+});
