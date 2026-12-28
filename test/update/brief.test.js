@@ -428,3 +428,13 @@ test('a view that waits for an answer still brings the unit that names its holde
   for (const k of ['Predicates', 'Things', 'Kinds']) assert.deepEqual(section(text, k).sort(), section(before, k).sort(), k);
   assert.deepEqual(section(text, 'What stood here').slice(1), section(before, 'What stood here').slice(1));
 });
+
+test('a thing that only the words of an earlier version name is still called by its label there', () => {
+  const s = essay.essay({ labels: { law: ['Bakery Act'] } });
+  const [m] = s.members;
+  const unit = m.ledger.units.find((u) => u.claims?.includes('fact'));
+  delete unit.claims;
+  Object.assign(unit, { state: 'gap', reason: 'nothing turned the passage into claims: model', waits: [{ unit: 'u9-0000', text: 'The Bakery Act hurts shops.', claims: [{ id: 'fact', cites: [] }] }] });
+  const { text } = passageBrief(s, { member: essay.member, source: m.bytes, units: [unit.id] });
+  assert.ok(section(text, 'What stood here').some((l) => l.startsWith('- Bakery Act | hurts | ')), text);
+});

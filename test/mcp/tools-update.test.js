@@ -1548,6 +1548,11 @@ test('what stood where no model answered waits for the answer, and the next brie
   // They are stored, and nothing says that they hold.
   for (const n of OLDER) assert.deepEqual([!!x.get(CTX, 'Statement', n), about(x, n)], [true, []], n);
 
+  // A Verdict on what waits is no use to anybody, and those on the rest stay.
+  const judged = x.list('Verdict').filter((v) => v.metadata.name.includes(member)).map((v) => v.spec.eval.claim);
+  assert.ok(judged.some(Boolean));
+  assert.ok(!judged.includes('s01-c04'));
+
   // No check, report or workspace has them as part of the corpus.
   const { text } = (await x.call('corpus_report', {})).json;
   assert.match(text, /not answered yet: give the file again \(model: Provider timeout; 2 earlier Statements wait for the answer\)/);
@@ -1634,10 +1639,12 @@ test('what waits stays through other changes, and through another failed ask of 
   assert.deepEqual([(await s.finish()).json.error, OLDER.filter((n) => x.get(CTX, 'Statement', n))], [undefined, []]);
 });
 
-test('a passage that is taken out of the source lets go of what waits for it', async (t) => {
+for (const history of ['kept', 'deleted']) test(`a passage that is taken out of the source lets go of what waits for it, with the earlier requests ${history}`, async (t) => {
   const x = await setup(t);
   await (await plan(x, NEAR, timeout, { time: 1000 })).finish();
   await ended(x, REQUEST);
+  // Without them, only the ledger tells what waited.
+  if (history === 'deleted') for (const [k, d] of [...x.fake.store]) if (d.kind === 'Event') x.fake.store.delete(k);
   const without = NEAR.replace(` ${CHANGED}`, '').replace(`${CHANGED} `, '').replace(`${CHANGED}\n\n`, '');
   assert.ok(!without.includes(CHANGED));
   const q = await plan(x, without, () => ({ failure: 'none' }), { request: SECOND, time: 2000 });
@@ -1697,4 +1704,13 @@ test('a write that the Chthonios server refuses stops the update, though somethi
   assert.ok(taken);
   assert.match(json.error ?? '', /^not all Statements were stored: .*Run finish_update again$/s);
   assert.equal(fileNow(x), 'handbook.md');
+});
+
+test('what stood where a reply could not be read waits too', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEAR, sayAgain(NEAR), { time: 1000 });
+  const got = x.get(CORE, 'Event', `result-${p.items[0]}`, REQUESTS);
+  got.spec.context.answer = got.spec.context.answer.slice(0, -40);
+  assert.deepEqual((await p.finish()).json.waiting, [{ claim: 's01-c04', unit: AT }]);
+  for (const n of OLDER) assert.ok(x.get(CTX, 'Statement', n), n);
 });

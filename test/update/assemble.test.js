@@ -320,3 +320,14 @@ test("an attribution goes with the view when the unit that names the holder is a
   assert.deepEqual([x.at('By Jo Smith.').state, x.at('By Jo Smith.').claims], ['gap', undefined]);
   assert.equal(x.at('It will fail.').claims.length, 2);
 });
+
+test('a new claim takes the graph and the document part of what waited for its passage', () => {
+  const s = corpusOf('Alpha runs. Beta runs.\n', { a: ['Alpha runs.'], b: ['Beta runs.'] });
+  const u = s.members[0].ledger.units.find((y) => y.claims?.includes('b'));
+  delete u.claims;
+  Object.assign(u, { state: 'gap', reason: `${UNANSWERED}model`, waits: [{ unit: 'u2-0000', text: 'Beta ran.', claims: [{ id: 'b', cites: [] }] }] });
+  const other = { ...graph, name: 'other' };
+  const x = build(s, 'Alpha runs. Beta stops.\n', all, { graphOf: (c) => (c === 'b' ? other : graph) });
+  assert.deepEqual(x.statements.map((d) => [d.spec.context.name, d.metadata.annotations['context.chthonios.org/source'].split('/').at(-1)]), [['other', 'b-part']]);
+  assert.equal(x.at('Beta stops.').waits, undefined);
+});
