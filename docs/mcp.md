@@ -106,8 +106,8 @@ calls these.
 
 | Tool | Does |
 |---|---|
-| `update_work` | Lists the changed passages, with the `ingest-passages` request for each, and the two versions it compared. When the member has the version already, it lists only the passages that got no answer. It first finishes an update that stopped after the member took its present version, and otherwise stores nothing |
-| `passage_brief` | Writes out one of those passages for the model that turns it into claims. Returns `text` and `revision`, or `unchecked` with the reason. It stores nothing |
+| `update_work` | Lists the changed passages, with the `ingest-passages` request for each, and the two versions it compared. When the member has the version already, it lists only the passages that got no answer. It first finishes an update that stopped after the member took its present version, and names it in `output.finished`. Otherwise it stores nothing |
+| `passage_brief` | Writes out one of those passages for the model that turns it into claims. Returns `text` and `revision`, or `unchecked` with the reason. In a corpus whose claims are all gone, no term is left to say anything in, and the source must be ingested again. It stores nothing |
 | `finish_update` | Stores the new version when each passage has a result, points the member at the new file, carries over the `Verdict`s that still hold, removes what only the old version had, and requests one check. It first finishes an earlier update, as `update_work` does. It can run again after a failure. Returns `counts`, `gaps`, `problems` with the answers, the claims that `went`, the Statements that a person's status `kept`, what is in `keptWithoutGap`, what a person has stored `aboutWhatWent`, `staleLabels` and the `check`'s name. `staleLabels` lists each thing that a new claim uses again though the words of its label have left the source |
 
 ### Deliver a flow

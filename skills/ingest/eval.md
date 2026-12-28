@@ -198,7 +198,7 @@ The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks
 
 First make sure that the ledger is uploaded and the evidence is applied. Then call `corpus_work`. Whether or not it lists `items`, deal with its `unchecked` first:
 
-- **`unknown claim`:** no ledger lists the claim. If a gap names its Statement as kept, an update of the source left it because a person had set its status: change nothing, and tell the user. If an update stopped part way, the user gives the same file again. Otherwise correct its claim file, run the Phase 7 check, upload the ledger and call `corpus_work` again.
+- **`unknown claim`:** no ledger lists the claim. If a gap names its Statement as kept, or a person set its status and its passage has changed or gone, an update of the source left it for that status: change nothing, and tell the user. If an update stopped part way, the user gives the same file again. Otherwise correct its claim file, run the Phase 7 check, upload the ledger and call `corpus_work` again.
 - **Anything else**, such as `over 8 KB`: no check can judge it, so a person has to accept its claims.
 
 Then go by the rest of what it gives:

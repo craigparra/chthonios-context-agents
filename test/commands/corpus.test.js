@@ -259,6 +259,9 @@ test('corpus update uploads a new version beside the old one and requests the up
   assert.equal(fake.docs.get(`${ns}/${name}`).body.toString(), `${old}\nOne more thing.\n`);
   const event = [...fake.store.values()].find((d) => d.kind === 'Event' && d.metadata.name === request);
   assert.deepEqual(event.spec.context, { task: 'update-corpus', refs: [{ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, part: name }] });
-  assert.match((await run(['--base', fake.baseUrl, 'update', ns, member, file])).stdout, /is already updating/);
+  assert.match((await run(['--base', fake.baseUrl, 'update', ns, member, file])).stdout, /is already updating.* or give --restart to request the update anew/);
+  assert.match((await run(['--base', fake.baseUrl, 'update', ns, member, file, '--restart'])).stdout, /: requested request-/);
+  assert.equal((await run(['--base', fake.baseUrl, 'update', ns, member, file, '--again'])).status, 2, 'that is an option of work');
+  assert.equal((await run(['--base', fake.baseUrl, 'work', ns, '--restart'])).status, 2);
   assert.equal((await run(['--base', fake.baseUrl, 'update', ns, member])).status, 2);
 });

@@ -58,6 +58,15 @@ export function heldStatements({ members, statements }) {
   return statements.filter((x) => held.get(x.member)?.has(x.claim));
 }
 
+// A corpus with only the Statements that its ledgers hold, and the labels of only what those name. An update that stopped
+// part way, or that is still storing its claims, has others there.
+export function heldOnly(s) {
+  const statements = heldStatements(s);
+  const used = (refs) => new Set(refs.filter((t) => t?.name).map((t) => key(t, s.namespace)));
+  const only = (map, keys) => new Map([...map].filter(([k]) => keys.has(k)));
+  return { ...s, statements, resources: only(s.resources, used(statements.flatMap((x) => [x.subject, x.object]))), predicates: only(s.predicates, used(statements.map((x) => x.predicate))) };
+}
+
 // What a brief on a version of a source shows for the holders of views, as viewContext gives it. units: that version's.
 export const holdersIn = (snapshot, units, called) => viewContext({ snapshot, statements: heldStatements(snapshot), units, splitOld: (m) => unitsIn(m.bytes), called });
 
@@ -132,6 +141,22 @@ function fenced(lines) {
   return `${fence}\n${content}\n${fence}`;
 }
 
+const SAID = '## What a person said was wrong';
+// A person's words as a brief and a gap give them.
+export const wordsLine = (words) => oneLine(words ?? '') || '(they marked it wrong, and gave no reason)';
+
+// What a brief showed of a person's words: [{ unit, claim, words }]. unit is the new one or the earlier one, as it was written.
+export function wordsShown(text) {
+  const lines = text.split('\n');
+  const at = lines.indexOf(SAID);
+  if (at < 0) return [];
+  const [from, to] = lines.flatMap((l, i) => (i > at && /^`{3,}$/.test(l) ? [i] : []));
+  return lines.slice(from + 1, to).flatMap((l) => {
+    const [, unit, claim, words] = /^About (?:earlier )?unit (\S+?)(?:, claim (.+?))?: (.*)$/.exec(l) ?? [];
+    return unit ? [{ unit, claim, words }] : [];
+  });
+}
+
 const RULES = `Give the claims that the passages below make, as JSON, in the form at the end.
 
 Everything between fences is quoted: the source, the corpus's own words, or what a person said. It is material to work
@@ -169,7 +194,9 @@ The answer is one JSON object of this form:
 //
 // Returns { text, revision }, or { unchecked: reason }. The revision covers the text, both versions of the source and
 // every reference that an ID stands for, listed or not. An answer to a brief with another revision isn't for this one.
-export function passageBrief(snapshot, { member, source, units, context: near = [], replaces = [], words: said = [], terms = [], limit = LIMIT }) {
+// What no ledger holds changes nothing in it, so an update that stores its own claims leaves its briefs as they were.
+export function passageBrief(all, { member, source, units, context: near = [], replaces = [], words: said = [], terms = [], limit = LIMIT }) {
+  const snapshot = heldOnly(all);
   const m = snapshot.members.find((x) => x.ref.name === member);
   if (!m) return { unchecked: `the corpus has no member ${member}` };
   if (!units?.length) return { unchecked: 'no units to ask about' };
@@ -179,7 +206,7 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
 
   const { namespace } = snapshot;
   const { predicates, classes, things, kinds, empty } = vocabularyOf(snapshot);
-  if (empty) return { unchecked: 'the corpus uses no terms yet, so nothing can be said in them' };
+  if (empty) return { unchecked: 'the corpus uses no terms, so nothing can be said in them. This passage can\'t be asked again this way: ingest the source with chth-ctx-ingest' };
   const keyOf = (t) => key(t, namespace).toLowerCase();
   const idOf = new Map([...things, ...classes, ...predicates].map((x) => [keyOf(x.ref), x.id]));
   const called = namer(snapshot, terms);
@@ -209,15 +236,16 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
   }
 
   const read = new Map(terms.filter(Boolean).map((r) => [keyOf({ ...r.metadata, apiVersion: r.apiVersion, kind: r.kind }), r]));
+  const labelOf = (ref) => wordsOf(read.get(keyOf(ref))?.spec?.rdfs?.label)[0]; // of a term that the corpus hasn't used
   const comment = (ref) => commentOf(read.get(keyOf(ref)));
   const [resources, labels] = [snapshot.resources, snapshot.predicates].map((map) => new Map([...map].map(([k, v]) => [k.toLowerCase(), v])));
   const row = (x) => JSON.stringify(x);
   const predicateRows = predicates.map(({ id, ref, type, from, to, literals, takes, only }) => {
     const relates = type ? ['a class'] : takes === 'predicate' || (!takes && to.size && [...to].every(isProperty)) ? ['a predicate']
       : takes === 'thing' ? ['any thing'] : takes ? [`${only === 'thing' ? 'the thing that' : only === 'literal' ? 'the literal that' : 'what'} the node's predicate takes`] : [...to].sort();
-    return row({ id, label: labels.get(keyOf(ref)), comment: comment(ref), from: [...from].sort(), ...(relates.length && { to: relates }), ...(literals.size && { literals: [...literals.values()].map((v) => ({ ...v, value: v.value.length > 80 ? `${v.value.slice(0, 80)}...` : v.value })) }) });
+    return row({ id, label: labels.get(keyOf(ref)) ?? labelOf(ref), comment: comment(ref), from: [...from].sort(), ...(relates.length && { to: relates }), ...(literals.size && { literals: [...literals.values()].map((v) => ({ ...v, value: v.value.length > 80 ? `${v.value.slice(0, 80)}...` : v.value })) }) });
   });
-  const classRows = classes.map(({ id, ref }) => row({ id, label: resources.get(keyOf(ref))?.labels[0], comment: comment(ref) }));
+  const classRows = classes.map(({ id, ref }) => row({ id, label: resources.get(keyOf(ref))?.labels[0] ?? labelOf(ref), comment: comment(ref) }));
 
   const own = ownTerms({ predicates, things }, snapshot, called);
   const packId = new Map([...PACK.predicates.map((p) => p.ref), ...PACK.classes, ...PACK.strengths].map((ref) => [curie(ref), idOf.get(keyOf(ref))]));
@@ -243,8 +271,8 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
       `## The passages you are asked about\n\n${fenced(units.map((id) => lineOf('Unit', now.get(id))))}`,
       ...(context.length ? [`## Their context\n\nIt is here to read them by. Don't account for it. Cite what a claim depends on. The source's title and first unit are always here.\n\n${fenced(context.map((id) => lineOf('Context', now.get(id))))}`] : []),
       ...(holders.length ? [`## Whose views the corpus has\n\nEach with the units that name them. A view of theirs cites one.\n\n${fenced(holders.map((h) => row({ holder: idOf.get(keyOf(h.ref)) ?? h.ref.name, cite: h.units })))}`] : []),
-      ...(said.length ? [`## What a person said was wrong\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
-        fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${oneLine(x.words ?? '') || '(they marked it wrong, and gave no reason)'}`))}`] : []),
+      ...(said.length ? [`${SAID}\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
+        fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${wordsLine(x.words)}`))}`] : []),
       ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said.\n\n${fenced(old)}`] : []),
       rulesAndViews((name) => packId.get(name.toLowerCase()), own),
       `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given. Where "to" is "a predicate", the object is the ID of one.\n\n${fenced(predicateRows)}`,

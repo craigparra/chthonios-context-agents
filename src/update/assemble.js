@@ -8,7 +8,7 @@ import { writeUnit } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { SPLITTER } from '../ledger/units.js';
 import { readAnswer } from './answer.js';
-import { oneLine, unitsIn, vocabularyOf } from './brief.js';
+import { heldOnly, oneLine, unitsIn, vocabularyOf, wordsLine } from './brief.js';
 import { carryVerdicts } from './carry.js';
 
 // Builds the whole of a new version from the plan of an update and the answers on its passages: the things, the
@@ -35,11 +35,7 @@ export const madeHere = (claim) => MADE.test(claim);
 export const ledgerName = (file, sha256) => `${file}.${sha256.slice(0, 8)}.ledger.json`;
 export const ledgerText = (ledger) => `${JSON.stringify(ledger, null, 1)}\n`;
 
-// A corpus with only the Statements that its ledgers hold. An update that stopped part way leaves others.
-export function heldOnly(s) {
-  const held = new Map(s.members.map((m) => [m.ref.name, claimsOf(m.ledger.units)]));
-  return { ...s, statements: s.statements.filter((x) => held.get(x.member)?.has(x.claim)) };
-}
+export { heldOnly };
 
 export function shortReason(text) {
   const all = [...text];
@@ -137,9 +133,10 @@ export function placer({ oldUnits, units, plan }) {
 
 // Makes a unit a gap that says something to a person. Saying it again changes nothing.
 function tell(unit, text) {
-  if (unit.reason?.includes(text)) return;
+  const note = text.startsWith(MARK) ? text : MARK + text;
+  if (notesIn(unit.reason).includes(note)) return;
   unit.state = 'gap';
-  unit.reason = [unit.reason, text.startsWith(MARK) ? text : MARK + text].filter(Boolean).join('; ');
+  unit.reason = [unit.reason, note].filter(Boolean).join('; ');
 }
 
 // Each thing that a gap's reason says to a person.
@@ -187,6 +184,7 @@ export function linksOf(claim, statements) {
   }));
 }
 
+const isEntity = (g) => g?.kind === 'Entity' && g.apiVersion === PROV;
 const commonest = (values) => {
   const tally = new Map();
   for (const v of values) { const k = JSON.stringify(v); tally.set(k, [(tally.get(k)?.[0] ?? 0) + 1, v]); }
@@ -211,11 +209,20 @@ function graphsOf({ namespace, contexts, raw, entities, heldNow }) {
   const lasting = said.filter((x) => { const c = x.metadata.annotations?.[CLAIM]; return c === undefined || heldNow.has(c); });
   return {
     own, isSomeones, docs,
+    // Somebody can be the creator of a document or a view's node too. A graph is a prov Entity that a Statement is in, or
+    // that is part of the corpus's own graph. Of several, it is the one with the most Statements, and then the first by name.
     heldBy: (holder) => {
-      const all = [...contexts, ...said.map((x) => x.spec.subject)].filter((g) => holdersIn(g, said).some((h) => sameRef(h, holder, namespace)));
-      const graph = commonest(all);
-      // In one order, because a claim's ID comes from it.
-      return graph && { graph: { namespace: graph.namespace ?? namespace, apiVersion: graph.apiVersion, kind: graph.kind, name: graph.name }, attributed: holdersIn(graph, lasting).length > 0 };
+      const graphs = new Map();
+      // In one form, because a claim's ID comes from it.
+      const count = (g, n) => {
+        if (!isEntity(g) || !holdersIn(g, said).some((h) => sameRef(h, holder, namespace))) return;
+        const k = key(g, namespace).toLowerCase();
+        graphs.set(k, { graph: { namespace: g.namespace ?? namespace, apiVersion: g.apiVersion, kind: g.kind, name: g.name }, n: (graphs.get(k)?.n ?? 0) + n });
+      };
+      for (const r of entities) if (own && refs(r.spec?.dcterms?.isPartOf).some((g) => sameRef(g, own, namespace))) count({ ...r.metadata, apiVersion: r.apiVersion, kind: r.kind }, 0);
+      for (const x of raw) count(x.spec?.context, 1);
+      const [[, { graph } = {}] = []] = [...graphs].sort(([a, x], [b, y]) => y.n - x.n || (a < b ? -1 : 1));
+      return graph && { graph, attributed: holdersIn(graph, lasting).length > 0 };
     },
   };
 }
@@ -391,12 +398,14 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
   return { ledger, things: [...things.values()], statements, statuses, evidence, kept: placed, problems, unplaced };
 }
 
-// A person's failing Verdict on something that went, whose words no gap has and no model was shown. It is kept.
-export function wordsAtRisk(verdict, plan, units) {
+// Whether the words of a person's failing Verdict are in no gap, and weren't shown to a model that answered. shown: what
+// wordsShown gives of the briefs that were answered. ids: the units that the Verdict is about, old and new.
+export function wordsAtRisk(verdict, shown, units, ids = []) {
   const e = verdict?.spec?.eval;
   if (e?.judgedBy !== 'person' || e.answer === ACCEPT[e.question]) return false;
   const text = strings(verdict.spec.rdfs?.comment)[0];
-  return !units.some((u) => u.reason?.includes(said(text))) && !plan.segments.some((g) => g.words.some((w) => w.words === text));
+  if (units.some((u) => notesIn(u.reason).includes(MARK + said(text)))) return false;
+  return !shown.some((x) => x.words === wordsLine(text) && (x.claim === undefined ? ids.includes(x.unit) : x.claim === e.claim));
 }
 
 // Puts what a person's Verdict says of an old unit in a gap. false when there is nowhere to put it.
