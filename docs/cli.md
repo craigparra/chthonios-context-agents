@@ -47,7 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
-| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, reports on the corpus, draws the passages a person checks, rebuilds an ingest workspace, and starts the update of a source. Only `report --keep` and `update` write to the Chthonios server |
+| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, reports on the corpus, draws the passages a person checks, rebuilds an ingest workspace, exports misses as test cases, and starts the update of a source. Only `report --keep` and `update` write to the Chthonios server |
 | `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
 | `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder, or [delivers it](flow.md#deliver-a-flow) to its own branch of a git repository, or [judges a written body](flow.md#judge-a-body). It evaluates nothing itself |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
@@ -96,6 +96,7 @@ chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
 chth-ctx corpus report context-bench-supplier-handbook-r4 [--keep]
 chth-ctx corpus sample context-bench-supplier-handbook-r4 [--count N]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
+chth-ctx corpus cases context-bench-supplier-handbook-r4 --out DIR [--developing MEMBER]...
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
 chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md
 ```
@@ -126,6 +127,8 @@ The counts leave those out, and the first line says how many weren't judged and 
 - `sample`: how many passages of the [sample](#the-sample-a-person-checks) a person has answered, how many are left and how
   many of the answers are misses. `open` has each miss that no check carries, as `repairs` lists it. `notShown` has each
   passage that is too long to show.
+- `misses`: how many misses a person confirmed in this namespace, how many have each [cause](#name-the-cause-of-a-miss),
+  and how many have none, in `unnamed`. A repaired miss still counts, and a corrected one doesn't.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
   `removed` means that no check judges it any more, or it is gone.
@@ -237,6 +240,60 @@ when the text has changed since the person saw it. To correct an answer, answer 
 text and `seen`. The newest answer counts for what the unit needs, and every answer stays in the record. A corrected miss
 still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit. It has no
 command.
+
+#### Name the cause of a miss
+
+A miss is an answer that something is missing. Its cause is the first step that went wrong. The MCP tool `explain_miss`
+adds one to the `SpotCheck`: an agent proposes it with a reason, and `apply` stores it once the person confirms it. The
+first of these that fits is the cause:
+
+| Cause | Means |
+|---|---|
+| `not-loaded` | The source's text never reached the stored document |
+| `not-split` | It is in the stored document, and no passage holds it |
+| `lost-in-extraction` | A passage holds it, and no claim took it |
+| `lost-context` | A claim took it, and lost what the text around the passage says about it |
+| `lost-in-modelling` | A claim's words hold it, and its Statements don't |
+| `missed-by-checker` | None of these: the check should have said so. Never for a skipped passage, because no check reads one |
+
+#### Export misses as test cases
+
+`cases` writes each miss of a namespace as a test case, to measure a judge or an ingest on. A miss that the person
+corrected later isn't one. A case comes from the `SpotCheck` alone, so it stays when its passage or source is gone.
+
+```sh
+chth-ctx corpus cases context-bench-supplier-handbook-r4 --out cases --developing supplier-handbook
+```
+
+| File | Holds |
+|---|---|
+| `inputs/<id>.md` | The passages, and nothing of the claims, the person's words or the cause |
+| `expected/<id>.json` | What the person said is missing, the cause or `null`, the genre, the process, and the `SpotCheck` it came from |
+| `judge-cases.json` | The cases for the judge of completeness, each with the whole text it read. A miss on a skipped passage isn't one, because no judge read it |
+| `benchmark-cases.json` | The cases for a [benchmark](benchmark.md) of the ingest |
+
+> **The files are private.** They hold passages and a person's words. Give a measured agent only its file from `inputs/`,
+> and keep the folder out of any repository.
+
+`--developing` names a document that a fix is written from, and can be repeated. Its cases are `development`, and all
+others are `held-out`. A name that no case has is refused.
+
+The folder must be new or empty. A folder that already holds exactly this export, or part of it, is accepted too.
+Anything else in it is refused, so export again into a new folder after an answer or a cause changes.
+
+`judge-cases.json` is what `measure/corpus-damage.ts` in `chthonios-context-agents-server` reads. To use
+`benchmark-cases.json`:
+
+1. Copy its `cases` into a [benchmark design](benchmark.md#register-the-design). Give each case a `reason` and a
+   `commission` of its own.
+2. In the review's header, declare a source for each case, with the case's `id` as the source's `id`. Permit that source
+   in the case's commission.
+3. Have at least one document in each partition. A benchmark with none held out is refused, and would prove nothing about
+   other documents.
+4. Pass the folder `inputs` as `--files` to `benchmark prepare`.
+
+When two documents have the same passage, `benchmark-cases.json` holds it for one of them only, and the command says which
+it left out. A benchmark refuses the same bytes in two families.
 
 ### `query-check`
 

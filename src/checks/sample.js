@@ -73,10 +73,10 @@ const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some
     && (e.revisions === miss.revisions || (e.unitState === 'skipped' && miss.unitState === 'skipped'));
 });
 
-// Gives the newest answer that still holds for one unit: (member, unit, write) -> SpotCheck or undefined, where member
-// and unit are the snapshot's own, and write gives the written unit. It is called only for a unit with an answer. A newer answer corrects an older one. Of two at the same moment, the miss counts.
-export function currentAnswers(spotChecks) {
-  const idOf = (at, unit) => [at.namespace, at.kind, at.name, unit].map(lc).join('\0');
+const idOf = (at, unit) => [at.namespace, at.kind, at.name, unit].map(lc).join('\0');
+
+// The answers on each unit, by the unit's document and ID.
+function answersByUnit(spotChecks) {
   const byUnit = new Map();
   for (const c of spotChecks) {
     const [source] = refs(c.spec?.eval?.inSource);
@@ -84,6 +84,17 @@ export function currentAnswers(spotChecks) {
     const id = idOf({ ...source, namespace: source.namespace ?? c.metadata?.namespace }, c.spec.eval.unit);
     byUnit.set(id, [...(byUnit.get(id) ?? []), c]);
   }
+  return byUnit;
+}
+
+// Every miss that no later answer corrected, whether or not it was repaired since. Nothing but the answers is read.
+export const confirmedMisses = (spotChecks) => [...answersByUnit(spotChecks).values()]
+  .flatMap((answers) => answers.filter((c) => c.spec.eval.answer === MISSING && !corrected(c, answers)));
+
+// Gives the newest answer that still holds for one unit: (member, unit, write) -> SpotCheck or undefined, where member
+// and unit are the snapshot's own, and write gives the written unit. It is called only for a unit with an answer. A newer answer corrects an older one. Of two at the same moment, the miss counts.
+export function currentAnswers(spotChecks) {
+  const byUnit = answersByUnit(spotChecks);
   const newest = (a, b) => (timeOf(b) || 0) - (timeOf(a) || 0) || (b.spec.eval.answer === MISSING) - (a.spec.eval.answer === MISSING);
   return (m, u, write) => {
     const answers = byUnit.get(idOf(m.ref, u.id));

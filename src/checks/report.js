@@ -1,6 +1,7 @@
 import { strings } from './snapshot.js';
 import { corpusItems } from './work.js';
 import { itemName, writtenLists } from './summary.js';
+import { missCounts } from './cases.js';
 
 // The report on a corpus: eval's figures, what the checks found, what they hold back, and what changed since the last
 // kept report. The figures are eval's own, from its CorpusAssessment. Where the Verdicts and ledgers now give another
@@ -198,13 +199,18 @@ const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // The lead is at most a page: the figures, what changed and what needs a person, as counts. The lists follow in full.
 function written(report, { previous, unassessed, claimed, statuses }) {
-  const { namespace, corpus, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, changes } = report;
+  const { namespace, corpus, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, misses, changes } = report;
   const out = [`The report on ${corpus} in ${namespace}.`, '', 'Figures, as eval gives them:', ...figureLines(report, unassessed, claimed)];
   if (notes.length) out.push('', 'Notes:', ...notes.map((n) => `- ${n}`));
 
   if (sample) {
     const { answered, left, misses, notShown } = sample;
     out.push('', `Sample that a person checks: ${answered} of ${plural(answered + left, 'passage')} answered, ${misses ? plural(misses, 'miss', 'misses') : 'no misses'}.${notShown.length ? ` ${notShown.length} more can't be shown.` : ''}`);
+  }
+
+  if (misses?.total) {
+    const by = [...Object.entries(misses.causes), ['none named', misses.unnamed]].filter(([, n]) => n).map((x) => x.join(' ')).join(', ');
+    out.push('', `Misses that a person confirmed, repaired or not: ${misses.total}. By cause: ${by}.`);
   }
 
   const items = changes.filter((c) => !c.figure);
@@ -255,8 +261,9 @@ function written(report, { previous, unassessed, claimed, statuses }) {
 
 // summary is corpusSummary's result, assessment the CorpusAssessment or undefined, assessments the namespace's
 // Assessments, previous the last kept report or undefined, sample what drawSample returned, open what
-// openMisses did, and unsettled a note that eval hasn't caught up with the Verdicts.
-export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample, open = [], unsettled }) {
+// openMisses did, spotChecks every stored SpotCheck, to count the misses by cause, and unsettled a note that eval hasn't
+// caught up with the Verdicts.
+export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample, open = [], spotChecks, unsettled }) {
   const unknown = unusable(assessment, s);
   const units = s.members.flatMap((m) => m.ledger.units.map((u) => ({ ...u, member: m.ref.name })));
   const assessments = [...new Map(given.map((a) => [lc(statementOf(a)), a])).values()];
@@ -269,6 +276,7 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
     ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses, open, notShown: sample.notShown } }),
+    ...(spotChecks && { misses: missCounts(spotChecks, s.namespace) }),
   };
   if (unsettled) report.notes.push(unsettled);
   const last = usable(previous) ? previous : undefined;

@@ -12,6 +12,7 @@ import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
+import { answerSample } from '../../src/checks/sample.js';
 import { corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
@@ -192,6 +193,43 @@ test('corpus workspace writes nothing when the parts interleave', async (t) => {
   assert.match(r.stderr, /DocumentPart\/s02/);
   assert.match(r.stderr, /DocumentPart\/s03/);
   assert.equal(fs.existsSync(dir), false);
+});
+
+test('corpus cases writes the misses of one namespace, the same on a second run, and nothing to the Chthonios server', async (t) => {
+  const s = await readSnapshot(handbookReader(), ns);
+  const miss = (unit, namespace = ns) => {
+    const written = writeUnit(s, member, unit);
+    const source = { ...written.source, namespace };
+    return answerSample({ item: { member, unit, unitState: 'captured' }, written: { ...written, source }, member: source, seed: 'x', process: 'p', genre: 'manual', missing: 'The date.' }, new Date('2026-12-28T00:00:00Z')).resources[0];
+  };
+  // The corpus itself isn't read, so a ledger that can't be used doesn't matter.
+  const fake = await startFake({ resources: [miss('u2-cfa2'), miss('u3-0994', 'elsewhere')] });
+  t.after(() => fake.close());
+  const dir = path.join(temporary(t), 'cases');
+  const read = () => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name)).sort().map((f) => [path.relative(dir, f), fs.readFileSync(f, 'utf8')]);
+  const args = ['--base', fake.baseUrl, 'cases', ns, '--out', dir, '--developing', member];
+  const first = await run(args);
+  assert.equal(first.status, 0, first.stderr);
+  const files = read();
+  assert.equal(files.length, 4);
+  assert.deepEqual(first.stdout.trim().split('\n').sort(), files.map(([f]) => path.join(dir, f)));
+  assert.deepEqual(JSON.parse(files.find(([f]) => f === 'benchmark-cases.json')[1]).cases.map((c) => c.partition), ['development']);
+  for (const [f, text] of files) assert.ok(!text.includes(fake.baseUrl) && !text.includes('127.0.0.1'), f);
+  assert.equal((await run(args)).status, 0);
+  assert.deepEqual(read(), files);
+  assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET'), []);
+
+  const other = temporary(t);
+  fs.writeFileSync(path.join(other, 'mine.txt'), 'mine');
+  const refused = await run(['--base', fake.baseUrl, 'cases', ns, '--out', other]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /mine\.txt/);
+  const none = path.join(temporary(t), 'none');
+  const empty = await run(['--base', fake.baseUrl, 'cases', 'quiet', '--out', none]);
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.match(empty.stdout, /no confirmed miss/);
+  assert.equal(fs.existsSync(none), false);
+  assert.equal((await run(['cases', ns])).status, 2, 'the person names the folder');
 });
 
 test('an unknown subcommand or missing arguments exit 2', async () => {
