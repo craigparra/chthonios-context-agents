@@ -133,8 +133,8 @@ The counts leave those out, and the first line says how many weren't judged and 
 With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last
 one, and the next report is compared with it. Without `--keep`, it writes nothing.
 
-`repairs` lists what the checks found that may still be repaired, and what is a gap. A fault gets 3 repairs and an
-unsure item 1. A repair is counted for each new `Verdict` that the completed checks list for it since it last passed
+`repairs` lists what the checks found that may still be repaired, and what is a gap. A fault and an
+unsure item each get 3 repairs. A repair is counted for each new `Verdict` that the completed checks list for it since it last passed
 one. A check that judges nothing anew counts none. A check that couldn't judge the item neither counts nor starts the
 count again. A check requested with `again` judges unchanged items anew, and uses up a pass. An item that is out of
 passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. A skipped unit in which

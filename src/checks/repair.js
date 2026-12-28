@@ -11,9 +11,11 @@ import { openMisses } from './sample.js';
 // history: [{ check, finished, listed: [{ member, claim | unit, judged? }], unchecked: [{ member, claim | unit }] }],
 // oldest first.
 
-const RULES = {
-  fault: { limit: 3, reason: 'the check still finds a fault after 3 repairs' },
-  unsure: { limit: 1, reason: 'the check is still unsure after 1 repair' },
+// Both get the same: a doubtful claim holds back its unit as a failed one does, so it isn't given up sooner.
+const LIMIT = 3;
+const REASONS = {
+  fault: `the check still finds a fault after ${LIMIT} repairs`,
+  unsure: `the check is still unsure after ${LIMIT} repairs`,
 };
 
 const same = (a, b) => a.member === b.member && a.claim === b.claim && a.unit === b.unit;
@@ -48,14 +50,13 @@ export function corpusRepairs(s, summary, history, spotChecks = []) {
     ...summary.unsure.map((u) => ({ ...u, state: 'unsure' })),
   ];
   for (const item of items) {
-    const { limit, reason } = RULES[item.state];
     // The first Verdict found the item. Each one after it followed a repair.
     const repaired = Math.max(0, findings(item, history) - 1);
     const gap = recorded(s, item);
-    if (repaired >= limit) out.gaps.push({ ...item, reason, recorded: gap });
+    if (repaired >= LIMIT) out.gaps.push({ ...item, reason: REASONS[item.state], recorded: gap });
     else if (gap) out.gaps.push({ ...item, reason: 'the ledger records a gap', recorded: true });
-    else out.repair.push({ ...item, pass: repaired + 1, of: limit });
+    else out.repair.push({ ...item, pass: repaired + 1, of: LIMIT });
   }
-  for (const miss of openMisses(s, spotChecks)) out.repair.push({ ...miss, pass: 1, of: RULES.fault.limit });
+  for (const miss of openMisses(s, spotChecks)) out.repair.push({ ...miss, pass: 1, of: LIMIT });
   return out;
 }

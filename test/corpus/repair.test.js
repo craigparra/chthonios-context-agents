@@ -54,13 +54,16 @@ test('a fault gets three repairs', async () => {
   assert.deepEqual(r.gaps, [{ ...summary.faults[0], state: 'fault', reason: 'the check still finds a fault after 3 repairs', recorded: false }]);
 });
 
-test('an unsure item gets one', async () => {
+test('an unsure item gets three too', async () => {
   const { s, summary } = await checked({ [UNSURE]: 'unsure' });
-  const first = corpusRepairs(s, summary, history([UNSURE]));
-  assert.deepEqual(first.repair, [{ ...summary.unsure[0], state: 'unsure', pass: 1, of: 1 }]);
-  const second = corpusRepairs(s, summary, history([UNSURE], [UNSURE]));
-  assert.deepEqual(second.repair, []);
-  assert.deepEqual(second.gaps, [{ ...summary.unsure[0], state: 'unsure', reason: 'the check is still unsure after 1 repair', recorded: false }]);
+  for (const n of [1, 2, 3]) {
+    const r = corpusRepairs(s, summary, history(...Array(n).fill([UNSURE])));
+    assert.deepEqual(r.repair, [{ ...summary.unsure[0], state: 'unsure', pass: n, of: 3 }]);
+    assert.deepEqual(r.gaps, []);
+  }
+  const r = corpusRepairs(s, summary, history(...Array(4).fill([UNSURE])));
+  assert.deepEqual(r.repair, []);
+  assert.deepEqual(r.gaps, [{ ...summary.unsure[0], state: 'unsure', reason: 'the check is still unsure after 3 repairs', recorded: false }]);
 });
 
 test('a pass in between starts the count again', async () => {
