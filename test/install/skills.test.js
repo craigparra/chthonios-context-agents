@@ -130,7 +130,7 @@ test('the ingest skill says how to improve the method, what it may not change, a
   const improve = files.get('improve.md');
   assert.doesNotMatch(improve, /{{CLI}}/);
   assert.ok(improve.includes(`${CLI} corpus cases <namespace> --out <folder> --developing <member>`));
-  for (const part of ['`explain_miss`', 'the splitter, the sampling rule', 'A person releases', 'node measure/corpus-damage.ts --live',
+  for (const part of ['`explain_miss`', 'the splitter, the sampling rule', 'A person releases', 'node measure/corpus-damage.ts --live', '`CHTHONIOS_AGENT_PROFILES`', 'context-bench-library-lending-r1', "`expected/<id>.json`", 'at least one document',
     'With no held-out document, the comparison proves nothing about other documents', 'no kind gets worse']) assert.ok(improve.includes(part), part);
   assert.match(files.get('SKILL.md'), /\[improve\.md\]\(improve\.md\)/);
   assert.match(out.get('chth-ctx-secretary').get('corpus.md'), /`chth-ctx-ingest` and follow its `improve\.md`/);

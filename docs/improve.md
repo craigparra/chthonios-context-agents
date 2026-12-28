@@ -10,6 +10,7 @@ agree the cost and decide what to adopt. Start with:
 > Load `chth-ctx-ingest` and follow `improve.md` for the misses in `suppliers`.
 
 - [The steps](#the-steps)
+- [What each measurement needs](#what-each-measurement-needs)
 - [What the loop may not change](#what-the-loop-may-not-change)
 - [What a few cases can't show](#what-a-few-cases-cant-show)
 
@@ -26,18 +27,41 @@ agree the cost and decide what to adopt. Start with:
 
    `--developing` names a document that the change is written from. Every other document is held out.
 3. **Change one thing:** a rule, a prompt or a model.
-4. **Measure both versions** on the same cases. This makes model calls.
-   - For a judge, run `judge-cases.json` and the existing damage sets with `node measure/corpus-damage.ts` in
-     `chthonios-context-agents-server`. Its
-     [measure/README.md](../../chthonios-context-agents-server/measure/README.md) says how. It measures the judges that are
-     released on the Chthonios server you name, so try a changed rule on a server kept for measuring.
-   - For the ingest, complete `benchmark-cases.json` as the design of a [benchmark](benchmark.md).
-5. **Compare.** The agent shows each kind of damage for both versions, with held-out documents apart.
+4. **Measure both versions** on the same cases, as [below](#what-each-measurement-needs). This makes model calls.
+5. **Compare.** The agent shows each kind of damage, or each pair of attempts, with held-out documents apart.
 6. **Decide.** Adopt the change only if it helps on held-out documents and no kind gets worse. An agent publishes a draft
    at most. [You release it](kit.md#improve-a-skill), and the earlier version stays, so you can go back.
 
 > **Keep the folder private.** The cases and the results hold text from your sources and your own words. Don't commit them.
 > Give an agent that is being measured only its file from `inputs/`, never `expected/`.
+
+## What each measurement needs
+
+| Cause | Measured by |
+|---|---|
+| `lost-in-extraction`, `lost-in-modelling` | A benchmark of the ingest on the cases |
+| `lost-context` | The same, in part: a case gives the heading and context lines, which an ingest must find for itself |
+| `missed-by-checker` | The judge on its cases |
+| `not-loaded`, `not-split` | Not the cases, whose inputs are passages already cut from the stored document. Ingest the document again into a new namespace, and compare the two yourself |
+
+**The judge.** The script is `measure/corpus-damage.ts` in the repository `chthonios-context-agents-server`. You need:
+
+- A profiles file, named by `CHTHONIOS_AGENT_PROFILES`, and the profile's key. "Configure a profile" in that repository's
+  `docs/live-agents.md` says how.
+- A Chthonios server where the judges are released. To try a changed rule, use one kept for measuring and release the
+  draft there.
+- For the two existing damage sets, `context-bench-supplier-handbook-r4` and `context-bench-library-lending-r1` on that
+  server. No document says how to copy them to another one, and a new ingest won't do, because the sets name Statements
+  of those two graphs. Without them, you can't tell whether another kind of damage got worse. The handbook isn't held
+  out, because the checks were written against it.
+
+**The ingest.** [Export misses as test cases](cli.md#export-misses-as-test-cases) says how to complete
+`benchmark-cases.json`. You need:
+
+- A `reason` and a commission for each case, a source for each in the review, and a [scorecard](scorecard.md).
+- At least one document in each partition. `benchmark define` refuses a design with none held out.
+- A checker: you, or an agent that did none of the attempts and isn't the assessor. The checker compares each result with
+  `expected/<id>.json`, and records whether it holds what was missing and how many claims say more than the passage.
 
 ## What the loop may not change
 
