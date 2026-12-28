@@ -8,9 +8,55 @@ import { isType, key, strings, words } from './snapshot.js';
 
 const LIMIT = 8192;
 
+const NO_STATEMENTS = '- (no Statements)';
+const BACKGROUND = 'Background, about objects of this claim:';
+const isStatement = (line) => /^- [^\n]* \| [^\n]* \| /.test(line);
+const isClaimLine = (line) => line === NO_STATEMENTS || isStatement(line);
+const isPassage = (line) => /^(Unit|Context) \S+, lines \d+-\d+: /.test(line);
+const offsetOf = (lines, n) => lines.slice(0, n).reduce((sum, line) => sum + line.length + 1, 0);
+
+// Where the claims that end a text begin, or the text's length when it ends with none. It reads backwards, claim by
+// claim, so an ID may be anything: with spaces, line breaks, or empty.
+function claimsAtEnd(text) {
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  let start;
+  for (let end = lines.length; ;) {
+    let at = end - 1;
+    while (at >= 0 && isClaimLine(lines[at])) at--;
+    if (at < 0 || at === end - 1 || !lines[at].endsWith(':')) break;
+    if (lines[at] !== BACKGROUND) {
+      while (at > 0 && !lines[at].startsWith('Claim ') && !isPassage(lines[at]) && !isClaimLine(lines[at])) at--;
+      if (!lines[at].startsWith('Claim ')) break;
+      start = at;
+    }
+    end = at;
+  }
+  return start === undefined ? text.length : offsetOf(lines, start);
+}
+
 // The passages a written text shows its judge: the section, the unit and the context lines. They are all that comes
-// before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it.
-export const passagesOf = (text) => text.split(/^Claim \S+:\n- /m)[0];
+// before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it. An ID with no space in it
+// is found first, and then any other claims right before it. A passage's own line can look like a claim and end them
+// early, so this is for comparing two texts. casePassages tells when it can't be sure.
+export function passagesOf(text) {
+  const [head] = text.split(/^Claim \S+:\n- /m);
+  return head.slice(0, claimsAtEnd(head));
+}
+
+// The whole passages of a written text that has this many Statements, or undefined when the text doesn't let one tell
+// where they end. It gives no part of them, and no line of a claim.
+export function casePassages(text, statements) {
+  const lines = text.split('\n');
+  const first = lines.findIndex((line, i) => line.startsWith('Claim ') && line.endsWith(':') && isClaimLine(lines[i + 1] ?? ''));
+  const start = Math.min(first < 0 ? text.length : offsetOf(lines, first), claimsAtEnd(text));
+  const passages = text.slice(0, start);
+  const rest = text.slice(start).split('\n');
+  const background = rest.lastIndexOf(BACKGROUND);
+  const own = rest.slice(0, background < 0 ? undefined : background).filter(isStatement);
+  if (own.length !== statements || rest.some(isPassage)) return undefined;
+  return rest.filter(isClaimLine).some((line) => passages.includes(line)) ? undefined : passages;
+}
 
 // Gives a function that says whether a label names something in these passages: its words must appear in order, as one
 // run, within one of them.
@@ -89,7 +135,7 @@ function writer(s, view) {
 }
 
 // The lines of one claim's Statements.
-const claimLines = (w, own) => (own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']);
+const claimLines = (w, own) => (own.length ? own.map((x) => w.line(x)) : [NO_STATEMENTS]);
 
 function finish(s, w, focus, claims, judged) {
   const { m, cut } = w.view;
@@ -104,7 +150,7 @@ function finish(s, w, focus, claims, judged) {
   const background = s.statements.filter(
     (x) => x.member === m.ref.name && !claims.includes(x.claim) && objects.has(key(x.subject, s.namespace))
   );
-  if (background.length) lines.push('Background, about objects of this claim:', ...background.map((x) => w.line(x, true)));
+  if (background.length) lines.push(BACKGROUND, ...background.map((x) => w.line(x, true)));
   const text = lines.join('\n') + '\n';
   if (Buffer.byteLength(text) > LIMIT) return { unchecked: 'over 8 KB' };
   return {

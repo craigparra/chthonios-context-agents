@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { readSnapshot, clientReader } from '../../src/checks/snapshot.js';
-import { writeClaim, writeUnit } from '../../src/checks/write.js';
+import { casePassages, passagesIn, passagesOf, writeClaim, writeUnit } from '../../src/checks/write.js';
 import { startFake } from '../mcp/fake-server.js';
 import { Client } from '../../src/mcp/client.js';
 import { handbookReader, member, ns } from './handbook.js';
@@ -137,4 +137,38 @@ test('clientReader reads records, lists and files, and gives undefined or [] for
   assert.deepEqual(await reader.list('eval.chthonios.org/v1', 'a', 'Verdict'), []);
   assert.equal(Buffer.from(await reader.file('a', 'a.md')).toString('utf8'), 'hello £');
   assert.equal(await reader.file('a', 'missing.md'), undefined);
+});
+
+test('the passages of a text with ordinary claim IDs are what they always were', async () => {
+  const before = (t) => t.split(/^Claim \S+:\n- /m)[0];
+  const s = await snapshot();
+  const exact = passagesIn(s, member);
+  let seen = 0;
+  const [m] = s.members;
+  const items = [...m.ledger.units.map((u) => ({ unit: u.id })), ...[...new Set(s.statements.map((x) => x.claim))].map((claim) => ({ claim }))];
+  for (const item of items) {
+    const w = item.unit ? writeUnit(s, member, item.unit) : writeClaim(s, member, item.claim);
+    if (w.unchecked) continue;
+    seen++;
+    assert.equal(passagesOf(w.text), before(w.text));
+    assert.equal(passagesOf(w.text), exact(item));
+    assert.equal(casePassages(w.text, w.statements.length), exact(item));
+  }
+  assert.ok(seen > 40, String(seen));
+  const claims = 'Claim s1:\n- A | b | C\n- (no Statements)\nClaim s2:\n- D | e | two\nlines\nBackground, about objects of this claim:\n- C | type | Thing\n';
+  for (const passage of ['Text\n', 'Claim one:\n- the limit\n', 'Claim forms must be:\n- signed\n- dated\n', 'Claim forms are due.\nPay on:\n- Monday\n',
+    'Claim forms for:\n- a | b | c\nContext u0, lines 0-0: x\n', '- a | b | c\n', 'Terms:\n- a | b | c\n', 'Claim\n', 'Claim forms:\n']) {
+    for (const rest of [claims, 'Claim s1:\n- (no Statements)\n', '']) {
+      const t = `Section: A\nUnit u1, lines 1-9: Intro\n${passage}${rest}`;
+      assert.equal(passagesOf(t), before(t), t);
+    }
+  }
+});
+
+test('the passages end before a claim whose ID has spaces or is empty', () => {
+  const passages = 'Section: A\nUnit u1, lines 1-1: One.\n';
+  for (const ids of [['s 1'], [''], ['s 1', 's02'], ['s02', 's 1'], ['two\nlines'], ['two\nlines', '', 'x']]) {
+    const claims = ids.map((id) => `Claim ${id}:\n- A | b | C\n`).join('');
+    for (const tail of ['', 'Background, about objects of this claim:\n- C | type | Thing\n']) assert.equal(passagesOf(passages + claims + tail), passages, JSON.stringify(ids));
+  }
 });

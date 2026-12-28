@@ -64,32 +64,35 @@ function holds(check, m, u, written) {
   return e.sourceDigest === m.sha256 && (!e.judgedText || !written.text || passagesOf(e.judgedText) === passagesOf(written.text));
 }
 
-// Whether a later clean answer on the same source corrected this miss. It stays corrected when that answer goes stale.
-// A clean answer corrects a miss only when both were about the same thing: the same Statements, or a unit skipped both
-// times. One given after a repair says that the repair worked, and not that nothing was missing.
-const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => {
+// Whether a later answer on the same source replaced this miss, be it clean or another miss. It stays replaced when that
+// answer goes stale. An answer replaces a miss only when both were about the same thing: the same Statements, or a unit
+// skipped both times. A clean one given after a repair says that the repair worked, and not that nothing was missing.
+// Of two misses at the same moment, the one whose name sorts last counts.
+const replaced = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => {
   const [e, miss] = [c.spec.eval, check.spec.eval];
-  return e.answer === CLEAN && e.sourceDigest === miss.sourceDigest && (timeOf(c) || 0) > (timeOf(check) || 0)
+  const later = (timeOf(c) || 0) - (timeOf(check) || 0) || (e.answer === MISSING && c.metadata.name > check.metadata.name ? 1 : 0);
+  return later > 0 && e.sourceDigest === miss.sourceDigest
     && (e.revisions === miss.revisions || (e.unitState === 'skipped' && miss.unitState === 'skipped'));
 });
 
 const idOf = (at, unit) => [at.namespace, at.kind, at.name, unit].map(lc).join('\0');
 
-// The answers on each unit, by the unit's document and ID.
+// The answers on each unit, by the unit's document and ID. One that names no document is alone: it answers for no unit,
+// and replaces nothing.
 function answersByUnit(spotChecks) {
   const byUnit = new Map();
   for (const c of spotChecks) {
     const [source] = refs(c.spec?.eval?.inSource);
-    if (!source || ![MISSING, CLEAN].includes(c.spec.eval.answer)) continue;
-    const id = idOf({ ...source, namespace: source.namespace ?? c.metadata?.namespace }, c.spec.eval.unit);
+    if (![MISSING, CLEAN].includes(c.spec?.eval?.answer)) continue;
+    const id = !source ? c : idOf({ ...source, namespace: source.namespace ?? c.metadata?.namespace }, c.spec.eval.unit);
     byUnit.set(id, [...(byUnit.get(id) ?? []), c]);
   }
   return byUnit;
 }
 
-// Every miss that no later answer corrected, whether or not it was repaired since. Nothing but the answers is read.
+// Every miss that no later answer replaced, whether or not it was repaired since. Nothing but the answers is read.
 export const confirmedMisses = (spotChecks) => [...answersByUnit(spotChecks).values()]
-  .flatMap((answers) => answers.filter((c) => c.spec.eval.answer === MISSING && !corrected(c, answers)));
+  .flatMap((answers) => answers.filter((c) => c.spec.eval.answer === MISSING && !replaced(c, answers)));
 
 // Gives the newest answer that still holds for one unit: (member, unit, write) -> SpotCheck or undefined, where member
 // and unit are the snapshot's own, and write gives the written unit. It is called only for a unit with an answer. A newer answer corrects an older one. Of two at the same moment, the miss counts.
@@ -100,7 +103,7 @@ export function currentAnswers(spotChecks) {
     const answers = byUnit.get(idOf(m.ref, u.id));
     if (!answers) return undefined;
     const written = write();
-    return answers.filter((c) => holds(c, m, u, written) && !corrected(c, answers)).sort(newest)[0];
+    return answers.filter((c) => holds(c, m, u, written) && !replaced(c, answers)).sort(newest)[0];
   };
 }
 

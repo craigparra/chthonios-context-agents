@@ -79,12 +79,12 @@ export async function run(argv) {
     if (sub === 'cases') {
       const { files, notes } = caseFiles(spotChecksIn(await listSpotChecks(client), ns), { developing: values.developing });
       const names = Object.keys(files);
-      if (names.some((name) => name.startsWith('inputs/'))) {
+      if (names.length) {
         writeCases(values.out, files);
         process.stdout.write(names.map((name) => `${path.join(values.out, name)}\n`).join(''));
-      } else process.stdout.write(`${ns} has no confirmed miss, so nothing is written\n`);
+      } else process.stdout.write(`${ns} has no confirmed miss${notes.length ? ' that can be a case' : ''}, so nothing is written\n`);
       for (const note of notes) process.stderr.write(`corpus: ${note}\n`);
-      return 0;
+      return !names.length && notes.length ? 1 : 0;
     }
     if (sub === 'workspace') checkEmpty(rest[1]);
     const reader = clientReader(client);

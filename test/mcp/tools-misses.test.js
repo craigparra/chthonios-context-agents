@@ -70,7 +70,7 @@ test('explain_miss refuses, each with its own message', async (t) => {
     [{ name: 'spot-a', cause: 'forgotten' }, /isn't a cause/],
     [{ name: 'spot-clean' }, /nothing is missing/],
     [{ name: 'spot-skipped', cause: 'missed-by-checker' }, /skipped/],
-    [{ name: 'spot-wrong' }, /corrected/],
+    [{ name: 'spot-wrong' }, /later answer.*replaced/],
     [{ name: 'spot-a', reason: ' ' }, /reason/],
     [{ name: 'spot-none' }, /no SpotCheck spot-none in essays/],
   ]) {

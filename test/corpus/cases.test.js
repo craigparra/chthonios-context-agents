@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeUnit } from '../../src/checks/write.js';
-import { answerSample } from '../../src/checks/sample.js';
-import { CAUSES, caseFiles, causeOf, missCases, writeCases } from '../../src/checks/cases.js';
+import { answerSample, currentAnswers } from '../../src/checks/sample.js';
+import { CAUSES, caseFiles, causeOf, missCases, missCounts, writeCases } from '../../src/checks/cases.js';
 import { corpusReport } from '../../src/checks/report.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { sha256 } from '../../src/kit/version.js';
@@ -28,6 +28,8 @@ function answer(s, unit, { missing = WORDS, when = 0, skipped = false, at = {}, 
   if (cause) check.spec.eval.cause = cause;
   return check;
 }
+// The same number of Statements, each written again since.
+const revised = (check) => JSON.stringify(JSON.parse(check.spec.eval.revisions).map((r) => ({ ...r, revision: 'later' })));
 const clean = (s, unit, more) => answer(s, unit, { missing: null, ...more });
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cases-'));
@@ -57,7 +59,11 @@ test('causeOf refuses what can have no such cause, each with its own message', a
   const miss = answer(s, 'u2-cfa2');
   for (const bad of ['lost', 'constructor', '', undefined]) assert.throws(() => causeOf(miss, bad, 'r'), /isn't a cause.*not-loaded.*missed-by-checker/);
   assert.throws(() => causeOf(clean(s, 'u2-cfa2'), 'not-split', 'r'), /nothing is missing/);
-  assert.throws(() => causeOf(miss, 'not-split', 'r', [miss, clean(s, 'u2-cfa2', { when: 5 })]), /corrected/);
+  assert.throws(() => causeOf(miss, 'not-split', 'r', [miss, clean(s, 'u2-cfa2', { when: 5 })]), /later answer.*replaced/);
+  assert.throws(() => causeOf(miss, 'not-split', 'r', [miss, answer(s, 'u2-cfa2', { when: 5, missing: 'I meant the owner.' })]), /later answer.*replaced/);
+  const lost = answer(s, 'u2-cfa2');
+  delete lost.spec.eval.inSource;
+  assert.throws(() => causeOf(lost, 'not-split', 'r'), /inSource/);
   assert.throws(() => causeOf(answer(s, 'u2-cfa2', { skipped: true }), 'missed-by-checker', 'r'), /skipped.*no check read/);
   assert.equal(causeOf(answer(s, 'u2-cfa2', { skipped: true }), 'lost-in-extraction', 'r').spec.eval.cause, 'lost-in-extraction');
   for (const blank of [undefined, ' ']) assert.throws(() => causeOf(miss, 'not-split', blank), /reason/);
@@ -69,9 +75,31 @@ test('a corrected miss is no case, and a clean answer after a repair corrects no
   assert.equal(missCases([miss]).length, 1);
   assert.deepEqual(missCases([miss, clean(s, 'u2-cfa2', { when: 5 })]), []);
   const repaired = clean(s, 'u2-cfa2', { when: 5 });
-  repaired.spec.eval.revisions = '[]';
+  repaired.spec.eval.revisions = revised(repaired);
   assert.equal(missCases([miss, repaired]).length, 1);
   assert.equal(missCases([miss, clean(s, 'u3-0994', { when: 5 })]).length, 1);
+});
+
+test('the newest miss on the same Statements, or on a passage skipped both times, replaces the earlier one', async () => {
+  const s = await snap();
+  const one = (checks) => missCases(checks).map((c) => c.expected.missing);
+  const first = answer(s, 'u2-cfa2', { cause: 'not-split' });
+  const later = answer(s, 'u2-cfa2', { when: 5, missing: 'I meant the owner.' });
+  for (const checks of [[first, later], [later, first]]) {
+    assert.deepEqual(one(checks), ['I meant the owner.']);
+    assert.deepEqual([missCounts(checks, ns).total, missCounts(checks, ns).unnamed], [1, 1]);
+    assert.equal(json(caseFiles(checks).files, 'judge-cases.json').cases.length, 1);
+    const [m] = s.members;
+    assert.equal(currentAnswers(checks)(m, m.ledger.units.find((u) => u.id === 'u2-cfa2'), () => writeUnit(s, member, 'u2-cfa2')), later);
+  }
+  assert.deepEqual(one([first, later, clean(s, 'u2-cfa2', { when: 9 })]), []);
+  assert.deepEqual(one([first, clean(s, 'u2-cfa2', { when: 5 }), answer(s, 'u2-cfa2', { when: 9, missing: 'No, the owner.' })]), ['No, the owner.']);
+  const repaired = structuredClone(later);
+  repaired.spec.eval.revisions = revised(repaired);
+  assert.equal(one([first, repaired]).length, 2, 'after a repair it is another miss');
+  const skipped = [answer(s, 'u2-cfa2', { skipped: true }), answer(s, 'u2-cfa2', { skipped: true, when: 5, missing: 'b' })];
+  skipped[1].spec.eval.revisions = revised(skipped[1]);
+  assert.deepEqual(one(skipped), ['b']);
 });
 
 test('a miss on a skipped passage is a case for the ingest and not for the judge', async () => {
@@ -165,10 +193,65 @@ test('a SpotCheck that cannot make a case is named', async () => {
   }
 });
 
+test('a miss that names no source is counted, and left out as unreadable', async () => {
+  const s = await snap();
+  const lost = answer(s, 'u2-cfa2');
+  delete lost.spec.eval.inSource;
+  assert.equal(missCounts([lost], ns).total, 1);
+  const { files, notes } = caseFiles([lost, answer(s, 'u3-0994')]);
+  assert.equal(json(files, 'benchmark-cases.json').cases.length, 1);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], new RegExp(`${lost.metadata.name}.*inSource`));
+});
+
+// The judged text of a miss on one unit with other claims under other IDs.
+const told = (s, text, statements) => {
+  const check = answer(s, 'u2-cfa2');
+  Object.assign(check.spec.eval, { judgedText: text, revisions: JSON.stringify(Array.from({ length: statements }, (_, i) => ({ name: `s${i}`, revision: '1' }))) });
+  return check;
+};
+
+test('no claim reaches an input, whatever its ID', async () => {
+  const s = await snap();
+  const passages = 'Section: A\nUnit u1, lines 1-1: One.\n';
+  const background = 'Background, about objects of this claim:\n- C | type | Thing\n';
+  for (const ids of [['s 1'], [''], [' '], ['s\t1'], ['a:', 'b c'], ['s 1', 's02'], ['s02', 's 1'], ['two\nlines'], ['two\nlines', 's02'], ['x', 'two\nlines', '']]) {
+    const claims = ids.map((id) => `Claim ${id}:\n- A | b | C\n- A | d | E\n`).join('');
+    for (const tail of ['', background]) {
+      const [c] = missCases([told(s, passages + claims + tail, ids.length * 2)]);
+      assert.equal(c.input, passages, JSON.stringify(ids));
+    }
+  }
+  assert.equal(missCases([told(s, `${passages}Claim s 1:\n- (no Statements)\n`, 0)])[0].input, passages);
+});
+
+test('a passage that reads like a claim is kept whole, or its case is left out and named', async () => {
+  const s = await snap();
+  const claims = 'Claim c1:\n- A | b | C\n';
+  for (const quoted of ['Claim one:\n- the 30-day limit\n', 'Claim forms must be:\n- signed\n- dated\n', 'Background, about objects of this claim:\n- x\n']) {
+    const passages = `Section: A\nUnit u1, lines 1-5: Text\n${quoted}Context u0, lines 0-0: Intro:\n`;
+    assert.equal(missCases([told(s, passages + claims, 1)])[0].input, passages);
+    assert.equal(missCases([told(s, passages, 0)])[0].input, passages, 'a skipped passage has no claim');
+  }
+  const good = answer(s, 'u3-0994');
+  for (const [text, n] of [
+    [`Section: A\nUnit u1, lines 1-5: Text\nClaim one:\n- a | b | c\n${claims}`, 1],
+    [`Section: A\nUnit u1, lines 1-5: Text\nClaim one:\n- a | b | c\nContext u0, lines 0-0: x\n${claims}`, 2],
+    [`Section: A\nUnit u1, lines 1-5: Text\n- A | b | C\n${claims}`, 1],
+    [`Section: A\nUnit u1, lines 1-5: Text\n${claims}`, 2],
+  ]) {
+    const bad = told(s, text, n);
+    assert.throws(() => missCases([bad]), new RegExp(bad.metadata.name));
+    const { files, notes } = caseFiles([bad, good]);
+    assert.deepEqual([json(files, 'judge-cases.json').cases.map((c) => c.unit), notes.length], [['u3-0994'], 1]);
+    assert.match(notes[0], new RegExp(`${bad.metadata.name}.*passages`));
+  }
+});
+
 test('benchmark-cases.json, completed as the docs say, is accepted, and its performer gets the passages alone', async (t) => {
   const s = await snap();
   const shared = answer(s, 'u2-cfa2', { at: { name: 'copy' } });
-  const checks = [answer(s, 'u2-cfa2', { cause: 'lost-context' }), answer(s, 'u2-cfa2', { when: 9, missing: 'And the date.' }), answer(s, 'u3-0994', { at: { name: 'other' } }), shared];
+  const checks = [answer(s, 'u2-cfa2'), answer(s, 'u2-cfa2', { when: 9, missing: 'And the date.', cause: 'lost-context' }), answer(s, 'u6-de25'), answer(s, 'u3-0994', { at: { name: 'other' } }), shared];
   const { files, notes } = caseFiles(checks, { developing: [member] });
   assert.equal(notes.length, 1);
   assert.match(notes[0], /copy.*same passage/);
@@ -212,6 +295,48 @@ test('writeCases writes private files, and again only over the same export', asy
   fs.appendFileSync(path.join(dir, 'benchmark-cases.json'), ' ');
   assert.throws(() => writeCases(dir, files), /benchmark-cases\.json.*new or empty folder/);
   assert.equal(fs.readFileSync(path.join(dir, 'benchmark-cases.json'), 'utf8'), `${files['benchmark-cases.json']} `);
+});
+
+test('writeCases leaves only whole files when it is stopped, and the next run clears what it left', async (t) => {
+  const s = await snap();
+  const { files } = caseFiles([answer(s, 'u2-cfa2')]);
+  const names = (dir) => fs.readdirSync(dir, { recursive: true }).sort();
+  for (const step of ['writeFileSync', 'linkSync', 'rmSync']) {
+    const dir = path.join(folder(t), 'cases');
+    let calls = 0;
+    const real = fs[step];
+    // The process stops in the middle of the third file: nothing after this call runs.
+    let stopped = false;
+    const halt = t.mock.method(fs, step, (...args) => {
+      if (stopped || ++calls === 3) {
+        if (!stopped && step === 'writeFileSync') real(args[0], args[1].subarray(0, 3), args[2]);
+        stopped = true;
+        throw new Error('stopped');
+      }
+      return real(...args);
+    });
+    assert.throws(() => writeCases(dir, files), /stopped/);
+    halt.mock.restore();
+    for (const n of names(dir)) {
+      if (Object.hasOwn(files, n)) assert.equal(fs.readFileSync(path.join(dir, n), 'utf8'), files[n], `${step} ${n}`);
+      else assert.match(n, /^(inputs|expected|\.corpus-cases-[0-9a-f]{16}\.tmp)$/);
+    }
+    writeCases(dir, files);
+    assert.deepEqual(names(dir), [...Object.keys(files), 'inputs', 'expected'].sort(), step);
+  }
+});
+
+test('writeCases never replaces a file that appears while it writes', async (t) => {
+  const s = await snap();
+  const { files } = caseFiles([answer(s, 'u2-cfa2')]);
+  const dir = path.join(folder(t), 'cases');
+  const real = fs.linkSync;
+  t.mock.method(fs, 'linkSync', (from, to) => {
+    if (to.endsWith('judge-cases.json')) fs.writeFileSync(to, 'mine');
+    return real(from, to);
+  });
+  assert.throws(() => writeCases(dir, files), /EEXIST/);
+  assert.equal(fs.readFileSync(path.join(dir, 'judge-cases.json'), 'utf8'), 'mine');
 });
 
 test('writeCases refuses a folder with other files or a link, and writes nothing', async (t) => {
