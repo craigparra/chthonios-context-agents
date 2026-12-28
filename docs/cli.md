@@ -196,6 +196,9 @@ says how many there are. So the next ask has the same terms and the same earlier
 them, and so does a version of the source without the passage. If you give the gap a reason of your own in a repair, the
 next update lets go of them.
 
+A `Verdict` on a waiting claim stays stored too, until the claim goes. It is of an earlier version, so if the claim is given
+back, eval sees that it has changed since its check.
+
 A person's evidence for such a Statement stays stored too, and the result names it in `waiting`. `waits` has its link, which
 comes back if the same Statement is held again. A status that a person set keeps its Statement. `corpus workspace` names that
 Statement, and leaves it out of the folder.
@@ -233,7 +236,8 @@ A passage can be asked about though its own words are the same, because somethin
 passed a claim on it, an answer with a gap, a skip or a refused claim takes nothing away. The passage's earlier claims stay,
 with their Statements, and none of the answer's are taken. They cite what they cited, as it is now, and any new passage that
 now stands between. Their `Verdict`s don't count any more, so the check judges them again. The result lists them in
-`stayed`, with what the answer said, and the ledger's unit has the same in `stays`. The claims go, and the gap stands, when:
+`stayed`, with what the answer said, and the ledger's unit has the same in `stays`. `stays` also says which had `passed`. That
+counts in later updates too, until a check says otherwise. The claims go, and the gap stands, when:
 
 - a person said that the passage or one of its claims is wrong or incomplete;
 - evidence refutes one of them, or a gap held them back already;

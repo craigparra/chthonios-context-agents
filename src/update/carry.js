@@ -5,7 +5,7 @@ import { clean } from '../checks/workspace.js';
 import { passagesIn } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { alignment as alignmentOf } from './align.js';
-import { movedTo } from './waits.js';
+import { movedTo, waitingIn } from './waits.js';
 
 // Carries over what a new version of a source leaves unchanged: the ledger's units with their claims, and the Verdicts.
 // It reads and writes nothing. planUpdate in plan.js calls these in the right order.
@@ -155,12 +155,15 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements, after 
       reason = `rejected: ${old.claims.join(', ')}`;
     }
     const leftOut = movedTo(old?.leftOut ?? [], next);
+    // Claims that stayed in an earlier version are still to be judged, and those that had passed count as such until they are.
+    const { stays } = old ?? {};
     return {
       id, kind, range, lines, parent, state,
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
       ...(reason && { reason }),
       ...(leftOut.length && { leftOut }),
+      ...(stays && { stays: { ...stays, reason: stays.reason.replace(UNIT_ID, (u) => newId.get(u) ?? u), earlier: true } }),
     };
   });
 }
@@ -207,12 +210,16 @@ export function judgedClaims(s, verdicts) {
   }, 0);
 }
 
-// The claims of a member that have a passing Verdict that still holds.
-export function passedClaims(s, member, verdicts) {
-  const { holds, passages } = judgedIn(s, s.members.find((x) => x.ref.name === member));
-  return new Set(verdicts.flatMap((v) => {
-    const { claim, answer } = v?.spec?.eval ?? {};
-    return claim !== undefined && answer === ACCEPT.faithful && v.metadata?.name === verdictName('faithful', member, claim) && holds(v, { claim }, passages({ claim })) ? [claim] : [];
+// Whether each claim of a member passed when it was last judged, by claim. A Verdict counts though something that the claim
+// depends on has changed since, because no newer one says otherwise, but not when the claim's own Statements have. A claim
+// without a Verdict isn't here.
+export function lastJudged(s, member, verdicts) {
+  const { byClaim } = judgedIn(s, s.members.find((x) => x.ref.name === member));
+  return new Map(verdicts.flatMap((v) => {
+    const { claim, answer, sourceDigest } = v?.spec?.eval ?? {};
+    if (claim === undefined || v.metadata?.name !== verdictName('faithful', member, claim)) return [];
+    const same = isCurrent({ spec: { eval: { ...v.spec.eval, judgedText: undefined } } }, { text: claim, sourceDigest, statements: byClaim.get(claim) ?? [] });
+    return [[claim, same && answer === ACCEPT.faithful]];
   }));
 }
 
@@ -234,9 +241,10 @@ export function capturedUnits(s, verdicts) {
 // label or background doesn't stop it. Its judgedText takes the new passages, and keeps the lines about claims that its
 // judge read. Store them in the order given: a Verdict comes before the one that takes its old name.
 //
-// A name is removed when the new version has no such claim or unit. Any other Verdict that isn't carried is stale, and
-// the check replaces it. open lists a person's current failing Verdicts that aren't carried: [{ unit, claim, words }],
-// with the old unit. Nothing else keeps those words.
+// A name is removed when the new version has no such claim or unit. The Verdict of a claim that waits is left as it is: when
+// the claim is given back, eval must see that it was judged on another version, and not that nobody has checked it. Any other
+// Verdict that isn't carried is stale, and the check replaces it. open lists a person's current failing Verdicts that aren't
+// carried: [{ unit, claim, words }], with the old unit. Nothing else keeps those words.
 //
 // isWithdrawn says which Verdicts are a person's faults that they have since corrected. None is carried or in open.
 // withdrawn has the names of those on what the new version still has, which are to be removed too: once the source is another,
@@ -272,11 +280,12 @@ export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment, { isW
   const carried = new Map(); // by the old name
   const [remove, withdrawn, open] = [[], [], []];
   const held = new Set(next.ledger.units.flatMap((u) => u.claims ?? []));
+  const waiting = waitingIn(next.ledger.units);
   for (const v of verdicts) {
     const e = v?.spec?.eval;
     if (!e || v.metadata?.name !== verdictName(e.question, member, e.claim ?? e.unit)) continue;
     const at = e.claim !== undefined ? { claim: e.claim } : { unit: e.unit };
-    if (!(e.claim !== undefined ? held.has(e.claim) || now.byClaim.has(e.claim) : now.units.has(e.unit))) remove.push(v.metadata.name);
+    if (!(e.claim !== undefined ? held.has(e.claim) || waiting.has(e.claim) || now.byClaim.has(e.claim) : now.units.has(e.unit))) remove.push(v.metadata.name);
     else if (isWithdrawn(v)) withdrawn.push(v.metadata.name);
     if (isWithdrawn(v)) continue;
     const seen = was.passages(at);

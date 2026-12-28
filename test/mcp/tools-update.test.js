@@ -1552,10 +1552,8 @@ test('what stood where no model answered waits for the answer, and the next brie
   // They are stored, and nothing says that they hold.
   for (const n of OLDER) assert.deepEqual([!!x.get(CTX, 'Statement', n), about(x, n)], [true, []], n);
 
-  // A Verdict on what waits is no use to anybody, and those on the rest stay.
-  const judged = x.list('Verdict').filter((v) => v.metadata.name.includes(member)).map((v) => v.spec.eval.claim);
-  assert.ok(judged.some(Boolean));
-  assert.ok(!judged.includes('s01-c04'));
+  // Its Verdict stays while it waits, so that eval never takes it for a claim that nobody has checked.
+  assert.equal(verdictOf(x, 'claim', 's01-c04').spec.eval.sourceDigest, sha(OLD));
 
   // No check, report or workspace has them as part of the corpus.
   const { text } = (await x.call('corpus_report', {})).json;
@@ -1577,6 +1575,7 @@ test('what stood where no model answered waits for the answer, and the next brie
   assert.deepEqual([done.json.error, done.json.gaps, done.json.waiting, done.json.went], [undefined, [], [], [{ claim: 's01-c04', unit: AT }]]);
   const after = (await unitsOf(x)).get(AT);
   assert.deepEqual([after.state, after.waits, after.claims.length], ['claimed', undefined, 1]);
+  assert.equal(verdictOf(x, 'claim', 's01-c04'), undefined);
   for (const n of OLDER) assert.deepEqual([x.get(CTX, 'Statement', n), about(x, n)], [undefined, []], n);
 });
 
@@ -2390,7 +2389,7 @@ test('a claim that stayed is not asked for again when another part had no answer
   assert.equal((await p.finish()).json.error, undefined);
   await ended(x, REQUEST);
   const had = (await unitsOf(x)).get(CONTACT).stays;
-  assert.deepEqual(had, { claims: ['s02-c04'], reason: 'no term for a contact' });
+  assert.deepEqual(had, { claims: ['s02-c04'], passed: ['s02-c04'], reason: 'no term for a contact' });
   const q = await plan(x, source, () => ({ skipped: [{ unit: added, reason: 'says nothing' }] }), { request: SECOND, file: p.file, time: 2000 });
   assert.equal(q.requests.length, 1);
   const { json } = await q.finish();
@@ -2457,4 +2456,112 @@ test('a Verdict that a person gives between two tries of its delete is left', as
   assert.match(json.error, /changed while it was being deleted, so it is left\. Give the same file again/);
   assert.equal(x.get(EVAL, 'Verdict', target).spec.rdfs.comment.value, 'Mine.');
   assert.equal((await p.finish()).json.error, undefined);
+});
+
+// What a claim can be when an update comes, against what can come of it. The exception that it cites changes, and its own words don't.
+const KEPT = 's02-c04';
+const LATER = handbook(RULE, EXCEPT.replace('1,000', '3,000'));
+const allGaps = saying((unit) => gapFor(unit));
+const nth = (n) => REQUEST.replace(/1$/, String(n));
+const store = (x, v) => x.put({ ...v, metadata: { ...v.metadata, namespace: ns } });
+const judge = async (x, change = (v) => v) => { for (const v of verdictsOf(await x.read())) await store(x, v.spec.eval.claim === KEPT && v.metadata.name.includes(`-${member}-`) ? change(v) : v); };
+const answered = (answer) => (v) => ({ ...v, spec: { ...v.spec, eval: { ...v.spec.eval, answer } } });
+const unjudged = async (x) => { await x.client.del(`/namespaces/${ns}/Verdict/${verdictName('faithful', member, KEPT)}`, { apiVersion: EVAL }); };
+async function update(x, n, source, answer) {
+  const p = await plan(x, source, answer, { request: nth(n), time: n * 1000 });
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  await ended(x, nth(n));
+  return json;
+}
+const STATES = {
+  passed: async () => {},
+  failed: (x) => judge(x, answered('overstated')),
+  unchecked: unjudged,
+  'passed, and then repaired': async (x) => { for (const n of ofClaim(x, KEPT)) { const d = structuredClone(x.get(CTX, 'Statement', n)); await x.put({ ...d, spec: { ...d.spec, rdfs: { comment: 'Repaired.' } } }); } },
+  'passed by a person': (x) => judge(x, (v) => byPerson(v, 'entailed', 'It is right.')),
+  'failed by a person': (x) => judge(x, (v) => byPerson(v, 'contradicted', 'Two contacts.')),
+  waiting: (x) => update(x, 1, LIMITED, timeout),
+  stayed: (x) => update(x, 1, LIMITED, allGaps),
+  'stayed, then passed': async (x) => { await update(x, 1, LIMITED, allGaps); await judge(x); },
+  'stayed, then failed': async (x) => { await update(x, 1, LIMITED, allGaps); await judge(x, answered('overstated')); },
+  'stayed, then failed by a person': async (x) => { await update(x, 1, LIMITED, allGaps); await judge(x, (v) => byPerson(v, 'contradicted', 'Two contacts.')); },
+  'stayed, then an update elsewhere': async (x) => { await update(x, 1, LIMITED, allGaps); await update(x, 2, LIMITED.replace('\n\n', `\n\n${FIRST}\n\n`), allGaps); },
+  'stayed, and its Verdict is gone': async (x) => { await update(x, 1, LIMITED, allGaps); await unjudged(x); },
+  'stayed, then an update elsewhere, and its Verdict is gone': async (x) => {
+    await update(x, 1, LIMITED, allGaps);
+    const { stayed } = await update(x, 2, LIMITED.replace('\n\n', `\n\n${FIRST}\n\n`), allGaps);
+    assert.ok(!stayed.some((s) => s.claims.includes(KEPT)), 'it stayed in the version before, not in this one');
+    const report = (await x.call('corpus_report', {})).json;
+    assert.ok(report.stayed.some((s) => s.claims.includes(KEPT) && s.reason), 'no check has passed it yet');
+    await unjudged(x);
+  },
+  'waiting, then stayed': async (x) => { await update(x, 1, LIMITED, timeout); await update(x, 2, LIMITED, allGaps); },
+};
+const GOES = new Set(['failed', 'unchecked', 'passed, and then repaired', 'failed by a person', 'stayed, then failed', 'stayed, then failed by a person']);
+
+for (const [state, bring] of Object.entries(STATES)) test(`a claim that is ${state} meets an update: a gap, no answer, no answer and then a gap, each with and without a stop`, async (t) => {
+  for (const [event, steps] of Object.entries({ gap: [allGaps], 'no answer': [timeout], 'no answer, then a gap': [timeout, allGaps] })) {
+    for (const stop of [false, true]) {
+      const what = `${event}${stop ? ', stopped' : ''}`;
+      let [armed, watching] = [false, false];
+      let x;
+      const name = verdictName('faithful', member, KEPT);
+      let had;
+      const isHeld = () => {
+        const at = x.fake.docs.get(`${ns}/${fileNow(x)}.${sha(x.fake.docs.get(`${ns}/${fileNow(x)}`).body).slice(0, 8)}.ledger.json`);
+        return JSON.parse(at.body).units.some((u) => u.claims?.includes(KEPT));
+      };
+      // Whenever eval looks, however far behind it is, a claim that a judge has read isn't one that nobody has.
+      const look = () => { if (watching && had && isHeld()) assert.ok(x.get(EVAL, 'Verdict', name), `${what}: its Verdict is there`); };
+      x = await setup(t, { htmlErrorFor: (m) => { look(); return armed && m === 'DELETE' ? 500 : 0; } });
+      await bring(x);
+      had = !!x.get(EVAL, 'Verdict', name);
+      watching = true;
+      for (const [i, answer] of steps.entries()) {
+        const p = await plan(x, LATER, answer, { request: nth(i + 5), time: (i + 5) * 1000 });
+        armed = stop;
+        const first = await p.finish();
+        armed = false;
+        const { json } = first.isError ? await p.finish() : first;
+        assert.equal(json.error, undefined, what);
+        await ended(x, nth(i + 5));
+      }
+      look();
+      const u = (await unitsOf(x)).get(unitWith(RULE, LATER));
+      const names = ofClaim(x, KEPT);
+      const [links, statuses] = [true, false].map((yes) => names.flatMap((n) => about(x, n)).filter((d) => isLink(d) === yes));
+      if (event === 'no answer') {
+        assert.deepEqual([u.state, u.claims, u.waits.flatMap((w) => w.claims ?? []).map((c) => c.id)], ['gap', undefined, [KEPT]], what);
+        assert.deepEqual([names.length > 0, links, statuses], [true, [], []], what);
+        assert.equal(!!x.get(EVAL, 'Verdict', name), had, `${what}: its Verdict waits too`);
+      } else if (GOES.has(state)) {
+        assert.deepEqual([u.state, u.claims, names, x.get(EVAL, 'Verdict', name)], ['gap', undefined, [], undefined], what);
+        if (state.endsWith('a person')) assert.match(u.reason, /Two contacts\./, what);
+      } else {
+        assert.deepEqual([u.state, u.claims, u.stays.claims, u.stays.passed], ['claimed', [KEPT], [KEPT], [KEPT]], what);
+        assert.deepEqual([links.length, statuses.map((d) => d.metadata.name)], [names.length, names.map((n) => `${n}-status`)], what);
+        assert.ok((await x.call('corpus_work', {})).json.items.some((i) => i.member === member && i.claim === KEPT), `${what}: a judge reads it again`);
+      }
+      assert.ok(!(await x.call('corpus_repairs', {})).json.repair?.some((i) => i.claim === KEPT), what);
+    }
+  }
+});
+
+test('a rebuilt folder has the ledger of a corpus whose claims stayed, byte for byte', async (t) => {
+  for (const waited of [false, true]) {
+    const x = await setup(t);
+    if (waited) await update(x, 1, LIMITED, timeout);
+    await update(x, 2, LIMITED, allGaps);
+    const s = await x.read();
+    const m = s.members.find((y) => y.ref.name === member);
+    assert.ok(m.ledger.units.some((u) => u.stays));
+    const { files } = corpusWorkspace(s, await readStored(clientReader(x.client), s));
+    const claimFiles = Object.entries(files).filter(([n]) => n.startsWith('claims/supplier-handbook')).map(([file, doc]) => ({ file, doc: YAML.parse(doc) }));
+    const [ledger] = account({ sources: [{ name: m.file, bytes: m.bytes }], claimFiles, madeBy: m.ledger.madeBy }).ledgers;
+    assert.equal(`${JSON.stringify(ledger, null, 1)}\n`, Buffer.from(m.ledgerBytes).toString());
+    // A repair that takes a claim out of the passage ends what is said of it.
+    const changed = claimFiles.map(({ file, doc }) => ({ file, doc: { ...doc, claims: doc.claims.map((c) => (c.id === KEPT ? { ...c, id: 'mine' } : c)) } }));
+    assert.equal(account({ sources: [{ name: m.file, bytes: m.bytes }], claimFiles: changed }).ledgers[0].units.find((u) => u.claims?.includes('mine')).stays, undefined);
+  }
 });

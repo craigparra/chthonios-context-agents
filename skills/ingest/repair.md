@@ -28,6 +28,9 @@ as it is, and give no claim an ID that the file lists in `taken`.
 A claim file's `leftOut` names units whose claims were made without the listed `passages`, for want of room. Read those beside
 the claims, correct what they limit, and then remove the entry.
 
+A claim file's `kept` is what an update recorded of claims that it left in place or gave back. `stays` says which of them
+stayed and which had `passed`. Leave it as it is. When a repair takes one of those claims away, `check` drops the `stays`.
+
 If you have an ingest folder from an earlier session, it may be behind the Chthonios server. Compare the ledgers:
 
 ```sh

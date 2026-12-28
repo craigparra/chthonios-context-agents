@@ -145,6 +145,9 @@ function claimFile(s, m, annotations, { from, to }) {
   if (taken.length) doc.taken = taken;
   const leftOut = units.slice(from, to + 1).filter((u) => u.leftOut).map((u) => ({ unit: u.id, passages: u.leftOut }));
   if (leftOut.length) doc.leftOut = leftOut;
+  // What an update recorded of the claims that it left in place or gave back.
+  const kept = units.slice(from, to + 1).filter((u) => u.links || u.stays).map((u) => ({ unit: u.id, ...(u.links && { links: u.links }), ...(u.stays && { stays: u.stays }) }));
+  if (kept.length) doc.kept = kept;
   return doc;
 }
 

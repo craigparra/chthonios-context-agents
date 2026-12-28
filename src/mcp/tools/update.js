@@ -299,7 +299,7 @@ async function isApplied(client, s, member, bytes, parts) {
   return parts.some(({ part, answer }) => {
     if (answer === undefined) return false;
     const own = unitsOf(units, part);
-    if (own.some((u) => u.stays || u.claims?.some(madeHere))) return true;
+    if (own.some((u) => (u.stays && !u.stays.earlier) || u.claims?.some(madeHere))) return true;
     // Read as the brief was made, so that each reason comes out as it did then.
     const asked = own.map((u) => u.id);
     const others = units.map((u) => u.id).filter((id) => !asked.includes(id));
@@ -607,7 +607,9 @@ async function settleVersion(client, live, job) {
   // is read just before it goes, because a person may have answered since.
   const removed = { statements: 0, verdicts: 0 };
   const stays = new Set(carried.withdrawn);
-  for (const name of [...carried.remove, ...stays]) {
+  // A claim that waited kept its Verdict until now. After a stop, the ledger doesn't say any more that it waited.
+  const gone = new Set(going.filter((x) => !waiting.has(x.claim)).map((x) => verdictName('faithful', member, x.claim)));
+  for (const name of new Set([...carried.remove, ...gone, ...stays])) {
     const v = await read(client, EVAL, ns, 'Verdict', name);
     if (!v || v.spec?.eval?.sourceDigest === to.sha256) continue;
     // A new fault in the place of a withdrawn one, on what is still there: its words are kept, and the check replaces it.
@@ -749,7 +751,7 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
     },
     gaps: done.units.filter((u) => u.state === 'gap' && (again ? askedOf.has(u.id) : !(planUnits.get(u.id)?.state === 'gap' && planUnits.get(u.id).reason === u.reason))).map((u) => ({ unit: u.id, lines: u.lines, reason: u.reason })),
     // The passages whose earlier claims stay, because the answer gave nothing that can take their place. A judge reads them again.
-    stayed: done.units.filter((u) => u.stays && (!again || askedOf.has(u.id))).map((u) => ({ unit: u.id, lines: u.lines, claims: u.stays.claims, reason: u.stays.reason })),
+    stayed: done.units.filter((u) => u.stays && !u.stays.earlier && (!again || askedOf.has(u.id))).map((u) => ({ unit: u.id, lines: u.lines, claims: u.stays.claims, reason: u.stays.reason })),
     problems: (built?.problems ?? []).map((p) => ({ ...p, reason: shortReason(p.reason) })),
     // Answers to an earlier ask let go of what waited, and only the run that takes them can tell.
     went: [...(again ? built?.went ?? [] : wentOf(memberOf(done.old, member), done.units))].filter(([claim]) => !waitingIn(done.units).has(claim) && !heldNow.has(claim)).map(([claim, unit]) => ({ claim, unit })),

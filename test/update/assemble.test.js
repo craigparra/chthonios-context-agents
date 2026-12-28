@@ -368,7 +368,7 @@ test('a claim of two passages stays only when it stays on both, and one whose le
   const next = `${A}\n\n${B}\n\nGamma stops soon.\n`;
   const answered = (texts) => (us) => ({ gaps: us.filter((u) => texts.includes(u.text)).map((u) => ({ unit: u.id, reason: 'no term' })), claims: us.filter((u) => !texts.includes(u.text)).map((u) => claim(u)) });
   const both = build(two, next, answered([A, B]), { verdicts: allVerdicts(two) });
-  assert.deepEqual([both.at(A).claims, both.at(B).claims, both.at(A).stays], [['ab'], ['ab'], { claims: ['ab'], reason: 'no term' }]);
+  assert.deepEqual([both.at(A).claims, both.at(B).claims, both.at(A).stays], [['ab'], ['ab'], { claims: ['ab'], passed: ['ab'], reason: 'no term' }]);
   const one = build(two, next, answered([A]), { verdicts: allVerdicts(two) });
   assert.deepEqual([one.at(A).state, one.at(A).claims], ['gap', undefined]);
 

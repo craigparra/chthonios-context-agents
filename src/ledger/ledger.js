@@ -112,6 +112,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
       const u = find(unit, 'leftOut');
       if (u && list(passages).length) u.leftOut = passages;
     }
+    for (const { unit, links, stays } of list(doc?.kept)) Object.assign(find(unit, 'kept') ?? {}, { links, stays });
     for (const [key, what] of [['skipped', 'skipped'], ['gaps', 'gap']]) {
       for (const entry of list(doc?.[key])) {
         const ids = list(entry.units);
@@ -180,6 +181,9 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         ...(reason ? { reason } : {}),
         ...(state === 'gap' && u.waits ? { waits: u.waits } : {}),
         ...(u.leftOut ? { leftOut: u.leftOut } : {}),
+        ...(state !== 'gap' && u.links ? { links: u.links } : {}),
+        // It is said of all of these claims. A repair that takes one away ends it.
+        ...(state !== 'gap' && u.stays?.claims?.every((c) => live.some((x) => x.id === c)) ? { stays: u.stays } : {}),
       };
     });
     if (outside.length) {

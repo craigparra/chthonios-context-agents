@@ -3,7 +3,7 @@ import { ACCEPT } from '../checks/verdict.js';
 import { verdictName } from '../checks/work.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { above, unitsIn } from './brief.js';
-import { insertedBetween, passedClaims } from './carry.js';
+import { insertedBetween, lastJudged } from './carry.js';
 import { nodesOf } from './views.js';
 import { follow, stoodBefore, waitingIn } from './waits.js';
 
@@ -14,8 +14,9 @@ import { follow, stoodBefore, waitingIn } from './waits.js';
 
 const isLink = (p) => p?.namespace === 'eval' && (p.name === 'supports' || p.name === 'refutes');
 
-// The passages asked about whose words are the same, each with the claims that stood on it, when a judge had passed one of them and
-// neither a gap nor refuting evidence held them back. raw: the namespace's Statements as the Chthonios server has them.
+// The passages asked about whose words are the same, each with the claims that stood on it, when one of them passed when
+// it was last judged and neither a gap nor refuting evidence held them back. raw: the namespace's Statements as the
+// Chthonios server has them.
 // Returns, by the new unit's ID, { at, was, claims, holders, said, idle }:
 // - at is the unit of the present ledger that they come from, and was the one that held them, by its ID in its own version;
 // - claims: [{ id, cites, links, scored, passed, waited, on }]. cites has IDs of the present version. links are a person's, as waits.js
@@ -28,7 +29,7 @@ export function earlierIn({ old, member, plan, bytes, verdicts = [], raw = [] })
   const same = Buffer.compare(Buffer.from(bytes), Buffer.from(m.bytes)) === 0;
   const [before, now] = [unitsIn(m.bytes), unitsIn(bytes)];
   const { like } = follow(plan, before, now);
-  const passed = passedClaims(old, member, verdicts);
+  const judged = lastJudged(old, member, verdicts);
   const byId = new Map(m.ledger.units.map((u) => [u.id, u]));
   const waited = waitingIn(m.ledger.units);
   const statements = new Map();
@@ -47,7 +48,8 @@ export function earlierIn({ old, member, plan, bytes, verdicts = [], raw = [] })
       const claims = (w.claims ?? []).map((c) => {
         const own = statements.get(c.id) ?? [];
         if (waited.has(c.id)) return { ...c, own, waited: true };
-        return { ...c, own, scored: own.flatMap((x) => linksTo.get(x.name) ?? []), passed: own.length > 0 && (passed.has(c.id) || own.every((x) => isType(x.predicate))) };
+        const recorded = byId.get(w.at).stays?.passed?.includes(c.id);
+        return { ...c, own, scored: own.flatMap((x) => linksTo.get(x.name) ?? []), passed: own.length > 0 && (judged.get(c.id) ?? (recorded || own.every((x) => isType(x.predicate)))) };
       });
       for (const c of claims) on.set(c.id, (on.get(c.id) ?? 0) + 1);
       const units = g.units.filter((id) => now.get(id).text === w.text);

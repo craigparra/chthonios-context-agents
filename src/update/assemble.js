@@ -35,7 +35,10 @@ const claimsOf = (units) => new Set(units.flatMap((u) => u.claims ?? []));
 
 export const madeHere = (claim) => MADE.test(claim);
 export const ledgerName = (file, sha256) => `${file}.${sha256.slice(0, 8)}.ledger.json`;
-export const ledgerText = (ledger) => `${JSON.stringify(ledger, null, 1)}\n`;
+// The fields of each unit are in the order in which account in ledger.js gives them, so that a rebuilt ledger is the same text.
+const FIELDS = ['id', 'kind', 'range', 'lines', 'parent', 'state', 'claims', 'citedBy', 'reason', 'waits', 'leftOut', 'links', 'stays'];
+const inOrder = (u) => ({ ...Object.fromEntries(FIELDS.filter((f) => Object.hasOwn(u, f)).map((f) => [f, u[f]])), ...u });
+export const ledgerText = (ledger) => `${JSON.stringify({ ...ledger, units: ledger.units.map(inOrder) }, null, 1)}\n`;
 
 export { heldOnly };
 
@@ -252,7 +255,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read: answers
     if (claims.length) u.claims = claims.map((c) => c.id);
     if (back.length) u.links = back;
     for (const c of claims) for (const at of c.cites) byId.get(at).citedBy = [...new Set([...(byId.get(at).citedBy ?? []), c.id])];
-    if (claims.length) u.stays = { claims: u.claims, reason: shortReason(reason) };
+    if (claims.length) u.stays = { claims: u.claims, passed: claims.filter((c) => c.passed).map((c) => c.id), reason: shortReason(reason) };
   }
   const problems = [];
   const named = nameThings(candidates, stored, problems);
@@ -292,7 +295,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read: answers
   // What waited lost its statuses. The links come back once the ledger has the claims.
   const hasStatus = new Set(raw.filter((x) => isStatus(x.spec?.predicate)).flatMap((x) => refs(x.spec.subject)).map((t) => t.name));
   const again = new Set([...stays.values()].flatMap((e) => e.claims.filter((c) => c.waited).map((c) => c.id)));
-  for (const { claim, doc: { metadata: { name }, spec: { context } } } of ownRaw) if (again.has(claim) && !hasStatus.has(name)) statuses.push(candidate(name, `${claim}-${digest([name], 8)}-status`, context));
+  for (const { claim, doc: { metadata: { name }, spec: { context } } } of ownRaw) if (again.has(claim) && !hasStatus.has(name)) statuses.push(candidate(name, `${name}-status`, context));
   // cited: what the model cites. more: what code cites for it. The claim's ID doesn't come from that.
   const addClaim = ({ unit: at, evidence: quote, own, segment, context }, cited, more = []) => {
     const claim = `c-${digest([m.sha256, sha256, member, at, cited, quote, own], 12)}`;
@@ -414,7 +417,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read: answers
   }
 
   plan.segments.forEach((g, i) => {
-    const first = g.units.map((id) => byId.get(id)).find((u) => u.claims?.length && !u.stays);
+    const first = g.units.map((id) => byId.get(id)).find((u) => u.claims?.length && (!u.stays || u.stays.earlier));
     if (first && read[i].leftOut?.length) first.leftOut = read[i].leftOut;
   });
   const askedOf = new Set(plan.segments.flatMap((g) => g.units));
@@ -450,7 +453,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read: answers
   const held = claimsOf(units);
   // In the source's order, as a rebuilt ledger has them.
   const order = new Map([...held].map((c, i) => [c, i]));
-  if (stays.size) for (const u of units) if (u.citedBy) u.citedBy.sort((a, b) => order.get(a) - order.get(b));
+  for (const u of units) if (u.citedBy) u.citedBy.sort((a, b) => order.get(a) - order.get(b));
   const next = { ...old, statements: [...old.statements.filter((x) => x.member !== member || held.has(x.claim)), ...fresh],
     members: old.members.map((x) => (x === m ? { ...m, file, bytes, sha256, source: new TextDecoder('utf-8', { fatal: true }).decode(bytes), ledger: { ...m.ledger, units } } : x)) };
   for (const x of unshown(plan, carryVerdicts(old, next, verdicts, plan.alignment).open)) {
