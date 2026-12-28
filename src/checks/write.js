@@ -133,10 +133,14 @@ export function passagesIn(s, member) {
   };
 }
 
-// The lines under `Claim <id>:` alone, whatever the claim's size or Statements.
-export function writeClaimLines(s, m, id) {
-  return claimLines(writer(s, viewOf(m)), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
+// Gives a function that writes the lines under `Claim <id>:` alone, whatever the claim's size or Statements. The source
+// and the ledger are read once, so don't change them in between.
+export function claimLineWriter(s, m) {
+  const view = viewOf(m);
+  return (id) => claimLines(writer(s, view), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
 }
+
+export const writeClaimLines = (s, m, id) => claimLineWriter(s, m)(id);
 
 export function writeClaim(s, member, id) {
   const m = memberNamed(s, member);
