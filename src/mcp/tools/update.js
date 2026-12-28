@@ -13,6 +13,7 @@ import { segments } from '../../update/align.js';
 import { passageBrief, termsToRead, wordsShown } from '../../update/brief.js';
 import { carryVerdicts } from '../../update/carry.js';
 import { planUpdate } from '../../update/plan.js';
+import { waitingAt, waitingIn } from '../../update/waits.js';
 import { ChthoniosError } from '../client.js';
 import { listEvents, listSpotChecks, listVerdicts, notFound } from './corpus.js';
 import { offeredTask, REQUESTS, requestTask } from './requests.js';
@@ -82,14 +83,14 @@ async function fileBytes(client, ns, file) {
 }
 
 // The plan of an update, with what its briefs need. s is the corpus with the old version. When the source is the same, it is
-// to ask again about the passages that got no answer. verdicts leaves out a person's faults that they have withdrawn.
+// to ask again about the passages that got no answer. old has what waits for those too, and Verdicts are on the rest. verdicts leaves out a person's faults that they have withdrawn.
 async function planned(client, s, member, bytes) {
   const m = memberOf(s, member);
   if (m.ledger.splitter !== SPLITTER) throw new Error(`the ledger of ${member} was made with the splitter ${m.ledger.splitter}, and this one is ${SPLITTER}, so its units can't be compared. Ingest the source again`);
-  const old = heldOnly(s);
+  const [old, present] = [heldOnly(s), heldOnly(s, { waiting: false })];
   const [verdicts, spotChecks] = await Promise.all([listVerdicts(client, s.namespace), listSpotChecks(client)]);
-  const isWithdrawn = withdrawnFaults(old, member, spotChecks);
-  const plan = sha(bytes) === m.sha256 ? planAgain({ snapshot: old, member }) : planUpdate({ snapshot: old, member, bytes, verdicts, misses: openMisses(old, spotChecks), isWithdrawn });
+  const isWithdrawn = withdrawnFaults(present, member, spotChecks);
+  const plan = sha(bytes) === m.sha256 ? planAgain({ snapshot: present, member }) : planUpdate({ snapshot: present, member, bytes, verdicts, misses: openMisses(present, spotChecks), isWithdrawn });
   return { old, plan, verdicts: verdicts.filter((v) => !isWithdrawn(v)) };
 }
 
@@ -214,9 +215,13 @@ export async function updateWork(client, ns, member, file, { requests = REQUESTS
   };
 }
 
-export async function passageText(client, ns, member, part) {
+export async function passageText(client, ns, member, part, { requests = REQUESTS } = {}) {
   const [, file, first, count] = PASSAGE.exec(part) ?? [];
   if (!file) return { unchecked: `${part} isn't a passage: give <file>#<first unit>-<count>` };
+  // An answer to an update that has been replaced would be thrown away.
+  const updates = updatesOf(await listEvents(client, requests), ns, member);
+  const newer = newerIn(updates, updates.findLastIndex((u) => u.file === file));
+  if (newer) return { unchecked: notTaken(newer, member, file) };
   const s = await readSnapshot(clientReader(client), ns);
   const bytes = await fileBytes(client, ns, file);
   const { old, plan } = await planned(client, s, member, bytes);
@@ -246,11 +251,11 @@ async function readRequest(client, { requests = REQUESTS, request: name, namespa
   return { event, from, to, again, parts };
 }
 
-// The claims that went, each with the old unit that held it.
+// The claims that went, or wait, each with the old unit that held it, or that it waited for.
 function wentOf(m, units) {
   const held = new Set(units.flatMap((u) => u.claims ?? []));
   const went = new Map();
-  for (const u of m.ledger.units) for (const c of u.claims ?? []) if (!held.has(c) && !went.has(c)) went.set(c, u.id);
+  for (const u of m.ledger.units) for (const c of [...(u.claims ?? []), ...waitingIn([u])]) if (!held.has(c) && !went.has(c)) went.set(c, u.id);
   return went;
 }
 
@@ -333,7 +338,7 @@ async function compose(client, s, job) {
   ].filter(([, docs]) => docs.length);
   const ledger = Buffer.from(ledgerText(built.ledger));
   const last = await clientReader(client).file(ns, ledgerName(to.file, to.sha256));
-  return { ...built, plan, pending, ledger, last, ledgerStored: !!last && Buffer.compare(Buffer.from(last), ledger) === 0 };
+  return { ...built, went, plan, pending, ledger, last, ledgerStored: !!last && Buffer.compare(Buffer.from(last), ledger) === 0 };
 }
 
 async function storeAll(client, what, docs) {
@@ -360,17 +365,20 @@ async function switchTo(client, m, from, to) {
   return applyOver(client, { ...clean(doc), spec: { ...doc.spec, bibo: { ...doc.spec.bibo, uri: Array.isArray(uri) ? uri.map((v, i) => (i ? v : value(v))) : value(uri) } } }, doc);
 }
 
-// Refuses when another version was asked for after this one. An update whose plan failed doesn't count.
+// The newest version that was asked for after an update, if any. An update whose plan failed doesn't count.
+const newerIn = (updates, own) => (own < 0 ? undefined : updates.slice(own + 1).findLast((u) => !u.planFailed));
+const notTaken = (newer, member, file) => `${newer.name} asks for a newer version (${newer.file}) of ${member}, so ${file} isn't taken`;
+// Refuses when another version was asked for after this one.
 async function newerThan(client, { requests, request, ns, member }) {
   const events = await listEvents(client, requests);
   const updates = updatesOf(events, ns, member);
   const own = updates.findIndex((u) => u.name === request);
-  return { updates, events, newer: own < 0 ? undefined : updates.slice(own + 1).findLast((u) => !u.planFailed) };
+  return { updates, events, newer: newerIn(updates, own) };
 }
 async function refuseOlder(client, job) {
   const { newer } = await newerThan(client, job);
   if (newer?.file === job.to.file) throw new Error(`${newer.name} asks for ${newer.file} again, so ${job.request} no longer stands`);
-  if (newer) throw new Error(`${newer.name} asks for a newer version (${newer.file}) of ${job.member}, so ${job.to.file} isn't taken`);
+  if (newer) throw new Error(notTaken(newer, job.member, job.to.file));
 }
 
 // The corpus as it was before the switch. Its Statements are there until its Verdicts have been carried.
@@ -423,7 +431,7 @@ async function settleVersion(client, live, job) {
   const { ns, member, bytes, from, to, request } = job;
   const reader = clientReader(client);
   const { old, plan } = await planned(client, await before(client, live, member, from), member, bytes);
-  const now = heldOnly(live);
+  const now = heldOnly(live, { waiting: false });
   const m = memberOf(now, member);
   const held = claimsIn(m);
   const oldClaims = claimsIn(memberOf(old, member));
@@ -434,12 +442,15 @@ async function settleVersion(client, live, job) {
   const { updates, events, newer } = await newerThan(client, job);
   // A gap that a person closed since stays closed.
   const settled = isSettled({ updates, events }, from.sha256, to.sha256, request);
-  const left = new Set(oldClaims);
+  // What waits for a passage's answer loses its links and statuses too, but stays stored.
+  const waiting = waitingIn(m.ledger.units);
+  const lettingGo = (units) => units.flatMap((x) => [...(x.claims ?? []), ...waitingIn([x])]);
+  const left = new Set(lettingGo(memberOf(old, member).ledger.units));
   for (const u of updates) {
     const text = u.from && u.from.sha256 !== from.sha256 && await reader.file(ns, ledgerName(u.from.file, u.from.sha256));
-    if (text) for (const x of JSON.parse(Buffer.from(text).toString('utf8')).units ?? []) for (const c of x.claims ?? []) left.add(c);
+    if (text) for (const c of lettingGo(JSON.parse(Buffer.from(text).toString('utf8')).units ?? [])) left.add(c);
   }
-  const going = live.statements.filter((x) => x.member === member && !held.has(x.claim) && (left.has(x.claim) || (!newer && madeHere(x.claim))));
+  const going = [...live.statements, ...live.waiting].filter((x) => x.member === member && !held.has(x.claim) && (waiting.has(x.claim) || left.has(x.claim) || (!newer && madeHere(x.claim))));
 
   // A person's link is one from evidence that a person gave.
   const persons = new Set((await reader.list(EVAL, ns, 'Evidence')).filter((e) => refs(e.spec?.eval?.basedOn).some((b) => b.name === 'human')).map((e) => lc(e.metadata.name)));
@@ -544,7 +555,7 @@ async function settleVersion(client, live, job) {
   }
 
   const touched = [];
-  const goes = new Set(going.filter((x) => !statusIn(x)).map((x) => lc(x.name)));
+  const goes = new Set(going.filter((x) => !statusIn(x) && !waiting.has(x.claim)).map((x) => lc(x.name)));
   raw = await reader.list(CTX, ns, 'Statement');
   for (const x of going) {
     if (statusIn(x)) continue;
@@ -553,6 +564,7 @@ async function settleVersion(client, live, job) {
       await keep([[x, late]], place);
       continue;
     }
+    if (waiting.has(x.claim)) continue;
     for (const r of raw) {
       if (goes.has(lc(r.metadata.name)) || isStatus(r.spec?.predicate) || (isLink(r.spec?.predicate) && !isPersons(r))) continue;
       if ([r.spec?.subject, r.spec?.object].flat().some(pointsAt(x.name, ns))) touched.push({ statement: r.metadata.name, about: x.name });
@@ -669,7 +681,10 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
     },
     gaps: done.units.filter((u) => u.state === 'gap' && (again ? askedOf.has(u.id) : !(planUnits.get(u.id)?.state === 'gap' && planUnits.get(u.id).reason === u.reason))).map((u) => ({ unit: u.id, lines: u.lines, reason: u.reason })),
     problems: (built?.problems ?? []).map((p) => ({ ...p, reason: shortReason(p.reason) })),
-    went: [...wentOf(memberOf(done.old, member), done.units)].map(([claim, unit]) => ({ claim, unit })),
+    // Answers to an earlier ask let go of what waited, and only the run that takes them can tell.
+    went: [...(again ? built?.went ?? [] : wentOf(memberOf(done.old, member), done.units))].filter(([claim]) => !waitingIn(done.units).has(claim)).map(([claim, unit]) => ({ claim, unit })),
+    // What stays stored until a passage has an answer, each with the passage's unit.
+    waiting: waitingAt(done.units),
     staleLabels: staleLabels({ old: done.old, next: done.now, member, labelsOf: (t) => labels.get(lc(key(t, ns))) ?? [] }),
     kept: done.kept.filter((k) => k.unit),
     // What a person decided or said that no gap could hold, because every passage near it has claims. It stays where it was.
@@ -691,8 +706,9 @@ export function register(server, ctxFor) {
     async ({ profile, namespace: ns, member: m, part, requests }) => updateWork(ctxFor(profile).client, ns, m, part, { requests }));
   tool(server, 'passage_brief',
     'Write out one changed passage for the model that turns it into claims, with the corpus\'s own terms and what stood there before. part is one that update_work listed. Returns {text, revision}, or {unchecked} with the reason. It stores nothing.',
-    { namespace, member, part: z.string().min(1).describe('<file>#<first unit>-<count>, as update_work gives it') },
-    async ({ profile, namespace: ns, member: m, part }) => passageText(ctxFor(profile).client, ns, m, part));
+    { namespace, member, part: z.string().min(1).describe('<file>#<first unit>-<count>, as update_work gives it'),
+      requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
+    async ({ profile, namespace: ns, member: m, part, requests }) => passageText(ctxFor(profile).client, ns, m, part, { requests }));
   tool(server, 'finish_update',
     'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
     { namespace, member, part: z.string().min(1).describe('The uploaded file\'s name'),

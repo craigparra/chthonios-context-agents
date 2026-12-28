@@ -10,6 +10,7 @@ import { SPLITTER } from '../ledger/units.js';
 import { readAnswer } from './answer.js';
 import { heldOnly, oneLine, unitsIn, vocabularyOf, wordsLine } from './brief.js';
 import { carryVerdicts } from './carry.js';
+import { moved, stoodBefore, waitingIn } from './waits.js';
 
 // Builds the whole of a new version from the plan of an update and the answers on its passages: the things, the
 // Statements, their evidence and the ledger. It reads and writes nothing, and the same input always gives the same
@@ -50,12 +51,12 @@ export function readParts({ old, plan, bytes, parts, terms }) {
     if (failure === undefined) {
       const { unreadable, ...got } = readAnswer(answer, { snapshot: old, source: bytes, ...segment, terms });
       // A reply that can't be read at all is no answer either.
-      if (unreadable) return { ...got, gaps: got.gaps.map((g) => ({ ...g, reason: UNANSWERED + g.reason })) };
+      if (unreadable) return { ...got, unanswered: true, gaps: got.gaps.map((g) => ({ ...g, reason: UNANSWERED + g.reason })) };
       // A model's words can't pass for that.
       return { ...got, gaps: got.gaps.map((g) => (g.reason.startsWith(UNANSWERED) ? { ...g, reason: `the answer says: ${g.reason}` } : g)) };
     }
     const reason = `${UNANSWERED}${failure}`;
-    return { claims: [], skipped: [], gaps: segment.units.map((unit) => ({ unit, reason })), things: [], problems: segment.units.map((unit) => ({ unit, reason })) };
+    return { unanswered: true, claims: [], skipped: [], gaps: segment.units.map((unit) => ({ unit, reason })), things: [], problems: segment.units.map((unit) => ({ unit, reason })) };
   });
 }
 
@@ -247,16 +248,20 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
   const graphs = graphsOf({ namespace, contexts, raw, entities, heldNow: claimsOf([...plan.units, ...old.members.flatMap((x) => (x === m ? [] : x.ledger.units))]) });
   const graphOf = new Map(ownRaw.map((x) => [x.claim, x.doc.spec.context]));
   // What isn't a view goes with the claim it replaces, or else in the corpus's own graph. Never in somebody's.
-  const graphFor = (segment) => segment.replaces.flatMap((id) => oldById.get(id)?.claims ?? []).map((c) => graphOf.get(c)).find((g) => g && !graphs.isSomeones(g)) ?? graphs.own;
+  // What stood where each segment is: its claims have the graph and the document part that new ones take.
+  const oldTexts = unitsIn(m.bytes);
+  const newOf = new Map([...plan.alignment.alike].map(([n, o]) => [o, n]));
+  const stoodIn = new Map(plan.segments.map((g) => [g, stoodBefore(m.ledger, (id) => oldTexts.get(id).text, g, sha256 === m.sha256)]));
+  const claimsBefore = (segment) => stoodIn.get(segment).flatMap((w) => w.claims ?? []).map((c) => c.id);
+  const graphFor = (segment) => claimsBefore(segment).map((c) => graphOf.get(c)).find((g) => g && !graphs.isSomeones(g)) ?? graphs.own;
   const partOf = new Map(ownRaw.map((x) => [x.claim, x.doc.metadata.annotations[SOURCE]]));
   const partIn = (u) => u?.claims?.map((c) => partOf.get(c)).find(Boolean);
-  const oldById = new Map(m.ledger.units.map((u) => [u.id, u]));
   const carried = plan.units.map(partIn);
   const index = new Map(units.map((u, i) => [u.id, i]));
   // The document part of a new claim: that of the passage it replaces, or else of the nearest claim before it, or after.
   const sourceFor = (unit, segment) => {
     const i = index.get(unit);
-    return segment.replaces.map((id) => partIn(oldById.get(id))).find(Boolean)
+    return claimsBefore(segment).map((c) => partOf.get(c)).find(Boolean)
       ?? carried.slice(0, i).findLast(Boolean) ?? carried.slice(i).find(Boolean) ?? key(m.ref, namespace);
   };
 
@@ -310,6 +315,25 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     return attributions.get(k).graph;
   };
 
+  // Leaves what stood where a segment is to wait for its answer, each with the unit that has its words, or else one in its place.
+  const waitFor = (segment) => {
+    const fresh = segment.units.filter((id) => !plan.alignment.alike.has(id));
+    const to = fresh.length ? fresh : segment.units;
+    const all = new Map();
+    for (const { at, ...w } of stoodIn.get(segment)) {
+      const own = newOf.get(at);
+      const unit = segment.units.includes(own) ? own : to[Math.floor((segment.replaces.indexOf(at) * to.length) / segment.replaces.length)];
+      all.set(unit, [...(all.get(unit) ?? []), w]);
+    }
+    for (const [unit, waits] of all) {
+      const u = byId.get(unit);
+      const claims = waitingIn([{ waits }]);
+      const n = old.statements.filter((x) => x.member === member && claims.has(x.claim)).length;
+      if (n) u.reason += `; ${n} earlier ${n === 1 ? 'Statement waits' : 'Statements wait'} for the answer`;
+      u.waits = moved(waits, newOf);
+    }
+  };
+
   read.forEach((r, i) => {
     problems.push(...r.problems);
     const refs = named[i];
@@ -329,7 +353,9 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
       u.state = gaps.has(id) ? 'gap' : skips.has(id) ? 'skipped' : STRUCTURE.has(u.kind) ? 'structure' : 'claimed';
       const reason = gaps.get(id) ?? skips.get(id);
       if (reason !== undefined) u.reason = reason; else delete u.reason;
+      delete u.waits; // An answer lets go of them.
     }
+    if (r.unanswered) waitFor(plan.segments[i]);
   });
 
   for (const { graph, holder, segment, unit, view } of attributions.values()) {

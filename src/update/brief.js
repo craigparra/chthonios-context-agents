@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isType, key, words } from '../checks/snapshot.js';
 import { claimLineWriter } from '../checks/write.js';
 import { splitUnits } from '../ledger/units.js';
+import { stoodBefore, waitingIn } from './waits.js';
 import { curie, isPlainStrength, namer, ownTerms, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
 
 // What a model is told so that it can turn a few changed passages into claims. It has no tools, so all it needs is here.
@@ -52,19 +53,20 @@ function idsOf(refs, ns) {
   return out;
 }
 
-// The Statements whose claim a ledger holds.
-export function heldStatements({ members, statements }) {
-  const held = new Map(members.map((m) => [m.ref.name, new Set(m.ledger.units.flatMap((u) => u.claims ?? []))]));
-  return statements.filter((x) => held.get(x.member)?.has(x.claim));
+// The Statements whose claim a ledger holds, and, unless waiting is false, those that wait for a passage's answer: a passage
+// that is asked about again must have the terms it had.
+export function heldStatements({ members, statements, waiting: apart = [] }, { waiting = true } = {}) {
+  const held = new Map(members.map((m) => [m.ref.name, new Set([...m.ledger.units.flatMap((u) => u.claims ?? []), ...(waiting ? waitingIn(m.ledger.units) : [])])]));
+  return [...statements, ...apart].filter((x) => held.get(x.member)?.has(x.claim)).sort((a, b) => order(a.name, b.name));
 }
 
 // A corpus with only the Statements that its ledgers hold, and the labels of only what those name. An update that stopped
-// part way, or that is still storing its claims, has others there.
-export function heldOnly(s) {
-  const statements = heldStatements(s);
+// part way, or that is still storing its claims, has others there. options are heldStatements'.
+export function heldOnly(s, options) {
+  const statements = heldStatements(s, options);
   const used = (refs) => new Set(refs.filter((t) => t?.name).map((t) => key(t, s.namespace)));
   const only = (map, keys) => new Map([...map].filter(([k]) => keys.has(k)));
-  return { ...s, statements, resources: only(s.resources, used(statements.flatMap((x) => [x.subject, x.object]))), predicates: only(s.predicates, used(statements.map((x) => x.predicate))) };
+  return { ...s, statements, waiting: [], resources: only(s.resources, used(statements.flatMap((x) => [x.subject, x.object]))), predicates: only(s.predicates, used(statements.map((x) => x.predicate))) };
 }
 
 // What a brief on a version of a source shows for the holders of views, as viewContext gives it. units: that version's.
@@ -189,6 +191,17 @@ The answer is one JSON object of this form:
 - Only a Statement of a plain "must" has the field "strength", as said above.
 - Add no other fields.`;
 
+// A member with the words of passages that have left its source, so that a thing named there is still called by its label.
+function withPassages(m, stood) {
+  let { source } = m;
+  const units = stood.map(({ text }, i) => {
+    const from = Array.from(source).length + 1;
+    source += `\n${text}`;
+    return { id: `earlier ${i}`, kind: 'earlier', range: [from, from + Array.from(text).length], lines: [0, 0] };
+  });
+  return units.length ? { ...m, source, ledger: { ...m.ledger, units: [...m.ledger.units, ...units] } } : m;
+}
+
 // Writes the brief of one segment. source is the new version, as bytes or text. units, context, replaces and words are a
 // segment's, as planUpdate gives them, so spread it. terms is the resources of termsToRead.
 //
@@ -216,12 +229,12 @@ export function passageBrief(all, { member, source, units, context: near = [], r
   const lineOf = (what, u) => `${what} ${u.id}, ${u.kind}, lines ${u.lines[0]}-${u.lines[1]}: ${oneLine(u.text)}`;
 
   // What stood there, with each claim once. Its Statements are given by ID too, because the lines name things by label.
-  const ledger = new Map(m.ledger.units.map((u) => [u.id, u]));
-  const claimLines = claimLineWriter(snapshot, m);
+  const stood = stoodBefore(m.ledger, (id) => before.get(id).text, { units, replaces }, sha256(source) === m.sha256);
+  const claimLines = claimLineWriter(snapshot, withPassages(m, stood));
   const [old, written, used] = [[], new Set(), new Set()];
-  for (const id of replaces) {
-    old.push(`Earlier unit ${id}: ${oneLine(before.get(id).text)}`);
-    for (const c of ledger.get(id)?.claims ?? []) {
+  for (const { unit, text: words, claims = [] } of stood) {
+    old.push(`Earlier unit ${unit}: ${oneLine(words)}`);
+    for (const { id: c } of claims) {
       if (written.has(c)) continue;
       written.add(c);
       const own = snapshot.statements.filter((x) => x.member === member && x.claim === c);

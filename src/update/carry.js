@@ -5,6 +5,7 @@ import { clean } from '../checks/workspace.js';
 import { passagesIn } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { alignment as alignmentOf } from './align.js';
+import { moved } from './waits.js';
 
 // Carries over what a new version of a source leaves unchanged: the ledger's units with their claims, and the Verdicts.
 // It reads and writes nothing. planUpdate in plan.js calls these in the right order.
@@ -120,7 +121,7 @@ function settled(oldLedger, { same, changed, alike }, newUnits, reopen = []) {
 export const settle = (oldLedger, alignment, newUnits, { reopen } = {}) => settled(oldLedger, alignment, newUnits, reopen).alignment;
 
 // The new ledger's units. A matched one keeps its state, claims, citations and reason, without the citations of claims
-// that went, and its reason names units by their new IDs. A changed one is unexamined until it has an answer.
+// that went, and its reason names units by their new IDs. A gap keeps what waits for it. A changed one is unexamined until it has an answer.
 // statements: those of the old version's claims. With them, a lead-in that was claimed by citations alone, beside claims
 // that say nothing, becomes the gap that the ledger's own rules make of it.
 export function carryLedger(oldLedger, alignment, newUnits, { statements } = {}) {
@@ -128,6 +129,7 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements } = {})
   const byId = new Map(oldLedger.units.map((u) => [u.id, u]));
   const isChanged = new Set(changed);
   const newId = new Map([...same].map(([n, o]) => [o, n]));
+  const newOf = new Map([...alignment.alike].map(([n, o]) => [o, n]));
   const live = statements && new Set(statements.map((x) => x.claim));
   return newUnits.map(({ id, kind, range, lines, parent }) => {
     const old = byId.get(same.get(id));
@@ -143,6 +145,7 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements } = {})
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
       ...(reason && { reason }),
+      ...(old?.waits && { waits: moved(old.waits, newOf) }),
     };
   });
 }

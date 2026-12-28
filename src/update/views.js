@@ -130,6 +130,10 @@ export function viewContext({ snapshot, statements, units, splitOld, called }) {
     for (const u of m.ledger.units) {
       for (const c of u.citedBy ?? []) if (views.has(c)) citing.set(c, [...(citing.get(c) ?? []), u.id]);
       for (const c of u.claims ?? []) if (views.has(c)) holding.set(c, [...(holding.get(c) ?? []), u.id]);
+      for (const { id, cites } of (u.waits ?? []).flatMap((w) => w.claims ?? [])) if (views.has(id)) {
+        citing.set(id, cites);
+        holding.set(id, [...(holding.get(id) ?? []), u.id]);
+      }
     }
     for (const [claim, ks] of views) {
       const above = new Set((holding.get(claim) ?? []).flatMap((id) => { const out = []; for (let up = parents.get(id); up; up = parents.get(up)) out.push(up); return out; }));

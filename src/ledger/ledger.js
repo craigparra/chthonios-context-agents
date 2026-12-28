@@ -111,7 +111,12 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         const ids = list(entry.units);
         if (!ids.length) error(`a ${what} entry names no units`);
         if (!entry.reason) error(`${what} ${ids.join(', ')} has no reason`);
-        for (const id of ids) find(id, what)?.[key].push(entry.reason ?? '');
+        for (const id of ids) {
+          const u = find(id, what);
+          u?.[key].push(entry.reason ?? '');
+          // What an update left to wait for the passage, in a workspace that was rebuilt.
+          if (u && key === 'gaps' && list(entry.waits).length) u.waits = entry.waits;
+        }
       }
     }
   }
@@ -167,6 +172,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         ...(u.claims.length ? { claims: u.claims.map((c) => c.id) } : {}),
         ...(u.cited.length ? { citedBy: u.cited.map((c) => c.id) } : {}),
         ...(reason ? { reason } : {}),
+        ...(state === 'gap' && u.waits ? { waits: u.waits } : {}),
       };
     });
     if (outside.length) {

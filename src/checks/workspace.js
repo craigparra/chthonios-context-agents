@@ -137,7 +137,7 @@ function claimFile(s, m, annotations, { from, to }) {
     doc.claims.push(...claims);
     if (u.state !== 'skipped' && u.state !== 'gap') continue;
     const reason = ownReason(u, claims);
-    if (reason) doc[u.state === 'gap' ? 'gaps' : 'skipped'].push({ units: [u.id], reason });
+    if (reason) doc[u.state === 'gap' ? 'gaps' : 'skipped'].push({ units: [u.id], reason, ...(u.waits && { waits: u.waits }) });
   }
   return doc;
 }

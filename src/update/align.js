@@ -4,7 +4,9 @@ import { STRUCTURE } from '../ledger/ledger.js';
 // renumbers every unit after it. A unit is matched by its kind, its text and its order instead. Both lists of units come
 // from splitUnits, because a ledger holds no text.
 
-const SEGMENT = 4; // units: a model call has 60 seconds, and one that fails makes every unit of its segment a gap
+// Units in a segment. A model call that fails makes a gap of each one, so a few cost little. In the live trial, an answer took
+// 34 seconds in the median and 52 at most.
+const SEGMENT = 4;
 const MATCH = 2 ** 26;
 const LARGEST = 10 ** 8; // pairs of units compared, at one byte each: 10,000 units against 10,000
 const [DOWN, RIGHT, TAKE] = [0, 1, 2];

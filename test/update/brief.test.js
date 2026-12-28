@@ -408,3 +408,23 @@ test('it says in few words how to store a rule on an action, a consequence and t
   const { text } = await briefed();
   for (const part of ['"is required to", a "will" that binds: `bcp14:MUST`', 'A rule on an action, with no actor', 'What follows from breaking a rule', 'Quote the words that give the strength']) assert.ok(text.includes(part), part);
 });
+
+test('a view that waits for an answer still brings the unit that names its holder, and the holder', () => {
+  const source = essay.SOURCE.replace('By Jo Smith.', 'A plain note.').replace('The industry', 'We asked Jo Smith.\n\nThe industry');
+  const s = essay.essay({ source, cites: 'We asked Jo Smith.' });
+  const [m] = s.members;
+  const at = (id) => m.ledger.units.find((u) => u.claims?.includes(id));
+  const [unit, cited] = [at('view'), m.ledger.units.find((u) => u.citedBy?.includes('view'))];
+  const next = Buffer.from(source.replace('hurts readers', 'hurts all readers'));
+  const segment = planUpdate({ snapshot: s, member: essay.member, bytes: next }).segments.at(-1); // the first asks about the unit it cites
+  const before = passageBrief(s, { member: essay.member, source: next, ...segment }).text;
+  // As an update leaves it when no model answers.
+  delete unit.claims;
+  delete cited.citedBy;
+  Object.assign(unit, { state: 'gap', reason: 'nothing turned the passage into claims: model', waits: [{ unit: 'u9-0000', text: 'The law hurts readers.', claims: [{ id: 'view', cites: [cited.id] }] }] });
+  const { text } = passageBrief(s, { member: essay.member, source: m.bytes, units: [unit.id] });
+  assert.deepEqual(rows(text, 'Whose views'), [{ holder: 'jo-smith', cite: [cited.id] }]);
+  assert.ok(section(text, 'Their context').some((l) => l.endsWith(': We asked Jo Smith.')));
+  for (const k of ['Predicates', 'Things', 'Kinds']) assert.deepEqual(section(text, k).sort(), section(before, k).sort(), k);
+  assert.deepEqual(section(text, 'What stood here').slice(1), section(before, 'What stood here').slice(1));
+});

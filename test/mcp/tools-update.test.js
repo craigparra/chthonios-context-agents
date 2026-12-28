@@ -16,6 +16,8 @@ import { writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { startUpdate } from '../../src/mcp/tools/update.js';
 import { handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
+import YAML from 'yaml';
+import { account } from '../../src/ledger/ledger.js';
 import { PACK } from '../../src/update/views.js';
 import { allVerdicts as verdictsOf } from '../update/helpers.js';
 
@@ -1214,10 +1216,12 @@ test('a label that somebody else changes is still noticed, of a term that the co
 test('a passage of a corpus that has no terms left says that an ingest is needed', async (t) => {
   const x = await setup(t, { base: facts() });
   const next = FACTS.replace('sells bread', 'sells cakes');
-  const p = await plan(x, next, () => ({ failure: 'model' }), { time: 1000 });
+  const p = await plan(x, next, ({ text }) => ({ gaps: [{ unit: /^Unit (\S+),/m.exec(text)[1], reason: 'unclear' }] }), { time: 1000 });
   assert.equal((await p.finish()).isError, false);
   await ended(x, REQUEST);
-  const { json } = await x.call('update_work', { part: p.file });
+  const last = `handbook.${sha(FACTS.replace('sells bread', 'sells tea')).slice(0, 8)}.md`;
+  await x.client.uploadBytes(ns, last, Buffer.from(FACTS.replace('sells bread', 'sells tea')), 'text/markdown');
+  const { json } = await x.call('update_work', { part: last });
   assert.match((await x.call('passage_brief', { part: json.requests[0].refs[0].part })).json.unchecked, /can't be asked again this way: ingest the source with chth-ctx-ingest/);
 });
 
@@ -1506,4 +1510,174 @@ test('an update keeps a decision of a person, and the status of an organisation,
     assert.equal(json.kept.some((k) => k.statement === REPLACES), stays, status);
     assert.equal(!!x.get(CTX, 'Statement', REPLACES), stays, status);
   }
+});
+
+// One sentence of the handbook changed, whose claim is the only one with these terms: s01-c04.
+const NEAR = OLD.replace('It replaces the 2023 edition.', CHANGED);
+const AT = unitWith(CHANGED, NEAR);
+const OLDER = [REPLACES, 'supplier-handbook-2023-bibo-edition'];
+const partsOf = (text, title) => {
+  const lines = text.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(`## ${title}`));
+  if (from < 0) return undefined;
+  const open = lines.findIndex((l, i) => i > from && /^`{3,}$/.test(l));
+  return lines.slice(open + 1, lines.indexOf(lines[open], open + 1));
+};
+const SHOWN = ['Predicates', 'Classes', 'Kinds', 'Things', 'What stood here before'];
+const shownOf = (text) => Object.fromEntries(SHOWN.map((k) => [k, partsOf(text, k)]));
+// A plan whose answer is as given, with the briefs it saw.
+async function seen(x, source, answer, options) {
+  const briefs = [];
+  const p = await plan(x, source, (b) => { briefs.push(b.text); return answer(b); }, options);
+  return { ...p, briefs };
+}
+const timeout = () => ({ failure: 'model', detail: 'Provider timeout' });
+const sayAgain = (source) => ({ text }) => ({ claims: [{ unit: unitWith(CHANGED, source), evidence: EDITION.evidence, context: [], statements: JSON.parse(/^By ID: (.+)$/m.exec(text)[1]) }] });
+const about = (x, name) => x.list('Statement').filter((d) => isLink(d) ? d.spec.object.name === name : d.spec.predicate.name === 'status' && d.spec.subject.name === name);
+
+test('what stood where no model answered waits for the answer, and the next brief is the one it had', async (t) => {
+  const x = await setup(t);
+  const p = await seen(x, NEAR, timeout, { time: 1000 });
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  await ended(x, REQUEST);
+  const u = (await unitsOf(x)).get(AT);
+  assert.deepEqual([u.state, u.claims, u.waits.map((w) => [w.text, w.claims?.map((c) => c.id)])], ['gap', undefined, [['It replaces the 2023 edition.', ['s01-c04']]]]);
+  assert.match(u.reason, /^nothing turned the passage into claims: model: Provider timeout; 2 earlier Statements wait for the answer$/);
+  assert.deepEqual([json.waiting, json.went, json.counts.statementsRemoved], [[{ claim: 's01-c04', unit: AT }], [], 0]);
+  // They are stored, and nothing says that they hold.
+  for (const n of OLDER) assert.deepEqual([!!x.get(CTX, 'Statement', n), about(x, n)], [true, []], n);
+
+  // No check, report or workspace has them as part of the corpus.
+  const { text } = (await x.call('corpus_report', {})).json;
+  assert.match(text, /not answered yet: give the file again \(model: Provider timeout; 2 earlier Statements wait for the answer\)/);
+  assert.ok(!text.includes(`${member}, claim s01-c04`), text); // another member has a claim of that name
+  assert.ok(!(await x.call('corpus_work', {})).json.items.some((i) => i.member === member && i.claim === 's01-c04'));
+  const s = await x.read();
+  const built = corpusWorkspace(s, await readStored(clientReader(x.client), s));
+  assert.ok(!built.left.some((l) => OLDER.includes(l.statement)));
+  // A repair makes the same gap of the rebuilt folder, with what waits.
+  const claimFiles = Object.entries(built.files).filter(([n]) => n.startsWith('claims/supplier-handbook')).map(([file, doc]) => ({ file, doc: YAML.parse(doc) }));
+  const { ledgers } = account({ sources: [{ name: s.members[0].file, bytes: s.members[0].bytes }], claimFiles });
+  assert.deepEqual(ledgers[0].units.find((y) => y.id === AT), u);
+
+  const q = await seen(x, NEAR, sayAgain(NEAR), { request: SECOND, file: p.file, time: 2000 });
+  assert.deepEqual(shownOf(q.briefs[0]), shownOf(p.briefs[0]));
+  assert.ok(shownOf(q.briefs[0])['What stood here before'].some((l) => l.startsWith('By ID: ')));
+  const done = await q.finish();
+  assert.deepEqual([done.json.error, done.json.gaps, done.json.waiting, done.json.went], [undefined, [], [], [{ claim: 's01-c04', unit: AT }]]);
+  const after = (await unitsOf(x)).get(AT);
+  assert.deepEqual([after.state, after.waits, after.claims.length], ['claimed', undefined, 1]);
+  for (const n of OLDER) assert.deepEqual([x.get(CTX, 'Statement', n), about(x, n)], [undefined, []], n);
+});
+
+test('a passage that waits comes to the same end wherever its first or its second ask stops', async (t) => {
+  for (const second of [false, true]) {
+    const run = async (failAt) => {
+      let [armed, writes] = [false, 0];
+      let x;
+      const none = () => { if (x && fileNow(x) !== 'handbook.md') for (const d of x.list('Statement')) if (OLDER.includes(d.spec.subject?.name)) assert.doesNotMatch(d.spec.object.name, /accepted/); };
+      x = await setup(t, { htmlErrorFor: (m) => (armed && ['POST', 'DELETE'].includes(m) && ++writes > failAt ? 500 : 0) });
+      let p = await plan(x, NEAR, timeout, { time: 1000 });
+      if (second) {
+        assert.equal((await p.finish()).isError, false);
+        await ended(x, REQUEST);
+        p = await plan(x, NEAR, sayAgain(NEAR), { request: SECOND, file: p.file, time: 2000 });
+      }
+      armed = true;
+      const first = await p.finish();
+      armed = false;
+      if (second) none();
+      if (failAt === Infinity) assert.equal(first.json.error, undefined);
+      else {
+        assert.equal(first.isError, true);
+        assert.equal((await p.finish()).json.error, undefined, `after write ${failAt + 1}`);
+      }
+      none();
+      return { state: stateOf(x), writes };
+    };
+    const clean = await run(Infinity);
+    // Each write of the second ask. The first has one for each Verdict that is carried, and those are alike.
+    for (let i = 0; i < clean.writes; i += second || i < 8 || i > clean.writes - 14 ? 1 : 5) assert.deepEqual((await run(i)).state, clean.state, `write ${i + 1} of ${clean.writes}`);
+  }
+});
+
+test('what waits stays through other changes, and through another failed ask of a passage that changed again', async (t) => {
+  // Something else changes first, and moves every unit.
+  const moved = NEAR.replace('\n\n', `\n\n${FIRST}\n\n`);
+  const x = await setup(t);
+  const p = await seen(x, NEAR, timeout, { time: 1000 });
+  await p.finish();
+  await ended(x, REQUEST);
+  const skip = () => ({ skipped: [{ unit: unitWith(FIRST, moved), reason: 'says nothing' }] });
+  const q = await plan(x, moved, skip, { request: SECOND, time: 2000 });
+  assert.equal(q.requests.length, 1, 'only what changed is asked');
+  const two = (await q.finish()).json;
+  assert.deepEqual([two.error, two.waiting], [undefined, [{ claim: 's01-c04', unit: unitWith(CHANGED, moved) }]]);
+  await ended(x, SECOND);
+  // The unit that the claim cites has another ID now.
+  assert.deepEqual((await unitsOf(x)).get(unitWith(CHANGED, moved)).waits[0].claims, [{ id: 's01-c04', cites: [unitWith(SCOPE, moved)] }]);
+
+  // Then the passage itself, and that ask fails too.
+  const last = moved.replace(CHANGED, 'It replaces the 2025 edition.');
+  const again = { text: 'It replaces the 2025 edition.', unit: unitWith('It replaces the 2025 edition.', last) };
+  const r = await seen(x, last, timeout, { request: THIRD, time: 3000 });
+  assert.deepEqual(shownOf(r.briefs[0])['What stood here before'].slice(0, -1), shownOf(p.briefs[0])['What stood here before']);
+  assert.match(shownOf(r.briefs[0])['What stood here before'].at(-1), /^Earlier unit \S+: It replaces the 2024 edition\.$/);
+  for (const k of ['Predicates', 'Classes', 'Kinds']) assert.deepEqual(shownOf(r.briefs[0])[k], shownOf(p.briefs[0])[k], k);
+  assert.deepEqual((await r.finish()).json.waiting, [{ claim: 's01-c04', unit: again.unit }]);
+  await ended(x, THIRD);
+  for (const n of OLDER) assert.deepEqual([!!x.get(CTX, 'Statement', n), about(x, n)], [true, []], n);
+  const FOURTH = REQUEST.replace(/1$/, '4');
+  const s = await seen(x, last, ({ text }) => ({ claims: [{ unit: again.unit, evidence: 'It replaces the 2025 edition', context: [], statements: JSON.parse(/^By ID: (.+)$/m.exec(text)[1]) }] }), { request: FOURTH, file: r.file, time: 4000 });
+  assert.deepEqual(shownOf(s.briefs[0]), shownOf(r.briefs[0]));
+  assert.deepEqual([(await s.finish()).json.error, OLDER.filter((n) => x.get(CTX, 'Statement', n))], [undefined, []]);
+});
+
+test('a passage that is taken out of the source lets go of what waits for it', async (t) => {
+  const x = await setup(t);
+  await (await plan(x, NEAR, timeout, { time: 1000 })).finish();
+  await ended(x, REQUEST);
+  const without = NEAR.replace(` ${CHANGED}`, '').replace(`${CHANGED} `, '').replace(`${CHANGED}\n\n`, '');
+  assert.ok(!without.includes(CHANGED));
+  const q = await plan(x, without, () => ({ failure: 'none' }), { request: SECOND, time: 2000 });
+  assert.equal(q.requests.length, 0);
+  const { json } = await q.finish();
+  assert.deepEqual([json.error, json.waiting, json.counts.statementsRemoved], [undefined, [], 2]);
+  for (const n of OLDER) assert.deepEqual([x.get(CTX, 'Statement', n), about(x, n)], [undefined, []], n);
+});
+
+test('a status that eval gives a waiting Statement goes, and one that a person gives stays with it', async (t) => {
+  for (const status of ['eval:auto-accepted', 'context:accepted']) {
+    const x = await setup(t);
+    const p = await plan(x, NEAR, timeout, { time: 1000 });
+    const did = once(x, isVerdict, () => meanwhile(x, statusOf(REPLACES, status)));
+    const { json } = await p.finish();
+    did();
+    const persons = status.startsWith('context');
+    assert.deepEqual([json.error, about(x, REPLACES).filter((d) => !isLink(d)).length], [undefined, persons ? 1 : 0], status);
+    assert.deepEqual(json.kept.map((k) => [k.statement, k.unit]), persons ? [[REPLACES, AT]] : []);
+    await ended(x, REQUEST);
+    const q = await plan(x, NEAR, sayAgain(NEAR), { request: SECOND, file: p.file, time: 2000 });
+    const done = await q.finish();
+    assert.equal(done.json.error, undefined);
+    assert.equal(!!x.get(CTX, 'Statement', REPLACES), persons, status);
+    if (persons) assert.ok([...(await unitsOf(x)).values()].some((u) => u.state === 'gap' && u.reason.includes(REPLACES)));
+  }
+});
+
+test('a passage of an update that has been replaced is not asked about', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  const file = `handbook.${sha(NEXT).slice(0, 8)}.md`;
+  const asked = event(SECOND, 'TaskRequested', { task: 'update-corpus', refs: [ref(file)] });
+  asked.spec.time = 2000;
+  await x.put(asked);
+  const [{ refs: [{ part }] }] = p.requests;
+  const { json, isError } = await x.call('passage_brief', { part });
+  assert.deepEqual([isError, json], [false, { unchecked: `${SECOND} asks for a newer version (${file}) of ${member}, so ${p.file} isn't taken` }]);
+  assert.equal((await p.finish()).json.error, json.unchecked);
+  // One whose plan failed replaces nothing.
+  await x.put(event(`result-${SECOND}`, 'TaskFailed', {}));
+  assert.ok((await x.call('passage_brief', { part })).json.text);
 });

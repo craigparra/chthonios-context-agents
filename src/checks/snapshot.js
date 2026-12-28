@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { waitingIn } from '../update/waits.js';
 import { ChthoniosError } from '../mcp/client.js';
 
 // Reads one corpus from a Chthonios server: its current members with their sources and ledgers, the Statements of its
@@ -177,7 +178,14 @@ export async function readSnapshot(reader, namespace) {
       predicates.set(key(p, namespace), strings(r?.spec?.rdfs?.label)[0] ?? p.name);
     }
   }
-  return { namespace, corpus: current[0].metadata.name, members, statements, statuses: statusesOf(all, namespace), resources, predicates,
+  // A Statement of a passage that waits for an answer is no part of the corpus as it is now. waiting has it, so that the
+  // passage can be asked about again.
+  const waits = new Map(members.map((m) => {
+    const held = new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
+    return [m.ref.name, new Set([...waitingIn(m.ledger.units)].filter((c) => !held.has(c)))];
+  }));
+  const isWaiting = (x) => waits.get(x.member).has(x.claim);
+  return { namespace, corpus: current[0].metadata.name, members, statements: statements.filter((x) => !isWaiting(x)), waiting: statements.filter(isWaiting), statuses: statusesOf(all, namespace), resources, predicates,
     // Every Statement of the namespace, in lower case: an Assessment can outlive the Statement it is about.
     stored: new Set(all.map((x) => x.metadata.name.toLowerCase())) };
 }
