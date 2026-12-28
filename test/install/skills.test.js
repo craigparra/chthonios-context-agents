@@ -92,7 +92,10 @@ test('the ingest skill says how to repair what a check found', () => {
   // A folder from an earlier session is used only when its ledger is the stored one.
   assert.match(repair, /diff -r <folder>\/ledger <ingest folder>\/ledger/);
   // An item that can't be judged is never a reason to ask for a check.
-  assert.match(repair, /`over 8 KB`\s+can't\s+be\s+judged/);
+  assert.match(repair, /`over 32 KB`\s+can't\s+be\s+judged[^\n]*read the passage beside its claims, and accept or reject the Statements[^\n]*Never request a check for it/);
+  const evals = files.get('eval.md');
+  assert.match(evals, /`over 32 KB`: no check can judge it[^\n]*read the passage beside its claims, and accept or reject the Statements/);
+  assert.match(evals, /has changed since its check` \|[^\n]*unless `corpus_work` lists the item as `over 32 KB`/);
   const skill = files.get('SKILL.md');
   assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
   assert.match(skill, /\]\(repair\.md\)/);
@@ -102,7 +105,7 @@ test('a repair ends only when nothing is left to repair and nothing is unchecked
   const repair = renderSkills({ cli: CLI }).get('chth-ctx-ingest').get('repair.md');
   assert.match(repair, /finished\s+only\s+when\s+`corpus_repairs`\s+gives\s+no\s+`repair`\s+and\s+`unchecked`\s+is\s+0/);
   assert.match(repair, /`daily limit`[^\n]*report and stop/);
-  assert.match(repair, /not\s+counting\s+items\s+`over 8 KB`/);
+  assert.match(repair, /not\s+counting\s+items\s+`over 32 KB`/);
   assert.match(repair, /`wrong-skip`[^]*take\s+the\s+unit\s+out\s+of\s+`skipped`/);
   assert.match(repair, /Fewer\s+Statements\s+are\s+accepted\s+until\s+the\s+next\s+check/);
 });

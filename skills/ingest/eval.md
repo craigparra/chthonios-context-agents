@@ -187,9 +187,9 @@ The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks
 
 | Reason | Do |
 |---|---|
-| `claim <id> has not been checked`, or `unit <id> has not been checked` | Request a check |
+| `claim <id> has not been checked`, or `unit <id> has not been checked` | Request a check, unless `corpus_work` lists the item as `over 32 KB`: then [a person decides](#request-a-check) |
 | `... was found <answer>`, such as `overstated`, `incomplete` or `unsure` | Repair it: [repair.md](repair.md) |
-| `... has changed since its check` | Request a check. If the change was a mistake, put it right first |
+| `... has changed since its check` | Request a check, unless `corpus_work` lists the item as `over 32 KB`: then [a person decides](#request-a-check). If the change was a mistake, put it right first |
 | `unit <id> is a gap`, or `skipped` or `unexamined` | If the unit's entry in the claim file is wrong or unfinished, correct it, run the Phase 7 check, upload the ledger and request a check. Otherwise leave the claim held back, and report it |
 | `the checks couldn't be read` | See that each source and its ledger are on the Chthonios server, and upload what is missing. Then `rescore`. If the reason stays, `rescore` again later, and report it if it still stays |
 | `its check can't be found` | Eval can't find the claim in a usable ledger. See that the namespace has one current `Corpus`, that the document part in the Statement's `source` annotation exists, and that the source's ledger is on the Chthonios server and lists the claim. Put right what is missing, `rescore`, and request a check. If you can't, a person has to accept the claim |
@@ -199,7 +199,7 @@ The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks
 First make sure that the ledger is uploaded and the evidence is applied. Then call `corpus_work`. Whether or not it lists `items`, deal with its `unchecked` first:
 
 - **`unknown claim`:** no ledger lists the claim. If a gap names its Statement as kept, or a person set its status and its passage has changed or gone, an update of the source left it for that status: change nothing, and tell the user. If an update stopped part way, the user gives the same file again. Otherwise correct its claim file, run the Phase 7 check, upload the ledger and call `corpus_work` again.
-- **Anything else**, such as `over 8 KB`: no check can judge it, so a person has to accept its claims.
+- **Anything else**, such as `over 32 KB`: no check can judge it, so request none for it. Ask the user to read the passage beside its claims, and accept or reject the Statements.
 
 Then go by the rest of what it gives:
 
