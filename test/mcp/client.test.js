@@ -157,3 +157,24 @@ test('getBytes fails as getText does', async (t) => {
   const c = new Client(profile(fake.baseUrl), {});
   await assert.rejects(c.getBytes('/documents/n/none'), (e) => e instanceof ChthoniosError && e.status === 404 && /document not found/.test(e.message));
 });
+
+test('an object that is used twice is written out twice, because the server reads no alias', async (t) => {
+  const label = { value: 'Views of Jo Smith', language: 'en' };
+  const doc = { apiVersion: 'prov.chthonios.org/v1', kind: 'Entity', metadata: { namespace: 'org', name: 'g-jo' }, spec: { rdfs: { label }, dcterms: { title: label } } };
+  const fake = await startFake({});
+  t.after(() => fake.close());
+  await new Client(profile(fake.baseUrl), {}).applyYaml([doc]);
+  const { body } = fake.requests.find((r) => r.method === 'POST');
+  assert.doesNotMatch(body, /[&*]a1/);
+  assert.equal(body.match(/Views of Jo Smith/g).length, 2);
+});
+
+test('applyYaml: what the server refused is not counted as applied, though something has its name', async (t) => {
+  const doc = (n, more) => ({ apiVersion: 'owl.chthonios.org/v1', kind: 'Class', metadata: { namespace: 'org', name: n, ...more }, spec: {} });
+  const fake = await startFake({ revisions: true, resources: [doc('a', { annotations: { 'iac.chthonios.org/revision': 2 } })] });
+  t.after(() => fake.close());
+  const c = new Client(profile(fake.baseUrl), { applyBatch: 1 });
+  const r = await c.applyYaml([doc('a', { annotations: { 'iac.chthonios.org/revision': 1 } }), doc('b')]);
+  assert.deepEqual(r.batches.map((b) => b.status), [409, 200]);
+  assert.deepEqual([r.applied, r.missing, r.refused.map((x) => x.name)], [1, [], ['a']]);
+});

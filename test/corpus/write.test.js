@@ -6,6 +6,7 @@ import { casePassages, passagesIn, passagesOf, writeClaim, writeUnit } from '../
 import { startFake } from '../mcp/fake-server.js';
 import { Client } from '../../src/mcp/client.js';
 import { handbookReader, member, ns } from './handbook.js';
+import * as essay from '../update/essay.js';
 
 const snapshot = () => readSnapshot(handbookReader(), ns);
 const text = (w) => {
@@ -171,4 +172,44 @@ test('the passages end before a claim whose ID has spaces or is empty', () => {
     const claims = ids.map((id) => `Claim ${id}:\n- A | b | C\n`).join('');
     for (const tail of ['', 'Background, about objects of this claim:\n- C | type | Thing\n']) assert.equal(passagesOf(passages + claims + tail), passages, JSON.stringify(ids));
   }
+});
+
+// The essay with its view in the holder's own graph, and a claim that says whose graph it is.
+function viewed({ type = 'rdf:Statement', graph = 'g-jo-smith', held = true, more = [] } = {}) {
+  const PROV = 'prov.chthonios.org/v1/Entity';
+  const s = essay.essay();
+  const [corpus, own] = ['g-essay', graph].map((n) => essay.ref(n, PROV));
+  for (const x of s.statements) {
+    x.context = x.claim === 'view' && held ? own : corpus;
+    if (x.object.name === 'Statement') x.object = { ...x.object, namespace: type.split(':')[0], name: type.split(':')[1] };
+  }
+  const byline = s.members[0].ledger.units.find((u) => u.citedBy?.includes('view'));
+  byline.claims = ['whose'];
+  s.statements.push({ name: 'whose-0', claim: 'whose', member: essay.member, revision: '1', subject: own, predicate: essay.ref('dcterms:creator'), object: essay.ref('jo-smith'), context: corpus }, ...more);
+  s.predicates.set('rdf.chthonios.org/v1/dcterms/Property/creator', 'Creator');
+  return s;
+}
+
+test('a graph of views says that somebody holds them, and so does the node of a view', () => {
+  const s = viewed();
+  assert.match(text(writeClaim(s, essay.member, 'whose')), /^- Views in this source \| are held by \| Jo Smith$/m);
+  for (const type of ['rdf:Statement', 'owl:NegativePropertyAssertion']) {
+    assert.match(text(writeClaim(viewed({ type }), essay.member, 'view')), /^- Thing 1 \| is the view of \| Jo Smith$/m);
+  }
+  const unit = s.members[0].ledger.units.find((u) => u.claims?.includes('view'));
+  assert.match(text(writeUnit(s, essay.member, unit.id)), /\| is the view of \| Jo Smith$/m);
+  // The passages, which eval compares, are cut as they were.
+  const w = text(writeClaim(s, essay.member, 'view'));
+  assert.equal(passagesOf(w), passagesIn(s, essay.member)({ claim: 'view' }));
+  assert.equal(casePassages(w, s.statements.filter((x) => x.claim === 'view').length), passagesOf(w));
+});
+
+test('any other creator is written as it was', () => {
+  const creator = (s, claim) => text(writeClaim(s, essay.member, claim)).split('\n').find((l) => l.endsWith('| Jo Smith'));
+  assert.equal(creator(viewed({ held: false }), 'whose'), '- Entity 1 | Creator | Jo Smith', 'a graph that holds nothing');
+  assert.equal(creator(viewed({ type: 'owl:Thing' }), 'view'), '- Thing 1 | Creator | Jo Smith', 'a node that says nothing');
+  // The corpus's own graph has what its author made in it.
+  const s = viewed();
+  s.statements.find((x) => x.claim === 'whose').subject = s.statements.find((x) => x.claim === 'whose').context;
+  assert.equal(creator(s, 'whose'), '- Entity 1 | Creator | Jo Smith', "the corpus's graph");
 });

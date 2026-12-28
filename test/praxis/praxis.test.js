@@ -142,3 +142,21 @@ test('the publish hint for a persona names its type', async (t) => {
   const r = await install(client, DEMO);
   assert.match(r.message, /--name analyst --type PersonaProfile/);
 });
+
+test('an install that the server refuses says what was refused, and removes nothing', async (t) => {
+  let refusing = false;
+  const fake = await startFake({ resources: kit, refuse: (_m, _p, doc) => refusing && doc.kind === 'Praxis' });
+  t.after(() => fake.close());
+  const client = new Client({ baseUrl: fake.baseUrl, headers: {} });
+  assert.equal((await install(client, DEMO)).ok, true);
+  const dir = copy(t);
+  fs.writeFileSync(path.join(dir, 'routes.yaml'), fs.readFileSync(path.join(DEMO, 'routes.yaml'), 'utf8').split('---\n')[0]);
+  refusing = true;
+  const r = await install(client, dir);
+  assert.equal(r.ok, false);
+  assert.match(r.message, /refused .*Praxis demo/);
+  assert.match(r.message, /403: forbidden: Praxis demo refused by fake/);
+  assert.match(r.message, /Nothing was removed/);
+  assert.ok([...fake.store.values()].some((d) => d.kind === 'AgentRoute' && d.metadata.name === 'demo-review'));
+  assert.equal(fake.requests.filter((x) => x.method === 'DELETE').length, 0);
+});

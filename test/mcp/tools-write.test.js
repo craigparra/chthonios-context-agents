@@ -325,3 +325,25 @@ test('apply derives the parent only for graph-context Statements', async t => {
   assert.equal(get(fake, 'triple').metadata.annotations, undefined);
   assert.equal(get(fake, 'term', 'Person', alice.apiVersion).metadata.annotations, undefined);
 });
+
+test('apply returns a refusal of a stale revision as an error, though the resource is there', async (t) => {
+  const { call } = await setup(t, { revisions: true });
+  const at = (revision, label) => yamlFor(['r1']).replace('  namespace: acme\n', `  namespace: acme\n  annotations: { iac.chthonios.org/revision: ${revision}, note: ${label} }\n`);
+  for (const [revision, label] of [[1, 'one'], [1, 'two']]) assert.equal((await call('apply', { yaml: at(revision, label) })).isError, false);
+  const r = await call('apply', { yaml: at(1, 'three') });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /409: conflict/);
+  assert.match(r.text, /applied\\*":0/);
+  assert.match(r.text, /acme:r1/);
+});
+
+test('set_status is an error when the server refuses the new status, though an old one is there', async (t) => {
+  let refusing = false;
+  const { call, fake } = await setup(t, { refuse: (_m, _p, doc) => refusing && doc.metadata?.name === 's1-status' });
+  assert.equal((await call('set_status', { statement: 'acme:s1', status: 'context:candidate' })).isError, false);
+  refusing = true;
+  const r = await call('set_status', { statement: 'acme:s1', status: 'context:accepted' });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /403: forbidden/);
+  assert.equal(get(fake, 's1-status').spec.object.name, 'candidate');
+});

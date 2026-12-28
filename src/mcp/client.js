@@ -149,7 +149,8 @@ export class Client {
   }
 
   async #post(docs) {
-    const body = docs.map((d) => YAML.stringify(d)).join('---\n');
+    // The Chthonios server stores an alias's name as text, so an object that is used twice is written twice.
+    const body = docs.map((d) => YAML.stringify(d, { aliasDuplicateObjects: false })).join('---\n');
     try {
       const r = await this.#request('POST', this.url('/resources'), { body, headers: { 'content-type': 'application/yaml' } });
       return { status: r.status };
@@ -196,19 +197,31 @@ export class Client {
     return missing;
   }
 
+  // The documents of each batch that the server refused with a 4xx.
+  #refusedIn(docs, batches) {
+    return batches.flatMap((b, i) => (b.status >= 400 && b.status < 500 ? docs.slice(i * this.applyBatch, (i + 1) * this.applyBatch) : []));
+  }
+
+  // refused has the documents of a refused batch that weren't stored when sent again, though something has their name. A few of
+  // them may be stored all the same, when the server refused another one of the batch.
   async applyYaml(docs) {
     docs = attachStatements(docs);
     const batches = await this.#postBatches(docs);
     let missingDocs = await this.#findMissing(docs);
     let reapplied = 0;
     let reapplyBatches = [];
+    let refused = this.#refusedIn(docs, batches);
     if (missingDocs.length) {
       reapplied = missingDocs.length;
       reapplyBatches = await this.#postBatches(missingDocs);
+      const again = new Set(missingDocs);
+      refused = [...refused.filter((d) => !again.has(d)), ...this.#refusedIn(missingDocs, reapplyBatches)];
       missingDocs = await this.#findMissing(missingDocs);
     }
-    const missing = missingDocs.map((d) => ({ namespace: d.metadata.namespace, apiVersion: d.apiVersion, kind: d.kind, name: d.metadata.name }));
-    return { applied: docs.length - missing.length, batches, reapplyBatches, missing, reapplied };
+    const named = (d) => ({ namespace: d.metadata.namespace, apiVersion: d.apiVersion, kind: d.kind, name: d.metadata.name });
+    const missing = missingDocs.map(named);
+    refused = refused.filter((d) => !missingDocs.includes(d)).map(named);
+    return { applied: docs.length - missing.length - refused.length, batches, reapplyBatches, missing, refused, reapplied };
   }
 
   async sessionSubject() {

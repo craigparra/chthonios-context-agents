@@ -342,9 +342,9 @@ async function compose(client, s, job) {
 }
 
 async function storeAll(client, what, docs) {
-  const { missing, batches, reapplyBatches } = await client.applyYaml(docs);
+  const { missing, refused, batches, reapplyBatches } = await client.applyYaml(docs);
   const { error } = [...reapplyBatches, ...batches].find((b) => b.error) ?? {};
-  if (missing.length) throw new Error(`not all ${what} were stored${error ? `: ${error}` : ''}. Run finish_update again`);
+  if (missing.length || refused.length) throw new Error(`not all ${what} were stored${error ? `: ${error}` : ''}. Run finish_update again`);
 }
 
 // Points the member at the new file, if nothing has changed it since it was read. Returns false when something has.
@@ -705,12 +705,12 @@ export function register(server, ctxFor) {
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
     async ({ profile, namespace: ns, member: m, part, requests }) => updateWork(ctxFor(profile).client, ns, m, part, { requests }));
   tool(server, 'passage_brief',
-    'Write out one changed passage for the model that turns it into claims, with the corpus\'s own terms and what stood there before. part is one that update_work listed. Returns {text, revision}, or {unchecked} with the reason. It stores nothing.',
+    'Write out one changed passage for the model that turns it into claims, with the corpus\'s own terms and what stood there before. part is one that update_work listed. Returns {text, revision}, or {unchecked} with the reason, such as that a newer update has replaced this one. It stores nothing.',
     { namespace, member, part: z.string().min(1).describe('<file>#<first unit>-<count>, as update_work gives it'),
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
     async ({ profile, namespace: ns, member: m, part, requests }) => passageText(ctxFor(profile).client, ns, m, part, { requests }));
   tool(server, 'finish_update',
-    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
+    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. What stood there before stays stored until then, and is no part of the corpus. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
     { namespace, member, part: z.string().min(1).describe('The uploaded file\'s name'),
       request: segment.describe('The name of the update-corpus request'),
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },

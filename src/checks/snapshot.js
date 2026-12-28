@@ -158,6 +158,7 @@ export async function readSnapshot(reader, namespace) {
     statements.push({
       name: s.metadata.name, claim, member, revision: String(a[REVISION]),
       subject: s.spec?.subject ?? {}, predicate: s.spec?.predicate ?? {}, object: s.spec?.object ?? {},
+      ...(refs(s.spec?.context)[0] && { context: refs(s.spec.context)[0] }),
     });
   }
   statements.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));

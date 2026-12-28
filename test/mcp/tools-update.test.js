@@ -1681,3 +1681,20 @@ test('a passage of an update that has been replaced is not asked about', async (
   await x.put(event(`result-${SECOND}`, 'TaskFailed', {}));
   assert.ok((await x.call('passage_brief', { part })).json.text);
 });
+
+test('a write that the Chthonios server refuses stops the update, though something has its name by then', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  // Something else takes the name of a new Statement just before it is written.
+  let taken;
+  x.gate.refuse = (_m, _p, doc) => {
+    if (taken || doc.kind !== 'Statement' || !/^c-/.test(doc.metadata.name)) return false;
+    taken = doc.metadata.name;
+    meanwhile(x, { ...doc, spec: { ...doc.spec, object: { value: 'something else' } } });
+    return true;
+  };
+  const { json } = await p.finish();
+  assert.ok(taken);
+  assert.match(json.error ?? '', /^not all Statements were stored: .*Run finish_update again$/s);
+  assert.equal(fileNow(x), 'handbook.md');
+});

@@ -130,6 +130,10 @@ export async function install(client, dir, { dryRun = false } = {}) {
   if (applied.missing.length) {
     return { ok: false, plan, message: `the Chthonios server did not store ${applied.missing.map((m) => `${m.kind} ${m.name}`).join(', ')}. Run the install again` };
   }
+  if (applied.refused.length) {
+    const why = [...new Set([...applied.batches, ...applied.reapplyBatches].filter((b) => b.error).map((b) => `${b.status}: ${b.error}`))].join('; ');
+    return { ok: false, plan, message: `the Chthonios server refused a request with ${applied.refused.map((m) => `${m.kind} ${m.name}`).join(', ')} (${why}). Nothing was removed. Run the install again once that is put right` };
+  }
   for (const d of plan.remove) await client.del(doomed(d), { apiVersion: apiOf(d.kind) });
   return { ok: true, plan };
 }

@@ -99,9 +99,34 @@ function passageLines({ headings, cut }, focus, context, place = placeOf) {
   ];
 }
 
+const isEntity = (t) => t.kind === 'Entity' && !!t.apiVersion?.startsWith('prov.');
+const isCreator = (p) => p.namespace === 'dcterms' && p.name === 'creator';
+const isNode = (t) => (t.namespace === 'rdf' && t.name === 'Statement') || (t.namespace === 'owl' && t.name === 'NegativePropertyAssertion');
+
+// "Rules and views" in skills/ingest/patterns.md stores who holds a view as the dcterms:creator of its node, and of the
+// graph that has the holder's views. The word creator doesn't tell a judge that somebody thinks what the passage says, so
+// these two are written in plain words. The corpus's own graph holds the Statements about itself, and isn't one of views.
+function viewsIn(s) {
+  const at = (t) => key(t, s.namespace);
+  const of = (x) => x.subject.name && at(x.subject);
+  let graphs;
+  return {
+    isGraph(t) {
+      if (!t.name || !isEntity(t)) return false;
+      if (!graphs) {
+        const used = new Set(s.statements.filter((x) => x.context?.name).map((x) => at(x.context)));
+        graphs = new Set(s.statements.filter((x) => isCreator(x.predicate) && used.has(of(x)) && !(x.context?.name && at(x.context) === of(x))).map(of));
+      }
+      return graphs.has(at(t));
+    },
+    isNode: (t) => !!t.name && s.statements.some((x) => isType(x.predicate) && isNode(x.object) && of(x) === at(t)),
+  };
+}
+
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
 function writer(s, view) {
   const { inSource } = view;
+  const views = viewsIn(s);
   const numbers = new Map();
   const counts = new Map();
   const unnamed = (k, kind) => {
@@ -113,6 +138,7 @@ function writer(s, view) {
     return numbers.get(k);
   };
   const subject = (t) => {
+    if (views.isGraph(t)) return 'Views in this source';
     const k = key(t, s.namespace);
     const r = s.resources.get(k);
     const label = r?.labels.find(inSource);
@@ -127,10 +153,17 @@ function writer(s, view) {
     const label = r?.labels[0];
     return (label ?? t.name) + (r?.alt.length ? ' (also: ' + r.alt.join(', ') + ')' : '');
   };
+  const predicate = (x) => {
+    if (isCreator(x.predicate)) {
+      if (views.isGraph(x.subject)) return 'are held by';
+      if (views.isNode(x.subject)) return 'is the view of';
+    }
+    return s.predicates.get(key(x.predicate, s.namespace)) ?? x.predicate.name;
+  };
   // A background Statement's subject is an object of the claim, so it is named as the claim names it.
   const line = (x, background = false) =>
     '- ' + (background ? object(x.subject, {}) : subject(x.subject)) + ' | ' +
-    (s.predicates.get(key(x.predicate, s.namespace)) ?? x.predicate.name) + ' | ' + object(x.object, x.predicate);
+    predicate(x) + ' | ' + object(x.object, x.predicate);
   return { view, line };
 }
 

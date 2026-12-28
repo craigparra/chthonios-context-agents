@@ -144,13 +144,32 @@ function changesOf(previous, report, s) {
     if (!unit) return 'removed';
     return unit.state === 'gap' || unit.state === 'skipped' ? unit.state : undefined;
   };
+  // Where each item of the last report is now. A unit's ID is its place and a digest of its words, so one that only moved
+  // still ends the same. Of several with the same words, it is the nearest that no other item is at.
+  const placed = (was) => {
+    const unitsOf = new Map(s.members.map((m) => [m.ref.name, m.ledger.units.map((u) => u.id)]));
+    const split = (unit) => { const [, n, words] = /^u(\d+)-(.+)$/.exec(unit) ?? []; return { n: Number(n), words }; };
+    const isHere = (i) => i.unit === undefined || !!unitsOf.get(i.member)?.includes(i.unit);
+    const taken = new Set(was.filter(isHere).map(id));
+    return new Map([...was].sort(byItem).map((i) => {
+      if (isHere(i)) return [i, i];
+      const { n, words } = split(i.unit);
+      const [next] = (unitsOf.get(i.member) ?? []).filter((u) => words && split(u).words === words && !taken.has(id({ member: i.member, unit: u })))
+        .sort((a, b) => Math.abs(split(a).n - n) - Math.abs(split(b).n - n));
+      if (!next) return [i, i];
+      taken.add(id({ member: i.member, unit: next }));
+      return [i, { ...i, unit: next }];
+    }));
+  };
   const moved = (what, was, is) => {
-    const [old, current] = [was, is].map((list) => new Set(list.map(id)));
+    const now = placed(was);
+    const old = new Set([...now.values()].map(id));
+    const current = new Set(is.map(id));
     const entry = (how, i, now) => ({ [what]: how, member: i.member, ...(i.claim !== undefined ? { claim: i.claim } : { unit: i.unit }),
       ...(i.reason !== undefined && { reason: i.reason }), ...(now && { now }) });
     return [
       ...is.filter((i) => !old.has(id(i))).map((i) => entry('new', i)),
-      ...[...was].sort(byItem).filter((i) => !current.has(id(i))).map((i) => entry('closed', i, became(i))),
+      ...[...was].sort(byItem).filter((i) => !current.has(id(now.get(i)))).map((i) => entry('closed', i, became(now.get(i)))),
     ];
   };
   return [...figures, ...moved('fault', previous.faults, report.faults), ...moved('gap', previous.gaps, report.gaps)];

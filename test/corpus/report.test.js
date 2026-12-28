@@ -338,3 +338,25 @@ test('a gap that no model answered needs its file again, not a person to say wha
   const line = closed.text.split('\n').find((l) => l.startsWith('- closed gap') && l.includes('u2-cfa2'));
   assert.ok(line && !/give the file/.test(line), line);
 });
+
+test('a fault or a gap whose passage only moved is neither new nor closed', async () => {
+  const now = corpusReport(await partial());
+  const [{ member: m }] = now.faults;
+  const units = (await partial()).snapshot.members[0].ledger.units;
+  const [moved, went] = units.filter((u) => u.state === 'claimed').slice(0, 2);
+  const as = (u, by) => { const [, n, tail] = /^u(\d+)-(.+)$/.exec(u.id); return `u${Number(n) + by}-${tail}`; };
+  const fault = (unit) => ({ question: 'complete', member: m, unit, answer: 'incomplete', reason: 'It leaves out the year.' });
+  const changes = async (before, faults) => {
+    const input = await partial();
+    input.summary = { ...input.summary, faults };
+    return corpusReport({ ...input, previous: { ...now, faults: before } }).changes.filter((c) => c.fault);
+  };
+  assert.deepEqual(await changes([fault(as(moved, 70))], [fault(moved.id)]), []);
+  // One that moved and passed is closed, and hasn't gone.
+  const [closed, ...others] = await changes([fault(as(moved, 70))], []);
+  assert.deepEqual([closed.fault, closed.unit, others], ['closed', as(moved, 70), []]);
+  assert.notEqual(closed.now, 'removed');
+  // Another passage, or a second one with the same words, is its own.
+  assert.deepEqual((await changes([fault('u99-0000')], [fault(went.id)])).map((c) => c.fault).sort(), ['closed', 'new']);
+  assert.deepEqual((await changes([fault(moved.id), fault(as(moved, 70))], [fault(moved.id)])).map((c) => [c.fault, c.unit]), [['closed', as(moved, 70)]]);
+});

@@ -42,30 +42,31 @@ function failures(report) {
   return [...seen];
 }
 
-// Applies docs through the client and throws a legible error when some are still missing.
+// Applies docs through the client and throws a legible error when some are still missing or were refused.
 async function applyDocs(client, docs) {
   const report = await client.applyYaml(docs);
-  const missing = report.missing.map((m) => ({ curie: docCurie(m), apiVersion: m.apiVersion, kind: m.kind }));
+  const [missing, refused] = [report.missing, report.refused].map((list) => list.map((m) => ({ curie: docCurie(m), apiVersion: m.apiVersion, kind: m.kind })));
   const perKind = {};
-  const gone = new Set(report.missing.map((m) => [m.namespace, m.apiVersion, m.kind, m.name].map(lc).join('|')));
+  const gone = new Set([...report.missing, ...report.refused].map((m) => [m.namespace, m.apiVersion, m.kind, m.name].map(lc).join('|')));
   for (const d of docs) {
     if (gone.has([d.metadata?.namespace, d.apiVersion, d.kind, d.metadata.name].map(lc).join('|'))) continue;
     const k = `${d.apiVersion} ${d.kind}`;
     perKind[k] = (perKind[k] ?? 0) + 1;
   }
-  return { applied: report.applied, perKind, missing, reapplied: report.reapplied, batches: report.batches, reapplyBatches: report.reapplyBatches, failures: failures(report) };
+  return { applied: report.applied, perKind, missing, refused, reapplied: report.reapplied, batches: report.batches, reapplyBatches: report.reapplyBatches, failures: failures(report) };
 }
 
 function incomplete(out) {
-  const shown = { ...out, missing: out.missing.slice(0, 50), ...(out.missing.length > 50 ? { missingTotal: out.missing.length } : {}) };
+  const shown = { ...out };
+  for (const what of ['missing', 'refused']) if (out[what].length > 50) Object.assign(shown, { [what]: out[what].slice(0, 50), [`${what}Total`]: out[what].length });
   const why = out.failures.length ? out.failures.join('; ') : 'the server accepted the request but the documents are not listed afterwards';
-  const e = new Error(`apply incomplete: ${out.missing.length} document(s) not applied (${why}). Report: ${JSON.stringify(shown)}`);
+  const e = new Error(`apply incomplete: ${out.missing.length + out.refused.length} document(s) not applied (${why}). Report: ${JSON.stringify(shown)}`);
   return e;
 }
 
 export function register(server, ctxFor) {
   tool(server, 'apply',
-    'Apply resources and Statements (YAML) to the server: POST /resources in batches, then list what is on the server and re-apply what is missing (a large apply can time out with 504 part-way). Give exactly one of yaml (YAML text, several documents separated by ---) or files (paths, read in order; relative paths resolve against the server process\'s working directory). A contextual Statement is stored as a child of its spec.context graph. Resources go before the Statements that reference them: apply them in that order, in separate calls or in file order. Returns applied, perKind counts, missing (as CURIEs with kind), reapplied and the batch outcomes; a denial such as 403 forbidden is returned as an error that quotes the server\'s message. The server\'s RBAC decides what is allowed.',
+    'Apply resources and Statements (YAML) to the server: POST /resources in batches, then list what is on the server and re-apply what is missing (a large apply can time out with 504 part-way). Give exactly one of yaml (YAML text, several documents separated by ---) or files (paths, read in order; relative paths resolve against the server process\'s working directory). A contextual Statement is stored as a child of its spec.context graph. Resources go before the Statements that reference them: apply them in that order, in separate calls or in file order. Returns applied, perKind counts, missing (as CURIEs with kind), reapplied and the batch outcomes; a denial such as 403 forbidden, or a 409 for a resource that has changed since it was read, is returned as an error that quotes the server\'s message. The server\'s RBAC decides what is allowed.',
     {
       yaml: z.string().optional().describe('YAML text, one or more documents'),
       files: z.array(z.string()).optional().describe('YAML file paths, concatenated in order'),
@@ -84,8 +85,8 @@ export function register(server, ctxFor) {
       }
       if (!docs.length) throw new Error('no documents to apply');
       const out = await applyDocs(ctxFor(profile).client, docs);
-      if (out.missing.length) throw incomplete(out);
-      const { failures: _f, ...rest } = out;
+      if (out.missing.length || out.refused.length) throw incomplete(out);
+      const { failures: _f, refused: _r, ...rest } = out;
       return rest;
     });
 
@@ -130,7 +131,7 @@ export function register(server, ctxFor) {
       };
       const doc = { apiVersion: CONTEXT_API, kind: 'Statement', metadata: { name, namespace: sref.namespace }, spec };
       const out = await applyDocs(client, [doc]);
-      if (out.missing.length) throw incomplete(out);
+      if (out.missing.length || out.refused.length) throw incomplete(out);
       const obj = existing?.spec?.object;
       return {
         statement: curie,
