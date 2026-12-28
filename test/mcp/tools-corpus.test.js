@@ -407,3 +407,30 @@ test("answer_sample corrects an answer, and says when a person's failing Verdict
   assert.deepEqual([spotChecks(), s.answered, s.misses, s.clean], [3, 1, 0, 1]);
   assert.equal((await call('overrule_verdict', { namespace: ns, member, unit: 'u2-cfa2', reason: 'I was wrong.' })).isError, false);
 });
+
+test('write_claim reads each kind of thing once, not each thing', async (t) => {
+  const { fake, call } = await setup(t);
+  const s = await readSnapshot(handbookReader(), ns);
+  const r = await call('write_claim', { namespace: ns, member, claim: 's02-c04' });
+  assert.equal(r.json.text, writeClaim(s, member, 's02-c04').text);
+  const gets = fake.requests.map((q) => q.url);
+  assert.equal(new Set(gets).size, gets.length, 'nothing is read twice');
+  const kinds = new Set([...s.resources.keys(), ...s.predicates.keys()].map((k) => k.split('/').slice(0, 4).join('/')));
+  assert.ok(gets.length <= kinds.size + 8, `${gets.length} requests for ${kinds.size} kinds`);
+});
+
+test('a thing that a list leaves out is read by itself', async () => {
+  const reader = handbookReader();
+  const whole = await readSnapshot(reader, ns);
+  const [hidden] = [...whole.resources].find(([, r]) => r.labels.length);
+  const at = hidden.split('/');
+  const lists = [];
+  const s = await readSnapshot({ ...reader, async list(api, where, kind) {
+    if (kind === 'Statement' || kind === 'Corpus') return reader.list(api, where, kind);
+    lists.push(kind);
+    return [];
+  } }, ns);
+  assert.ok(lists.includes(at[3]));
+  assert.deepEqual(s.resources, whole.resources);
+  assert.deepEqual(s.predicates, whole.predicates);
+});

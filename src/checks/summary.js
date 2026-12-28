@@ -5,6 +5,7 @@ import { corpusItems, currentVerdicts } from './work.js';
 // records as a gap isn't an item, so it is in no count: gaps lists each one, so that the report still says what is
 // missing.
 
+const NOT_JUDGED = 'not judged';
 const PASSING = new Set(['entailed', 'complete']);
 
 const counts = () => ({ checked: 0, passed: 0, failed: 0, unsure: 0, unchecked: 0 });
@@ -33,11 +34,21 @@ export function writtenLists({ faults, unsure, unchecked, gaps }) {
   return out;
 }
 
-// The summary as a person reads it: how much passed, the counts, then the lists.
+// What to say first when a check left items unjudged: how many, and why, the commonest reason first.
+function unjudged(unchecked, checked) {
+  const why = new Map();
+  for (const { reason } of unchecked) why.set(reason, (why.get(reason) ?? 0) + 1);
+  const reasons = [...why].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1)).map(([r, n]) => `${r === NOT_JUDGED ? 'no attempt recorded' : r}: ${n}`);
+  const known = why.size > 1 || !why.has(NOT_JUDGED);
+  return `${checked ? " isn't complete" : ' judged nothing'}: ${unchecked.length} of ${checked + unchecked.length} items were not judged${known ? ` (${reasons.join(', ')})` : ''}.`;
+}
+
+// The summary as a person reads it: what was left unjudged, how much passed, the counts, then the lists.
 function written({ namespace, claims, units, byPerson, gaps, ...lists }) {
   const line = (what, c) => `${what}: ${c.passed} passed, ${c.failed} failed, ${c.unsure} unsure, ${c.unchecked} unchecked.`;
   const passed = (c) => `${c.passed} of ${c.checked + c.unchecked}`;
-  const lead = `The check of ${namespace}: ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`
+  const left = lists.unchecked.length ? unjudged(lists.unchecked, claims.checked + units.checked) : ':';
+  const lead = `The check of ${namespace}${left} ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`
     + (gaps.length ? ` ${gaps.length === 1 ? '1 unit is recorded as a gap' : `${gaps.length} units are recorded as gaps`}.` : '');
   const out = [lead, '', line('Claims', claims), line('Units', units)];
   if (byPerson > 0) out.push(`Passed on a person's word: ${byPerson}.`);
@@ -55,7 +66,7 @@ export function corpusSummary(s, verdicts, failures = []) {
     const v = !item.written.unchecked && current(item);
     if (!v) {
       tally.unchecked++;
-      const reason = item.written.unchecked ?? failed.get(`${item.member}\0${item.claim ?? ''}\0${item.unit ?? ''}`) ?? 'not judged';
+      const reason = item.written.unchecked ?? failed.get(`${item.member}\0${item.claim ?? ''}\0${item.unit ?? ''}`) ?? NOT_JUDGED;
       out.unchecked.push({ ...head, reason });
       continue;
     }

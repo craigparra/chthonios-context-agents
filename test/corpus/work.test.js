@@ -225,7 +225,7 @@ test('the report leads with how many passed and ends with where to repair', asyn
     verdictFor(s, 'faithful', 's02-c04', 'overstated'),
     verdictFor(s, 'faithful', 's02-c05', 'unsure'),
   ]);
-  assert.ok(sum.text.startsWith(`The check of ${ns}: 1 of 24 claims say what their passages say, and 0 of 21 units leave nothing out. 2 units are recorded as gaps.\n`), sum.text);
+  assert.ok(sum.text.startsWith(`The check of ${ns} isn't complete: 42 of 45 items were not judged. 1 of 24 claims say what their passages say, and 0 of 21 units leave nothing out. 2 units are recorded as gaps.\n`), sum.text);
   assert.match(sum.text, /\nUnsure:\n- supplier-handbook, claim s02-c05: Because\.\n/);
   assert.ok(sum.text.endsWith('\nTo repair them, use chth-ctx-ingest: "Repair after a check".\n'), sum.text);
 });
@@ -331,4 +331,14 @@ test("a rebuilt claim file doesn't name its status and evidence links, and the s
   const files = await rebuilt(reader);
   assert.deepEqual(claimsOf(files), claimsOf(await rebuilt(handbookReader())));
   assert.ok(files['statements.yaml'].includes(`name: ${status}\n`));
+});
+
+test('the first line says what was not judged, and why', async () => {
+  const s = await snap();
+  const failures = corpusWork(s, []).items.map(({ member: m, claim, unit }, i) => ({ member: m, ...(claim !== undefined ? { claim } : { unit }), failure: i ? 'daily limit' : 'model or citation' }));
+  const lead = (verdicts, fails) => corpusSummary(s, verdicts, fails).text.split('\n')[0];
+  assert.match(lead([], failures), /^The check of \S+ judged nothing: 45 of 45 items were not judged \(daily limit: 44, model or citation: 1\)\. /);
+  assert.match(lead([], []), /^The check of \S+ judged nothing: 45 of 45 items were not judged\. /);
+  assert.match(lead([verdictFor(s, 'faithful', 's02-c04', 'entailed')], failures.slice(0, 3)),
+    /^The check of \S+ isn't complete: 44 of 45 items were not judged \(no attempt recorded: 41, daily limit: 2, model or citation: 1\)\. 1 of 24 /);
 });

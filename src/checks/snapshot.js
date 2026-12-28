@@ -61,7 +61,44 @@ function statusesOf(all, namespace) {
   return statuses;
 }
 
+// Reads resources by reference, each once: first(refs) lists each kind of which several are wanted, and one(ref) gives
+// one, read by itself when no list had it. Names ignore case, as on the Chthonios server.
+function lookup(reader, namespace) {
+  const group = (t) => [t.apiVersion, (t.namespace ?? namespace).toLowerCase(), t.kind].join('\0');
+  const idOf = (t) => `${group(t)}\0${t.name.toLowerCase()}`;
+  const found = new Map();
+  const listed = new Set();
+  return {
+    async first(wanted) {
+      const groups = new Map();
+      for (const t of wanted) {
+        if (found.has(idOf(t))) continue;
+        if (!groups.has(group(t))) groups.set(group(t), new Map());
+        groups.get(group(t)).set(idOf(t), t);
+      }
+      for (const [g, terms] of groups) {
+        if (terms.size < 2 || listed.has(g)) continue;
+        listed.add(g);
+        const [t] = terms.values();
+        let listing = [];
+        try {
+          listing = await reader.list(t.apiVersion, t.namespace ?? namespace, t.kind);
+        } catch { /* one() reads each, and reports what fails */ }
+        for (const r of listing) {
+          const id = r?.metadata?.name && `${g}\0${r.metadata.name.toLowerCase()}`;
+          if (terms.has(id)) found.set(id, r);
+        }
+      }
+    },
+    async one(t) {
+      if (!found.has(idOf(t))) found.set(idOf(t), await reader.read(t.apiVersion, t.namespace ?? namespace, t.kind, t.name));
+      return found.get(idOf(t));
+    },
+  };
+}
+
 export async function readSnapshot(reader, namespace) {
+  const things = lookup(reader, namespace);
   const corpora = await reader.list(EVAL, namespace, 'Corpus');
   const earlier = new Set(
     corpora.flatMap((c) => [...refs(c.spec?.dcterms?.isVersionOf), ...refs(c.spec?.prov?.wasRevisionOf)].map((r) => r.name))
@@ -71,7 +108,7 @@ export async function readSnapshot(reader, namespace) {
   const members = [];
   for (const part of refs(current[0].spec?.dcterms?.hasPart)) {
     const ref = { ...part, namespace: part.namespace ?? namespace };
-    const record = await reader.read(ref.apiVersion, ref.namespace, ref.kind, ref.name);
+    const record = await things.one(ref);
     const uri = strings(record?.spec?.bibo?.uri)[0] ?? '';
     const file = decodeURIComponent(uri.split('/documents/' + ref.namespace + '/')[1] ?? '');
     const data = file ? await reader.file(ref.namespace, file) : undefined;
@@ -88,13 +125,17 @@ export async function readSnapshot(reader, namespace) {
 
   // A Statement belongs to a member through its source: the member itself, or a part of it.
   const memberOf = new Map();
+  const placeOf = (source) => {
+    const [group, version, at, kind, name] = source.split('/');
+    return { group, version, at, kind, name, complete: !!(group && version && at && kind && name) };
+  };
   const owner = async (source) => {
     if (memberOf.has(source)) return memberOf.get(source);
-    const [group, version, at, kind, name] = source.split('/');
+    const { group, version, at, kind, name, complete } = placeOf(source);
     const hit = members.find((m) => m.ref.kind === kind && m.ref.name === name && m.ref.namespace === at);
     let found = hit?.ref.name;
-    if (!found && group && version && at && kind && name) {
-      const part = await reader.read(group + '/' + version, at, kind, name);
+    if (!found && complete) {
+      const part = await things.one({ apiVersion: `${group}/${version}`, namespace: at, kind, name });
       const whole = refs(part?.spec?.dcterms?.isPartOf)[0];
       found = members.find((m) => whole && m.ref.name === whole.name && m.ref.kind === whole.kind)?.ref.name;
     }
@@ -104,6 +145,9 @@ export async function readSnapshot(reader, namespace) {
 
   const statements = [];
   const all = await reader.list(CTX, namespace, 'Statement');
+  const claimed = (s) => !isSupport(s.spec?.predicate) && typeof s.metadata?.annotations?.[CLAIM] === 'string';
+  await things.first(all.filter(claimed).map((s) => s.metadata.annotations[SOURCE]).filter((x) => typeof x === 'string').map(placeOf)
+    .filter((p) => p.complete).map((p) => ({ apiVersion: `${p.group}/${p.version}`, namespace: p.at, kind: p.kind, name: p.name })));
   for (const s of all) {
     if (isSupport(s.spec?.predicate)) continue;
     const a = s.metadata?.annotations ?? {};
@@ -117,17 +161,19 @@ export async function readSnapshot(reader, namespace) {
   }
   statements.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
 
+  const isWhole = (t) => t.name && t.kind && t.apiVersion;
+  await things.first(statements.flatMap((s) => [s.subject, s.predicate, s.object]).filter(isWhole));
   const resources = new Map();
   const predicates = new Map();
   for (const s of statements) {
     for (const t of [s.subject, s.object]) {
-      if (!t.name || !t.kind || !t.apiVersion || resources.has(key(t, namespace))) continue;
-      const r = await reader.read(t.apiVersion, t.namespace ?? namespace, t.kind, t.name);
+      if (!isWhole(t) || resources.has(key(t, namespace))) continue;
+      const r = await things.one(t);
       resources.set(key(t, namespace), { kind: t.kind, labels: strings(r?.spec?.rdfs?.label), alt: strings(r?.spec?.skos?.altLabel) });
     }
     const p = s.predicate;
-    if (p.name && p.kind && p.apiVersion && !predicates.has(key(p, namespace))) {
-      const r = await reader.read(p.apiVersion, p.namespace ?? namespace, p.kind, p.name);
+    if (isWhole(p) && !predicates.has(key(p, namespace))) {
+      const r = await things.one(p);
       predicates.set(key(p, namespace), strings(r?.spec?.rdfs?.label)[0] ?? p.name);
     }
   }
