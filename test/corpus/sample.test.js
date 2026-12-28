@@ -7,7 +7,7 @@ import { writeUnit } from '../../src/checks/write.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { corpusRepairs } from '../../src/checks/repair.js';
 import { corpusReport } from '../../src/checks/report.js';
-import { answerSample, drawSample, openMisses, processOf, sampleSize, seenOf } from '../../src/checks/sample.js';
+import { answerSample, correctedFaults, drawSample, openMisses, processOf, sampleSize, seenOf } from '../../src/checks/sample.js';
 import { corpusAssessment, handbookReader, member, ns } from './handbook.js';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
@@ -366,6 +366,53 @@ test("a corrected miss on a claimed unit says that the person's failing Verdict 
   assert.match(answerSample({ ...args, verdict }, at(2)).text, /failing Verdict is still there.*overrule_verdict/);
   assert.doesNotMatch(answerSample({ ...args, verdict: verdicts(s)[0] }, at(2)).text, /overrule_verdict/);
   assert.doesNotMatch(answerSample({ ...args, verdict, missing: 'y' }, at(2)).text, /overrule_verdict/);
+});
+
+test("a fault that a person made says so, and says when their later answer corrected it", async () => {
+  const s = await snap();
+  const [miss, verdict] = answered(s, 'u2-cfa2', { missing: 'The date is missing.' });
+  const read = (spotChecks, v = verdict) => {
+    const summary = corpusSummary(s, [...verdicts(s, { 'u2-cfa2': undefined }), v]);
+    const { text, faults } = corpusReport({ snapshot: s, summary: { ...summary, faults: correctedFaults(s, summary.faults, spotChecks) } });
+    const { repair, gaps } = corpusRepairs(s, summary, [], spotChecks);
+    return { summary, text, fault: faults[0], repair, gaps };
+  };
+  const said = '- supplier-handbook, unit u2-cfa2: a person found something missing: The date is missing.';
+  const clears = 'The person has since said that nothing is missing. overrule_verdict clears it.';
+
+  const open = read([miss]);
+  assert.ok(open.summary.text.includes(`${said}\n`), open.summary.text);
+  assert.ok(open.text.includes(`${said}\n`), open.text);
+  assert.match(open.text, /\n- 1 fault: repair the claims/);
+  for (const f of [open.fault, open.repair[0]]) assert.deepEqual([f.judgedBy, f.reason, f.corrected], ['person', 'The date is missing.', undefined]);
+
+  const [clean] = answered(s, 'u2-cfa2', { when: 6000 });
+  const later = read([miss, clean]);
+  assert.ok(later.text.includes(`${said} ${clears}\n`), later.text);
+  assert.match(later.text, /\n- 1 fault that a person has since corrected: overrule_verdict clears it\./);
+  assert.doesNotMatch(later.text, /repair the claims/);
+  for (const f of [later.fault, later.repair[0]]) assert.deepEqual([f.judgedBy, f.reason, f.corrected], ['person', 'The date is missing.', clears]);
+
+  // An answer from before the miss, or on other Statements, corrects nothing.
+  const [before] = answered(s, 'u2-cfa2', { when: 4000 });
+  const other = structuredClone(clean);
+  other.spec.eval.revisions = '[]';
+  for (const c of [before, other]) assert.equal(read([miss, c]).fault.corrected, undefined);
+  // A judge's fault is the judge's, whatever a person answered.
+  const [judged] = verdicts(s, { 'u2-cfa2': 'incomplete' }).filter((v) => v.metadata.name === verdict.metadata.name);
+  const byJudge = read([miss, clean], judged);
+  assert.deepEqual([byJudge.fault.judgedBy, byJudge.fault.corrected], [undefined, undefined]);
+  assert.doesNotMatch(byJudge.text, /a person found/);
+});
+
+test('a fault that a person has corrected is never out of passes, so nobody records a gap for it', async () => {
+  const s = await snap();
+  const [miss, verdict] = answered(s, 'u2-cfa2', { missing: 'The date is missing.' });
+  const summary = corpusSummary(s, [verdict]);
+  const history = [1, 2, 3].map((n) => ({ check: `c${n}`, finished: n, listed: [{ member, unit: 'u2-cfa2', judged: `t${n}` }], unchecked: [] }));
+  assert.equal(corpusRepairs(s, summary, history, [miss]).gaps.length, 1);
+  const { repair, gaps } = corpusRepairs(s, summary, history, [miss, ...answered(s, 'u2-cfa2', { when: 6000 })]);
+  assert.deepEqual([gaps.length, repair.length, repair[0].pass, repair[0].of], [0, 1, 3, 3]);
 });
 
 test("a wrong skip stays while the unit is skipped, whatever becomes of its Statements", async () => {

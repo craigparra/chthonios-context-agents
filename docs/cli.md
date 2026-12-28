@@ -235,7 +235,8 @@ It prints:
 The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It takes the passage's `seen`, and refuses
 when the text has changed since the person saw it. To correct an answer, answer the passage again: `write_unit` gives its
 text and `seen`. The newest answer counts for what the unit needs, and every answer stays in the record. A corrected miss
-still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit. It has no
+still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit.
+Until then the report and `repairs` list the fault as the person's own, and say that they corrected it. `answer_sample` has no
 command.
 
 ### `query-check`

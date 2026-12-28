@@ -21,7 +21,8 @@ export function writtenLists({ faults, unsure, unchecked, gaps }) {
   const out = [];
   if (faults.length) out.push('', 'Faults:');
   for (const f of faults) {
-    out.push(`- ${itemName(f)}: ${f.reason ?? f.answer}`);
+    const said = f.judgedBy === 'person' ? 'a person found something missing: ' : '';
+    out.push(`- ${itemName(f)}: ${said}${f.reason ?? f.answer}${f.corrected ? ` ${f.corrected}` : ''}`);
     if (f.correction !== undefined && !f.reason?.includes(f.correction)) out.push(`  Correction: ${f.correction}`);
     if (Array.isArray(f.omissions)) {
       for (const o of f.omissions) if (!f.reason?.includes(o.words)) out.push(`  Left out: "${o.words}". ${o.add}`);
@@ -86,6 +87,7 @@ export function corpusSummary(s, verdicts, failures = []) {
       tally.failed++;
       out.faults.push({
         ...head, answer: e.answer, reason, ...judged,
+        ...(e.judgedBy === 'person' && { judgedBy: 'person' }),
         ...(e.correction !== undefined && { correction: e.correction }),
         ...(e.omissions !== undefined && { omissions: parsed(e.omissions) }),
       });

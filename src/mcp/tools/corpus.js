@@ -7,7 +7,7 @@ import { corpusSummary } from '../../checks/summary.js';
 import { corpusReport } from '../../checks/report.js';
 import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
-import { answerSample, currentAnswers, drawSample, openMisses, processOf, seenOf } from '../../checks/sample.js';
+import { answerSample, correctedFaults, currentAnswers, drawSample, openMisses, processOf, seenOf } from '../../checks/sample.js';
 import { ChthoniosError } from '../client.js';
 import { REQUESTS } from './requests.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
@@ -122,7 +122,8 @@ export async function report(client, s, { keep = false, unsettled } = {}) {
   ]);
   // Eval clears an Assessment whose Statement is gone when it next rescores.
   const assessments = items.filter(({ spec }) => !spec?.eval?.assesses?.name || s.stored.has(spec.eval.assesses.name.toLowerCase()));
-  const out = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts), assessment, assessments, previous,
+  const summary = corpusSummary(s, verdicts);
+  const out = corpusReport({ snapshot: s, summary: { ...summary, faults: correctedFaults(s, summary.faults, spotChecks) }, assessment, assessments, previous,
     sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }), open: openMisses(s, spotChecks), unsettled });
   if (!keep) return out;
   await client.uploadBytes(s.namespace, name, Buffer.from(JSON.stringify(out, null, 1) + '\n', 'utf8'), 'application/json');
@@ -278,7 +279,7 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_repairs',
-    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault and an unsure item each get 3 repairs. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. A skipped unit in which a person found something missing has the state wrong-skip, and one that the ledger says is captured has the state missed. Each is listed until its state in the ledger changes or the person corrects the answer. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
+    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault and an unsure item each get 3 repairs. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. A skipped unit in which a person found something missing has the state wrong-skip, and one that the ledger says is captured has the state missed. Each is listed until its state in the ledger changes or the person corrects the answer. A fault with judgedBy person is what a person found missing, with their words as its reason. If it has corrected, they have since withdrawn it: don\'t repair it, but offer overrule_verdict. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
     { namespace, requests: segment.optional().describe('The namespace that holds requests and results. Default: context-requests') },
     async ({ profile, namespace: ns, requests }) => repairs(ctxFor(profile).client, await snapshot(profile, ns), requests));
 }

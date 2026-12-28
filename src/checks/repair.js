@@ -1,4 +1,4 @@
-import { openMisses } from './sample.js';
+import { correctedFaults, openMisses } from './sample.js';
 
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
 // checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
@@ -46,14 +46,16 @@ function recorded(s, item) {
 export function corpusRepairs(s, summary, history, spotChecks = []) {
   const out = { namespace: summary.namespace, repair: [], gaps: [], unchecked: summary.claims.unchecked + summary.units.unchecked };
   const items = [
-    ...summary.faults.map((f) => ({ ...f, state: 'fault' })),
+    ...correctedFaults(s, summary.faults, spotChecks).map((f) => ({ ...f, state: 'fault' })),
     ...summary.unsure.map((u) => ({ ...u, state: 'unsure' })),
   ];
   for (const item of items) {
     // The first Verdict found the item. Each one after it followed a repair.
     const repaired = Math.max(0, findings(item, history) - 1);
     const gap = recorded(s, item);
-    if (repaired >= LIMIT) out.gaps.push({ ...item, reason: REASONS[item.state], recorded: gap });
+    // A person's fault that they have corrected is listed until it is overruled, whatever its passes: it isn't a gap.
+    if (item.corrected) out.repair.push({ ...item, pass: Math.min(repaired + 1, LIMIT), of: LIMIT });
+    else if (repaired >= LIMIT) out.gaps.push({ ...item, reason: REASONS[item.state], recorded: gap });
     else if (gap) out.gaps.push({ ...item, reason: 'the ledger records a gap', recorded: true });
     else out.repair.push({ ...item, pass: repaired + 1, of: LIMIT });
   }
