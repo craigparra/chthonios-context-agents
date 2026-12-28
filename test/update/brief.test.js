@@ -292,6 +292,28 @@ test('it says how each kind of passage is stored', () => {
   for (const id of ['rdf:Statement', 'owl:NegativePropertyAssertion', 'dcterms:creator', 'dcterms:type', 'bcp14:SHOULD_NOT']) assert.ok(text.includes(`\`${id}\``), id);
 });
 
+test('it says that a plain "must" is the strength of a plain Statement, and that all else is a node', () => {
+  const { text } = brief(essay.essay());
+  const rule = text.split('\n').find((l) => l.startsWith('| A rule'));
+  assert.match(rule, /plain "must".*"strength".*Otherwise.*node/i);
+  assert.ok(text.includes('"strength": "bcp14:MUST"'));
+  assert.match(text.slice(text.indexOf('## The answer')), /"strength"/);
+});
+
+test('an earlier "must" on a Statement is shown by ID in the form that an answer gives it', () => {
+  const shown = (strength) => {
+    const s = essay.essay();
+    s.statements.push({ name: 'fact-type', claim: 'fact', member: essay.member, revision: '1', subject: essay.ref('fact-1', 'context.chthonios.org/v1/Statement'), predicate: essay.ref('dcterms:type'), object: essay.ref(strength) });
+    const { source, segment } = essay.changed(s, 'The industry sold 60 books.', 'The industry sold 40 books.');
+    const { text } = passageBrief(s, { member: essay.member, source, ...segment });
+    return JSON.parse(section(text, 'What stood here before').find((l) => l.startsWith('By ID: ')).slice(7));
+  };
+  const plain = { subject: 'law', predicate: 'hurts', object: 'shops' };
+  assert.deepEqual(shown('bcp14:MUST').slice(1), [{ ...plain, strength: 'bcp14:MUST' }]);
+  // With a "not" that form would be refused, so it stays as it is stored.
+  assert.deepEqual(shown('bcp14:MUST_NOT').slice(1), [plain, { subject: 'fact-1', predicate: 'dcterms:type', object: 'bcp14:MUST_NOT' }]);
+});
+
 test('it offers the pack\'s own terms for rules and views, whether or not the corpus uses them', async () => {
   for (const { text } of [brief(essay.essay({ without: true })), brief(essay.essay()), await briefed()]) {
     const ids = (title) => rows(text, title).map((x) => x.id);

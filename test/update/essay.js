@@ -58,17 +58,18 @@ export function changed(s, to, from = 'Shops close early.') {
   return { source, segment, byText };
 }
 
-// An update of a document that sets rules, with a good answer to it: a fact, a ban and an opinion.
+// An update of a document that sets rules, with a good answer to it: a fact, a plain "must", a ban and an opinion.
 export function rules() {
-  const from = essay({ cites: 'Issued by Jo Smith.', source: SOURCE.replace('Who pays for books', 'Rules of the book fair').replace('By Jo', 'Issued by Jo') });
-  const { source, segment, byText } = changed(from, 'The industry sold 60 books. Shops must not hurt readers. Jo Smith thinks the law is fair.');
-  const [fact, ban, opinion] = segment.units;
+  const from = essay({ cites: 'Issued by Jo Smith.', more: [[ref('law', CONCEPT), property('helps'), ref('shops', CONCEPT)]], source: SOURCE.replace('Who pays for books', 'Rules of the book fair').replace('By Jo', 'Issued by Jo') });
+  const { source, segment, byText } = changed(from, 'The industry sold 60 books. The law must help readers. Shops must not hurt readers. Jo Smith thinks the law is fair.');
+  const [fact, must, ban, opinion] = segment.units;
   const st = (subject, predicate, object) => ({ subject, predicate, object });
   const [rule, view] = ['rule-shops-hurt-readers', 'view-jo-smith-law-fair'];
   const said = (node, subject, predicate, object) => [st(node, 'rdf:type', 'rdf:Statement'), st(node, 'rdf:subject', subject), st(node, 'rdf:predicate', predicate), st(node, 'rdf:object', object)];
   const good = {
     claims: [
       { unit: fact, evidence: 'The industry sold 60 books', statements: [st('industry', 'sold', { value: '60', datatype: 'xsd:integer' })] },
+      { unit: must, evidence: 'The law must help readers', statements: [{ ...st('law', 'helps', 'readers'), strength: 'bcp14:MUST' }] },
       { unit: ban, evidence: 'Shops must not hurt readers', context: [byText('Rules of the book fair')], statements: [...said(rule, 'shops', 'hurts', 'readers'), st(rule, 'dcterms:type', 'bcp14:MUST_NOT')] },
       { unit: opinion, evidence: 'Jo Smith thinks the law is fair', statements: [...said(view, 'law', 'dcterms:type', 'fair'), st(view, 'dcterms:creator', 'jo-smith')] },
     ],

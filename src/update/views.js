@@ -28,20 +28,25 @@ export const PACK = {
   kinds: ['owl.chthonios.org/v1/Thing', 'owl.chthonios.org/v1/NegativePropertyAssertion', 'skos.chthonios.org/v1/Concept'],
 };
 
+// A strength that the pack has, and one of those that hold a "not". A plain Statement can't have one of the second kind: it
+// would still say what is forbidden.
+export const isStrength = (ref) => PACK.strengths.some((s) => curie(s) === curie(ref));
+export const holdsNot = (ref) => isStrength(ref) && /_NOT$/i.test(ref.name);
+
 const ROLES = {
   'rdf:subject': 'subject', 'rdf:predicate': 'predicate', 'rdf:object': 'object',
   'owl:sourceindividual': 'subject', 'owl:assertionproperty': 'predicate', 'owl:targetindividual': 'object', 'owl:targetvalue': 'object',
 };
 const NODES = new Set(['rdf:statement', 'owl:negativepropertyassertion']);
 
-// The nodes among some Statements: [{ denies, subject, predicate, object, holders, strengths }]. subject, predicate and
+// The nodes among some Statements: [{ node, denies, subject, predicate, object, holders, strengths }]. subject, predicate and
 // object are what the node says, and denies is for one that says it isn't so.
 export function nodesOf(statements, ns) {
   const nodes = new Map();
   for (const x of statements) {
     if (!x.subject?.name) continue;
     const k = key(x.subject, ns).toLowerCase();
-    const n = nodes.get(k) ?? { holders: new Map(), strengths: [] };
+    const n = nodes.get(k) ?? { node: x.subject, holders: new Map(), strengths: [] };
     nodes.set(k, n);
     const p = curie(x.predicate);
     if (ROLES[p]) {
@@ -75,6 +80,16 @@ export function namer({ namespace, resources }, terms) {
     const own = [...new Set([...labels, ...(labels.length ? [] : wordsOf(rdfs?.label)), ...wordsOf(skos?.prefLabel), ...wordsOf(foaf?.name)])];
     return { own: own.length ? own : wordsOf(dcterms?.title), alt };
   };
+}
+
+// The IDs of the corpus's own terms for what the pack has none for, found by name or label, or undefined. predicates and
+// things are vocabularyOf's, and called is namer's. A brief puts them in its own text, so an ID is taken only if it is
+// plainly one.
+export function ownTerms({ predicates, things }, snapshot, called) {
+  const labels = new Map([...snapshot.predicates].map(([k, v]) => [k.toLowerCase(), v]));
+  const find = (xs, what, labelsOf) => xs.find(({ id, ref }) => /^[\w:./-]+$/.test(id) && [ref.name, ...labelsOf(ref)].some((l) => words(l).join(' ') === what))?.id;
+  const label = (ref) => [labels.get(key(ref, snapshot.namespace).toLowerCase()) ?? ''];
+  return { certainty: find(predicates, 'certainty', label), condition: find(predicates, 'condition', label), notRequired: find(things, 'not required', (ref) => called(ref).own) };
 }
 
 const run = (text) => ` ${words(text).join(' ')} `;
@@ -158,14 +173,17 @@ author.
 
 | The passage gives | Store it as |
 |---|---|
-| A rule: it binds, forbids, permits or recommends, in a law, policy, contract or standard | A node with a strength, and no holder |
+| A rule: it binds, forbids, permits or recommends, in a law, policy, contract or standard | A plain "must", with no "not", condition, deadline or other part: a plain Statement with the field "strength". Otherwise a node with a strength, and no holder |
 | Advice: the same from anyone else | A node with a holder and a strength |
 | A conditional: "would", "could", or a result that hangs on an "if" | A node with a holder, a certainty and a condition, as far as given |
 | A possibility: "may", "might", "perhaps" | A node with a holder and a certainty |
 | A prediction: "will", "is going to" | A node with a holder and a certainty |
 | An opinion: a judgement or belief that no record could settle | A node with a holder |
 | Reported words: "said", "according to" | A node with a holder |
-| A fact: anything else | Plain Statements, with no node. A fact that is denied: a denial, with no holder |
+| A fact: anything else | Plain Statements, with no node and no "strength". A fact that is denied: a denial, with no holder |
+
+A plain "must" of a rule has no node. Its strength is a field of the Statement itself:
+\`{"subject": "...", "predicate": "...", "object": "...", "strength": "${id('bcp14:MUST')}"}\`
 
 A node is a new thing of the kind \`owl.chthonios.org/v1/Thing\`, with an ID such as "view-<holder>-<subject>-<object>", or
 "rule-..." for a rule. Never give in plain Statements what a node says: they would read as a fact. Each part is a

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { isType, key, words } from '../checks/snapshot.js';
 import { claimLineWriter } from '../checks/write.js';
 import { splitUnits } from '../ledger/units.js';
-import { curie, namer, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
+import { curie, holdsNot, isStrength, namer, ownTerms, PACK, rulesAndViews, viewContext, wordsOf } from './views.js';
 
 // What a model is told so that it can turn a few changed passages into claims. It has no tools, so all it needs is here.
 // It may use only the terms that the corpus uses, and the pack's own for rules and views. answer.js reads what it gives back, with the same vocabulary. Nothing
 // here reads or writes: the same input always gives the same brief.
 
-const FORMAT = 'passage-brief/2';
+const FORMAT = 'passage-brief/3';
 const LIMIT = 160 * 1024;
 const TERMS = /^(Class|Datatype|Statement)$|Property$/; // kinds that no new thing may have, beside those of other vocabularies
 
@@ -161,6 +161,7 @@ Answer with one JSON object and nothing else:
 - Give a literal only where a predicate lists "literals", or as what a node says when the node's predicate lists them, with the same "datatype" or "language" as one of its examples, or
   with neither if the example has neither. Its value is always text, such as "30".
 - A new ID has only small letters, digits and hyphens, and at most 63 characters. It can't be one that is listed.
+- Only a Statement of a plain "must" has the field "strength", as said above.
 - Add no other fields.`;
 
 // Writes the brief of one segment. source is the new version, as bytes or text. units, context, replaces and words are a
@@ -199,7 +200,11 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
       const own = snapshot.statements.filter((x) => x.member === member && x.claim === c);
       for (const x of own) for (const t of [x.subject, x.object]) if (t?.name) used.add(keyOf(t));
       const term = (t) => (t?.name ? idOf.get(keyOf(t)) ?? t.name : { value: String(t?.value ?? t), ...literalType(t, namespace) });
-      old.push(`Claim ${c}:`, ...claimLines(c).map(oneLine), ...(own.length ? [`By ID: ${JSON.stringify(own.map((x) => ({ subject: term(x.subject), predicate: term(x.predicate), object: term(x.object) })))}`] : []));
+      // A strength that is stored of a Statement is shown as that Statement's, which is how an answer gives it.
+      const strengthOf = new Map(own.filter((x) => x.subject.kind === 'Statement' && curie(x.predicate) === 'dcterms:type' && isStrength(x.object) && !holdsNot(x.object) && own.some((y) => y.name === x.subject.name)).map((x) => [x.subject.name, x]));
+      const apart = new Set(strengthOf.values());
+      const byId = own.filter((x) => !apart.has(x)).map((x) => ({ subject: term(x.subject), predicate: term(x.predicate), object: term(x.object), ...(strengthOf.has(x.name) && { strength: term(strengthOf.get(x.name).object) }) }));
+      old.push(`Claim ${c}:`, ...claimLines(c).map(oneLine), ...(byId.length ? [`By ID: ${JSON.stringify(byId)}`] : []));
     }
   }
 
@@ -214,11 +219,7 @@ export function passageBrief(snapshot, { member, source, units, context: near = 
   });
   const classRows = classes.map(({ id, ref }) => row({ id, label: resources.get(keyOf(ref))?.labels[0], comment: comment(ref) }));
 
-  // The corpus's own terms for what the pack has none for, by name or label. An ID is put in the brief's own text only if
-  // it is plainly one.
-  const meaning = (xs, what, labelsOf) => xs.find(({ id, ref }) => /^[\w:./-]+$/.test(id) && [ref.name, ...labelsOf(ref)].some((l) => words(l).join(' ') === what))?.id;
-  const label = (ref) => [labels.get(keyOf(ref)) ?? ''];
-  const own = { certainty: meaning(predicates, 'certainty', label), condition: meaning(predicates, 'condition', label), notRequired: meaning(things, 'not required', (ref) => called(ref).own) };
+  const own = ownTerms({ predicates, things }, snapshot, called);
   const packId = new Map([...PACK.predicates.map((p) => p.ref), ...PACK.classes, ...PACK.strengths].map((ref) => [curie(ref), idOf.get(keyOf(ref))]));
   const needed = new Set([...PACK.strengths.map((ref) => packId.get(curie(ref))), own.notRequired]);
 

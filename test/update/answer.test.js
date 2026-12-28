@@ -376,10 +376,48 @@ test('a view or a rule with "not" that the answer itself gives as a bare triple'
   assert.match(why(viewed([...denied, st3('shops', 'hurts', 'readers')])), /plain/);
   // A strength with "not" on a Statement, which would leave the Statement saying the opposite.
   const from = essay.essay({ more: [[essay.ref('fact-0', 'context.chthonios.org/v1/Statement'), essay.ref('dcterms:type'), essay.ref('bcp14:MUST')]] });
-  for (const strength of ['MUST_NOT', 'SHOULD_NOT']) assert.match(why(viewed([st3('fact-0', 'dcterms:type', `bcp14:${strength}`)], { from })), /plain Statement/);
-  assert.equal(viewed([st3('fact-0', 'dcterms:type', 'bcp14:SHOULD')], { from }).claims.length, 1);
+  for (const strength of ['MUST_NOT', 'SHOULD_NOT']) assert.match(why(viewed([st3('fact-0', 'dcterms:type', `bcp14:${strength}`)], { from })), /plain Statement.*use a node/);
+  // One without goes on the claim's own Statement, not on one of the earlier version.
+  assert.match(why(viewed([st3('fact-0', 'dcterms:type', 'bcp14:MUST')], { from })), /earlier Statement.*"strength"/);
   // The handbook's own rules are nodes of another form, and stay as they are.
   assert.equal(read(answer({ claims: [withStatement('provision-no-subcontracting', 'dcterms:type', 'bcp14:MUST_NOT')] })).claims.length, 1);
+});
+
+const plain = { ...st3('shops', 'hurts', 'readers') };
+const strong = (strength, options) => viewed([{ ...plain, strength }], { cite: [], ...options });
+const withNotRequired = () => essay.essay({ more: [[essay.ref('view-jo-smith-law-hurts-readers'), essay.ref('dcterms:type'), essay.ref('exempt', essay.CONCEPT)]], labels: { 'jo-smith': ['Jo Smith'], exempt: ['not required'] } });
+
+test('a Statement has a strength, as a whole reference', () => {
+  for (const [id, name] of [['bcp14:MUST', 'MUST'], ['BCP14:must', 'MUST'], ['bcp14:SHOULD', 'SHOULD'], ['bcp14:MAY', 'MAY']]) {
+    const r = strong(id);
+    assert.deepEqual(r.gaps, []);
+    assert.deepEqual(r.claims[0].statements, [{ subject: essay.ref('shops', essay.CONCEPT), predicate: essay.property('hurts'), object: essay.ref('readers', essay.CONCEPT), strength: essay.ref(`bcp14:${name}`) }]);
+  }
+  assert.ok(!('strength' in viewed([plain], { cite: [] }).claims[0].statements[0]));
+});
+
+test('a strength that holds a "not" needs a node', () => {
+  for (const id of ['bcp14:MUST_NOT', 'bcp14:SHOULD_NOT']) assert.match(why(strong(id)), /"bcp14:\w+_NOT".*use a node/);
+  assert.match(why(strong('exempt', { from: withNotRequired() })), /"exempt".*use a node/);
+});
+
+test('any other strength is refused', () => {
+  for (const id of ['MUST', 'must', 'bcp14:SHALL', 'readers', 'exempt', 'rdf:Statement', '', null, 5, ['bcp14:MUST'], { value: 'bcp14:MUST' }]) assert.match(why(strong(id)), /isn't a strength/, JSON.stringify(id));
+  assert.match(why(strong('node')), /isn't a strength/);
+});
+
+test('a node has its strength in a Statement of its own', () => {
+  const [type, ...others] = said;
+  assert.match(why(viewed([{ ...type, strength: 'bcp14:MUST' }, ...others, byJo])), /node.*dcterms:type/);
+  assert.match(why(viewed([...said, { ...byJo, strength: 'bcp14:MUST' }])), /node.*dcterms:type/);
+  assert.match(why(viewed([...said, byJo, { ...plain, strength: 'bcp14:MUST' }])), /plain/);
+});
+
+test('one Statement can\'t have two strengths, or have one and not', () => {
+  const must = { ...plain, strength: 'bcp14:MUST' };
+  assert.match(why(viewed([must, plain])), /twice.*strength/);
+  assert.match(why(viewed([must, { ...plain, strength: 'bcp14:MAY' }])), /twice.*strength/);
+  assert.equal(viewed([must, must]).claims[0].statements.length, 1);
 });
 
 test('a node with no holder and no strength is refused, and so is a view of two holders', () => {
@@ -434,9 +472,10 @@ test('no damage to an answer makes it throw, or loses a unit', () => {
   assert.ok(Object.values(kept).every((n) => n > 10), JSON.stringify(kept)); // the damage leaves some answers whole
 });
 
-test('a fact, a ban and an opinion, each stored as the brief says', () => {
+test('a fact, a plain "must", a ban and an opinion, each stored as the brief says', () => {
   const { from, source: next, segment: g, good } = essay.rules();
   const r = readAnswer(JSON.stringify(good), { snapshot: from, source: next, ...g });
   assert.deepEqual([r.gaps, r.problems, r.skipped], [[], [], []]);
-  assert.deepEqual(r.claims.map((c) => [c.statements.length, c.holder?.name]), [[1, undefined], [5, undefined], [5, 'jo-smith']]);
+  assert.deepEqual(r.claims.map((c) => [c.statements.length, c.holder?.name]), [[1, undefined], [1, undefined], [5, undefined], [5, 'jo-smith']]);
+  assert.deepEqual(r.claims.map((c) => c.statements.map((x) => x.strength?.name).filter(Boolean)), [[], ['MUST'], [], []]);
 });
