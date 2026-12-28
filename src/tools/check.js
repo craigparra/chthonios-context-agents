@@ -482,7 +482,17 @@ async function check(values, files, io) {
     if (!s.context) errors.push(`${label}: no spec.context (every corpus Statement is bounded by a named graph)`);
     else bump(graphs, isObj(s.context) ? s.context.name : s.context);
     if (isStatus(s)) continue;
-    if (isEvalLink(s)) { links++; continue; }
+    if (isEvalLink(s)) {
+      links++;
+      // A name that says what it links, or a number, can't be another link's.
+      const stem = `${s.subject?.name}-${s.predicate.name}-`;
+      const full = `${stem}${s.object?.name}`;
+      const short = m.name.toLowerCase().startsWith(stem.toLowerCase()) && /^[1-9]\d*$/.test(m.name.slice(stem.length));
+      if (!short && (m.name.toLowerCase() !== full.toLowerCase() || chars(full).length > NAME_LIMIT)) {
+        errors.push(`${label}: an evidence link's name is ${full}, or ${stem}<n> when that is over ${NAME_LIMIT} characters`);
+      }
+      continue;
+    }
     const size = chars(m.name).length;
     if (size > STATEMENT_LIMIT && size <= NAME_LIMIT) errors.push(`Statement ${py(m.namespace)}/${chars(m.name).slice(0, 40).join('')}...: name is ${size} characters (max ${STATEMENT_LIMIT}, because eval adds "-assessment")`);
     const st = statusOf.get(n) ?? [];
@@ -524,7 +534,7 @@ async function check(values, files, io) {
     if (isRef(s.subject) && ['wasAttributedTo', 'creator'].includes(s.predicate?.name)) speakers.add(s.subject.name.toLowerCase());
   }
   const own = [...graphs.keys()].filter((g) => !speakers.has(String(g).toLowerCase())).sort();
-  if (own.length > 1) warnings.push(`the corpus's own claims are in ${own.length} graphs (${own.slice(0, 5).join(', ')}${own.length > 5 ? ', ...' : ''}): use one, and another only for what someone is reported to say, attributed to them`);
+  if (own.length > 1) warnings.push(`the corpus's own claims are in ${own.length} graphs (${own.slice(0, 5).join(', ')}${own.length > 5 ? ', ...' : ''}): use one, and another only for the views of someone, attributed to them`);
 
   // 4. claims
   // A negated claim is an owl:NegativePropertyAssertion, so it must not also assert what it denies.
@@ -592,7 +602,8 @@ async function check(values, files, io) {
     for (const { doc } of claimFiles) {
       const source = doc?.source ? path.basename(String(doc.source)) : ledgers[0]?.source.name;
       for (const c of doc?.claims ?? []) {
-        const own = (claimIds.get(c.id) ?? []).map((n) => stmts.get(n.toLowerCase()).spec).filter((s) => isRef(s.subject));
+        const own = (claimIds.get(c.id) ?? []).map((n) => stmts.get(n.toLowerCase()).spec).filter((s) => isRef(s?.subject));
+        const onlyTypes = own.every((s) => isRef(s.predicate) && isType(s.predicate));
         const listed = new Set((c.entities ?? []).map((n) => String(n).toLowerCase()));
         for (const { subject } of own) {
           const k = rkey(subject);
@@ -606,7 +617,7 @@ async function check(values, files, io) {
           const why = labels.length ? `its rdfs.label ${labels.map(pyRepr).join(', ')} isn't word for word in one unit of ${source}` : 'it has no rdfs.label';
           const entry = found.get(`${k}\0${source}`) ?? { name: curieOf(subject), why, claims: new Set() };
           found.set(`${k}\0${source}`, entry);
-          entry.claims.add(c.id);
+          entry.claims.add(onlyTypes ? `${c.id} (only types, so seen only in its unit)` : c.id);
         }
       }
     }

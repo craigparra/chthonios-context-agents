@@ -243,7 +243,11 @@ more than one graph.
 
 It fails on an asserted Statement whose name is over 117 characters, because eval adds `-assessment` to it. With `--ledger`,
 it warns about each subject that a judge would see without its name: its `rdfs.label` is missing, or doesn't stand word
-for word in one unit of the source.
+for word in one unit of the source. A check doesn't judge a claim made only of types, so that subject is seen only in its
+unit.
+
+An evidence link is named `<evidence>-supports-<statement>`, or `refutes`. Over 128 characters, it ends in a number
+instead. `check` fails on any other name.
 
 It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
 

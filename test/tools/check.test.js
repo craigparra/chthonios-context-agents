@@ -194,6 +194,27 @@ test("a Statement's name leaves room for the name of its Assessment", async () =
   assert.match(named[0], /Statement acme\/t{40}\.\.\.: name is 118 characters \(max 117, because eval adds "-assessment"\)/);
 });
 
+test('an evidence link has a name that says what it links, or a short one', async () => {
+  const link = (name, predicate = 'supports', target = 's1') => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: 'acme' }, spec: {
+    subject: ref('acme', 'eval.chthonios.org/v1', 'Evidence', 'c1-ev-1'), predicate: ref('eval', 'owl.chthonios.org/v1', 'ObjectProperty', predicate),
+    object: ref('acme', CTX, 'Statement', target), context: ref('acme', 'prov.chthonios.org/v1', 'Entity', 'g') } });
+  const long = 's'.repeat(117);
+  const run = async (...links) => (await runCheckOn([person('alice'), person('bob'), ...links])).errors.filter((e) => /evidence link/.test(e));
+  assert.deepEqual(await run(link('c1-ev-1-supports-s1'), link('C1-ev-1-refutes-S1', 'refutes'), link('c1-ev-1-supports-1'), link('c1-ev-1-supports-12')), []);
+  assert.deepEqual(await run(link('c1-ev-1-supports-s2')), ["ERROR Statement acme/c1-ev-1-supports-s2: an evidence link's name is c1-ev-1-supports-s1, or c1-ev-1-supports-<n> when that is over 128 characters"]);
+  assert.equal((await run(link('c1-ev-1-supports-1', 'refutes'))).length, 1);
+  assert.equal((await run(link(`c1-ev-1-supports-${long}`, 'supports', long))).length, 1);
+});
+
+test('a claim whose Statement has no spec lists its errors', async () => {
+  const [u] = splitUnits('Alice knows Bob.');
+  const bare = { apiVersion: CTX, kind: 'Statement', metadata: { name: 'bare', namespace: 'acme', annotations: { [EV]: 'Alice knows Bob.', [CLAIM]: 'c1' } } };
+  const r = await runCheckOn([bare], ['--source', 'source/bare.md', '--claims', 'bare', '--ledger', 'bare-ledger'], { 'source/bare.md': 'Alice knows Bob.',
+    'bare/s01.yaml': YAML.stringify({ units: [u.id, u.id], claims: [{ id: 'c1', unit: u.id, evidence: 'Alice knows Bob.', status: 'draft', statements: ['bare'] }] }) });
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.errors.some((e) => e.includes('acme/bare: no spec.context')), r.out);
+});
+
 test('a subject that a judge would see without its name is a warning', async () => {
   const source = 'Fair use is a defence. Alice knows Bob. Alice met Bob in Leeds.\n';
   const units = splitUnits(source);
@@ -217,6 +238,12 @@ test('a subject that a judge would see without its name is a warning', async () 
   ]);
   const listed = seen(await run(claims.map((c) => (c.id === 'c3' ? { ...c, entities: ['meeting'] } : c))));
   assert.ok(listed.some((l) => l.includes('acme:meeting')), 'a node told by its parts needs no name, unless the claim lists it as an entity');
+  // A check judges no claim made only of types, but its unit's text shows it.
+  const type = { predicate: ref('rdf', 'rdf.chthonios.org/v1', 'Property', 'type'), object: ref('foaf', 'owl.chthonios.org/v1', 'Class', 'Person') };
+  const typed = await runCheckOn([person('bob'), asserted('t', { [EV]: 'x', [CLAIM]: 'c5' }, { subject: bobby, ...type }), statusOf('t')],
+    ['--source', 'source/seen.md', '--claims', 'typed', '--ledger', 'typed-ledger'], { 'source/seen.md': source,
+      'typed/s01.yaml': YAML.stringify({ units: [units[0].id, units.at(-1).id], claims: [{ id: 'c5', unit: units[1].id, evidence: 'x', status: 'draft', statements: ['t'] }] }) });
+  assert.deepEqual(seen(typed), ['WARN  a judge sees acme:bob without its name in claim c5 (only types, so seen only in its unit): it has no rdfs.label']);
 });
 
 const SOURCE = 'context.chthonios.org/source';
