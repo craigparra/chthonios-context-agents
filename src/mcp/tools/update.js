@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { openMisses, withdrawnFaults } from '../../checks/sample.js';
-import { clientReader, CTX, EVAL, isStatus, keptFor, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
+import { clientReader, CTX, EVAL, isStatus, isType, keptFor, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
 import { UNANSWERED } from '../../checks/summary.js';
 import { verdictName } from '../../checks/work.js';
 import { clean } from '../../checks/workspace.js';
@@ -436,6 +436,8 @@ function givenBy(doc, ns) {
   return to && keptFor(`${to.namespace ?? ns}:${to.name}`);
 }
 
+const isCandidate = (doc) => refs(doc.spec?.object).some((t) => t.namespace === 'context' && t.name === 'candidate');
+
 // Stores each Verdict that still holds. What a person says meanwhile comes first: a Verdict on the new version is never
 // replaced, and when one has changed since the list was read, what to carry is worked out again. first gets what each round
 // works out, before any of it is stored: a Verdict can take the name of another whose words must be kept.
@@ -502,27 +504,47 @@ async function settleVersion(client, live, job) {
   // A person's link is one from evidence that a person gave.
   const persons = new Set((await reader.list(EVAL, ns, 'Evidence')).filter((e) => refs(e.spec?.eval?.basedOn).some((b) => b.name === 'human')).map((e) => lc(e.metadata.name)));
   const isPersons = (r) => refs(r.spec.subject).some((e) => e.kind === 'Evidence' && persons.has(lc(e.name)));
-  // Removes the links and statuses of a Statement, but none that a person gave. Returns the status that a person set. Eval
-  // finds no check of a waiting claim, because no ledger holds it, and would accept it by a person's evidence. So that link goes
-  // too, once the ledger has it.
-  const strip = async (x, raw) => {
-    const of = (what, where) => raw.filter((r) => what(r.spec?.predicate) && [r.spec[where]].flat().some(pointsAt(x.name, ns)));
-    const statuses = [];
-    for (const { metadata: { name } } of of(isStatus, 'subject')) statuses.push(await read(client, CTX, ns, 'Statement', name)); // as it is now
-    const said = statuses.map((r) => givenBy(r, ns)).find(Boolean);
-    if (said) return said;
-    const links = of(isLink, 'object');
-    if (waiting.has(x.claim) && links.some(isPersons)) {
-      recordLinks(units, x.claim, links.filter(isPersons).map((r) => ({ name: r.metadata.name, spec: r.spec })));
-      await saveLedger();
-    }
-    for (const r of links) if (waiting.has(x.claim) || !isPersons(r)) await del(CTX, 'Statement', r.metadata.name);
-    for (const r of statuses.filter(Boolean)) {
+  const about = (x, raw, what, where) => raw.filter((r) => what(r.spec?.predicate) && [r.spec[where]].flat().some(pointsAt(x.name, ns)));
+  // Its statuses, as they are now.
+  const statusesOf = async (x, raw) => {
+    const out = [];
+    for (const { metadata: { name } } of about(x, raw, isStatus, 'subject')) out.push(await read(client, CTX, ns, 'Statement', name));
+    return out.filter(Boolean);
+  };
+  // Removes them, but none that a person gave meanwhile: that ends it, and is returned.
+  const dropStatuses = async (statuses) => {
+    for (const r of statuses) {
       const late = givenBy(await read(client, CTX, ns, 'Statement', r.metadata.name), ns);
       if (late) return late;
       await del(CTX, 'Statement', r.metadata.name, r);
     }
     return undefined;
+  };
+  // Removes the links and statuses of a Statement, but none that a person gave. Returns the status that a person set. Eval
+  // finds no check of a waiting claim, because no ledger holds it, and would accept it by a person's evidence. So that link goes
+  // too, once the ledger has it.
+  const strip = async (x, raw) => {
+    const statuses = await statusesOf(x, raw);
+    const said = statuses.map((r) => givenBy(r, ns)).find(Boolean);
+    if (said) return said;
+    const links = about(x, raw, isLink, 'object');
+    if (waiting.has(x.claim) && links.some(isPersons)) {
+      recordLinks(units, x.claim, links.filter(isPersons).map((r) => ({ name: r.metadata.name, spec: r.spec })));
+      await saveLedger();
+    }
+    for (const r of links) if (waiting.has(x.claim) || !isPersons(r)) await del(CTX, 'Statement', r.metadata.name);
+    return dropStatuses(statuses);
+  };
+  // Claims that stay in spite of an answer were accepted on a check of the earlier text. So their Statements lose the status
+  // that eval or a draft set, until the check has a Verdict on the new version: eval then sets one again. They keep their
+  // links. A type isn't checked, so it keeps its status too, and a candidate says already that nobody has accepted it.
+  const suspend = async (raw) => {
+    for (const claim of new Set(units.flatMap((u) => (u.stays && !u.stays.earlier ? u.stays.claims : [])))) {
+      if ((await read(client, EVAL, ns, 'Verdict', verdictName('faithful', member, claim)))?.spec?.eval?.sourceDigest === to.sha256) continue;
+      for (const x of now.statements.filter((s) => s.member === member && s.claim === claim && !isType(s.predicate))) {
+        await dropStatuses((await statusesOf(x, raw)).filter((r) => !isCandidate(r)));
+      }
+    }
   };
 
   // The new version's units, and where to say in them what a person must see.
@@ -564,6 +586,7 @@ async function settleVersion(client, live, job) {
   use(live);
   let raw = await reader.list(CTX, ns, 'Statement');
   for (const x of going) await strip(x, raw);
+  await suspend(raw);
 
   // A failing Verdict that doesn't hold any more, on a claim or a unit that is still there: the check replaces it.
   const carried = await carryOver(client, { old, now, plan, ns, member, sha256: to.sha256, first: async ({ open }, verdicts) => {
@@ -639,6 +662,7 @@ async function settleVersion(client, live, job) {
     await del(CTX, 'Statement', x.name);
     removed.statements += 1;
   }
+  await suspend(await reader.list(CTX, ns, 'Statement')); // eval can have given one again
   return { old, now, plan, units, fresh: [...held].filter((c) => !oldClaims.has(c)), carried, kept: placed, unplaced: [...unplaced.values()], touched, removed };
 }
 

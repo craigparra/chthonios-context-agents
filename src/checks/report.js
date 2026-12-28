@@ -1,5 +1,5 @@
 import { stillLeftOut } from '../update/waits.js';
-import { strings } from './snapshot.js';
+import { isType, strings } from './snapshot.js';
 import { corpusItems } from './work.js';
 import { gapReason, isUnanswered, itemName } from './summary.js';
 import { TOO_LONG } from './write.js';
@@ -77,8 +77,15 @@ const statementOf = (a) => a.spec?.eval?.assesses?.name ?? String(a.metadata?.na
 const gateOf = (a) => lc(a.spec?.eval?.gate?.name);
 const isHeld = (a) => !!a.spec?.eval?.evidenceGate;
 
+// The Statements of claims that stayed which have no status, because the update took it away until their check. Their
+// Assessments say what eval gave before, until it scores them again.
+function suspendedIn(s) {
+  const claims = new Set(s.members.flatMap((m) => m.ledger.units.flatMap((u) => (u.stays?.claims ?? []).map((c) => `${m.ref.name}\0${c}`))));
+  return new Set(s.statements.filter((x) => claims.has(`${x.member}\0${x.claim}`) && !isType(x.predicate)).map((x) => lc(x.name)).filter((n) => !s.statuses.has(n)));
+}
+
 // A note for each count of eval's that the Verdicts, the ledgers or the Assessments no longer give.
-function disagreements(assessment, units, summary, assessments) {
+function disagreements(assessment, units, summary, assessments, suspended) {
   const e = assessment.spec.eval;
   const state = (name) => units.filter((u) => u.state === name).length;
   const now = [
@@ -90,7 +97,7 @@ function disagreements(assessment, units, summary, assessments) {
     ['unitsGap', 'units with a gap', state('gap')],
     ['unitsUnexamined', 'units unexamined', state('unexamined')],
     ['statementsAssessed', 'Statements assessed', assessments.length],
-    ['statementsAccepted', 'Statements accepted', assessments.filter((a) => gateOf(a) === 'auto-accepted').length],
+    ['statementsAccepted', 'Statements accepted', assessments.filter((a) => gateOf(a) === 'auto-accepted' && !suspended.has(lc(statementOf(a)))).length],
     ['gatesHeldBack', 'Statements held back', assessments.filter(isHeld).length],
   ];
   const notes = now.filter(([name, , n]) => isCount(e[name]) && e[name] !== n)
@@ -417,7 +424,7 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
   const stayed = stayedIn(s, summary);
   const report = {
     namespace: s.namespace, corpus: s.corpus, figures: figuresOf(assessment, unknown),
-    notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments),
+    notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments, suspendedIn(s)),
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
     ...(leftOut.length && { leftOut }),

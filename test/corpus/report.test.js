@@ -506,3 +506,18 @@ test('a passage that kept its claims is shown with the reason until they pass', 
   assert.equal(long.stayed[0].reason, at.stays.reason);
   assert.match(long.text, /each whole reason in .*`stayed`/);
 });
+
+test('a Statement that an update took the status from is not counted as accepted, whatever its Assessment still says', async () => {
+  const s = await snap();
+  const at = s.members[0].ledger.units.find((u) => u.id === 'u6-de25');
+  at.stays = { claims: at.claims, passed: at.claims, reason: 'no term' };
+  const own = s.statements.filter((x) => x.member === member && at.claims.includes(x.claim));
+  const checked = own.filter((x) => !(x.predicate.namespace === 'rdf' && x.predicate.name === 'type'));
+  assert.ok(checked.length && checked.length < own.length);
+  const assessments = own.map((x) => assessmentOf(x.name, { gate: 'auto-accepted' }));
+  const notes = () => corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s)), assessments,
+    assessment: corpusAssessment({ statementsAssessed: own.length, statementsAccepted: own.length }) }).notes.filter((n) => n.includes('Statements accepted'));
+  assert.deepEqual(notes(), [`Eval's count of Statements accepted is ${own.length}. What is stored now gives ${own.length - checked.length}.`]);
+  for (const x of checked) s.statuses.set(x.name.toLowerCase(), 'eval:auto-accepted');
+  assert.deepEqual(notes(), []);
+});

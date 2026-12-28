@@ -2182,7 +2182,7 @@ test('claims that had passed stay when only what they depend on changed, and the
   for (const c of RULES) {
     assert.ok(by.includes(c), c);
     assert.deepEqual(ofClaim(x, c), before[c]);
-    for (const n of before[c]) assert.equal(about(x, n).length, 2, 'its status and its link');
+    for (const n of before[c]) assert.deepEqual(about(x, n).map(isLink), plainType(x.get(CTX, 'Statement', n)) ? [false, true] : [true], 'its link, and the status of a type');
   }
   assert.equal(x.get('prov.chthonios.org/v1', 'Entity', 'unused-thing'), undefined);
   // A judge reads each again, with the exception as it is now.
@@ -2379,6 +2379,58 @@ test('a Statement that a person accepted is no gap when its claim stays', async 
   assert.equal((await x.read()).statuses.get(name.toLowerCase()), 'context:accepted');
 });
 
+const plainType = (d) => d.spec.predicate.namespace === 'rdf' && d.spec.predicate.name === 'type';
+
+test('the Statements of a claim that stays are not accepted until its check passes, and then a rerun leaves them alone', async (t) => {
+  const isOwn = (r) => r.metadata.annotations?.[CLAIM] === 's02-c04' && r.kind === 'Statement';
+  const own = handbookServed().resources.filter(isOwn);
+  const [draft, theirs, ...rest] = own.filter((r) => !plainType(r)).map((r) => r.metadata.name);
+  const types = own.filter(plainType).map((r) => r.metadata.name);
+  assert.ok(rest.length && types.length);
+  for (const stop of [false, true]) {
+    let armed = stop;
+    let raced = false;
+    let x;
+    const accept = (n) => meanwhile(x, { ...statusOf(n, 'eval:auto-accepted'), metadata: { namespace: ns, name: `${n}-status` } });
+    x = await setup(t, { extra: () => [statusOf(draft, 'context:draft'), statusOf(theirs, 'context:legal-approved')], htmlErrorFor: (m, at) => {
+      if (armed && m === 'DELETE') return 500;
+      // Eval had begun before the switch, and accepts one again.
+      if (!raced && m === 'DELETE' && at.includes('/Verdict/')) {
+        raced = true;
+        assert.ok(!about(x, rest[0]).some((d) => !isLink(d)), 'it goes first');
+        accept(rest[0]);
+      }
+      return 0;
+    } });
+    const now = async () => { const { statuses } = await x.read(); return (n) => statuses.get(n.toLowerCase()); };
+    const p = await plan(x, LIMITED, allGaps, { time: 1000 });
+    if (stop) {
+      assert.equal((await p.finish()).isError, true);
+      armed = false;
+    }
+    assert.equal((await p.finish()).json.error, undefined);
+    let is = await now();
+    assert.ok(raced);
+    assert.deepEqual([draft, ...rest].map(is), [draft, ...rest].map(() => undefined), 'neither eval nor a draft says anything of it now');
+    assert.equal(is(theirs), 'context:legal-approved', 'a person did');
+    assert.deepEqual(types.map(is), types.map(() => 'eval:auto-accepted'), 'no check judges a type');
+    for (const { metadata: { name } } of own) assert.ok(about(x, name).some(isLink), 'it keeps its evidence');
+    const report = (await x.call('corpus_report')).json;
+    assert.ok(report.stayed.some((s) => s.claims.includes('s02-c04')));
+    // The check passes, and eval accepts them.
+    await judge(x);
+    for (const n of rest) accept(n);
+    assert.equal((await p.finish()).json.error, undefined);
+    is = await now();
+    assert.deepEqual(rest.map(is), rest.map(() => 'eval:auto-accepted'), 'a rerun leaves them alone');
+    // So does an update elsewhere, which carries their Verdicts over.
+    await ended(x, REQUEST);
+    await update(x, 2, LIMITED.replace('\n\n', `\n\n${FIRST}\n\n`), allGaps);
+    is = await now();
+    assert.deepEqual(rest.map(is), rest.map(() => 'eval:auto-accepted'), 'so does an update elsewhere');
+  }
+});
+
 test('a claim that stayed is not asked for again when another part had no answer, and answers are applied once', async (t) => {
   const source = LIMITED.replace(/\n$/, `\n\n${ADDED}\n`);
   const added = unitWith(ADDED, source);
@@ -2540,7 +2592,11 @@ for (const [state, bring] of Object.entries(STATES)) test(`a claim that is ${sta
         if (state.endsWith('a person')) assert.match(u.reason, /Two contacts\./, what);
       } else {
         assert.deepEqual([u.state, u.claims, u.stays.claims, u.stays.passed], ['claimed', [KEPT], [KEPT], [KEPT]], what);
-        assert.deepEqual([links.length, statuses.map((d) => d.metadata.name)], [names.length, names.map((n) => `${n}-status`)], what);
+        const objects = statuses.map(({ metadata: { name: n }, spec: { subject, object } }) => [n, `${object.namespace}:${object.name}`, plainType(x.get(CTX, 'Statement', subject.name))]);
+        assert.equal(links.length, names.length, what);
+        if (state === 'waiting' && event === 'gap') assert.deepEqual(objects.map(([, is]) => is), names.map(() => 'context:candidate'), what);
+        assert.ok(objects.every(([n]) => names.some((y) => n === `${y}-status`)), what);
+        assert.deepEqual(objects.filter(([, is, type]) => !type && is !== 'context:candidate'), [], `${what}: nothing accepted before its check`);
         assert.ok((await x.call('corpus_work', {})).json.items.some((i) => i.member === member && i.claim === KEPT), `${what}: a judge reads it again`);
       }
       assert.ok(!(await x.call('corpus_repairs', {})).json.repair?.some((i) => i.claim === KEPT), what);
