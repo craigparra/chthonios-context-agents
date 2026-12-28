@@ -47,7 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
-| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, reports on the corpus, draws the passages a person checks, and rebuilds an ingest workspace. Only `report --keep` writes to the Chthonios server |
+| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, reports on the corpus, draws the passages a person checks, rebuilds an ingest workspace, and starts the update of a source. Only `report --keep` and `update` write to the Chthonios server |
 | `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
 | `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder, or [delivers it](flow.md#deliver-a-flow) to its own branch of a git repository, or [judges a written body](flow.md#judge-a-body). It evaluates nothing itself |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
@@ -86,7 +86,7 @@ units, and an ID changes when its text does. The source must be Markdown or plai
 
 ### `corpus`
 
-Read one corpus on the Chthonios server, as a check of the corpus does.
+Read one corpus on the Chthonios server, as a check of the corpus does, or give one of its sources a new version.
 
 ```sh
 chth-ctx corpus write-claim context-bench-supplier-handbook-r4 supplier-handbook s02-c01
@@ -97,6 +97,7 @@ chth-ctx corpus report context-bench-supplier-handbook-r4 [--keep]
 chth-ctx corpus sample context-bench-supplier-handbook-r4 [--count N]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
+chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md
 ```
 
 `write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
@@ -157,7 +158,45 @@ The folder must be new or empty: a folder that holds files is refused. A corpus 
 refused too, because its claims can't be split into one file for each part.
 
 The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report`, `corpus_sample` and
-`corpus_repairs` do the same as the commands of those names. `workspace` has no tool.
+`corpus_repairs` do the same as the commands of those names. `workspace` has no tool. `corpus_report` also takes `settle`:
+it first waits, for up to 5 minutes, until eval has assessed the corpus since the newest `Verdict`. If eval never does,
+`notes` says so.
+
+#### Give a source a new version
+
+`update` takes the corpus, the source member's name and the new file. It uploads the file beside the current one, under
+the current name with the first 8 digits of its digest: `essay.md` becomes `essay.1a2b3c4d.md`. Then it requests the task
+`update-corpus`, and prints the request's name. Models then turn the changed passages into claims, which can incur a
+charge. When the bytes are the ones the member already has, or an update to them is under way, it says so and requests
+nothing. If an update failed after the member took the new version, `update` with the same file requests the rest.
+
+The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version):
+
+1. `update_work` compares the two versions, and lists one request for each run of changed passages. A passage is asked
+   about again too when a claim that went is cited there, or when a person said something was wrong or missing.
+2. `passage_brief` writes out each of those for a model, with the corpus's own terms and what stood there before.
+3. `finish_update` stores the new version when each passage has an answer or a failure.
+
+What didn't change keeps its claims, Statements, statuses and `Verdict`s. A passage whose answer can't be used is a gap in
+the ledger, with the reason. A long reason is cut, and says so. A check of the corpus follows, and judges only what
+changed.
+
+A person's words are never dropped:
+
+- A Statement whose status a person set stays, even when its passage changed or went. A gap names it.
+- When a person said that something was wrong or missing, and the model that saw it made no claim, the passage is a gap with
+  their words.
+- When the passage is gone, the nearest heading above it becomes that gap, or else the nearest passage without a claim. A
+  passage with claims is never made a gap. If there is no other, the Statement or `Verdict` stays, and the result lists it
+  in `keptWithoutGap`.
+- A `SpotCheck` is never changed or deleted.
+
+The member takes the new file last, so until then readers and eval see the old version whole. New claims with the status
+`context:candidate` can be seen beside it, without links to their evidence. For some seconds after the switch, `Verdict`s are
+still being carried over, and what went is still there.
+
+`finish_update` refuses when the member has another version than the work was planned from, when a newer version was asked
+for, or when the corpus changed so that the answers don't fit. After a failure it can run again, and ends the same.
 
 #### The sample a person checks
 

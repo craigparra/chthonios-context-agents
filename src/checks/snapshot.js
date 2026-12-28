@@ -131,5 +131,7 @@ export async function readSnapshot(reader, namespace) {
       predicates.set(key(p, namespace), strings(r?.spec?.rdfs?.label)[0] ?? p.name);
     }
   }
-  return { namespace, corpus: current[0].metadata.name, members, statements, statuses: statusesOf(all, namespace), resources, predicates };
+  return { namespace, corpus: current[0].metadata.name, members, statements, statuses: statusesOf(all, namespace), resources, predicates,
+    // Every Statement of the namespace, in lower case: an Assessment can outlive the Statement it is about.
+    stored: new Set(all.map((x) => x.metadata.name.toLowerCase())) };
 }
