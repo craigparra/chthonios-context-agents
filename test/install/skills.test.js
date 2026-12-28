@@ -101,9 +101,31 @@ test('the ingest skill says how to repair what a check found', () => {
 test('a repair ends only when nothing is left to repair and nothing is unchecked', () => {
   const repair = renderSkills({ cli: CLI }).get('chth-ctx-ingest').get('repair.md');
   assert.match(repair, /finished\s+only\s+when\s+`corpus_repairs`\s+gives\s+no\s+`repair`\s+and\s+`unchecked`\s+is\s+0/);
-  assert.match(repair, /`daily limit`/);
+  assert.match(repair, /`daily limit`[^\n]*report and stop/);
+  assert.match(repair, /not\s+counting\s+items\s+`over 8 KB`/);
   assert.match(repair, /`wrong-skip`[^]*take\s+the\s+unit\s+out\s+of\s+`skipped`/);
   assert.match(repair, /Fewer\s+Statements\s+are\s+accepted\s+until\s+the\s+next\s+check/);
+});
+
+test('a view is stored as a node with its holder, strength and certainty, and research reports them', () => {
+  const out = renderSkills({ cli: CLI });
+  const patterns = out.get('chth-ctx-ingest').get('patterns.md');
+  const rows = [...patterns.slice(patterns.indexOf('## Rules and views')).matchAll(/^\| (A rule|Advice|A conditional|A possibility|A prediction|An opinion|Reported words|A fact) \|/gm)].map((m) => m[1]);
+  assert.deepEqual(rows, ['A rule', 'Advice', 'A conditional', 'A possibility', 'A prediction', 'An opinion', 'Reported words', 'A fact']);
+  assert.match(patterns, /Never add the plain triple/);
+  assert.match(patterns, /"Publishers should not control readers" \| Advice \|[^\n]*`bcp14:SHOULD_NOT`/);
+  assert.match(patterns, /labelled "the author of <title>"/);
+  assert.doesNotMatch(patterns, /make no attribution Statement/);
+  for (const rel of ['SKILL.md', 'patterns.md']) assert.match(out.get('chth-ctx-ingest').get(rel), /#rules-and-views\)/);
+  const research = out.get('chth-ctx-research').get('SKILL.md');
+  for (const part of ['`dcterms:creator`', '`prov:wasAttributedTo`', 'strength', 'certainty', '`rdf:subject`']) assert.ok(research.includes(part), part);
+});
+
+test('the secretary passes over an unsure passage, and never takes a wrong Statement for a missing one', () => {
+  const text = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('SKILL.md');
+  assert.match(text, /`count` at 5 plus the number of unsure ones/);
+  assert.match(text, /When it gives only those, stop/);
+  assert.match(text, /Statement is wrong[^\n]*never put it in `missing`/);
 });
 
 test('an ingest records what made its ledgers, and leaves its sample to a person', () => {

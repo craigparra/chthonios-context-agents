@@ -67,7 +67,7 @@ Use record_graph_event once when the whole ingest, review round or revision fini
 
 **Revision tracking.** For a corpus tracked over time, record the accepted graph and its retrievable sources using [the baseline contract](baseline.md) after review and verified apply. For subsequent snapshots, use chth-ctx-reconcile.
 
-**Named graph.** One graph holds everything the corpus asserts. It is a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<corpus>`, with `dcterms.title` and `dcterms.source` referencing the corpus's document or documents. Each Statement's `spec.context` references it. The only other graphs are for what someone is reported to say ([attributed](patterns.md#attributed-what-someone-says)). Don't split a corpus by topic or section: a question then has to find every piece. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph.
+**Named graph.** One graph holds everything the corpus asserts. It is a `prov:Entity` (`prov.chthonios.org/v1`, kind `Entity`) named `g-<corpus>`, with `dcterms.title` and `dcterms.source` referencing the corpus's document or documents. Each Statement's `spec.context` references it. The only other graphs hold someone's views ([rules and views](patterns.md#rules-and-views)). Don't split a corpus by topic or section: a question then has to find every piece. In the YAML, copy the full graph key (apiVersion/namespace/kind/name) to each contextual Statement’s metadata.annotations["iac.chthonios.org/parent-resource"], including status Statements. MCP apply also derives this automatically. Keep shared terms and entities independent of the corpus graph.
 
 **Section.** Each Statement that carries evidence also names the document part it comes from, in the annotation `context.chthonios.org/source`, as a full key: `bibo.chthonios.org/v1/<ns>/DocumentPart/s02`. That is the segment of its claim. Status Statements and evidence links don't need it.
 
@@ -100,7 +100,7 @@ In full ontologist review, delete a rejected Statement because its presence asse
 **Evidence.** Every asserted Statement has the annotation `context.chthonios.org/evidence`: the shortest verbatim passage of `source/` that supports it. Also `context.chthonios.org/claim: <claim id>` and the [section](#conventions) in `context.chthonios.org/source`. A Statement whose evidence can't be quoted verbatim isn't stated in the text. Don't create it.
 
 **Facts are Statements.** Which `spec` content goes where depends on what the resource is:
-- **Resources the process creates to hold the corpus**: the document, its parts, the named graphs, and new terms. Their `spec` describes them in full (`dcterms.title`, `dcterms.source`, `dcterms.isPartOf`, `bibo.uri`; for terms `rdfs.subClassOf`, `domain`, `range`, `label`, `comment`). These aren't claims of the corpus, so they carry no evidence or status. New terms are reviewed in Phase 8.
+- **Resources the process creates to hold the corpus**: the document, its parts, the named graphs, and new terms. Their `spec` describes them in full (`rdfs.label` in the source's words, `dcterms.title`, `dcterms.source`, `dcterms.isPartOf`, `bibo.uri`; for terms `rdfs.subClassOf`, `domain`, `range`, `label`, `comment`). These aren't claims of the corpus, so they carry no evidence or status. New terms are reviewed in Phase 8.
 - **Resources the corpus is about** (people, organisations, places, events, relation nodes): their `spec` holds only a label: always `rdfs.label`, and `foaf.name` or `skos.prefLabel` beside it where the kind has one. Every relationship, attribute and type the text states, including a type beyond the kind (`rdf:type acme:Board`), is a Statement, so that it has evidence, a graph and a status. `check` counts `rdf:type` Statements as types when it checks domains and ranges.
 
 **Names.** Lower-case slugs from the thing's natural name or key (`acme-ltd`, `alice-example`, `rfc-9110`), stable across rounds. chthonios matches names case-insensitively, so `Acme` and `acme` collide (`check` reports it). Statements: `<subject>-<prefix>-<predicate>-<object>` (`alice-example-org-headOf-acme-ltd`), or `<subject>-<prefix>-<predicate>` for a literal object. The predicate part is the reference's `name` as is (`org-organization-2`). A Statement's name has at most 117 characters, because eval adds `-assessment` to it. For a longer one, use `<claim id>-<prefix>-<predicate>-<n>` (`s02-c01-org-member-1`), where `<n>` is the next number the claim hasn't used. Never renumber. Relation nodes: `<relation>-<participant>-<participant>[-<qualifier>]`, shortened to stay well under 60.
@@ -263,7 +263,7 @@ gaps:                         # in scope, but not captured
 - **Don't choose silently.** When a passage has two reasonable readings, or an image or attachment can't be read, record a gap.
 - A claim that only says two names are the same thing ("Meridian Water Trust (the Trust)") is resolved in Phase 4: status `merged`, no Statements.
 - Resolving a pronoun or a role mention ("the Chief Executive") to a particular entity is inference, unless the same segment names it. Record the resolution in the claim's `note` and raise it in review.
-- Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. Each has a pattern in patterns.md that stores what the text says.
+- Claims with modality `normative`, `attributed`, `hypothetical` or `negated` are never asserted as plain facts. One table picks the modality, graph and shape: [rules and views](patterns.md#rules-and-views).
 
 When delegation is supported and authorised, extraction for several segments can be handed to subagents in parallel (give each the segment text, this phase's rules and the claim format). Phases 4 onwards are done centrally, so entities and terms stay consistent.
 
@@ -415,9 +415,7 @@ Once review and apply are verified, make the corpus discoverable if writes are a
 |---|---|
 | No term fits | Propose a sub-term of the nearest loaded term; show it first in review |
 | A fact has a time, role, quantity, source or more than two participants | A relation node (patterns.md) |
-| The text says "must", "shall", "should", "may" | Normative pattern with a `bcp14` keyword |
-| The text reports what someone said or believes, or gives the author's opinion | Attributed pattern: don't assert it as fact |
-| The text says "would", "could", "might" or "will" | Hypothetical pattern: the certainty is part of the claim |
+| A rule, advice, an opinion, someone's words, or what would, may or will be | The first row that fits in [rules and views](patterns.md#rules-and-views) |
 | A sentence would be the object | Split it into claims; a literal is a value, not a statement |
 | Eval mode, a Statement's Assessment has an `evidenceGate` | The checks hold it back. Don't add evidence. Follow [held back by the checks](eval.md#held-back-by-the-checks) |
 

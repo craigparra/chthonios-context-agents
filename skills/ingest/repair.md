@@ -24,7 +24,7 @@ If you have an ingest folder from an earlier session, it may be behind the Chtho
 diff -r <folder>/ledger <ingest folder>/ledger
 ```
 
-If they are the same, work in the ingest folder. If anything differs, work in the rebuilt one.
+Work in the ingest folder only if they are the same.
 
 For a rebuilt folder, say that the claim files are rebuilt. There is one for each document part,
 `claims/<member>.<part>.yaml`, and `claims/<member>.yaml` holds the claims whose Statements name the source itself. A
@@ -37,16 +37,16 @@ not". `check` finds a claim that asserts what it denies only when its `modality`
 
 ## 2. Read what to repair
 
-Call `corpus_repairs`. Work only on `repair`. An item's `pass` of `of` says which repair this is.
+Call `corpus_repairs`. Work only on `repair`, and on a Statement that the user names as wrong. An item's `pass` of `of` says which repair this is.
 
 If `unchecked` isn't 0, read each reason in `corpus_summary`. Give it the last check's request as `check`, if you know
 it, to see why an item failed:
 
 | Reason | Do |
 |---|---|
-| `daily limit` | The agent server has used up its model calls for the last 24 hours. Repair what `repair` lists. Then tell the user, and wait until calls are free or its operator raises the limit before you request the check again |
+| `daily limit` | The agent server has used up its model calls for the last 24 hours. Repair what `repair` lists, request no check, report and stop. A check can be requested once calls are free or its operator raises the limit |
 | `not judged`, or another failure | Ask whether to request a check first |
-| `over 8 KB` | An item `over 8 KB` can't be judged. Tell the user, and don't request a check for it |
+| `over 8 KB` | An item `over 8 KB` can't be judged. Tell the user, and request no check for it |
 | `unknown claim` | No ledger lists it. Correct its claim file, then check and upload (step 6) |
 
 Before the first change, tell the user two things and get their go-ahead once, for the whole repair:
@@ -71,8 +71,8 @@ When a claim is right but the judge lacked the passage that settles it, such as 
 unit in the claim's `context`. That alone is a change, and the next check judges the claim again.
 
 Every item of `repair` leaves the pass changed, overruled or recorded as a gap. An item that you can neither correct nor
-have overruled gets a `gaps` entry for its unit in the claim file, with a reason in plain words and no quotation. Leave
-its Statements as they are, and tell the user.
+have overruled gets a `gaps` entry for its unit in the claim file, with a reason in plain words and no quotation. Leave its
+Statements, and tell the user.
 
 ## 4. When the source disagrees with the check
 
@@ -85,8 +85,8 @@ Never write, change or delete a Verdict yourself.
 ## 5. Record what is out of passes
 
 For each entry of `gaps` with `recorded: false`, add a `gaps` entry for its unit to the claim file, with the entry's
-`reason`. For an entry that names a claim, the unit is the claim's `unit`. Keep quotations out of the reason. Leave the
-claim's Statements as they are.
+`reason`. For an entry that names a claim, the unit is the claim's `unit`. Keep quotations out of the reason, and leave
+the claim's Statements.
 
 ## 6. Check, apply and upload
 
@@ -126,7 +126,8 @@ check passes it. Tell the user which corrected Statements have no evidence: they
 ## 7. Ask for another check
 
 If the pass changed no Statement and no claim's `context`, recorded no gap and stored no overrule, stop and report what
-is left. Never request a check after a pass that changed nothing, except for items that the last check left unjudged.
+is left. Never request a check after a pass that changed nothing, unless the last check left unjudged items that aren't
+`over 8 KB`.
 
 Call `open_work` first. If its `open` has a `check-corpus` for this corpus, wait for that one and don't request another.
 When it finishes, call `corpus_work`, and request a check only if it lists `items`. If it lists none, start again
@@ -136,15 +137,15 @@ Call `request_task` for `check-corpus` with the corpus's `Corpus` as the ref, on
 `eval.chthonios.org/v1`, and `corpus_work` gives the `Corpus`'s name as `corpus`. Only what changed is judged again.
 Give the user's go-ahead from step 2, in their words, as `note`. Read the result with `open_work`. If the check is still
 running, say so and stop there. A check can finish and judge nothing: its first line says what was not judged, and why.
-If it left nothing to repair and nothing unjudged, go to step 8. Otherwise start again from step 2.
+If it left nothing to repair, and nothing unjudged that isn't `over 8 KB`, go to step 8. Otherwise start again from step 2.
 
 If `open_work` doesn't list `check-corpus` in its `tasks`, say so and stop. In eval mode, a person then has to accept what
 changed, as [eval.md](eval.md#request-a-check) says.
 
 ## 8. Stop
 
-The repair is finished only when `corpus_repairs` gives no `repair` and `unchecked` is 0, or counts only items `over 8 KB`.
+The repair is finished only when `corpus_repairs` gives no `repair` and `unchecked` is 0, not counting items `over 8 KB`.
 What changed is unchecked until a check judges it, so an empty `repair` alone proves nothing. If you stop sooner, say that
-the repair isn't finished, what is unchecked and why. Report what was corrected, what a person overruled, and each gap
-with its reason.
-In eval mode, read the gates again and report what is still held back. A claim whose unit is a gap stays `insufficient`.
+the repair isn't finished, what is unchecked and why. Report what was corrected or overruled, and each gap
+with its reason. In eval mode, read the gates again and report what is still held back. A claim whose unit is a gap stays
+`insufficient`.

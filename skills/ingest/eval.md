@@ -94,7 +94,7 @@ Before writing evidence for a Statement, ask the service what already exists:
 curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<ns>/Statement/<statement>/similar?apiVersion=context.chthonios.org/v1"
 ```
 
-(or the MCP tool `similar_evidence`). Never call the eval service directly. Without an eval deployment, it fails with a 500 naming `direct://eval-statement-verbs`.
+(or the MCP tool `similar_evidence`). Never call the eval service directly. Without eval, it fails with a 500 naming `direct://eval-statement-verbs`.
 
 It finds candidates by fixed rules and leaves the decision to you. Evidence already linked to the Statement isn't offered.
 
@@ -102,17 +102,17 @@ It finds candidates by fixed rules and leaves the decision to you. Evidence alre
 |---|---|---|
 | `same-claim` | Another Statement with the same subject, predicate and object, in another graph or namespace | Linking the existing Evidence directly: a link Statement in your namespace and graph whose subject is that Evidence, in its own namespace |
 | `same-entity` | The same predicate and object about a subject linked by `owl:sameAs` or `skos:exactMatch` | Linking it directly, as for `same-claim`, once you're sure the identity holds. Check the sameAs Statement's own assessment |
-| `pattern` | The same predicate and object about another subject whose Statement is `auto-accepted`; its supporting corpus, heuristic and human evidence | Analogy, never a direct link. Write a new Evidence (`corpus-inferred`, `strength` = `suggestedStrength`, comment "By analogy with <statement>: ...", the original's `sourceKey`) only if the same reasoning really applies. When one pattern keeps recurring, propose it as a heuristic instead |
+| `pattern` | The same predicate and object about another subject whose Statement is `auto-accepted`; its supporting corpus, heuristic and human evidence | Analogy, never a direct link. Only if the same reasoning applies, write a new Evidence (`corpus-inferred`, `strength` = `suggestedStrength`, comment "By analogy with <statement>: ...", the original's `sourceKey`). Propose a recurring pattern as a heuristic |
 
 Before linking a candidate, read its `comment` and `basis`: does it bear on **this** subject?
 
 ## Writing evidence
 
 - **One claim per Evidence**, in `rdfs.comment`, as one short sentence.
-- **`eval.quote`**: the shortest verbatim passage, for corpus and web evidence. It must be word for word.
-- **`eval.sourceKey`**: the independent source, stable across passes: the document part (`minutes-2026-03`, `s3`), the URL, `review-<n>` for a person's answers. Two pieces of evidence with one source count once.
-- **`eval.strength`**, from 0 to 1: 1 when it bears directly on the Statement, about 0.5 when indirectly, about 0.2 when tangentially. Leave it out for 1.
-- **Names**: `<entity or claim>-ev-<n>` for evidence, `<evidence>-supports-<statement>` or `<evidence>-refutes-<target>` for links. Links go in the target's namespace and graph. They need no evidence annotation and no status (`check` knows this).
+- **`eval.quote`**: the shortest verbatim passage, for corpus and web evidence. Word for word.
+- **`eval.sourceKey`**: the independent source, stable across passes: the document part (`minutes-2026-03`, `s3`), the URL, `review-<n>` for a person's answers. One source counts once.
+- **`eval.strength`**, from 0 to 1: 1 when it bears directly on the Statement, about 0.5 when indirectly, about 0.2 when tangentially. Default 1.
+- **Names**: `<entity or claim>-ev-<n>` for evidence, `<evidence>-supports-<statement>` or `<evidence>-refutes-<target>` for links. When that passes 128 characters, end it with a number in place of the target (`s02-c01-ev-1-supports-1`): the next one that no link in the namespace has. Links go in the target's namespace and graph. They need no evidence annotation or status.
 
 ```yaml
 apiVersion: eval.chthonios.org/v1
