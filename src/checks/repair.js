@@ -1,11 +1,12 @@
-import { wrongSkips } from './sample.js';
+import { openMisses } from './sample.js';
 
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
 // checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
 // the checks: a check that judges nothing anew lists the same Verdicts and counts none. A check requested with again
 // judges unchanged items anew, so it uses up a pass. A check that couldn't judge an item says nothing of it. An item
-// whose gap the ledger records is not repaired. A skipped unit in which a person found something missing is a wrong skip.
-// No check judges it, so no pass is counted: it is listed until the unit is no longer skipped.
+// whose gap the ledger records is not repaired. A skipped unit in which a person found something missing is a wrong skip,
+// and one that the ledger says is captured is missed. No check judges either, so no pass is counted: each is listed until
+// the unit's state changes, or the person corrects the answer.
 //
 // history: [{ check, finished, listed: [{ member, claim | unit, judged? }], unchecked: [{ member, claim | unit }] }],
 // oldest first.
@@ -55,8 +56,6 @@ export function corpusRepairs(s, summary, history, spotChecks = []) {
     else if (gap) out.gaps.push({ ...item, reason: 'the ledger records a gap', recorded: true });
     else out.repair.push({ ...item, pass: repaired + 1, of: limit });
   }
-  for (const { member, unit, reason } of wrongSkips(s, spotChecks)) {
-    out.repair.push({ member, unit, state: 'wrong-skip', reason, pass: 1, of: RULES.fault.limit });
-  }
+  for (const miss of openMisses(s, spotChecks)) out.repair.push({ ...miss, pass: 1, of: RULES.fault.limit });
   return out;
 }

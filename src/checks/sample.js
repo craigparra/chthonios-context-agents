@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { EVAL, refs, strings } from './snapshot.js';
 import { currentVerdicts, isCurrent, verdictName } from './work.js';
-import { writeUnit } from './write.js';
+import { passagesOf, writeUnit } from './write.js';
 import { ACCEPT, personVerdict } from './verdict.js';
 
 // The sample of passages that a person checks, so that models aren't the only judges of a corpus. Code counts and
 // draws, and the same stored records always give the same sample. A person's answers are SpotChecks, which nothing
-// replaces: those with the same genre and process, from every corpus on the Chthonios server, set the size.
+// replaces: those of the same genre, from every corpus on the Chthonios server, set the size.
 
 const FIRST = 30;
 const SMALLER = [[300, 5], [100, 10]];
@@ -16,6 +16,8 @@ const NOT_KNOWN = 'unknown';
 
 const lc = (x) => String(x ?? '').toLowerCase();
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+// Tells one written text from another, so that an answer is stored only for the text that the person saw.
+export const seenOf = (text) => sha256(text).slice(0, 12);
 const timeOf = (check) => Date.parse(strings(check.spec?.prov?.generatedAtTime)[0]);
 
 // What made and checked a member, as one line. Answers count together only while it stays the same. It reads every
@@ -32,19 +34,35 @@ export function processOf(s, member, verdicts, assessment) {
   return [ledger.madeBy ?? NOT_KNOWN, ledger.splitter ?? NOT_KNOWN, ...distinct('judgeModel'), ...distinct('skillVersion'), method?.name ?? NOT_KNOWN].join('; ');
 }
 
-// How many passages to check for one genre and process, from the clean answers since the last miss. An answer at the
-// same moment as a miss doesn't count. Without a time, a clean answer doesn't count, and a miss is the last one.
+// How many passages to check for one genre and process, from its clean answers since the genre's last miss. A miss of
+// any process counts: it takes the place of a judge's Verdict, which can itself change the process. Clean answers on the
+// same unit, source and Statements count once. An answer at the same moment as a miss doesn't count. Without a time, a
+// clean answer doesn't count, and a miss is the last one. The size never falls while nothing says what wrote the ledger.
 export function sampleSize(spotChecks, { genre, process }) {
-  const own = spotChecks.map((c) => ({ e: c.spec?.eval, time: timeOf(c), said: strings(c.spec?.prov?.generatedAtTime)[0] }))
-    .filter(({ e }) => e?.process === process && lc(e.documentGenre) === lc(genre));
+  const own = spotChecks.map((c) => ({ e: c.spec?.eval, time: timeOf(c), said: strings(c.spec?.prov?.generatedAtTime)[0], at: c.metadata?.namespace }))
+    .filter(({ e }) => e && lc(e.documentGenre) === lc(genre));
   const [last] = own.filter(({ e }) => e.answer === MISSING).map((c) => ({ ...c, time: Number.isNaN(c.time) ? Infinity : c.time })).sort((a, b) => b.time - a.time);
-  const clean = own.filter(({ e, time }) => e.answer === CLEAN && time > (last?.time ?? -Infinity)).length;
-  const size = SMALLER.find(([from]) => clean >= from)?.[1] ?? FIRST;
+  const looked = ({ e, at }) => {
+    const [source] = refs(e.inSource);
+    return [lc(source?.namespace ?? at), lc(source?.kind), lc(source?.name), lc(e.unit), e.sourceDigest, e.revisions].join('\0');
+  };
+  const clean = new Set(own.filter(({ e, time }) => e.answer === CLEAN && e.process === process && time > (last?.time ?? -Infinity)).map(looked)).size;
+  const known = !process.startsWith(`${NOT_KNOWN}; `);
+  const size = (known && SMALLER.find(([from]) => clean >= from)?.[1]) || FIRST;
   return { size, clean, lastMiss: last?.said };
 }
 
-// Gives the newest current answer on one unit: (member, unit, written) -> SpotCheck or undefined. A SpotCheck is
-// current as a Verdict is. Of two at the same moment, the miss counts.
+// Whether an answer still holds for a unit. It does as a Verdict does, while the source, the Statements and the
+// passages are unchanged. No Statement answers for a skipped unit, so there only the source and the passages count. A
+// clean answer given before the unit was skipped was about its Statements, so it doesn't clear the skip.
+function holds(check, m, u, written) {
+  const e = check.spec.eval;
+  if (u.state !== 'skipped' || (e.answer === CLEAN && e.unitState !== 'skipped')) return isCurrent(check, written);
+  return e.sourceDigest === m.sha256 && (!e.judgedText || !written.text || passagesOf(e.judgedText) === passagesOf(written.text));
+}
+
+// Gives the newest answer that still holds for one unit: (member, unit, written) -> SpotCheck or undefined, where member
+// and unit are the snapshot's own. A newer answer corrects an older one. Of two at the same moment, the miss counts.
 export function currentAnswers(spotChecks) {
   const idOf = (at, unit) => [at.namespace, at.kind, at.name, unit].map(lc).join('\0');
   const byUnit = new Map();
@@ -55,60 +73,65 @@ export function currentAnswers(spotChecks) {
     byUnit.set(id, [...(byUnit.get(id) ?? []), c]);
   }
   const newest = (a, b) => (timeOf(b) || 0) - (timeOf(a) || 0) || (b.spec.eval.answer === MISSING) - (a.spec.eval.answer === MISSING);
-  return (member, unit, written) => (byUnit.get(idOf(member.ref, unit)) ?? []).filter((c) => isCurrent(c, written)).sort(newest)[0];
+  return (m, u, written) => (byUnit.get(idOf(m.ref, u.id)) ?? []).filter((c) => holds(c, m, u, written)).sort(newest)[0];
 }
+
+const commentOf = (check) => strings(check.spec.rdfs?.comment)[0];
 
 // The sample of a corpus: the units already answered, then the next ones by rank. A unit is drawn when it is captured,
 // or skipped, which no check judges. A unit that a person answered counts as answered even when the answer took it out
-// of the pool, as a miss does. A passage too long to write out can't be shown, so it isn't drawn.
+// of the pool, as a miss does. A unit too long to write out can't be shown, so notShown lists it instead. A claimed one
+// that long has no Verdict, so the summary lists it as unchecked.
 export function drawSample({ snapshot: s, verdicts, spotChecks, assessment }) {
   const seed = sha256([s.corpus, ...s.members.map((m) => sha256(m.ledgerBytes))].join(' '));
   const sizes = s.members.map((m) => sampleSize(spotChecks, { genre: m.genre ?? NOT_KNOWN, process: processOf(s, m.ref.name, verdicts, assessment) }));
   const { size, clean } = sizes.sort((a, b) => b.size - a.size || a.clean - b.clean)[0] ?? { size: FIRST, clean: 0 };
   const answerOn = currentAnswers(spotChecks);
   const verdictOn = currentVerdicts(s, verdicts);
-  const pool = [];
-  let answered = 0;
-  let misses = 0;
+  const [pool, done, long] = [[], [], []];
   for (const m of s.members) {
     const member = m.ref.name;
     for (const u of m.ledger.units.filter((x) => x.state !== 'structure')) {
       const written = writeUnit(s, member, u.id);
-      if (written.unchecked) continue;
-      const answer = answerOn(m, u.id, written);
+      const rank = sha256(`${seed} ${member} ${u.id}`);
+      const head = { member, unit: u.id, unitState: u.state === 'skipped' ? 'skipped' : 'captured' };
+      const answer = answerOn(m, u, written);
       if (answer) {
-        answered++;
-        if (answer.spec.eval.answer === MISSING) misses++;
+        const missed = answer.spec.eval.answer === MISSING;
+        done.push({ rank, item: { ...head, answer: answer.spec.eval.answer, ...(missed && { missing: commentOf(answer) }) } });
         continue;
       }
       const passed = () => verdictOn({ question: 'complete', member, unit: u.id, written })?.spec.eval.answer === ACCEPT.complete;
-      const unitState = u.state === 'skipped' ? 'skipped' : u.state === 'captured' || (u.state === 'claimed' && passed()) ? 'captured' : undefined;
-      if (!unitState) continue;
-      pool.push({ rank: sha256(`${seed} ${member} ${u.id}`),
-        item: { member, unit: u.id, unitState, text: written.text, ...(written.reason !== undefined && { reason: written.reason }) } });
+      if (u.state !== 'skipped' && u.state !== 'captured' && !(u.state === 'claimed' && !written.unchecked && passed())) continue;
+      if (written.unchecked) long.push({ rank, item: { ...head, reason: written.unchecked } });
+      else pool.push({ rank, item: { ...head, text: written.text, seen: seenOf(written.text), ...(written.reason !== undefined && { reason: written.reason }) } });
     }
   }
-  pool.sort((a, b) => (a.rank < b.rank ? -1 : 1));
-  const items = pool.slice(0, Math.max(0, size - answered)).map((p) => p.item);
-  return { seed, size, clean, answered, left: items.length, misses, items };
+  const [next, answers, notShown] = [pool, done, long].map((list) => list.sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((x) => x.item));
+  const items = next.slice(0, Math.max(0, size - answers.length));
+  return { seed, size, clean, answered: answers.length, left: items.length, misses: answers.filter((a) => a.answer === MISSING).length, answers, notShown, items };
 }
 
-// Each unit still skipped in which a person found something missing. No check judges a skipped unit, so only this says
-// that skipping it was wrong.
-export function wrongSkips(s, spotChecks) {
+// Each miss that no Verdict carries, because a check reads complete Verdicts for claimed units only: on a unit still
+// skipped, which was wrong to skip, or on one that the ledger itself says is captured.
+export function openMisses(s, spotChecks) {
   if (!spotChecks.length) return [];
+  const states = { skipped: 'wrong-skip', captured: 'missed' };
   const answerOn = currentAnswers(spotChecks);
-  return s.members.flatMap((m) => m.ledger.units.filter((u) => u.state === 'skipped').flatMap((u) => {
-    const answer = answerOn(m, u.id, writeUnit(s, m.ref.name, u.id));
-    return answer?.spec.eval.answer === MISSING ? [{ member: m.ref.name, unit: u.id, reason: strings(answer.spec.rdfs?.comment)[0] }] : [];
+  return s.members.flatMap((m) => m.ledger.units.filter((u) => Object.hasOwn(states, u.state)).flatMap((u) => {
+    const answer = answerOn(m, u, writeUnit(s, m.ref.name, u.id));
+    return answer?.spec.eval.answer === MISSING ? [{ member: m.ref.name, unit: u.id, state: states[u.state], reason: commentOf(answer) }] : [];
   }));
 }
 
 // A person's answer on one passage of the sample, to store. missing is what the person said is missing, or undefined
-// when nothing is. member: the member's ref. written: what writeUnit returned. It writes nothing.
-export function answerSample({ item, written, member, seed, process, genre, missing }, now) {
+// when nothing is. member: the member's ref. written: what writeUnit returned. previous: the answer that this one
+// corrects, if any. verdict: the unit's current complete Verdict, if any. It writes nothing. A correction is a SpotCheck
+// of its own, at least a second later than the one it corrects, so that it is the newer one and both stay.
+export function answerSample({ item, written, member, seed, process, genre, missing, previous, verdict }, now) {
   if (missing !== undefined && !missing.trim()) throw new Error("Say what is missing, in the user's words. Leave it out when nothing is");
-  const time = now.toISOString();
+  const when = new Date(Math.max(now.getTime(), (previous && timeOf(previous) + 1000) || 0));
+  const time = when.toISOString();
   const spotCheck = {
     apiVersion: EVAL,
     kind: 'SpotCheck',
@@ -130,8 +153,16 @@ export function answerSample({ item, written, member, seed, process, genre, miss
       prov: { generatedAtTime: time },
     },
   };
-  if (missing === undefined || item.unitState === 'skipped') return { resources: [spotCheck] };
-  // The claims leave something out, so the unit fails its check until they are repaired.
-  const { resource } = personVerdict({ member, question: 'complete', id: item.unit, written, reason: missing, answer: 'incomplete' }, now);
-  return { resources: [spotCheck, resource] };
+  const resources = [spotCheck];
+  const text = [`${missing === undefined ? 'Nothing is' : 'Something is'} missing from unit ${item.unit} of ${member.name}, on the user's word. Store it with apply.`];
+  if (missing === undefined) {
+    const e = verdict?.spec?.eval;
+    if (e?.judgedBy === 'person' && e.answer !== ACCEPT.complete) {
+      text.push("The person's failing Verdict is still there, so the unit still fails its check. overrule_verdict passes it.");
+    }
+  } else if (item.unitState !== 'skipped') {
+    // The claims leave something out, so the unit fails its check until they are repaired.
+    resources.push(personVerdict({ member, question: 'complete', id: item.unit, written, reason: missing, answer: 'incomplete' }, when).resource);
+  }
+  return { resources, text: text.join(' ') };
 }

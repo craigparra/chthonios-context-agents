@@ -7,7 +7,7 @@ import { corpusSummary } from '../../checks/summary.js';
 import { corpusReport } from '../../checks/report.js';
 import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
-import { answerSample, drawSample, processOf } from '../../checks/sample.js';
+import { answerSample, currentAnswers, drawSample, openMisses, processOf, seenOf } from '../../checks/sample.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
@@ -91,7 +91,7 @@ export async function repairs(client, s, requests) {
 
 async function drawn(client, s) {
   const [verdicts, spotChecks, assessment] = await Promise.all([listVerdicts(client, s.namespace), listSpotChecks(client), readAssessment(client, s)]);
-  return { verdicts, assessment, sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }) };
+  return { verdicts, spotChecks, assessment, sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }) };
 }
 
 export const SAMPLE_COUNT = 5;
@@ -121,7 +121,7 @@ export async function report(client, s, { keep = false } = {}) {
     lastReport(client, `/documents/${enc(s.namespace)}/${enc(name)}`),
   ]);
   const out = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts), assessment, assessments, previous,
-    sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }) });
+    sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }), open: openMisses(s, spotChecks) });
   if (!keep) return out;
   await client.uploadBytes(s.namespace, name, Buffer.from(JSON.stringify(out, null, 1) + '\n', 'utf8'), 'application/json');
   return { ...out, kept: name };
@@ -147,9 +147,12 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'write_unit',
-    'Write one unit of a corpus out as plain text with every claim the ledger links to it, the way a judge of completeness sees it. Read-only. Returns {text, statements, sourceDigest, context, question, revision}, or {unchecked} with the reason.',
+    'Write one unit of a corpus out as plain text with every claim the ledger links to it, the way a judge of completeness sees it. Read-only. Returns {text, statements, sourceDigest, context, question, revision, seen}, or {unchecked} with the reason. seen is the digest of text that answer_sample takes.',
     { namespace, member, unit: z.string().min(1).describe('The unit ID, such as "u9-33de"') },
-    async ({ profile, namespace: ns, member: m, unit }) => asked('complete', writeUnit(await snapshot(profile, ns), m, unit)));
+    async ({ profile, namespace: ns, member: m, unit }) => {
+      const written = asked('complete', writeUnit(await snapshot(profile, ns), m, unit));
+      return written.unchecked ? written : { ...written, seen: seenOf(written.text) };
+    });
 
   tool(server, 'record_verdict',
     'Turn a judge\'s answer on one claim or unit into the Verdict to store. It stores nothing. Returns {resource}, or {refused} with the reason the answer can\'t be used, such as an omission that quotes words the unit doesn\'t have.',
@@ -187,25 +190,30 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_sample',
-    'Draw the passages of a corpus that a person checks, so that models aren\'t its only judges. Code draws them from the units found complete and the skipped ones, and the same records always give the same passages in the same order. The size is 30, then 10 once 100 clean answers have added up for the same genre and process, then 5 once 300 have. A miss puts it back to 30. Read-only. Returns {seed, size, clean, answered, left, misses, items}: items are the next passages not yet answered, each {member, unit, unitState, text, reason}, where text is the passage with its claims and reason says why a skipped one was skipped. Show them to the user one at a time, and never answer for them.',
+    'Draw the passages of a corpus that a person checks, so that models aren\'t its only judges. Code draws them from the units found complete and the skipped ones, and the same records always give the same passages in the same order. The size is 30, then 10 once 100 clean answers have added up for the same genre and process, then 5 once 300 have. A miss in the genre puts it back to 30, and it stays 30 while the ledger doesn\'t say what wrote it. Read-only. Returns {seed, size, clean, answered, left, misses, answers, notShown, items}. items are the next passages not yet answered, each {member, unit, unitState, text, seen, reason}: text is the passage with its claims, seen is what answer_sample takes, and reason says why a skipped one was skipped. answers are the current answers, each {member, unit, unitState, answer, missing}. notShown are the passages too long to show, each {member, unit, unitState, reason}. Show them to the user one at a time, and never answer for them.',
     { namespace, count: z.number().int().min(1).optional().describe(`How many passages to give. Default: ${SAMPLE_COUNT}`) },
     async ({ profile, namespace: ns, count }) => sample(ctxFor(profile).client, await snapshot(profile, ns), { count }));
 
   tool(server, 'answer_sample',
-    'Make the SpotCheck that records the user\'s answer on one passage of the sample. Call it only on the user\'s explicit word on that passage, in the user\'s own words. Never answer for them. Without missing, nothing in the passage is missing. With it, a unit that isn\'t skipped also gets the Verdict that fails it, so that it is repaired. It stores nothing: apply stores every one of the resources. Returns {resources}. Refused unless the unit is in the current sample and not yet answered.',
+    'Make the SpotCheck that records the user\'s answer on one passage of the sample. Call it only on the user\'s explicit word on that passage, in the user\'s own words. Never answer for them. Without missing, nothing in the passage is missing. With it, a unit that isn\'t skipped also gets the Verdict that fails it, so that it is repaired. The newest answer on a passage counts, and every answer stays in the record. So to correct one, call it again on the same unit: show the user the text of write_unit and give its seen. A corrected miss still starts the count of clean answers again. It stores nothing: apply stores every one of the resources. Returns {resources, text}: text says when a person\'s failing Verdict is still there after a correction, which overrule_verdict passes. Refused unless the unit is in the current sample, answered or not, and seen matches its text now.',
     {
       namespace, member,
       unit: z.string().min(1).describe('The unit ID, such as "u9-33de"'),
+      seen: z.string().min(1).describe('The seen value that came with the text the user was shown'),
       missing: z.string().optional().describe('What is missing from the Statements, in the user\'s own words. Leave it out only when the user says that nothing is'),
     },
-    async ({ profile, namespace: ns, member: m, unit, missing }) => {
+    async ({ profile, namespace: ns, member: m, unit, seen, missing }) => {
       const s = await snapshot(profile, ns);
-      const { verdicts, assessment, sample: { seed, items } } = await drawn(ctxFor(profile).client, s);
-      const item = items.find((i) => i.member === m && i.unit === unit);
-      if (!item) throw new Error(`Unit ${unit} of ${m} isn't in the current sample: it may be answered already, or the corpus has changed. Read corpus_sample again`);
+      const { verdicts, spotChecks, assessment, sample: { seed, items, answers } } = await drawn(ctxFor(profile).client, s);
+      const item = [...items, ...answers].find((i) => i.member === m && i.unit === unit);
+      if (!item) throw new Error(`Unit ${unit} of ${m} isn't in the current sample. The corpus may have changed. Read corpus_sample again`);
       const written = writeUnit(s, m, unit);
-      const { genre } = s.members.find((x) => x.ref.name === m);
-      return answerSample({ item, written, member: written.source, seed, process: processOf(s, m, verdicts, assessment), genre, missing }, new Date());
+      if (written.unchecked) throw new Error(`Unit ${unit} of ${m} can't be shown: ${written.unchecked}`);
+      if (seenOf(written.text) !== seen) throw new Error(`The text of unit ${unit} of ${m} has changed since the user saw it. Read corpus_sample again, or write_unit to correct an answer, and show them the new text`);
+      const from = s.members.find((x) => x.ref.name === m);
+      const previous = currentAnswers(spotChecks)(from, from.ledger.units.find((u) => u.id === unit), written);
+      const verdict = currentVerdicts(s, verdicts)({ question: 'complete', member: m, unit, written });
+      return answerSample({ item, written, member: written.source, seed, process: processOf(s, m, verdicts, assessment), genre: from.genre, missing, previous, verdict }, new Date());
     });
 
   tool(server, 'corpus_work',
@@ -234,12 +242,12 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_report',
-    'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; each Statement escalated to a person and not yet decided; how much of the sample a person has answered; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, changes, text}, and kept with the document\'s name.',
+    'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; each Statement escalated to a person and not yet decided; how much of the sample a person has answered, with each miss that no check carries in sample.open and each passage too long to show in sample.notShown; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, changes, text}, and kept with the document\'s name.',
     { namespace, keep: z.boolean().optional().describe('Upload the report as the document <corpus>.report.json in the namespace, in place of the last one. The next report is compared with it') },
     async ({ profile, namespace: ns, keep }) => report(ctxFor(profile).client, await snapshot(profile, ns), { keep }));
 
   tool(server, 'corpus_repairs',
-    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. A skipped unit in which a person found something missing has the state wrong-skip, and is listed until it is no longer skipped. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
+    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. A skipped unit in which a person found something missing has the state wrong-skip, and one that the ledger says is captured has the state missed. Each is listed until its state in the ledger changes or the person corrects the answer. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
     { namespace, requests: segment.optional().describe('The namespace that holds requests and results. Default: context-requests') },
     async ({ profile, namespace: ns, requests }) => repairs(ctxFor(profile).client, await snapshot(profile, ns), requests));
 }

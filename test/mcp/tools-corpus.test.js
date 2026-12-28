@@ -285,14 +285,25 @@ test("corpus_repairs keeps an item's passes through a check that couldn't judge 
 });
 
 const passed = async (...units) => Promise.all(units.map((u) => currentUnitVerdict(u, 'complete')));
+// Changes the ledger that the fake serves.
+function editLedger(fake, change) {
+  const doc = fake.docs.get([...fake.docs.keys()].find((k) => k.endsWith('.ledger.json')));
+  const ledger = JSON.parse(doc.body);
+  change(ledger);
+  doc.body = Buffer.from(JSON.stringify(ledger));
+}
+// Answers one unit as an agent does: with the seen value that came with its text.
+const answerer = (call) => async ({ seen, ...args }) => call('answer_sample', { namespace: ns, member, ...args,
+  seen: seen ?? (await call('write_unit', { namespace: ns, member, unit: args.unit })).json.seen ?? 'none' });
 const store = (fake, d) => fake.store.set([d.metadata.namespace, d.apiVersion, d.kind, d.metadata.name].join('|').toLowerCase(), d);
 
 test('corpus_sample gives five passages unless count says otherwise, and counts answers from every namespace', async (t) => {
   const { fake, call } = await setup(t, { resources: await passed('u2-cfa2', 'u3-0994', 'u6-de25', 'u7-84f2', 'u8-fe7e', 'u10-afc2') });
+  editLedger(fake, (l) => { l.madeBy = 'a-model; chth-ctx-ingest 1'; });
   const r = (await call('corpus_sample', { namespace: ns })).json;
   assert.deepEqual([r.size, r.clean, r.answered, r.left, r.items.length], [30, 0, 0, 6, 5]);
   assert.equal((await call('corpus_sample', { namespace: ns, count: 2 })).json.items.length, 2);
-  const { resources: [mine] } = (await call('answer_sample', { namespace: ns, member, unit: r.items[0].unit })).json;
+  const { resources: [mine] } = (await answerer(call)({ unit: r.items[0].unit, seen: r.items[0].seen })).json;
   for (let i = 0; i < 100; i++) {
     store(fake, { ...mine, metadata: { namespace: `other-${i}`, name: mine.metadata.name },
       spec: { ...mine.spec, eval: { ...mine.spec.eval, inSource: { ...mine.spec.eval.inSource, namespace: `other-${i}` } } } });
@@ -316,7 +327,7 @@ test('a Chthonios server without the kind SpotCheck has no answers yet, and anot
 
 test('answer_sample stores nothing, and what it gives closes the passage and reaches the repair list', async (t) => {
   const { fake, call } = await setup(t, { resources: await passed('u2-cfa2', 'u3-0994') });
-  const answer = (args) => call('answer_sample', { namespace: ns, member, ...args });
+  const answer = answerer(call);
   const clean = await answer({ unit: 'u2-cfa2' });
   assert.equal(clean.isError, false, JSON.stringify(clean.json));
   assert.deepEqual(clean.json.resources.map((r) => [r.kind, r.spec.eval.answer]), [['SpotCheck', 'nothing-missing']]);
@@ -333,7 +344,7 @@ test('answer_sample stores nothing, and what it gives closes the passage and rea
   const report = (await call('corpus_report', { namespace: ns })).json;
   assert.deepEqual([report.sample.answered, report.sample.misses], [2, 1]);
 
-  for (const args of [{ unit: 'u2-cfa2' }, { unit: 'u9-33de' }, { unit: 'u20-998e' }, { unit: 'u99-0000' }, { unit: 'u2-cfa2', member: 'other' }]) {
+  for (const args of [{ unit: 'u9-33de' }, { unit: 'u20-998e' }, { unit: 'u99-0000' }, { unit: 'u2-cfa2', member: 'other', seen: 'x' }]) {
     const r = await answer(args);
     assert.equal(r.isError, true, JSON.stringify(args));
     assert.match(r.json.error, /isn't in the current sample/);
@@ -343,22 +354,56 @@ test('answer_sample stores nothing, and what it gives closes the passage and rea
 test('answer_sample refuses a blank miss, and takes a passage beyond the first five', async (t) => {
   const { call } = await setup(t, { resources: await passed('u2-cfa2', 'u3-0994', 'u6-de25', 'u7-84f2', 'u8-fe7e', 'u10-afc2') });
   const { items } = (await call('corpus_sample', { namespace: ns, count: 6 })).json;
-  assert.equal((await call('answer_sample', { namespace: ns, member, unit: items[5].unit })).isError, false);
-  const blank = await call('answer_sample', { namespace: ns, member, unit: items[0].unit, missing: ' ' });
+  assert.equal((await answerer(call)({ unit: items[5].unit, seen: items[5].seen })).isError, false);
+  const blank = await answerer(call)({ unit: items[0].unit, seen: items[0].seen, missing: ' ' });
   assert.equal(blank.isError, true);
   assert.match(blank.json.error, /what is missing/i);
 });
 
 test('a miss on a skipped passage reaches corpus_repairs', async (t) => {
   const { fake, call } = await setup(t);
-  const name = [...fake.docs.keys()].find((k) => k.endsWith('.ledger.json'));
-  const ledger = JSON.parse(fake.docs.get(name).body);
-  Object.assign(ledger.units.find((u) => u.id === 'u2-cfa2'), { state: 'skipped', reason: 'only a greeting' });
-  fake.docs.get(name).body = Buffer.from(JSON.stringify(ledger));
+  editLedger(fake, (l) => Object.assign(l.units.find((u) => u.id === 'u2-cfa2'), { state: 'skipped', reason: 'only a greeting' }));
   const { items } = (await call('corpus_sample', { namespace: ns })).json;
   assert.deepEqual(items.map((i) => [i.unit, i.unitState, i.reason]), [['u2-cfa2', 'skipped', 'only a greeting']]);
-  const { resources } = (await call('answer_sample', { namespace: ns, member, unit: 'u2-cfa2', missing: 'It names the owner.' })).json;
+  const { resources } = (await answerer(call)({ unit: 'u2-cfa2', seen: items[0].seen, missing: 'It names the owner.' })).json;
   assert.equal(resources.length, 1);
   store(fake, resources[0]);
   assert.deepEqual((await call('corpus_repairs', { namespace: ns })).json.repair, [{ member, unit: 'u2-cfa2', state: 'wrong-skip', reason: 'It names the owner.', pass: 1, of: 3 }]);
+  assert.match((await call('corpus_report', { namespace: ns })).json.text, /unit u2-cfa2 is skipped, and a person found something missing: It names the owner\./);
+
+  const corrected = (await answerer(call)({ unit: 'u2-cfa2', seen: items[0].seen })).json;
+  assert.deepEqual(corrected.resources.map((r) => [r.kind, r.spec.eval.answer]), [['SpotCheck', 'nothing-missing']]);
+  store(fake, corrected.resources[0]);
+  assert.deepEqual((await call('corpus_repairs', { namespace: ns })).json.repair, []);
+  assert.equal([...fake.store.values()].filter((d) => d.kind === 'SpotCheck').length, 2, 'every answer stays');
+});
+
+test('answer_sample refuses a passage whose text is not the one the user saw', async (t) => {
+  const { call } = await setup(t, { resources: await passed('u2-cfa2') });
+  const answer = answerer(call);
+  const stale = await answer({ unit: 'u2-cfa2', seen: 'aaaaaaaaaaaa' });
+  assert.equal(stale.isError, true);
+  assert.match(stale.json.error, /changed since.*corpus_sample/);
+  const { items: [item] } = (await call('corpus_sample', { namespace: ns })).json;
+  assert.equal((await call('write_unit', { namespace: ns, member, unit: 'u2-cfa2' })).json.seen, item.seen);
+  assert.equal((await answer({ unit: 'u2-cfa2', seen: item.seen })).isError, false);
+});
+
+test("answer_sample corrects an answer, and says when a person's failing Verdict is left", async (t) => {
+  const { fake, call } = await setup(t, { resources: await passed('u2-cfa2') });
+  const answer = answerer(call);
+  const spotChecks = () => [...fake.store.values()].filter((d) => d.kind === 'SpotCheck').length;
+  for (const missing of [undefined, 'The date.']) {
+    const r = await answer({ unit: 'u2-cfa2', missing });
+    assert.equal(r.isError, false, JSON.stringify(r.json));
+    r.json.resources.forEach((d) => store(fake, d));
+  }
+  assert.equal(spotChecks(), 2);
+  assert.deepEqual((await call('corpus_repairs', { namespace: ns })).json.repair.map((r) => r.unit), ['u2-cfa2']);
+  const back = (await answer({ unit: 'u2-cfa2' })).json;
+  assert.match(back.text, /failing Verdict is still there.*overrule_verdict/);
+  back.resources.forEach((d) => store(fake, d));
+  const s = (await call('corpus_sample', { namespace: ns })).json;
+  assert.deepEqual([spotChecks(), s.answered, s.misses, s.clean], [3, 1, 0, 1]);
+  assert.equal((await call('overrule_verdict', { namespace: ns, member, unit: 'u2-cfa2', reason: 'I was wrong.' })).isError, false);
 });

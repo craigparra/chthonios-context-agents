@@ -123,7 +123,8 @@ The counts leave those out. With `--check`, it also gives the reason each of tha
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. No status, one that can't be
   read, `context:candidate` and any status of eval's decide nothing.
 - `sample`: how many passages of the [sample](#the-sample-a-person-checks) a person has answered, how many are left and how
-  many of the answers are misses.
+  many of the answers are misses. `open` has each miss that no check carries, as `repairs` lists it. `notShown` has each
+  passage that is too long to show.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
   `removed` means that no check judges it any more, or it is gone.
@@ -137,8 +138,9 @@ unsure item 1. A repair is counted for each new `Verdict` that the completed che
 one. A check that judges nothing anew counts none. A check that couldn't judge the item neither counts nor starts the
 count again. A check requested with `again` judges unchanged items anew, and uses up a pass. An item that is out of
 passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. A skipped unit in which
-a person found something missing is in `repair` as a `wrong-skip`, until it is no longer skipped. No check judges it, so
-its `pass` stays 1. `work`, `summary`, `report`, `sample` and `repairs` print JSON.
+a person found something missing is in `repair` as a `wrong-skip`, and one that the ledger says is captured as `missed`.
+Each stays until its state in the ledger changes or the person corrects the answer. No check judges it, so its `pass`
+stays 1. `work`, `summary`, `report`, `sample` and `repairs` print JSON.
 
 `workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
 each file it writes:
@@ -164,7 +166,7 @@ ones: 5, or `N` with `--count`. Code draws them, and the same stored records alw
 order.
 
 A passage is drawn from the units that a check found complete, and from the skipped ones, which no check judges. A unit
-whose text is over 8 KB can't be written out, so it isn't drawn.
+whose text is over 8 KB can't be shown, so it isn't drawn: `notShown` lists each one, and the report does too.
 
 | Clean answers since the last miss | Passages to check |
 |---|---|
@@ -172,21 +174,29 @@ whose text is over 8 KB can't be written out, so it isn't drawn.
 | 100 to 299 | 10 |
 | 300 or more | 5 |
 
-A corpus with fewer passages is checked whole. Clean answers add up across every corpus on the Chthonios server with the
-same genre and process. The genre is the source's `eval:genre`, or `unknown`. The process is what wrote the ledger
-(`check --made-by`), its splitter, the models and skill versions that judged, and eval's method. A miss starts the count
-again. Where a corpus has several sources, the largest of their sizes is used.
+A corpus with fewer passages has every one drawn, except those in `notShown`. Clean answers add up across every corpus
+on the Chthonios server with the same genre and process. Two on the same passage and Statements count once. The genre is
+the source's `eval:genre`, or `unknown`. The process is what wrote the ledger (`check --made-by`), its splitter, the
+models and skill versions that judged, and eval's method. A miss starts the count again for its genre, whatever the
+process. While nothing says what wrote the ledger, the size stays 30. Where a corpus has several sources, the largest of
+their sizes is used.
 
 It prints:
 
 - `size`, `clean`: the size of the sample, and the clean answers it comes from.
 - `answered`, `left`, `misses`: the passages answered, those still to answer, and the answers that are misses. An answer
-  is current while the passage, its Statements and its source are unchanged. After that the passage can be drawn again,
-  and the old answer still counts towards the size.
-- `items`: each passage, with its `member`, `unit`, `unitState` and `text`. A skipped one has the `reason` it was skipped.
+  is current while the passage, its Statements and its source are unchanged. For a skipped one, only the passage and the
+  source count. After that the passage can be drawn again, and the old answer still counts towards the size.
+- `answers`: each current answer, with what is missing. `notShown`: each passage that is too long to show, with the reason.
+- `items`: each passage, with its `member`, `unit`, `unitState` and `text`, and `seen`, a digest of the text. A
+  skipped one has the `reason` it was skipped.
 - `seed`: what the order comes from. It changes with the corpus's ledgers.
 
-The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It has no command.
+The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It takes the passage's `seen`, and refuses
+when the text has changed since the person saw it. To correct an answer, answer the passage again: `write_unit` gives its
+text and `seen`. The newest answer counts for what the unit needs, and every answer stays in the record. A corrected miss
+still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit. It has no
+command.
 
 ### `query-check`
 

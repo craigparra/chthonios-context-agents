@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readSnapshot } from '../../src/checks/snapshot.js';
-import { isCurrent, verdictName } from '../../src/checks/work.js';
+import { corpusItems, isCurrent, verdictName } from '../../src/checks/work.js';
 import { writeUnit } from '../../src/checks/write.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { corpusRepairs } from '../../src/checks/repair.js';
 import { corpusReport } from '../../src/checks/report.js';
-import { answerSample, drawSample, processOf, sampleSize } from '../../src/checks/sample.js';
+import { answerSample, drawSample, openMisses, processOf, sampleSize, seenOf } from '../../src/checks/sample.js';
 import { corpusAssessment, handbookReader, member, ns } from './handbook.js';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
@@ -15,18 +15,21 @@ const T0 = Date.parse('2026-12-28T00:00:00.000Z');
 const at = (i) => new Date(T0 + i * 1000);
 const GENRE = 'unknown';
 const REASON = 'only a greeting';
+const MAKER = 'a-model; chth-ctx-ingest 1';
 
 const unitOf = (s, id, m = 0) => s.members[m].ledger.units.find((u) => u.id === id);
 const skip = (s, id) => Object.assign(unitOf(s, id), { state: 'skipped', reason: REASON });
 
-// The handbook's snapshot. Its member can be given a genre, as its record has it.
-function snap(genre) {
+// The handbook's snapshot, with a ledger that says what wrote it. Its member can be given a genre, as its record has it.
+async function snap(genre, madeBy = MAKER) {
   const reader = handbookReader();
-  return readSnapshot({ ...reader, async read(api, where, kind, name) {
+  const s = await readSnapshot({ ...reader, async read(api, where, kind, name) {
     const r = await reader.read(api, where, kind, name);
     if (genre === undefined || name !== member) return r;
     return { ...r, spec: { ...r.spec, eval: { genre: { namespace: 'eval', apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', name: genre } } } };
   } }, ns);
+  if (madeBy) s.members[0].ledger.madeBy = madeBy;
+  return s;
 }
 
 // The handbook twice over, as two members with sources of their own.
@@ -60,11 +63,11 @@ const earlier = (n, { answer = 'nothing-missing', from = 0, genre = GENRE, proce
     prov: { generatedAtTime: at(from + i).toISOString() } } }));
 
 // A person's answer on one unit of the snapshot.
-function answered(s, id, { missing, when = 5000, name = member } = {}) {
+function answered(s, id, { missing, when = 5000, name = member, ...more } = {}) {
   const u = s.members.find((m) => m.ref.name === name).ledger.units.find((x) => x.id === id);
   const item = { member: name, unit: id, unitState: u.state === 'skipped' ? 'skipped' : 'captured' };
   const written = writeUnit(s, name, id);
-  return answerSample({ item, written, member: written.source, seed: 'x', process: processFor(s, undefined, name), genre: GENRE, missing }, at(when)).resources;
+  return answerSample({ item, written, member: written.source, seed: 'x', process: processFor(s, undefined, name), genre: GENRE, missing, ...more }, at(when)).resources;
 }
 
 test('the size falls as clean answers add up, and a miss puts it back', () => {
@@ -76,8 +79,8 @@ test('the size falls as clean answers add up, and a miss puts it back', () => {
   assert.deepEqual(sampleSize(missed, { genre: GENRE, process: 'p' }), { size: 30, clean: 0, lastMiss: at(300).toISOString() });
   assert.equal(size(earlier(300), { genre: 'ticket', process: 'p' }), 30);
   assert.equal(size(earlier(300), { genre: GENRE, process: 'q' }), 30);
-  const mixed = [...missed, ...earlier(100, { from: 301 }), ...earlier(5, { answer: 'missing', from: 500, process: 'q' })];
-  assert.equal(size(mixed), 10, 'a miss of another process says nothing of this one');
+  const mixed = [...missed, ...earlier(100, { from: 301 }), ...earlier(5, { answer: 'missing', from: 500, genre: 'ticket' })];
+  assert.equal(size(mixed), 10, 'a miss of another genre says nothing of this one');
   assert.deepEqual(sampleSize([...mixed].reverse(), { genre: GENRE, process: 'p' }), sampleSize(mixed, { genre: GENRE, process: 'p' }));
 });
 
@@ -169,6 +172,7 @@ test('an answered unit is asked again only when its Statements, passage or sourc
   const id = 'u2-cfa2';
   const s = await snap();
   const spotChecks = answered(s, id);
+  assert.equal(unitOf(s, id).state, 'claimed');
   const asks = (x) => { const r = drawSample(input(x, { spotChecks })); return [r.items.some((i) => i.unit === id), r.answered, r.clean]; };
   assert.deepEqual(asks(s), [false, 1, 1]);
   const statement = await snap();
@@ -207,7 +211,7 @@ test("a member's genre is its concept's name, or unknown", async () => {
 
 test('the process names what made the corpus, what judged it and the method', async () => {
   const s = await snap();
-  assert.equal(processOf(s, member, [], undefined), 'unknown; units/1; unknown');
+  assert.equal(processOf(await snap(undefined, null), member, [], undefined), 'unknown; units/1; unknown');
   s.members[0].ledger.madeBy = 'claude-opus-5-6; chth-ctx-ingest 0.1.15';
   const v = verdicts(s);
   v[0].spec.eval.judgeModel = 'a-model';
@@ -281,10 +285,151 @@ test('the report says how many of the sample are answered and how many are misse
   const report = (spotChecks) => corpusReport({ ...base, sample: drawSample(input(s, { spotChecks })) });
   const lines = (r) => r.text.split('\n').filter((l) => /^Sample/.test(l));
   const none = report([]);
-  assert.deepEqual(none.sample, { size: 30, clean: 0, answered: 0, left: 21, misses: 0 });
+  assert.deepEqual(none.sample, { size: 30, clean: 0, answered: 0, left: 21, misses: 0, open: [], notShown: [] });
   assert.deepEqual(lines(none), ['Sample that a person checks: 0 of 21 passages answered, no misses.']);
   assert.match(none.text, /Needs a person:[^]*- 21 passages to check: /);
   assert.deepEqual(lines(report(answered(s, 'u2-cfa2', { missing: 'x' }).slice(0, 1))), ['Sample that a person checks: 1 of 21 passages answered, 1 miss.']);
   const all = s.members[0].ledger.units.filter((u) => u.state === 'claimed').flatMap((u) => answered(s, u.id));
   assert.doesNotMatch(report(all).text, /passages? to check/);
+});
+
+test('a miss starts the count again for its genre, whatever the process', async () => {
+  const s = await snap();
+  const v = verdicts(s);
+  const old = earlier(300, { process: processFor(s, v) });
+  // One unit was judged again by a newer version of the skill, so the process is another one.
+  const rechecked = v.map((x) => (x.spec.eval.unit === 'u2-cfa2' ? { ...x, spec: { eval: { ...x.spec.eval, skillVersion: '4' } } } : x));
+  assert.equal(drawSample(input(s, { verdicts: rechecked, spotChecks: old })).size, 30);
+  const [check, verdict] = answered(s, 'u2-cfa2', { missing: 'the date', process: processFor(s, rechecked) });
+  // The person's Verdict takes the place of the only one by that version, so the process is the old one again.
+  const after = [...v.filter((x) => x.spec.eval.unit !== 'u2-cfa2'), verdict];
+  assert.equal(processFor(s, after), processFor(s, v));
+  const r = drawSample(input(s, { verdicts: after, spotChecks: [...old, check] }));
+  assert.deepEqual([r.size, r.clean], [30, 0]);
+  const later = earlier(100, { process: processFor(s, v), from: 6000 });
+  assert.equal(drawSample(input(s, { verdicts: after, spotChecks: [...old, check, ...later] })).size, 10);
+});
+
+test('clean answers on the same unit, source and Statements count once', () => {
+  const [one] = earlier(1);
+  one.spec.eval = { ...one.spec.eval, sourceDigest: 'd', revisions: '[]' };
+  const again = (change, when) => ({ ...one, spec: { eval: { ...one.spec.eval, ...change }, prov: { generatedAtTime: at(when).toISOString() } } });
+  const clean = (...list) => sampleSize(list, { genre: GENRE, process: 'p' }).clean;
+  assert.equal(clean(one, again({}, 5)), 1);
+  assert.equal(clean(one, again({ revisions: '[1]' }, 5), again({ sourceDigest: 'e' }, 6), again({ unit: 'u9' }, 7)), 4);
+});
+
+test('the size stays 30 while nothing says what wrote the ledger', async () => {
+  const s = await snap(undefined, null);
+  const r = drawSample(input(s, { spotChecks: earlier(300, { process: processFor(s) }) }));
+  assert.deepEqual([r.size, r.clean], [30, 300]);
+});
+
+test('each drawn passage has the digest of its text', async () => {
+  const s = await snap();
+  for (const i of drawSample(input(s)).items) {
+    assert.equal(i.seen, seenOf(i.text));
+    assert.match(i.seen, /^[0-9a-f]{12}$/);
+  }
+});
+
+test('"nothing missing" can be corrected to a miss, and both answers stay', async () => {
+  const s = await snap();
+  const [clean] = answered(s, 'u2-cfa2');
+  const [miss, verdict] = answered(s, 'u2-cfa2', { missing: 'The date.', previous: clean });
+  assert.notEqual(miss.metadata.name, clean.metadata.name, 'an answer in the same second has a name of its own');
+  assert.ok(miss.spec.prov.generatedAtTime > clean.spec.prov.generatedAtTime);
+  assert.equal(verdict.spec.eval.answer, 'incomplete');
+  const v = [...verdicts(s, { 'u2-cfa2': undefined }), verdict];
+  const r = drawSample(input(s, { verdicts: v, spotChecks: [miss, clean] }));
+  assert.deepEqual([r.answered, r.misses, r.clean], [1, 1, 0]);
+  assert.deepEqual(r.answers, [{ member, unit: 'u2-cfa2', unitState: 'captured', answer: 'missing', missing: 'The date.' }]);
+});
+
+test('a miss on a skipped unit can be corrected, which ends its wrong skip and still resets the count', async () => {
+  const s = await snap();
+  skip(s, 'u2-cfa2');
+  const [miss] = answered(s, 'u2-cfa2', { missing: 'It names the owner.' });
+  const [clean] = answered(s, 'u2-cfa2', { previous: miss });
+  assert.equal(openMisses(s, [miss]).length, 1);
+  assert.deepEqual(openMisses(s, [miss, clean]), []);
+  const r = drawSample(input(s, { spotChecks: [...earlier(300, { process: processFor(s) }), miss, clean] }));
+  assert.deepEqual([r.size, r.clean, r.answered, r.misses], [30, 1, 1, 0]);
+  assert.deepEqual(r.answers, [{ member, unit: 'u2-cfa2', unitState: 'skipped', answer: 'nothing-missing' }]);
+});
+
+test("a corrected miss on a claimed unit says that the person's failing Verdict is still there", async () => {
+  const s = await snap();
+  const written = writeUnit(s, member, 'u2-cfa2');
+  const args = { item: { member, unit: 'u2-cfa2', unitState: 'captured' }, written, member: written.source, seed: 'x', process: 'p', genre: GENRE };
+  const [, verdict] = answerSample({ ...args, missing: 'x' }, at(1)).resources;
+  assert.match(answerSample({ ...args, verdict }, at(2)).text, /failing Verdict is still there.*overrule_verdict/);
+  assert.doesNotMatch(answerSample({ ...args, verdict: verdicts(s)[0] }, at(2)).text, /overrule_verdict/);
+  assert.doesNotMatch(answerSample({ ...args, verdict, missing: 'y' }, at(2)).text, /overrule_verdict/);
+});
+
+test("a wrong skip stays while the unit is skipped, whatever becomes of its Statements", async () => {
+  const s = await snap();
+  skip(s, 'u2-cfa2');
+  const miss = answered(s, 'u2-cfa2', { missing: 'It names the owner.' });
+  s.statements.find((x) => unitOf(s, 'u2-cfa2').claims.includes(x.claim)).revision = 'later';
+  assert.equal(corpusRepairs(s, corpusSummary(s, verdicts(s)), [], miss).repair[0].state, 'wrong-skip');
+  const r = drawSample(input(s, { spotChecks: miss }));
+  assert.deepEqual([r.answered, r.misses], [1, 1]);
+  s.members[0].sha256 = 'later';
+  assert.deepEqual(openMisses(s, miss), []);
+});
+
+test('a unit that is skipped after it was answered is not cleared by the old answer, and an old miss still holds', async () => {
+  const s = await snap();
+  const clean = answered(s, 'u2-cfa2');
+  const miss = answered(s, 'u2-cfa2', { missing: 'The date.' });
+  const { claims } = unitOf(s, 'u2-cfa2');
+  s.statements = s.statements.filter((x) => !claims.includes(x.claim));
+  skip(s, 'u2-cfa2');
+  assert.ok(drawSample(input(s, { spotChecks: clean })).items.some((i) => i.unit === 'u2-cfa2'));
+  assert.deepEqual(openMisses(s, miss.slice(0, 1)).map((x) => x.state), ['wrong-skip']);
+});
+
+test('a miss on a unit that the ledger says is captured may be repaired', async () => {
+  const s = await snap();
+  unitOf(s, 'u2-cfa2').state = 'captured';
+  const miss = answered(s, 'u2-cfa2', { missing: 'The date.' });
+  assert.deepEqual(corpusSummary(s, [miss[1]]).faults, []);
+  assert.deepEqual(corpusRepairs(s, corpusSummary(s, []), [], miss.slice(0, 1)).repair, [{ member, unit: 'u2-cfa2', state: 'missed', reason: 'The date.', pass: 1, of: 3 }]);
+});
+
+// Makes one unit's written text too long, through a claim that is linked to it.
+function lengthen(s, id) {
+  const x = s.statements.find((y) => unitOf(s, id).claims.includes(y.claim));
+  s.statements.push({ ...x, name: 'zz-long', object: { value: 'x'.repeat(9000) } });
+}
+
+test('a passage too long to show is listed, and an open miss on it is kept', async () => {
+  const s = await snap();
+  skip(s, 'u2-cfa2');
+  const miss = answered(s, 'u2-cfa2', { missing: 'It names the owner.' });
+  lengthen(s, 'u2-cfa2');
+  const r = drawSample(input(s));
+  assert.deepEqual(r.notShown, [{ member, unit: 'u2-cfa2', unitState: 'skipped', reason: 'over 8 KB' }]);
+  assert.ok(!r.items.some((i) => i.unit === 'u2-cfa2'));
+  assert.equal(openMisses(s, miss).length, 1);
+  const { text, sample } = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s)), sample: r });
+  assert.match(text, /Sample that a person checks: 0 of 20 passages answered, no misses\. 1 more can't be shown\./);
+  assert.match(text, /\nPassages that can't be shown:\n- supplier-handbook, unit u2-cfa2: over 8 KB/);
+  assert.deepEqual(sample.notShown, r.notShown);
+});
+
+test('the report names each open wrong skip among what needs a person', async () => {
+  const s = await snap();
+  for (const u of s.members[0].ledger.units) if (u.state === 'gap') u.state = 'structure';
+  skip(s, 'u2-cfa2');
+  const spotChecks = s.members[0].ledger.units.filter((u) => u.state === 'claimed').flatMap((u) => answered(s, u.id));
+  spotChecks.push(...answered(s, 'u2-cfa2', { missing: 'It names the owner.' }));
+  const items = corpusItems(s).map((i) => ({ metadata: { name: verdictName(i.question, i.member, i.claim ?? i.unit) }, spec: { eval: { answer: i.claim ? 'entailed' : 'complete',
+    sourceDigest: i.written.sourceDigest, revisions: JSON.stringify(i.written.statements) } } }));
+  const r = corpusReport({ snapshot: s, summary: corpusSummary(s, items), sample: drawSample(input(s, { spotChecks })), open: openMisses(s, spotChecks) });
+  const needs = r.text.slice(r.text.indexOf('Needs a person')).split('\n\n')[0];
+  assert.equal(needs.trim(), 'Needs a person:\n- supplier-handbook, unit u2-cfa2 is skipped, and a person found something missing: It names the owner. Repair it.');
+  assert.deepEqual(r.sample.open, [{ member, unit: 'u2-cfa2', state: 'wrong-skip', reason: 'It names the owner.' }]);
 });

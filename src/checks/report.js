@@ -203,8 +203,8 @@ function written(report, { previous, unassessed, claimed, statuses }) {
   if (notes.length) out.push('', 'Notes:', ...notes.map((n) => `- ${n}`));
 
   if (sample) {
-    const { answered, left, misses } = sample;
-    out.push('', `Sample that a person checks: ${answered} of ${plural(answered + left, 'passage')} answered, ${misses ? plural(misses, 'miss', 'misses') : 'no misses'}.`);
+    const { answered, left, misses, notShown } = sample;
+    out.push('', `Sample that a person checks: ${answered} of ${plural(answered + left, 'passage')} answered, ${misses ? plural(misses, 'miss', 'misses') : 'no misses'}.${notShown.length ? ` ${notShown.length} more can't be shown.` : ''}`);
   }
 
   const items = changes.filter((c) => !c.figure);
@@ -230,6 +230,9 @@ function written(report, { previous, unassessed, claimed, statuses }) {
   ].filter(([list]) => list.length);
   const asks = needs.map(([list, one, many, what]) => `- ${plural(list.length, one, many)}: ${what}.`);
   if (sample?.left) asks.push(`- ${plural(sample.left, 'passage')} to check: read each one of the sample and say what is missing, if anything.`);
+  for (const o of sample?.open ?? []) {
+    asks.push(`- ${itemName(o)} is ${o.state === 'wrong-skip' ? 'skipped' : 'recorded as captured'}, and a person found something missing: ${sentence(o.reason ?? 'no reason is recorded')} Repair it.`);
+  }
   if (asks.length) out.push('', 'Needs a person:', ...asks);
   else out.push('', 'Needs a person: nothing.');
 
@@ -245,13 +248,15 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     };
     out.push('', 'Held back by the checks:', ...heldBack.map(line));
   }
+  if (sample?.notShown.length) out.push('', "Passages that can't be shown:", ...sample.notShown.map((n) => `- ${itemName(n)}: ${n.reason}`));
   out.push(...writtenLists({ faults, unsure, unchecked, gaps }));
   return out.join('\n') + '\n';
 }
 
 // summary is corpusSummary's result, assessment the CorpusAssessment or undefined, assessments the namespace's
-// Assessments, previous the last kept report or undefined, and sample what drawSample returned.
-export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample }) {
+// Assessments, previous the last kept report or undefined, sample what drawSample returned, and open
+// what openMisses did.
+export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample, open = [] }) {
   const unknown = unusable(assessment, s);
   const units = s.members.flatMap((m) => m.ledger.units.map((u) => ({ ...u, member: m.ref.name })));
   const assessments = [...new Map(given.map((a) => [lc(statementOf(a)), a])).values()];
@@ -263,7 +268,7 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
     notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments),
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
-    ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses } }),
+    ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses, open, notShown: sample.notShown } }),
   };
   const last = usable(previous) ? previous : undefined;
   if (previous !== undefined && !last) report.notes.push("The last kept report can't be used, so nothing is compared with it.");
