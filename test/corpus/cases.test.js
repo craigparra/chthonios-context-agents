@@ -204,6 +204,14 @@ test('a miss that names no source is counted, and left out as unreadable', async
   assert.match(notes[0], new RegExp(`${lost.metadata.name}.*inSource`));
 });
 
+test('a developing document whose only miss cannot be a case is refused with the reason', async () => {
+  const s = await snap();
+  const bad = answer(s, 'u2-cfa2', { at: { name: 'other' } });
+  bad.spec.eval.sourceDigest = 'x';
+  assert.throws(() => caseFiles([bad, answer(s, 'u3-0994')], { developing: ['other'] }),
+    (e) => /No case is on a document named other/.test(e.message) && e.message.includes(bad.metadata.name) && /sourceDigest/.test(e.message));
+});
+
 // The judged text of a miss on one unit with other claims under other IDs.
 const told = (s, text, statements) => {
   const check = answer(s, 'u2-cfa2');

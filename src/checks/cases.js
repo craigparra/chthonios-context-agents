@@ -123,7 +123,7 @@ export function caseFiles(spotChecks, { developing = [] } = {}) {
   if (!cases.length) return { files: {}, notes: left };
   const documents = [...new Set(cases.map(({ parts }) => parts.source.name))].sort();
   const unknown = developing.find((name) => !documents.some((d) => lc(d) === lc(name)));
-  if (unknown !== undefined) throw new Error(`No case is on a document named ${unknown}. The documents are ${documents.join(', ')}`);
+  if (unknown !== undefined) throw new Error(`No case is on a document named ${unknown}. The documents are ${documents.join(', ')}${left.map((note) => `. ${note}`).join('')}`);
 
   const files = {};
   const heldBy = new Map();

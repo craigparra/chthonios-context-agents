@@ -344,6 +344,8 @@ test('answer_sample stores nothing, and what it gives closes the passage and rea
   assert.deepEqual((await call('corpus_repairs', { namespace: ns })).json.repair.map((r) => [r.unit, r.reason]), [['u3-0994', 'It leaves out the owner.']]);
   const report = (await call('corpus_report', { namespace: ns })).json;
   assert.deepEqual([report.sample.answered, report.sample.misses], [2, 1]);
+  assert.deepEqual([report.misses.total, report.misses.unnamed], [1, 1]);
+  assert.match(report.text, /By cause: none named 1\./);
 
   for (const args of [{ unit: 'u9-33de' }, { unit: 'u20-998e' }, { unit: 'u99-0000' }, { unit: 'u2-cfa2', member: 'other', seen: 'x' }]) {
     const r = await answer(args);
