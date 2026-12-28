@@ -98,7 +98,7 @@ chth-ctx corpus sample context-bench-supplier-handbook-r4 [--count N]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
 chth-ctx corpus cases context-bench-supplier-handbook-r4 --out DIR [--developing MEMBER]...
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
-chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md
+chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md [--again]
 ```
 
 `write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
@@ -162,9 +162,9 @@ The folder must be new or empty: a folder that holds files is refused. A corpus 
 refused too, because its claims can't be split into one file for each part.
 
 The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report`, `corpus_sample` and
-`corpus_repairs` do the same as the commands of those names. `workspace` has no tool. `corpus_report` also takes `settle`:
-it first waits, for up to 5 minutes, until eval has assessed the corpus since the newest `Verdict`. If eval never does,
-`notes` says so.
+`corpus_repairs` do the same as the commands of those names. `workspace` has no tool. `keep_report` does what
+`report --keep` does, but first waits, for up to 5 minutes, until eval has assessed the corpus with all of its `Verdict`s.
+If eval never does, `notes` says so.
 
 #### Give a source a new version
 
@@ -172,7 +172,15 @@ it first waits, for up to 5 minutes, until eval has assessed the corpus since th
 the current name with the first 8 digits of its digest: `essay.md` becomes `essay.1a2b3c4d.md`. Then it requests the task
 `update-corpus`, and prints the request's name. Models then turn the changed passages into claims, which can incur a
 charge. When the bytes are the ones the member already has, or an update to them is under way, it says so and requests
-nothing. If an update failed after the member took the new version, `update` with the same file requests the rest.
+nothing. `--again` requests it even when one is under way, for an update that has stopped.
+
+Give the same file again to finish what is left:
+
+- If an update failed after the member took the new version, it requests the rest.
+- If a passage got no answer, such as when a model's daily limit was reached or its reply couldn't be read, it asks for
+  that passage again, and for no other. The report lists such a gap as "not answered yet: give the file again".
+
+The source must be in its corpus's own namespace. Any other is refused.
 
 The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version):
 
@@ -180,6 +188,9 @@ The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version)
    about again too when a claim that went is cited there, or when a person said something was wrong or missing.
 2. `passage_brief` writes out each of those for a model, with the corpus's own terms and what stood there before.
 3. `finish_update` stores the new version when each passage has an answer or a failure.
+
+An update builds on the one before it. So the first and the last step first finish an update that stopped after the member
+took its version, and refuse, naming it, if that fails.
 
 What didn't change keeps its claims, Statements, statuses and `Verdict`s. A passage whose answer can't be used is a gap in
 the ledger, with the reason. A long reason is cut, and says so. A check of the corpus follows, and judges only what
@@ -193,11 +204,23 @@ A person's words are never dropped:
 - When the passage is gone, the nearest heading above it becomes that gap, or else the nearest passage without a claim. A
   passage with claims is never made a gap. If there is no other, the Statement or `Verdict` stays, and the result lists it
   in `keptWithoutGap`.
-- A `SpotCheck` is never changed or deleted.
+- An update never changes or deletes a `SpotCheck`.
+- A failing `Verdict` that a person has since corrected still counts as said. So clear it with `overrule_verdict` before the
+  update.
 
 The member takes the new file last, so until then readers and eval see the old version whole. New claims with the status
-`context:candidate` can be seen beside it, without links to their evidence. For some seconds after the switch, `Verdict`s are
-still being carried over, and what went is still there.
+`context:candidate` can be seen beside it, without links to their evidence. Right after the switch, what went loses the
+statuses that eval gave it and the links to its evidence. Then `Verdict`s are carried over, new claims get their links, and
+the Statements that went are deleted last. Until then they show without a status. A `Verdict` that a person gives on the new
+version meanwhile is kept.
+
+A person's own links and Statements about something that went stay too, and the result lists them in `aboutWhatWent`.
+
+Eval must read the ledger again before it accepts a Statement, as the eval service in the current `chthonios-context` pack
+does. An older one isn't safe here: for a few seconds after the switch, it can accept a new claim that no check has judged.
+
+A new claim goes in the graph of the claim it replaces, or else in the corpus's own graph. A view goes in the graph of the
+person who holds it, which is made if there is none.
 
 `finish_update` refuses when the member has another version than the work was planned from, when a newer version was asked
 for, or when the corpus changed so that the answers don't fit. After a failure it can run again, and ends the same.

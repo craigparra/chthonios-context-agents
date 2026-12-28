@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { literalProblem, Ontology } from '../tools/check.js';
-import { above, literalType, oneLine, typeKey, unitsIn, vocabularyOf } from './brief.js';
+import { above, holdersIn, isProperty, literalType, oneLine, typeKey, unitsIn, vocabularyOf } from './brief.js';
+import { curie, isPlainStrength, isStrength, namer, nodesOf, ownTerms } from './views.js';
 
 // Reads a model's answer to a brief. The answer is data: each ID, quotation, literal and name in it is checked here, and
 // what fails is a gap with the reason. Nothing is repaired by guessing, and nothing is dropped without a word.
@@ -152,8 +153,6 @@ function quotes(text, part) {
   return false;
 }
 
-const isProperty = (kind) => kind.endsWith('Property');
-
 // Where a kept claim gives a predicate a subject or an object of a kind that the corpus never gave it, and the predicate's
 // own domain or range doesn't allow it either. It is worth a person's look, and no reason to refuse the claim.
 function unusual(claims, predicates, { statements, namespace }, terms) {
@@ -167,6 +166,7 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
     for (const x of own) {
       const p = byRef.get(JSON.stringify(x.predicate));
       const { apiVersion, namespace: ns, kind, name } = p.ref;
+      if (p.takes) continue; // the pack's own for rules and views, whose use is laid down
       const said = defined.has(`${apiVersion}/${ns}/${kind}/${name}`.toLowerCase()) ? ontology.check(x) : ['domain', 'range'];
       for (const [side, used, t] of [['domain', p.from, x.subject], ['range', p.to, p.type ? {} : x.object]]) {
         if (t.kind && !used.has(t.kind) && said.some((m) => m.startsWith(side))) {
@@ -182,20 +182,25 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 // makes it throw.
 //
 // Returns, in the order of the source:
-// - claims: [{ unit, context, evidence, statements: [{ subject, predicate, object }] }] with whole references. context has
-//   the unit's own lead-ins, which the ledger wants cited, whether or not the answer names them;
+// - claims: [{ unit, context, evidence, statements: [{ subject, predicate, object, strength? }], holder? }] with whole references. context has
+//   the unit's own lead-ins, which the ledger wants cited, whether or not the answer names them. holder is the reference of the
+//   thing whose view the claim is, and only a view has it. It can be one of things. strength is the reference of the
+//   bcp14 Keyword MUST, and is to be stored as the dcterms:type of that Statement;
 // - skipped and gaps: [{ unit, reason }], at most one of each for a unit. Every unit is in claims, skipped or gaps. One in
 //   both claims and gaps had another claim refused;
 // - things: [{ apiVersion, namespace, kind, name, label }], the new ones that these claims name. Whether the Chthonios
 //   server has one by that name already is for the caller to check;
 // - problems: [{ unit?, reason }], all that was refused or left out, and what a kept claim relates that its predicate may
-//   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet.
+//   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet;
+// - unreadable: true, only when nothing of the answer could be read, such as one that is cut off. Every unit is then a gap.
 export function readAnswer(answer, { snapshot, source, units, context = [], terms = [] }) {
   const byId = unitsIn(source);
   const missing = [...units, ...context].find((id) => !byId.has(id));
   if (missing) throw new Error(`the source has no unit ${missing}: it may have changed`);
   const asked = new Set(units);
-  const shownUnits = new Set([...units, ...context]);
+  const called = namer(snapshot, terms);
+  const viewing = holdersIn(snapshot, byId, called);
+  const shownUnits = new Set([...units, ...context, ...viewing.extra]);
   const place = new Map([...byId.keys()].map((id, i) => [id, i]));
   const inOrder = (xs, by = (x) => x) => [...xs].sort((a, b) => place.get(by(a)) - place.get(by(b)));
 
@@ -214,7 +219,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
     given = objectIn(answer);
   } catch (e) {
     if (!(e instanceof Fault)) throw e;
-    return { claims: [], skipped: [], gaps: inOrder(asked).map((unit) => ({ unit, reason: e.message })), things: [], problems: [{ reason: e.message }] };
+    return { claims: [], skipped: [], gaps: inOrder(asked).map((unit) => ({ unit, reason: e.message })), things: [], problems: [{ reason: e.message }], unreadable: true };
   }
   const PARTS = ['claims', 'things', 'skipped', 'gaps'];
   for (const k of Object.keys(given)) if (!PARTS.includes(k)) problems.push({ reason: `the answer has a field ${shown(k)}, which means nothing here` });
@@ -226,6 +231,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
   const vocabulary = vocabularyOf(snapshot);
   const lookup = (xs) => new Map(xs.map((x) => [x.id.toLowerCase(), x]));
   const [predicates, classes, known] = [vocabulary.predicates, vocabulary.classes, vocabulary.things].map(lookup);
+  const notRequired = ownTerms(vocabulary, snapshot, called).notRequired?.toLowerCase();
   const taken = new Set([...vocabulary.predicates, ...vocabulary.classes, ...vocabulary.things]
     .filter((x) => x.ref.namespace.toLowerCase() === snapshot.namespace.toLowerCase()).map((x) => x.ref.name.toLowerCase()));
 
@@ -256,6 +262,33 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
     else fresh.set(id, entry);
   }
 
+  // Whose view a claim is, if it is one. It refuses what the Statements themselves show to be stored wrongly. What the
+  // passage means is for a judge.
+  const holderOf = (statements, cited) => {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const nodes = nodesOf(statements, snapshot.namespace);
+    for (const x of statements) {
+      if (x.subject.kind === 'Statement' && curie(x.predicate) === 'dcterms:type' && isStrength(x.object)) {
+        fault(isPlainStrength(x.object) ? `a claim gives an earlier Statement the strength ${x.object.name}: give it in the field "strength" of the claim's own Statement`
+          : `a claim gives a plain Statement the strength ${x.object.name}, and only MUST can be there: use a node`);
+      }
+      if (x.strength && nodes.some((n) => same(n.node, x.subject))) fault('a claim gives a Statement of its node the field "strength": a node has its strength as its dcterms:type');
+    }
+    for (const n of nodes) {
+      if (statements.some((x) => ['subject', 'predicate', 'object'].every((k) => same(x[k], n[k])))) fault('a claim gives in a plain Statement what its node says, and that would read as a fact');
+      if (!n.denies && !n.holders.size && !n.strengths.length) fault('a claim\'s node has neither a holder nor a strength, so nothing says whose view or which rule it is');
+    }
+    const holders = new Map(nodes.flatMap((n) => [...n.holders]));
+    if (holders.size > 1) fault('a claim is the view of several holders: give one claim for each');
+    const [holder] = holders.values();
+    if (!holder) return undefined;
+    const label = fresh.get(holder.name.toLowerCase())?.thing?.label;
+    if (!cited.some((id) => viewing.names(holder, label === undefined ? undefined : [label], byId.get(id)))) {
+      fault(`a claim is a view, and it cites no unit that names who holds it, ${shown(holder.name)}`);
+    }
+    return holder;
+  };
+
   const kept = [];
   const once = new Set();
   const seen = new Set(); // the new things that some claim names
@@ -283,29 +316,54 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
       const { label, ...ref } = entry.thing;
       return ref;
     };
-    const statements = new Map(); // by what each says, so that one given twice is kept once
-    for (const x of c.statements) {
-      onlyHas('a Statement', x, ['subject', 'predicate', 'object']);
-      if (typeof x.subject !== 'string') fault('the subject of a Statement isn\'t the ID of a thing');
-      const p = (typeof x.predicate === 'string' && predicates.get(x.predicate.toLowerCase())) || fault(`the corpus doesn't use the predicate ${shown(x.predicate)}`);
-      const subject = thing(x.subject);
-      let object;
-      if (p.type) object = ((typeof x.object === 'string' && classes.get(x.object.toLowerCase())) || fault(`the corpus doesn't use the class ${shown(x.object)}`)).ref;
-      else if (isObject(x.object)) object = literal(x.object, p);
-      else if (!p.to.size) fault(`the predicate ${p.id} takes a literal, and not a thing`);
-      else if ([...p.to].every(isProperty)) {
-        // A denial names the predicate that it denies.
+    // The predicate that the node of a Statement names, if it names one.
+    const said = (x, follows) => {
+      const y = c.statements.find((z) => isObject(z) && z.subject === x.subject && typeof z.predicate === 'string' && curie(predicates.get(z.predicate.toLowerCase())?.ref) === follows);
+      return typeof y?.object === 'string' ? predicates.get(y.object.toLowerCase()) : undefined;
+    };
+    const objectOf = (x, p) => {
+      if (p.type) return ((typeof x.object === 'string' && classes.get(x.object.toLowerCase())) || fault(`the corpus doesn't use the class ${shown(x.object)}`)).ref;
+      if (p.takes === 'predicate' || (!p.takes && p.to.size && !p.literals.size && [...p.to].every(isProperty))) {
         const id = typeof x.object === 'string' ? x.object.toLowerCase() : '';
         const found = predicates.get(id) ?? known.get(id);
         if (!found || !isProperty(found.ref.kind)) fault(`the predicate ${p.id} takes a predicate, and ${shown(x.object)} isn't one the corpus uses`);
-        object = found.ref;
-      } else object = thing(x.object);
+        return found.ref;
+      }
+      if (p.only === 'literal' && !isObject(x.object)) fault(`the predicate ${p.id} takes a literal, and not a thing`);
+      if (p.only === 'thing' && isObject(x.object)) fault(`the predicate ${p.id} takes no literal`);
+      // What a node says must be what its own predicate could say.
+      const q = p.follows && said(x, p.follows);
+      if (q && !q.follows) return objectOf(x, q);
+      if (isObject(x.object)) return literal(x.object, p);
+      if (!p.takes && !p.to.size) fault(`the predicate ${p.id} takes a literal, and not a thing`);
+      return thing(x.object);
+    };
+    const strengthOf = (x) => {
+      const id = typeof x.strength === 'string' ? x.strength.toLowerCase() : '';
+      const ref = known.get(id)?.ref;
+      if (!ref || !(id === notRequired || isStrength(ref))) fault(`${shown(x.strength)} isn't a strength that a Statement can have`);
+      if (!isPlainStrength(ref)) fault(`a claim gives a plain Statement the strength ${shown(x.strength)}, and only MUST can be there: use a node`);
+      return ref;
+    };
+    const statements = new Map(); // by what each says, so that one given twice is kept once
+    for (const x of c.statements) {
+      onlyHas('a Statement', x, ['subject', 'predicate', 'object', 'strength']);
+      if (typeof x.subject !== 'string') fault('the subject of a Statement isn\'t the ID of a thing');
+      const p = (typeof x.predicate === 'string' && predicates.get(x.predicate.toLowerCase())) || fault(`the corpus doesn't use the predicate ${shown(x.predicate)}`);
+      const subject = thing(x.subject);
+      const object = objectOf(x, p);
       const statement = { subject: { ...subject }, predicate: { ...p.ref }, object: { ...object } };
-      statements.set(JSON.stringify(statement), statement);
+      const strength = x.strength === undefined ? undefined : strengthOf(x);
+      const says = JSON.stringify(statement);
+      const twin = statements.get(says);
+      if (twin && !isDeepStrictEqual(twin.strength, strength)) fault('a claim gives one Statement twice, and not with the same strength');
+      statements.set(says, { ...statement, ...(strength && { strength: { ...strength } }) });
     }
-    for (const id of names) used.add(id);
     const leadIns = above(byId, unit).filter((u) => u.kind === 'lead-in').map((u) => u.id);
-    return { unit: unit.id, context: inOrder(new Set([...cited, ...leadIns])).filter((id) => id !== unit.id), evidence, statements: [...statements.values()] };
+    const own = inOrder(new Set([...cited, ...leadIns])).filter((id) => id !== unit.id);
+    const holder = holderOf([...statements.values()], [unit.id, ...own]);
+    for (const id of names) used.add(id);
+    return { unit: unit.id, context: own, evidence, statements: [...statements.values()], ...(holder && { holder: { ...holder } }) };
   };
   for (const c of claims) {
     if (!asked.has(c?.unit)) {

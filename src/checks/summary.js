@@ -16,6 +16,16 @@ function parsed(text) {
 
 export const itemName = (i) => `${i.member}, ${i.claim !== undefined ? `claim ${i.claim}` : `unit ${i.unit}`}`;
 
+// The first words of a gap that an update leaves where a model gave no answer. Only such a gap is asked about again.
+export const UNANSWERED = 'nothing turned the passage into claims: ';
+export const isUnanswered = (gap) => !!gap.reason?.startsWith(UNANSWERED);
+// A gap's reason as a person reads it. What a person said of the passage stands apart from why no model answered.
+export function gapReason(gap) {
+  if (!isUnanswered(gap)) return gap.reason;
+  const [why, ...said] = gap.reason.slice(UNANSWERED.length).split(/; (?=For a person: )/);
+  return `not answered yet: give the file again (${why})${said.length ? `. ${said.join('; ')}` : ''}`;
+}
+
 // The lines that list each fault, each unsure item, what wasn't checked and each recorded gap, and where to repair.
 export function writtenLists({ faults, unsure, unchecked, gaps }) {
   const out = [];
@@ -30,7 +40,7 @@ export function writtenLists({ faults, unsure, unchecked, gaps }) {
   }
   if (unsure.length) out.push('', 'Unsure:', ...unsure.map((u) => `- ${itemName(u)}: ${u.reason ?? 'unsure'}`));
   if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${itemName(u)}: ${u.reason}`));
-  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${itemName(g)}: ${g.reason}`));
+  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${itemName(g)}: ${gapReason(g)}`));
   if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
   return out;
 }

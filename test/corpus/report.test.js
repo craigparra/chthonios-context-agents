@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { corpusItems, verdictName } from '../../src/checks/work.js';
-import { corpusSummary } from '../../src/checks/summary.js';
+import { UNANSWERED, corpusSummary } from '../../src/checks/summary.js';
 import { corpusReport } from '../../src/checks/report.js';
 import { assessmentOf, assessmentsWith, corpusAssessment, handbookReader, member, ns, statusOf } from './handbook.js';
 
@@ -318,4 +318,23 @@ test("a Statement's status is the one that eval reads, when there are several", 
   const elsewhere = statusOf('held', 'context:accepted', 'elsewhere');
   elsewhere.spec.subject.namespace = 'another';
   assert.equal((await snap([elsewhere])).statuses.get('held'), undefined);
+});
+
+test('a gap that no model answered needs its file again, not a person to say what the source means', async () => {
+  const base = await partial();
+  const before = corpusReport(base);
+  const reason = `${UNANSWERED}daily-limit; For a person: a person said of the earlier version: It leaves out the owner.`;
+  const gaps = [{ member, unit: 'u2-cfa2', reason }, { member, unit: 'u3-0994', reason: 'The source is unclear.' }];
+  const r = corpusReport({ ...base, summary: { ...base.summary, gaps }, previous: before });
+  assert.match(r.text, /- 1 gap: say what the source means, or accept that it is missing\./);
+  assert.match(r.text, /- 1 passage not answered yet: give the file of its source again\./);
+  const said = 'not answered yet: give the file again \\(daily-limit\\)\\. For a person: a person said of the earlier version: It leaves out the owner\\.';
+  assert.match(r.text, new RegExp(`- new gap, ${member}, unit u2-cfa2: ${said}`));
+  assert.match(r.text, new RegExp(`Gaps:\n- ${member}, unit u2-cfa2: ${said}`));
+  assert.equal(r.gaps[0].reason, reason);
+
+  // One that has been answered since asks for nothing.
+  const closed = corpusReport({ ...base, previous: r });
+  const line = closed.text.split('\n').find((l) => l.startsWith('- closed gap') && l.includes('u2-cfa2'));
+  assert.ok(line && !/give the file/.test(line), line);
 });

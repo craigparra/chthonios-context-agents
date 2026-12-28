@@ -1,6 +1,6 @@
 import { strings } from './snapshot.js';
 import { corpusItems } from './work.js';
-import { itemName, writtenLists } from './summary.js';
+import { gapReason, isUnanswered, itemName, writtenLists } from './summary.js';
 import { missCounts } from './cases.js';
 
 // The report on a corpus: eval's figures, what the checks found, what they hold back, and what changed since the last
@@ -231,7 +231,8 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     [faults.filter((f) => f.corrected), 'fault that a person has since corrected', 'faults that a person has since corrected', 'overrule_verdict clears it'],
     [faults.filter((f) => !f.corrected), 'fault', 'faults', 'repair the claims, or overrule the check if it is wrong'],
     [unsure, 'unsure item', 'unsure items', 'read the passage and decide'],
-    [gaps, 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
+    [gaps.filter(isUnanswered), 'passage not answered yet', 'passages not answered yet', 'give the file of its source again'],
+    [gaps.filter((g) => !isUnanswered(g)), 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
     [undecided, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],
     [unchecked, 'item not checked', 'items not checked', 'request a check, or read why it could not run'],
   ].filter(([list]) => list.length);
@@ -244,7 +245,7 @@ function written(report, { previous, unassessed, claimed, statuses }) {
   else out.push('', 'Needs a person: nothing.');
 
   if (items.length) {
-    const line = (c) => `- ${c.fault ?? c.gap} ${c.fault ? 'fault' : 'gap'}, ${itemName(c)}: ${c.now ? `${sentence(c.reason ?? 'no reason is recorded')} ${NOW[c.now][1]}` : c.reason ?? 'no reason is recorded'}`;
+    const line = (c) => `- ${c.fault ?? c.gap} ${c.fault ? 'fault' : 'gap'}, ${itemName(c)}: ${c.now ? `${sentence(c.reason ?? 'no reason is recorded')} ${NOW[c.now][1]}` : (c.gap === 'new' ? gapReason(c) : c.reason) ?? 'no reason is recorded'}`;
     out.push('', 'New and closed:', ...items.map(line));
   }
   if (escalated.length) out.push('', 'Escalated:', ...escalated.map((x) => `- ${x.statement}${x.reason ? `: ${x.reason}` : ''}`));

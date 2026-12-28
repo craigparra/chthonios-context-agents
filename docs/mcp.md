@@ -81,7 +81,7 @@ asks for it. Kind names such as `Statement` and `Resource` exist in more than on
 
 ### Check a corpus
 
-These store nothing, except `corpus_report` with `keep`. A check of a corpus and a repair after it use them, and so can you.
+These store nothing, except `keep_report`, and `corpus_report` with `keep`. A check of a corpus and a repair after it use them, and so can you.
 
 | Tool | Does |
 |---|---|
@@ -92,7 +92,8 @@ These store nothing, except `corpus_report` with `keep`. A check of a corpus and
 | `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
 | `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text. It also lists what is unsure, counts what a person passed, and lists each unit that the ledger records as a gap |
 | `overrule_verdict` | Makes the `Verdict` that passes a claim or unit that a check faulted or was unsure of, on a person's word and with their reason. It stores nothing: `apply` stores it. A later check leaves it alone until the source, the Statements or the passages the judge sees change |
-| `corpus_report` | Reports [how far a corpus can be trusted](cli.md#corpus): eval's figures with their counts, the faults, gaps and unchecked items, what the checks hold back, what is escalated to a person, how much of the sample is answered, and what changed since the last kept report. With `keep`, it uploads the report as `<corpus>.report.json`, for the next one to be compared with. With `settle`, it first waits up to 5 minutes for eval to assess the corpus since the newest `Verdict` |
+| `corpus_report` | Reports [how far a corpus can be trusted](cli.md#corpus): eval's figures with their counts, the faults, gaps and unchecked items, what the checks hold back, what is escalated to a person, how much of the sample is answered, and what changed since the last kept report. With `keep`, it uploads the report as `<corpus>.report.json`, for the next one to be compared with. |
+| `keep_report` | Waits up to 5 minutes for eval to assess the corpus with all of its `Verdict`s, then reports as `corpus_report` does and keeps the report. It takes only the `namespace` |
 | `corpus_sample` | Gives the next passages for [a person to check](cli.md#the-sample-a-person-checks), 5 unless `count` says otherwise, with how many are answered and left, the current answers, and the passages too long to show |
 | `answer_sample` | Makes the `SpotCheck` that records a person's answer on one passage of the sample, only on their explicit word and in their own words. A miss on a unit that isn't skipped also gives the `Verdict` that fails it. It stores nothing: `apply` stores them. It takes the `seen` value of the text the person saw, and refuses when the text has changed or the unit isn't in the current sample. Call it again on a passage to correct an answer: the newest one counts, and every one stays. A corrected miss still starts the count of clean answers again |
 | `explain_miss` | Makes the `SpotCheck` that says [why something was missing](cli.md#name-the-cause-of-a-miss), from one of six causes and a reason. It stores nothing: `apply` stores it once the person confirms the cause. It refuses another word, an answer that nothing is missing, a miss that a later answer on the same passage replaced, and `missed-by-checker` on a skipped passage |
@@ -105,9 +106,9 @@ calls these.
 
 | Tool | Does |
 |---|---|
-| `update_work` | Lists the changed passages, with the `ingest-passages` request for each, and the two versions it compared. It stores nothing |
+| `update_work` | Lists the changed passages, with the `ingest-passages` request for each, and the two versions it compared. When the member has the version already, it lists only the passages that got no answer. It first finishes an update that stopped after the member took its present version, and otherwise stores nothing |
 | `passage_brief` | Writes out one of those passages for the model that turns it into claims. Returns `text` and `revision`, or `unchecked` with the reason. It stores nothing |
-| `finish_update` | Stores the new version when each passage has a result, points the member at the new file, carries over the `Verdict`s that still hold, removes what only the old version had, and requests one check. It can run again after a failure. Returns `counts`, `gaps`, `problems` with the answers, the claims that `went`, the Statements that a person's status `kept`, what is in `keptWithoutGap`, `staleLabels` and the `check`'s name. `staleLabels` lists each thing that a new claim uses again though the words of its label have left the source |
+| `finish_update` | Stores the new version when each passage has a result, points the member at the new file, carries over the `Verdict`s that still hold, removes what only the old version had, and requests one check. It first finishes an earlier update, as `update_work` does. It can run again after a failure. Returns `counts`, `gaps`, `problems` with the answers, the claims that `went`, the Statements that a person's status `kept`, what is in `keptWithoutGap`, what a person has stored `aboutWhatWent`, `staleLabels` and the `check`'s name. `staleLabels` lists each thing that a new claim uses again though the words of its label have left the source |
 
 ### Deliver a flow
 
@@ -125,7 +126,7 @@ An agent on the service's side does the work. See [The secretary](secretary.md).
 | Tool | Does |
 |---|---|
 | `request_task` | Asks for one named task, with the `text` and `refs` it takes. Returns at once. The work can incur a model charge |
-| `open_work` | Lists the tasks the `AgentRoute`s offer, your open requests and running checks, their latest results and your open intents |
+| `open_work` | Lists the tasks the `AgentRoute`s offer, your open requests and running checks, their latest results and your open intents. A failed request has its `failure`, and the `detail` that the agent server recorded, cut to 500 characters |
 
 ### Use the kit
 

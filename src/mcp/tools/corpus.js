@@ -14,7 +14,8 @@ import { CONTEXT_API, enc, segment, tool } from './util.js';
 
 // Tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, turn a judge's answer
 // or a person's word into a Verdict, draw the passages a person checks, summarise the Verdicts, and report on the corpus.
-// A local session and the agent server call the same ones. They only read, except that a report is uploaded when the caller asks to keep it.
+// A local session and the agent server call the same ones. They only read, except that a report
+// is uploaded when the caller asks to keep it.
 
 const EVAL = 'eval.chthonios.org/v1';
 const CORE = 'iac.chthonios.org/v1';
@@ -130,7 +131,7 @@ export async function report(client, s, { keep = false, unsettled } = {}) {
   return { ...out, kept: name };
 }
 
-const UNSETTLED = "Eval hasn't assessed the corpus since the newest Verdict, so its figures may be from before it.";
+const UNSETTLED = "Eval hasn't assessed the corpus with all of its Verdicts, so its figures may be from before the newest.";
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 // When a Verdict was stored. One that an update carried over keeps the time it was given, so the server's time counts.
@@ -140,15 +141,17 @@ function storedAt(verdict) {
   return Math.max(at || 0, Date.parse(strings(verdict.spec?.prov?.generatedAtTime)[0]) || 0);
 }
 
-// Waits until eval's assessment is newer than the newest Verdict. Eval gives its time in whole seconds. Returns undefined,
-// or a note for the report when that didn't happen in time.
+// Waits until eval's assessment is newer than the newest Verdict and counts as many checked claims as there are. A rescore
+// that began before the last Verdicts can end after them. Eval gives its time in whole seconds. Returns undefined, or a
+// note for the report when that didn't happen in time.
 export async function settle(client, ns, { waitMs = 300_000, everyMs = 5000 } = {}) {
   const end = Date.now() + waitMs;
-  const s = await readSnapshot(clientReader(client), ns);
   for (;;) {
+    const s = await readSnapshot(clientReader(client), ns);
     const [verdicts, assessment] = await Promise.all([listVerdicts(client, ns), readAssessment(client, s)]);
     const newest = Math.max(0, ...verdicts.map(storedAt));
-    if (!newest || Date.parse(strings(assessment?.spec?.prov?.generatedAtTime)[0]) >= newest) return undefined;
+    if (!newest || Date.parse(strings(assessment?.spec?.prov?.generatedAtTime)[0]) >= newest
+      && assessment.spec.eval?.claimsChecked === corpusSummary(s, verdicts).claims.checked) return undefined;
     if (Date.now() + everyMs > end) return UNSETTLED;
     await pause(everyMs);
   }
@@ -270,12 +273,16 @@ export function register(server, ctxFor) {
 
   tool(server, 'corpus_report',
     'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; each Statement escalated to a person and not yet decided; how much of the sample a person has answered, with each miss that no check carries in sample.open and each passage too long to show in sample.notShown; how many misses a person confirmed, by cause, in misses; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, misses, changes, text}, and kept with the document\'s name.',
-    { namespace, keep: z.boolean().optional().describe('Upload the report as the document <corpus>.report.json in the namespace, in place of the last one. The next report is compared with it'),
-      settle: z.boolean().optional().describe('First wait, up to 5 minutes, until eval has assessed the corpus since the newest Verdict. If it never does, notes says so') },
-    async ({ profile, namespace: ns, keep, settle: wait }) => {
+    { namespace, keep: z.boolean().optional().describe('Upload the report as the document <corpus>.report.json in the namespace, in place of the last one. The next report is compared with it') },
+    async ({ profile, namespace: ns, keep }) => report(ctxFor(profile).client, await snapshot(profile, ns), { keep }));
+
+  tool(server, 'keep_report',
+    'Report on a whole corpus once eval has caught up, and keep the report. It waits, up to 5 minutes, until eval has assessed the corpus with all of its Verdicts. If eval never does, notes says so. Then it uploads the report as the document <corpus>.report.json in the namespace, in place of the last one. Returns what corpus_report does.',
+    { namespace },
+    async ({ profile, namespace: ns }) => {
       const { client } = ctxFor(profile);
-      const unsettled = wait ? await settle(client, ns) : undefined;
-      return report(client, await snapshot(profile, ns), { keep, unsettled });
+      const unsettled = await settle(client, ns);
+      return report(client, await snapshot(profile, ns), { keep: true, unsettled });
     });
 
   tool(server, 'corpus_repairs',

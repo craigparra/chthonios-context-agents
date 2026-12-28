@@ -354,6 +354,28 @@ test('answer_sample stores nothing, and what it gives closes the passage and rea
   }
 });
 
+test("corpus_report and keep_report both count the misses, and mark a person's fault that they corrected", async (t) => {
+  const { fake, call } = await setup(t, { resources: await passed('u2-cfa2', 'u3-0994') });
+  const answer = answerer(call);
+  const say = async (args) => { const r = await answer(args); assert.equal(r.isError, false, JSON.stringify(r.json)); r.json.resources.forEach((d) => store(fake, d)); };
+  await say({ unit: 'u3-0994', missing: 'It leaves out the owner.' });
+  await say({ unit: 'u2-cfa2', missing: 'It leaves out the year.' });
+  await say({ unit: 'u2-cfa2' });
+  const assessed = corpusAssessment({ claimsChecked: 0, claimsFaithful: 0 });
+  assessed.spec.prov = { generatedAtTime: { value: '2099-01-01T00:00:00Z', datatype: 'xsd:dateTime' } };
+  store(fake, assessed);
+
+  for (const name of ['corpus_report', 'keep_report']) {
+    const { isError, json } = await call(name, { namespace: ns });
+    assert.equal(isError, false, JSON.stringify(json));
+    assert.deepEqual([json.misses.total, json.misses.unnamed], [1, 1], name);
+    assert.match(json.text, /By cause: none named 1\./, name);
+    assert.deepEqual(json.faults.map((f) => [f.unit, f.judgedBy, !!f.corrected]), [['u2-cfa2', 'person', true], ['u3-0994', 'person', false]], name);
+    assert.match(json.text, /unit u2-cfa2: a person found something missing: It leaves out the year\. The person has since said/, name);
+    if (name === 'keep_report') assert.deepEqual(JSON.parse(fake.docs.get(`${ns}/${json.kept}`).body).misses, json.misses);
+  }
+});
+
 test('answer_sample refuses a blank miss, and takes a passage beyond the first five', async (t) => {
   const { call } = await setup(t, { resources: await passed('u2-cfa2', 'u3-0994', 'u6-de25', 'u7-84f2', 'u8-fe7e', 'u10-afc2') });
   const { items } = (await call('corpus_sample', { namespace: ns, count: 6 })).json;
@@ -438,26 +460,34 @@ test('a thing that a list leaves out is read by itself', async () => {
   assert.deepEqual(s.predicates, whole.predicates);
 });
 
-test("settle waits until eval's assessment is newer than the newest Verdict, and says so when it never is", async (t) => {
+test("settle waits until eval's assessment is newer than the newest Verdict and counts every checked claim, and says so when it never does", async (t) => {
   const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
   const verdict = await currentVerdict('s02-c01', 'entailed');
   Object.assign(verdict.spec, at('2026-12-28T10:00:00.500Z'));
-  const assessed = (time) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); return a; };
-  const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z')] });
+  const assessed = (time, claimsChecked) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); a.spec.eval.claimsChecked = claimsChecked; return a; };
+  const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z', 1)] });
   const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
-  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /hasn't assessed the corpus since the newest Verdict/);
+  const short = { waitMs: 30, everyMs: 10 };
+  assert.match(await settle(client, ns, short), /hasn't assessed the corpus with all of its Verdicts/);
+  // One that began before the last Verdict was stored, and ended after it.
+  await client.post('/resources', {}, assessed('2026-12-28T10:00:01Z', 0));
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
   const waiting = settle(client, ns, { waitMs: 5000, everyMs: 10 });
-  const newer = assessed('2026-12-28T10:00:01Z');
-  await client.post('/resources', {}, newer);
+  await client.post('/resources', {}, assessed('2026-12-28T10:00:01Z', 1));
   assert.equal(await waiting, undefined);
-  const r = await call('corpus_report', { namespace: ns, settle: true });
-  assert.equal(r.isError, false);
-  assert.ok(!r.json.notes.some((n) => /newest Verdict/.test(n)));
+
+  const kept = await call('keep_report', { namespace: ns });
+  assert.equal(kept.isError, false, JSON.stringify(kept.json));
+  assert.ok(!kept.json.notes.some((n) => /all of its Verdicts/.test(n)));
+  const { kept: name, ...rest } = kept.json;
+  assert.deepEqual(JSON.parse(fake.docs.get(`${ns}/${name}`).body), rest);
+  const { json } = await call('corpus_report', { namespace: ns });
+  assert.deepEqual([json.figures, json.kept], [rest.figures, undefined]);
 
   // A Verdict that an update carried over is old by its own time, and new by the server's.
   verdict.metadata.annotations = { 'iac.chthonios.org/modified-at': Date.parse('2026-12-28T11:00:00Z') };
   await client.post('/resources', {}, verdict);
-  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /newest Verdict/);
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
 });
 
 test('an Assessment whose Statement is gone is not in the report', async (t) => {
