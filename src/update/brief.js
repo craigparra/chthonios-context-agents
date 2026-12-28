@@ -12,6 +12,7 @@ import { curie, isPlainStrength, namer, ownTerms, PACK, rulesAndViews, viewConte
 const FORMAT = 'passage-brief/4';
 const LIMIT = 160 * 1024;
 const LONGEST = 4000; // characters that a long earlier passage keeps, whatever fits
+export const NEW_ID = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const WORDS = 200; // those it keeps before the context has to give way
 const TERMS = /^(Class|Datatype|Statement)$|Property$/; // kinds that no new thing may have, beside those of other vocabularies
 
@@ -204,7 +205,7 @@ The answer is one JSON object of this form:
 - Copy the evidence exactly, from the one unit that the claim names.
 - Give a literal only where a predicate lists "literals", or as what a node says when the node's predicate lists them, with the same "datatype" or "language" as one of its examples, or
   with neither if the example has neither. Its value is always text, such as "30".
-- A new ID has only small letters, digits and hyphens, and at most 63 characters. It can't be one that is listed.
+- A new ID has only small letters, digits and hyphens, and at most 63 characters. It can't be one that is listed, except to give a thing a new label where that is allowed above.
 - Only a Statement of a plain "must" has the field "strength", as said above.
 - Add no other fields.`;
 
@@ -217,6 +218,27 @@ function withPassages(m, stood) {
     return { id: `earlier ${i}`, kind: 'earlier', range: [from, from + Array.from(text).length], lines: [0, 0] };
   });
   return units.length ? { ...m, source, ledger: { ...m.ledger, units: [...m.ledger.units, ...units] } } : m;
+}
+
+// What stood where a segment is, as stoodBefore gives it.
+const stoodAt = (m, source, now, before, g) => stoodBefore(m.ledger, (id) => before.get(id).text, g, sha256(source) === m.sha256, now);
+
+// The things of the corpus that only the earlier claims of a segment use, by ID. An answer may give one a new label, because no
+// other claim then says something else.
+export function renamesIn(all, { member, source, units, replaces }) {
+  const snapshot = heldOnly(all);
+  const m = snapshot.members.find((x) => x.ref.name === member);
+  const claims = new Set(stoodAt(m, source, unitsIn(source), unitsIn(m.bytes), { units, replaces }).flatMap((w) => w.claims ?? []).map((c) => c.id));
+  const [here, elsewhere] = [new Set(), new Set()];
+  for (const x of snapshot.statements) {
+    const own = x.member === member && claims.has(x.claim);
+    for (const t of [x.subject, x.object]) if (t?.name) (own ? here : elsewhere).add(key(t, snapshot.namespace).toLowerCase());
+  }
+  const ns = snapshot.namespace.toLowerCase();
+  return new Set(vocabularyOf(snapshot).things.filter(({ id, ref }) => {
+    const k = key(ref, snapshot.namespace).toLowerCase();
+    return ref.namespace.toLowerCase() === ns && !TERMS.test(ref.kind) && id === ref.name && NEW_ID.test(id) && here.has(k) && !elsewhere.has(k);
+  }).map((x) => x.id));
 }
 
 // Writes the brief of one segment. source is the new version, as bytes or text. units, context, replaces and words are a
@@ -248,7 +270,8 @@ export function passageBrief(all, { member, source, units, context: near = [], c
   const lineOf = (what, u) => `${what} ${u.id}, ${u.kind}, lines ${u.lines[0]}-${u.lines[1]}: ${oneLine(u.text)}`;
 
   // What stood there, with each claim once. Its Statements are given by ID too, because the lines name things by label.
-  const stood = stoodBefore(m.ledger, (id) => before.get(id).text, { units, replaces }, sha256(source) === m.sha256, now);
+  const stood = stoodAt(m, source, now, before, { units, replaces });
+  const renames = [...renamesIn(all, { member, source, units, replaces })];
   const claimLines = claimLineWriter(snapshot, withPassages(m, stood));
   const [old, written, used] = [[], new Set(), new Set()];
   for (const { unit, text: words, claims = [] } of stood) {
@@ -317,7 +340,7 @@ export function passageBrief(all, { member, source, units, context: near = [], c
       ...(holders.length ? [`## Whose views the corpus has\n\nEach with the units that name them. A view of theirs cites one.\n\n${fenced(holders.map((h) => row({ holder: idOf.get(keyOf(h.ref)) ?? h.ref.name, cite: h.units })))}`] : []),
       ...(said.length ? [`${SAID}\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
         fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${wordsLine(x.words)}`))}`] : []),
-      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said, and neither the passages nor their context say.${cut ? ' Long passages are cut. Their claims are whole.' : ''}\n\n${fenced(lines)}`] : []),
+      ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same form. But where they give a view, or any rule but a plain "must", in plain Statements, store it as said below. Say nothing that only they said, and neither the passages nor their context say.${cut ? ' Long passages are cut. Their claims are whole.' : ''}\n\n${fenced(lines)}${renames.length ? `\n\nOnly these claims use the things ${renames.map((id) => `\`${id}\``).join(', ')}. When a label no longer says what the passages say, such as "in writing" for what is now by post, give that thing in "things" with its ID, its kind and a new label. Your claims then mean the thing with the new label.` : ''}`] : []),
       rulesAndViews((name) => packId.get(name.toLowerCase()), own),
       `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given. Where "to" is "a predicate", the object is the ID of one.\n\n${fenced(predicateRows)}`,
       `## Classes\n\n${fenced(classRows)}`,

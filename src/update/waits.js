@@ -5,11 +5,13 @@ import { STRUCTURE } from '../ledger/ledger.js';
 // What waits for a passage. When no model answers for a changed passage, its unit in the new ledger is a gap, and what stood
 // there before stays stored until it has an answer. The gap says what that is, in waits:
 //
-//   [{ unit, text, claims: [{ id, cites, links }] }]
+//   [{ unit, text, idle, claims: [{ id, cites, links, passed, scored }] }]
 //
 // unit is the earlier unit's ID in its own version, text is its words, and claims are those it held, if any. cites is the units
 // that a claim cites, by their IDs in the ledger that this is in. links, if any, are the links from a person's evidence to the
-// claim's Statements, each as { name, spec }: they are removed while it waits, because eval would accept it by them. No claim in
+// claim's Statements, each as { name, spec }: they are removed while it waits, because eval would accept it by them. passed is
+// true when a judge had passed the claim, and scored has all the links that its Statements had then. An answer that can't take
+// the place of such a claim gives it back, as stays.js says. idle is true for a unit that held none, and that claims cited. No claim in
 // waits is one that the ledger holds, so no check judges it and eval doesn't count it. Nothing here reads or writes.
 
 const entriesIn = (u) => (u.waits ?? []).flatMap((w) => w.claims ?? []);
@@ -125,5 +127,5 @@ export function runsOf(ids) {
 
 // The same, as the ledger of the next version has it. after: follow's.
 export const movedTo = (ids, after) => [...new Set(ids.flatMap(after))];
-export const moved = (waits, after) => waits.map(({ unit, text, claims }) => ({ unit, text,
-  ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: movedTo(cites, after), ...(links && { links }) })) }) }));
+export const moved = (waits, after) => waits.map(({ unit, text, idle, claims }) => ({ unit, text, ...(idle && { idle }),
+  ...(claims && { claims: claims.map(({ cites, ...c }) => ({ ...c, cites: movedTo(cites, after) })) }) }));

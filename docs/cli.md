@@ -225,6 +225,20 @@ What didn't change keeps its claims, Statements, statuses and `Verdict`s. A pass
 the ledger, with the reason. A long reason is cut, and says so. A check of the corpus follows, and judges only what
 changed.
 
+A passage can be asked about though its own words are the same, because something that it depends on changed. If a judge had
+passed a claim on it, an answer with a gap, a skip or a refused claim takes nothing away. The passage's earlier claims stay,
+with their Statements, and none of the answer's are taken. They cite what they cited, as it is now, and any new passage that
+now stands between. Their `Verdict`s don't count any more, so the check judges them again. The result lists them in
+`stayed`, with what the answer said, and the ledger's unit has the same in `stays`. The claims go, and the gap stands, when:
+
+- a person said that the passage or one of its claims is wrong or incomplete;
+- evidence refutes one of them, or a gap held them back already;
+- a passage that a claim cites is gone. Only that claim then goes, if another that passed stays.
+
+A new claim can use an earlier thing whose label no longer fits, such as "in writing" for what is now by post. When only the
+claims that stood there use that thing, the model can give it a new label. It is then stored as a new thing under a name
+of its own, and the earlier one stays as it was.
+
 A person's words are never dropped:
 
 - A Statement whose status a person set stays, even when its passage changed or went. A gap names it. That is any status but
@@ -257,6 +271,10 @@ person who holds it, which is made if there is none.
 
 `finish_update` refuses when the member has another version than the work was planned from, when a newer version was asked
 for, or when the corpus changed so that the answers don't fit. After a failure it can run again, and ends the same.
+
+When the Chthonios server fails with a 5xx, or the connection is lost, each write and delete is tried up to 3 more times, after
+0.25, 1 and 3 seconds. One that the server refuses with a 4xx isn't. If it still fails, give the same file again: that
+finishes the update, and asks for its check.
 
 #### The sample a person checks
 

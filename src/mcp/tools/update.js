@@ -10,9 +10,10 @@ import { splitUnits, SPLITTER } from '../../ledger/units.js';
 import { assemble, heldOnly, ledgerName, ledgerText, linksOf, madeHere, placeKept, placer, placeWords, readParts, shortReason, staleLabels, thingsOf, withUnits, wordsAtRisk } from '../../update/assemble.js';
 import { planAgain, unansweredIn } from '../../update/again.js';
 import { segments } from '../../update/align.js';
-import { passageBrief, termsToRead, wordsShown } from '../../update/brief.js';
+import { passageBrief, renamesIn, termsToRead, wordsShown } from '../../update/brief.js';
 import { carryVerdicts } from '../../update/carry.js';
 import { planUpdate } from '../../update/plan.js';
+import { earlierIn } from '../../update/stays.js';
 import { linksIn, recordLinks, waitingAt, waitingIn } from '../../update/waits.js';
 import { ChthoniosError } from '../client.js';
 import { listEvents, listSpotChecks, listVerdicts, notFound } from './corpus.js';
@@ -42,20 +43,46 @@ const docKey = (r) => lc(key({ ...r.metadata, apiVersion: r.apiVersion, kind: r.
 const passageOf = (file, g) => `${file}#${g.units[0]}-${g.units.length}`;
 const AGAIN = 'Run "chth-ctx corpus update" again';
 const read = (client, apiVersion, ns, kind, name) => notFound(client.get(at(ns, kind, name), { apiVersion }), undefined);
-const apply = (client, doc) => client.post('/resources', {}, doc);
+// How long an update waits before each further try of a write, in milliseconds.
+export const RETRY = { waits: [250, 1000, 3000] };
+
+// Tries a write or a delete again when the Chthonios server fails or the connection is lost, and never when it refuses. The write may have
+// been done all the same, so doing it twice must be as good as once.
+export async function persist(write) {
+  for (let tried = 1; ; tried++) {
+    try {
+      return await write();
+    } catch (e) {
+      if (!(e instanceof ChthoniosError) || !(e.status === 0 || e.status >= 500)) throw e;
+      const wait = RETRY.waits[tried - 1];
+      if (wait === undefined) throw new ChthoniosError(`${e.message}. It was tried ${tried} times. Give the same file again to finish the update`, e);
+      await new Promise((done) => { setTimeout(done, wait); });
+    }
+  }
+}
+const upload = (client, ...file) => persist(() => client.uploadBytes(...file));
+const revisionOf = (r) => r?.metadata.annotations?.[REVISION];
 const claimsIn = (m) => new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
 
 // Stores a resource over the one that was read, or in place of none. false when something has changed that one since: the
-// Chthonios server refuses a revision older than its own.
+// Chthonios server refuses a revision older than its own. One that replaces nothing has no revision, so a further try looks first
+// whether something is there by now: this one, or somebody else's.
 async function applyOver(client, doc, last) {
-  const revision = last?.metadata.annotations?.[REVISION];
+  const revision = revisionOf(last);
+  const own = revision === undefined ? doc : { ...doc, metadata: { ...doc.metadata, annotations: { ...doc.metadata.annotations, [REVISION]: revision } } };
+  const { apiVersion, kind, metadata: { namespace, name } } = doc;
+  let tried = false;
   try {
-    await apply(client, revision === undefined ? doc : { ...doc, metadata: { ...doc.metadata, annotations: { ...doc.metadata.annotations, [REVISION]: revision } } });
+    return await persist(async () => {
+      if (tried && !last && await read(client, apiVersion, namespace, kind, name)) return false;
+      tried = true;
+      await client.post('/resources', {}, own);
+      return true;
+    });
   } catch (e) {
     if (e instanceof ChthoniosError && e.status === 409) return false;
     throw e;
   }
-  return true;
 }
 
 function memberOf(s, name) {
@@ -165,7 +192,7 @@ export async function startUpdate(client, ns, member, bytes, { now = Date.now(),
   const open = same && unansweredIn(m).length;
   if (same && !open && !unfinished(updates, file)) return { file, said: `${member} already has this version, so nothing is requested` };
   await offeredTask(client, 'update-corpus');
-  if (!same) await client.uploadBytes(ns, file, bytes, file.endsWith('.txt') ? 'text/plain' : 'text/markdown');
+  if (!same) await upload(client, ns, file, bytes, file.endsWith('.txt') ? 'text/plain' : 'text/markdown');
   const { apiVersion, kind, namespace, name } = m.ref;
   const { request } = await requestTask(client, { task: 'update-corpus', refs: [{ apiVersion, kind, namespace, name, part: file }], note: `Update ${name} to ${file}` });
   return { file, requested: request.name, said: `requested ${request.name}${open ? ', to ask again about the passages that got no answer' : same ? ', to finish an earlier update to this version' : ''}` };
@@ -272,14 +299,16 @@ async function isApplied(client, s, member, bytes, parts) {
   return parts.some(({ part, answer }) => {
     if (answer === undefined) return false;
     const own = unitsOf(units, part);
-    if (own.some((u) => u.claims?.some(madeHere))) return true;
+    if (own.some((u) => u.stays || u.claims?.some(madeHere))) return true;
     // Read as the brief was made, so that each reason comes out as it did then.
     const asked = own.map((u) => u.id);
     const others = units.map((u) => u.id).filter((id) => !asked.includes(id));
     const [segment] = segments({ same: new Map(others.map((id) => [id, id])), changed: asked, gone: [], alike: new Map() }, units);
     if (!segment) return false;
     // What the earlier claims cited isn't known any more, so it is read with all of the source as context too.
-    const [skipped, gaps] = ['skipped', 'gaps'].map((what) => [[], [{ units: others }]].flatMap((cited) => readParts({ old: snapshot, plan: { segments: [{ ...segment, cited }] }, bytes, parts: [{ answer }], terms })[0][what]));
+    // Nor is whose views a judge had passed there, so it is read both ways.
+    const readings = [[], [{ units: others }]].flatMap((cited) => [false, true].map((yes) => readParts({ old: snapshot, plan: { segments: [{ ...segment, cited }] }, bytes, parts: [{ answer }], terms, accepted: () => yes })[0]));
+    const [skipped, gaps] = ['skipped', 'gaps'].map((what) => readings.flatMap((r) => r[what]));
     const said = (list, u) => list.some((x) => x.unit === u.id && !x.reason.startsWith(UNANSWERED) && u.reason?.startsWith(shortReason(x.reason)));
     return own.some((u) => (u.state === 'gap' && said(gaps, u)) || (u.state === 'skipped' && said(skipped, u)));
   });
@@ -314,12 +343,13 @@ async function compose(client, s, job) {
     if (own[i].revision !== brief.revision) throw new Error(changed);
     return brief.leftOut;
   });
-  const got = readParts({ old, plan, bytes, parts: own, terms }).map((r, i) => (leftOut[i] ? { ...r, leftOut: leftOut[i] } : r));
+  const raw = await clientReader(client).list(CTX, ns, 'Statement');
+  const earlier = earlierIn({ old, member, plan, bytes, verdicts, raw });
+  const got = readParts({ old, plan, bytes, parts: own, terms, earlier, renames: plan.segments.map((g) => renamesIn(old, { member, source: bytes, ...g })) }).map((r, i) => (leftOut[i] ? { ...r, leftOut: leftOut[i] } : r));
   const candidates = thingsOf({ old, terms, read: got });
   const forms = candidates.flatMap((byId) => [...byId.values()].flat());
   const stored = new Map((await readAll(client, ns, forms.map((r) => ({ apiVersion: r.apiVersion, namespace: ns, kind: r.kind, name: r.metadata.name }))))
     .map((r) => [docKey(r), r]));
-  const raw = await clientReader(client).list(CTX, ns, 'Statement');
   const entities = await clientReader(client).list(PROV, ns, 'Entity');
   const there = new Set([...stored.keys(), ...entities.map(docKey)]);
   const went = wentOf(memberOf(old, member), plan.units);
@@ -327,7 +357,7 @@ async function compose(client, s, job) {
     const status = keptFor(s.statuses.get(lc(x.name)));
     return status ? [{ statement: x.name, status, was: went.get(x.claim) }] : [];
   });
-  const built = assemble({ old, member, bytes, file: to.file, sha256: to.sha256, plan, read: got, candidates, stored, raw, entities, verdicts, kept, models: own.map((p) => p.model).filter(Boolean) });
+  const built = assemble({ old, member, bytes, file: to.file, sha256: to.sha256, plan, read: got, candidates, stored, raw, entities, verdicts, kept, earlier, models: own.map((p) => p.model).filter(Boolean) });
   const names = new Set(raw.map((x) => lc(x.metadata.name)));
   const evidence = new Set((await clientReader(client).list(EVAL, ns, 'Evidence')).map((x) => lc(x.metadata.name)));
   const pending = [
@@ -342,9 +372,17 @@ async function compose(client, s, job) {
 }
 
 async function storeAll(client, what, docs) {
-  const { missing, refused, batches, reapplyBatches } = await client.applyYaml(docs);
-  const { error } = [...reapplyBatches, ...batches].find((b) => b.error) ?? {};
-  if (missing.length || refused.length) throw new Error(`not all ${what} were stored${error ? `: ${error}` : ''}. Run finish_update again`);
+  let left = docs;
+  await persist(async () => {
+    const { missing, refused, batches, reapplyBatches } = await client.applyYaml(left);
+    if (!missing.length && !refused.length) return;
+    const failed = [...reapplyBatches, ...batches].filter((b) => b.error);
+    const said = `not all ${what} were stored${failed.length ? `: ${failed[0].error}` : ''}`;
+    if (refused.length || !failed.length || failed.some((b) => b.status >= 400 && b.status < 500)) throw new Error(`${said}. Run finish_update again`);
+    const names = new Set(missing.map((r) => lc(key(r))));
+    left = left.filter((d) => names.has(docKey(d)));
+    throw new ChthoniosError(said, { status: failed[0].status });
+  });
 }
 
 // Points the member at the new file, if nothing has changed it since it was read. Returns false when something has.
@@ -414,7 +452,7 @@ async function carryOver(client, { old, now, plan, ns, member, sha256, first }) 
       const last = await read(client, EVAL, ns, 'Verdict', v.metadata.name);
       if (isNew(last)) continue;
       const seen = listed.get(lc(v.metadata.name));
-      whole = last?.metadata.annotations?.[REVISION] === seen?.metadata.annotations?.[REVISION] && !!last === !!seen && await applyOver(client, v, last);
+      whole = revisionOf(last) === revisionOf(seen) && !!last === !!seen && await applyOver(client, v, last);
       // Another run of the same update can have stored it first.
       if (!whole) whole = isNew(await read(client, EVAL, ns, 'Verdict', v.metadata.name));
       if (!whole) break;
@@ -435,7 +473,15 @@ async function settleVersion(client, live, job) {
   const m = memberOf(now, member);
   const held = claimsIn(m);
   const oldClaims = claimsIn(memberOf(old, member));
-  const del = (apiVersion, kind, name) => notFound(client.del(at(ns, kind, name), { apiVersion }), undefined);
+  // seen: the resource as it was read. A further try doesn't delete one that somebody has changed since.
+  const del = (apiVersion, kind, name, seen) => {
+    let tried = false;
+    return persist(async () => {
+      if (tried && seen && revisionOf(await read(client, apiVersion, ns, kind, name) ?? seen) !== revisionOf(seen)) throw new Error(`${kind} ${name} changed while it was being deleted, so it is left. Give the same file again to finish the update`);
+      tried = true;
+      await notFound(client.del(at(ns, kind, name), { apiVersion }), undefined);
+    });
+  };
 
   // What went: the claims of each version that an update took over from, and those of updates that never finished. A
   // newer update may be storing its own, so then those stay for it. A claim's ID is its member's: another can have the same.
@@ -474,7 +520,7 @@ async function settleVersion(client, live, job) {
     for (const r of statuses.filter(Boolean)) {
       const late = givenBy(await read(client, CTX, ns, 'Statement', r.metadata.name), ns);
       if (late) return late;
-      await del(CTX, 'Statement', r.metadata.name);
+      await del(CTX, 'Statement', r.metadata.name, r);
     }
     return undefined;
   };
@@ -495,7 +541,7 @@ async function settleVersion(client, live, job) {
   const saveLedger = async () => {
     const text = ledgerText(withUnits(current, units));
     if (text === ledger) return;
-    await client.uploadBytes(ns, ledgerName(to.file, to.sha256), Buffer.from(text), 'application/json');
+    await upload(client, ns, ledgerName(to.file, to.sha256), Buffer.from(text), 'application/json');
     ledger = text;
   };
   // What a person said goes in a gap, unless one has it or a model that answered was shown it. Only the briefs that were
@@ -535,12 +581,13 @@ async function settleVersion(client, live, job) {
   const missing = [...held].filter((c) => madeHere(c) && evidence.has(`${c}-ev-1`))
     .flatMap((c) => linksOf(c, now.statements.filter((x) => x.member === member && x.claim === c).map((x) => rawOf.get(x.name)).filter(Boolean)))
     .filter((r) => !linked.has(lc(`${r.spec.subject.name}\0${r.spec.object.name}`)));
-  // A person's link to what waited comes back once the claim is held again, but not when they have removed it since.
+  // The links to what waited come back once the claim is held again, but not when their evidence has been removed since.
   const names = new Set(raw.map((x) => lc(x.metadata.name)));
   const back = (settled ? [] : m.ledger.units.flatMap((u) => u.links ?? [])).filter(({ spec }) => {
     const [by, to] = [spec.subject, spec.object].map((r) => refs(r)[0]?.name);
     return evidence.has(lc(by)) && names.has(lc(to)) && !linked.has(lc(`${by}\0${to}`));
-  }).map(({ name, spec }) => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: ns }, spec }));
+  }).map(({ name, spec }) => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: ns }, spec }))
+    .filter((r) => !missing.some((x) => lc(x.metadata.name) === lc(r.metadata.name)));
   if (missing.length || back.length) await storeAll(client, 'links', [...missing, ...back]);
 
   // A status that a person set keeps its Statement, even one set since the version was worked out.
@@ -565,7 +612,7 @@ async function settleVersion(client, live, job) {
     if (!v || v.spec?.eval?.sourceDigest === to.sha256) continue;
     // A new fault in the place of a withdrawn one, on what is still there: its words are kept, and the check replaces it.
     if (!carried.isWithdrawn(v) && (!await keepWords(v) || stays.has(name))) continue;
-    await del(EVAL, 'Verdict', name);
+    await del(EVAL, 'Verdict', name, v);
     removed.verdicts += 1;
   }
 
@@ -598,7 +645,7 @@ async function requestCheck(client, { requests, request, event }, s) {
   const name = checkName(request);
   if (await read(client, CORE, requests, 'Event', name)) return { check: name, made: false };
   const participants = event.metadata.annotations?.['context.chthonios.org/participants'];
-  await apply(client, {
+  await applyOver(client, {
     apiVersion: CORE, kind: 'Event',
     metadata: { namespace: requests, name, annotations: {
       'context.chthonios.org/protocol': '1', 'context.chthonios.org/process': 'task', 'context.chthonios.org/transition': 'requested', ...(participants && { 'context.chthonios.org/participants': participants }) } },
@@ -630,7 +677,7 @@ async function answerAgain(client, s, job) {
       if (last && Buffer.compare(Buffer.from(last), Buffer.from(memberOf(live, member).ledgerBytes)) === 0) {
         // The ledger that says what waited is replaced, and the requests that led to it can be gone.
         job.waited = memberOf(live, member).ledger.units.filter((u) => u.waits);
-        if (!built.ledgerStored) await client.uploadBytes(ns, ledger, built.ledger, 'application/json');
+        if (!built.ledgerStored) await upload(client, ns, ledger, built.ledger, 'application/json');
         return { live: await readSnapshot(clientReader(client), ns), built };
       }
     }
@@ -661,7 +708,7 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
       if (round === 1) ({ live } = await finishPresent(client, live, member, requests));
       built = await compose(client, live, job);
       for (const [what, docs] of built.pending) await storeAll(client, what, docs);
-      if (!built.ledgerStored) await client.uploadBytes(ns, ledgerName(to.file, to.sha256), built.ledger, 'application/json');
+      if (!built.ledgerStored) await upload(client, ns, ledgerName(to.file, to.sha256), built.ledger, 'application/json');
       if (!built.pending.length && built.ledgerStored) {
         await refuseOlder(client, job);
         await switchTo(client, memberOf(live, member), from, to);
@@ -685,7 +732,8 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
 
   // The units and claims of an update that asked again. Its version is the old one's, so a comparison finds neither.
   const askedOf = new Set(again && parts.flatMap(({ part }) => unitsOf(done.units, part).map((u) => u.id)));
-  const fresh = again ? [...new Set(done.units.filter((u) => askedOf.has(u.id)).flatMap((u) => u.claims ?? []))] : done.fresh;
+  const fresh = again ? [...new Set(done.units.filter((u) => askedOf.has(u.id)).flatMap((u) => (u.claims ?? []).filter((c) => !u.stays?.claims.includes(c))))] : done.fresh;
+  const heldNow = new Set(done.units.flatMap((u) => u.claims ?? []));
   const planUnits = new Map(done.plan.units.map((u) => [u.id, u]));
   const terms = await readTerms(client, done.old);
   const labels = new Map(terms.map((r) => [docKey(r), ['rdfs.label', 'skos.prefLabel', 'foaf.name', 'dcterms.title'].flatMap((f) => { const [a, b] = f.split('.'); return strings(r.spec?.[a]?.[b]); })]));
@@ -700,9 +748,11 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
       verdictsCarried: done.carried.count, statementsRemoved: done.removed.statements, verdictsRemoved: done.removed.verdicts,
     },
     gaps: done.units.filter((u) => u.state === 'gap' && (again ? askedOf.has(u.id) : !(planUnits.get(u.id)?.state === 'gap' && planUnits.get(u.id).reason === u.reason))).map((u) => ({ unit: u.id, lines: u.lines, reason: u.reason })),
+    // The passages whose earlier claims stay, because the answer gave nothing that can take their place. A judge reads them again.
+    stayed: done.units.filter((u) => u.stays && (!again || askedOf.has(u.id))).map((u) => ({ unit: u.id, lines: u.lines, claims: u.stays.claims, reason: u.stays.reason })),
     problems: (built?.problems ?? []).map((p) => ({ ...p, reason: shortReason(p.reason) })),
     // Answers to an earlier ask let go of what waited, and only the run that takes them can tell.
-    went: [...(again ? built?.went ?? [] : wentOf(memberOf(done.old, member), done.units))].filter(([claim]) => !waitingIn(done.units).has(claim)).map(([claim, unit]) => ({ claim, unit })),
+    went: [...(again ? built?.went ?? [] : wentOf(memberOf(done.old, member), done.units))].filter(([claim]) => !waitingIn(done.units).has(claim) && !heldNow.has(claim)).map(([claim, unit]) => ({ claim, unit })),
     // What stays stored until a passage has an answer, each with the passage's unit.
     waiting: waitingAt(done.units),
     staleLabels: staleLabels({ old: done.old, next: done.now, member, labelsOf: (t) => labels.get(lc(key(t, ns))) ?? [] }),
@@ -730,7 +780,7 @@ export function register(server, ctxFor) {
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
     async ({ profile, namespace: ns, member: m, part, requests }) => passageText(ctxFor(profile).client, ns, m, part, { requests }));
   tool(server, 'finish_update',
-    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. What stood there before stays stored until then, and is no part of the corpus. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
+    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. What stood there before stays stored until then, and is no part of the corpus. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. When only what a passage depends on changed, an answer with a gap or a fault leaves the claims that had passed there, and they are judged again. Returns the counts, the gaps, the problems with the answers, which claims stayed for that and why, what went, what a person\'s status kept, and the check\'s name.',
     { namespace, member, part: z.string().min(1).describe('The uploaded file\'s name'),
       request: segment.describe('The name of the update-corpus request'),
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
