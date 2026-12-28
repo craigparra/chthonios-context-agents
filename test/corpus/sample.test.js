@@ -384,13 +384,15 @@ test("a fault that a person made says so, and says when their later answer corre
 
   const open = read([miss]);
   assert.ok(open.summary.text.includes(`${said}\n`), open.summary.text);
-  assert.ok(open.text.includes(`${said}\n`), open.text);
+  const shown = /^- unit u2-cfa2, ".+": a person found something missing: The date is missing\./m;
+  assert.match(open.text, shown);
   assert.match(open.text, /\n- 1 fault: repair the claims/);
   for (const f of [open.fault, open.repair[0]]) assert.deepEqual([f.judgedBy, f.reason, f.corrected], ['person', 'The date is missing.', undefined]);
 
   const [clean] = answered(s, 'u2-cfa2', { when: 6000 });
   const later = read([miss, clean]);
-  assert.ok(later.text.includes(`${said} ${clears}\n`), later.text);
+  assert.match(later.text, shown);
+  assert.ok(later.text.includes(` The date is missing. ${clears}\n`), later.text);
   assert.match(later.text, /\n- 1 fault that a person has since corrected: overrule_verdict clears it\./);
   assert.doesNotMatch(later.text, /repair the claims/);
   for (const f of [later.fault, later.repair[0]]) assert.deepEqual([f.judgedBy, f.reason, f.corrected], ['person', 'The date is missing.', clears]);
@@ -451,7 +453,7 @@ test('a miss on a unit that the ledger says is captured may be repaired', async 
 // Makes one unit's written text too long, through a claim that is linked to it.
 function lengthen(s, id) {
   const x = s.statements.find((y) => unitOf(s, id).claims.includes(y.claim));
-  s.statements.push({ ...x, name: 'zz-long', object: { value: 'x'.repeat(9000) } });
+  s.statements.push({ ...x, name: 'zz-long', object: { value: 'x'.repeat(33_000) } });
 }
 
 test('a passage too long to show is listed, and an open miss on it is kept', async () => {
@@ -460,12 +462,12 @@ test('a passage too long to show is listed, and an open miss on it is kept', asy
   const miss = answered(s, 'u2-cfa2', { missing: 'It names the owner.' });
   lengthen(s, 'u2-cfa2');
   const r = drawSample(input(s));
-  assert.deepEqual(r.notShown, [{ member, unit: 'u2-cfa2', unitState: 'skipped', reason: 'over 8 KB' }]);
+  assert.deepEqual(r.notShown, [{ member, unit: 'u2-cfa2', unitState: 'skipped', reason: 'over 32 KB' }]);
   assert.ok(!r.items.some((i) => i.unit === 'u2-cfa2'));
   assert.equal(openMisses(s, miss).length, 1);
   const { text, sample } = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s)), sample: r });
   assert.match(text, /Sample that a person checks: 0 of 20 passages answered, no misses\. 1 more can't be shown\./);
-  assert.match(text, /\nPassages that can't be shown:\n- supplier-handbook, unit u2-cfa2: over 8 KB/);
+  assert.match(text, /\nPassages that can't be shown:\n- supplier-handbook, unit u2-cfa2: over 32 KB/);
   assert.deepEqual(sample.notShown, r.notShown);
 });
 

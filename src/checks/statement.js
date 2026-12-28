@@ -1,7 +1,7 @@
 // Writes one Statement out for a judge, as the agent server's readClaim did: its claim, with references as
 // <namespace>:<name> and literals as their value, beside its evidence, as indented JSON.
 
-const LIMIT = 8192;
+import { LIMIT, TOO_LONG } from './write.js';
 
 // A reference becomes <namespace>:<name>, or <name> without a namespace, and a literal its value.
 function term(value) {
@@ -19,6 +19,6 @@ export function writeStatement(statement) {
   if (typeof evidence !== 'string' || !evidence) throw new Error(`Statement ${statement.metadata.name} has no evidence annotation`);
   const { subject, predicate, object } = statement.spec ?? {};
   const text = JSON.stringify({ claim: { subject: term(subject), predicate: term(predicate), object: term(object) }, evidence }, null, 2);
-  if (!text.trim() || Buffer.byteLength(text) > LIMIT) throw new Error(`Statement ${statement.metadata.name} is over 8 KB written out`);
+  if (!text.trim() || Buffer.byteLength(text) > LIMIT) throw new Error(`Statement ${statement.metadata.name} is ${TOO_LONG} written out`);
   return { text, statements: [{ name: statement.metadata.name, revision }] };
 }

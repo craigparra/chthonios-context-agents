@@ -202,14 +202,14 @@ test('a verdict is carried when new labels make its written text too long', () =
   const s = corpusOf(`${name} runs.\n`, { a: [`${name} runs.`] });
   const about = { apiVersion: 'v1', kind: 'Thing', name: 'alpha' };
   s.statements[0].subject = about;
-  const alt = Array.from({ length: 12 }, (_, i) => `Label ${i} ${'x'.repeat(800)}`);
+  const alt = Array.from({ length: 12 }, (_, i) => `Label ${i} ${'x'.repeat(3000)}`);
   s.resources.set(`v1/${ns}/Thing/alpha`, { kind: 'Thing', labels: [name], alt });
   const verdicts = allVerdicts(s);
   const source = `Alpha runs.\n\n${alt.join('\n\n')}\n`;
   const p = plan(s, source, { verdicts });
   assert.equal(p.store.length, 2);
   const next = { ...s, members: [{ ...s.members[0], source, sha256: p.store[0].spec.eval.sourceDigest, ledger: { units: p.units } }] };
-  assert.deepEqual(writeClaim(next, member, 'a'), { unchecked: 'over 8 KB' });
+  assert.deepEqual(writeClaim(next, member, 'a'), { unchecked: 'over 32 KB' });
   // The update after that keeps it too.
   next.members[0].bytes = Buffer.from(source);
   assert.equal(plan(next, `First.\n\n${source}`, { verdicts: p.store }).store.length, 2);

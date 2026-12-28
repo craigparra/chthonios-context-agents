@@ -142,7 +142,6 @@ test('each held-back Statement is listed once with its reason', async () => {
     { statement: 'b-two', reason: 'claim s02-c04 was found overstated' },
     { statement: 'c-three', reason: 'no reason is recorded' },
   ]);
-  assert.equal(r.text.match(/b-two/g).length, 1);
   assert.deepEqual(r.notes, []);
 });
 
@@ -185,7 +184,7 @@ test('against the previous report, a changed figure, a new fault and a closed ga
   assert.deepEqual(r.changes.filter((c) => c.gap).map((c) => [c.gap, c.unit, c.now]), [['closed', 'u20-998e', 'skipped']]);
   assert.match(r.text, /Completeness: 87% \(20 of 23\) to 95\.5% \(21 of 22\)/);
   assert.match(r.text, /New faults: 1\. Closed faults: 1 \(1 now unchecked\)\. Closed gaps: 1 \(1 now skipped\)\./);
-  assert.match(r.text, /claim s02-c04: .*now unchecked/);
+  assert.match(r.text, /claim s02-c04.*: .*now unchecked/);
 });
 
 test('a figure that becomes known is a change, and a different reason for not knowing is not', async () => {
@@ -218,9 +217,9 @@ test('an unexamined unit is listed as unchecked, as eval counts it', async () =>
 test('the lead says what needs a person, then every list follows in full', async () => {
   const input = await partial();
   const { text } = corpusReport(input);
-  const order = ['Needs a person:', '\nFaults:', '\nNot checked:', '\nGaps:'].map((x) => text.indexOf(x));
+  const order = ['Needs a person:', '\nFigures, ', '\nFaults:', '\nNot checked:', '\nGaps:'].map((x) => text.indexOf(x));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), text);
-  assert.ok(text.slice(0, order[1]).split('\n').length < 40);
+  assert.ok(text.slice(0, order[2]).split('\n').length < 40);
   const s = input.snapshot;
   for (const u of s.members[0].ledger.units) if (u.state === 'gap') u.state = 'skipped';
   const clean = corpusReport({ ...input, summary: corpusSummary(s, verdicts(s)) });
@@ -283,7 +282,7 @@ test('a held-back Statement needs a person only while nobody has decided it, and
     const r = await settledBut([held], [statusOf('held', status)]);
     assert.deepEqual(r.heldBack, heldBack);
     assert.match(r.text, /Needs a person: nothing\./);
-    assert.ok(r.text.includes(`- held: claim s02-c04 was found overstated. Decided by a person: ${status}.`), r.text);
+    assert.ok(r.text.includes(`- in no passage: 1 Statement. Claim s02-c04 was found overstated. Decided by a person: ${status}.`), r.text);
   }
 });
 
@@ -306,7 +305,7 @@ test('a closed fault whose claim has only types left says that no check judges i
   for (const x of snapshot.statements) if (x.claim === 's02-c04') x.predicate = { namespace: 'rdf', name: 'type' };
   const r = corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessments: [], previous });
   assert.equal(r.changes.find((c) => c.claim === 's02-c04').now, 'removed');
-  assert.match(r.text, /claim s02-c04: Because of s02-c04\. No check judges it any more, or it is gone\./);
+  assert.match(r.text, /claim s02-c04.*: Because of s02-c04\. No check judges it any more, or it is gone\./);
   assert.doesNotMatch(r.text, /no longer in the corpus/);
 });
 
@@ -329,8 +328,8 @@ test('a gap that no model answered needs its file again, not a person to say wha
   assert.match(r.text, /- 1 gap: say what the source means, or accept that it is missing\./);
   assert.match(r.text, /- 1 passage not answered yet: give the file of its source again\./);
   const said = 'not answered yet: give the file again \\(daily-limit\\)\\. For a person: a person said of the earlier version: It leaves out the owner\\.';
-  assert.match(r.text, new RegExp(`- new gap, ${member}, unit u2-cfa2: ${said}`));
-  assert.match(r.text, new RegExp(`Gaps:\n- ${member}, unit u2-cfa2: ${said}`));
+  assert.match(r.text, /^- New gaps, listed below: unit u2-cfa2, unit u3-0994\.$/m);
+  assert.match(r.text, new RegExp(`Gaps:\n- unit u2-cfa2, ".*": ${said}`));
   assert.equal(r.gaps[0].reason, reason);
 
   // One that has been answered since asks for nothing.
@@ -359,4 +358,69 @@ test('a fault or a gap whose passage only moved is neither new nor closed', asyn
   // Another passage, or a second one with the same words, is its own.
   assert.deepEqual((await changes([fault('u99-0000')], [fault(went.id)])).map((c) => c.fault).sort(), ['closed', 'new']);
   assert.deepEqual((await changes([fault(moved.id), fault(as(moved, 70))], [fault(moved.id)])).map((c) => [c.fault, c.unit]), [['closed', as(moved, 70)]]);
+});
+
+const listOf = (text, head) => (text.split(`\n${head}\n`)[1] ?? '').split('\n\n')[0].split('\n').filter(Boolean);
+
+test('what is held back is listed by passage and reason, with a count and the first words, and no name', async () => {
+  const s = await snap();
+  const of = (claim) => s.statements.filter((x) => x.claim === claim).map((x) => x.name);
+  const held = (names, why) => names.map((n) => assessmentOf(n, { evidenceGate: true }, `Held back by the checks: ${why}`));
+  const [first, ...others] = of('s02-c01');
+  const assessments = [...held(others, 'unit u6-de25 was found incomplete'), ...held([first], 'claim s02-c01 was found overstated'), ...held(['by-hand', 'by-hand-too'], 'claim x has not been checked')];
+  const r = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s)), assessment: corpusAssessment(), assessments });
+  assert.deepEqual(listOf(r.text, 'Held back by the checks, by passage:'), [
+    '- unit u6-de25, "notify the Trust within 2 days": 1 Statement. Claim s02-c01 was found overstated.',
+    `- unit u6-de25, "notify the Trust within 2 days": ${others.length} Statements. It was found incomplete.`,
+    '- in no passage: 2 Statements. Claim x has not been checked.',
+  ]);
+  for (const n of [first, ...others]) assert.ok(!r.text.includes(n), n);
+  assert.equal(r.heldBack.length, assessments.length, 'every name is still in the data');
+  assert.match(r.text, /name of each Statement.* `heldBack`/);
+});
+
+test('no check is asked for where none can judge, and a person is told what to do instead', async () => {
+  const s = await snap();
+  const [own] = s.statements.filter((x) => x.claim === 's02-c01' && x.object.name);
+  s.statements.push({ ...own, name: 'zz-long', object: { value: 'x'.repeat(33_000) } });
+  const long = corpusSummary(s, verdicts(s));
+  assert.ok(long.unchecked.length && long.unchecked.every((u) => u.reason === 'over 32 KB'));
+  const assessments = [assessmentOf(own.name, { evidenceGate: true }, 'Held back by the checks: unit u6-de25 has changed since its check'),
+    assessmentOf(s.statements.find((x) => x.claim === 's02-c04').name, { evidenceGate: true }, 'Held back by the checks: claim s02-c04 has not been checked')];
+  const { text } = corpusReport({ snapshot: s, summary: long, assessment: corpusAssessment(), assessments });
+  const asks = needs(text);
+  assert.doesNotMatch(text, /request a check|has changed since its check/);
+  assert.match(asks, /too long for a check: read .*accept/);
+  assert.match(asks, /1 Statement held back whose passage or claim is too long for a check: only a person can accept or reject it\./);
+  assert.match(asks, /1 Statement held back: /);
+  assert.match(text, /^- unit u6-de25, ".*": 1 Statement\. It is too long for a check\.$/m);
+  // With one that a check can judge, both are said.
+  const input = await partial();
+  assert.match(needs(corpusReport(input).text), /1 item not checked: request a check/);
+});
+
+test('a fault or an unsure item says what to put right, and its whole reason is in the data', async () => {
+  const input = await partial();
+  const long = `overstated: ${'The passage says one thing, and the claim another. '.repeat(20)}`;
+  const either = 'unsure: 2 of 3 runs said complete, 1 said incomplete. complete: All of it. / incomplete: It omits who. See line 7.\n- party | "we" | The claim should say who.\n- modality | "can" | It is only possible.';
+  const said = 'unsure: 2 of 3 runs said entailed, 1 said overstated. entailed: Yes. / overstated: No.\nCorrection: He said, "It is so." / entailed: Yes again.';
+  const faults = [
+    { question: 'faithful', member, claim: 's02-c04', answer: 'overstated', reason: `overstated: Entity 1 is not named.\nCorrection: The Trust pays.`, correction: 'The Trust pays.', names: { 'Entity 1': 'g-x' } },
+    { question: 'complete', member, unit: 'u6-de25', answer: 'incomplete', reason: 'incomplete: It omits a year.\n- date | "2 days" | It is 2 days.', omissions: [{ kind: 'date', words: '2 days', add: 'It is 2 days.' }] },
+    { question: 'faithful', member, claim: 's02-c01', answer: 'overstated', reason: long },
+    { question: 'complete', member, unit: 'u9-33de', answer: 'incomplete', judgedBy: 'person', reason: 'My own words. '.repeat(40).trim() },
+  ];
+  const unsure = [{ question: 'complete', member, unit: 'u2-cfa2', reason: either }, { question: 'faithful', member, claim: 's02-c05', reason: said }];
+  const r = corpusReport({ ...input, summary: { ...input.summary, faults, unsure } });
+  const [cut, trust, u6, person] = listOf(r.text, 'Faults:');
+  assert.match(cut, /^- claim s02-c01 in unit u6-de25, "notify the Trust within 2 days": overstated\. The passage says .*\.\.\.$/);
+  assert.ok(cut.length < 450);
+  assert.match(trust, /: overstated\. It should say: The Trust pays\.$/);
+  assert.match(u6, /: incomplete\. Left out: "2 days"\. It is 2 days\.$/);
+  assert.ok(person.endsWith(faults[3].reason), "a person's words are never cut");
+  assert.deepEqual(listOf(r.text, 'Unsure, because the runs of the check differ:').map((l) => l.replace(/, ".*?":/, ':')), [
+    '- claim s02-c05 in unit u11-6e75: 2 said supported, 1 said overstated. Perhaps it should say: He said, "It is so."',
+    '- unit u2-cfa2: 2 said complete, 1 said incomplete. Perhaps left out: "we". The claim should say who. "can". It is only possible.',
+  ]);
+  assert.equal(r.faults.find((f) => f.claim === 's02-c01').reason, long);
 });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeStatement } from '../../src/checks/statement.js';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { readSnapshot, clientReader } from '../../src/checks/snapshot.js';
@@ -84,18 +85,23 @@ test('a unit check also sees the units its claims cite as context', async () => 
   assert.match(out, /^Context u10-afc2, lines 11-11: keep a named contact$/m);
 });
 
-test('an input over 8 KB is unchecked, never cut short', async () => {
+test('an input over 32 KB is unchecked, never cut short', async () => {
   const big = await readSnapshot(
     handbookReader(() => {}),
     ns
   );
   const m = big.members[0];
-  const long = 'x '.repeat(4600);
+  const long = 'x '.repeat(17000);
   const unit = m.ledger.units.find((u) => u.id === 'u6-de25');
   const points = Array.from(m.source);
   m.source = points.slice(0, unit.range[0]).join('') + long + points.slice(unit.range[1]).join('');
   unit.range = [unit.range[0], unit.range[0] + long.length];
-  assert.deepEqual(writeClaim(big, member, 's02-c01'), { unchecked: 'over 8 KB' });
+  assert.deepEqual(writeClaim(big, member, 's02-c01'), { unchecked: 'over 32 KB' });
+  // One over the earlier limit of 8 KB is written whole.
+  const more = await snapshot();
+  const [own] = more.statements.filter((x) => x.claim === 's02-c01' && x.object.name);
+  more.statements.push({ ...own, name: 'zz-long', claim: 's02-c02', subject: own.object, object: { value: 'x'.repeat(20_000) } });
+  assert.match(text(writeClaim(more, member, 's02-c01')), /x{20000}\n$/);
 });
 
 test('the same snapshot always gives the same text', async () => {
@@ -231,4 +237,10 @@ test("a graph's creator is said to hold its views only when each of them is thei
   const facts = viewed();
   for (const x of facts.statements) if (x.claim !== 'whose') x.context = facts.statements.find((y) => y.claim === 'whose').subject;
   assert.equal(line(facts), OLDER, "the corpus's own graph, with its author's views");
+});
+
+test('one Statement written out has the same limit as a claim', () => {
+  const of = (words) => ({ metadata: { name: 's', annotations: { 'iac.chthonios.org/revision': '1', 'context.chthonios.org/evidence': 'x'.repeat(words) } }, spec: {} });
+  assert.match(writeStatement(of(20_000)).text, /x{20000}/);
+  assert.throws(() => writeStatement(of(33_000)), /^Error: Statement s is over 32 KB written out$/);
 });

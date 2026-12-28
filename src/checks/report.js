@@ -1,7 +1,8 @@
 import { stillLeftOut } from '../update/waits.js';
 import { strings } from './snapshot.js';
 import { corpusItems } from './work.js';
-import { gapReason, isUnanswered, itemName, writtenLists } from './summary.js';
+import { gapReason, isUnanswered, itemName } from './summary.js';
+import { TOO_LONG } from './write.js';
 import { missCounts } from './cases.js';
 
 // The report on a corpus: eval's figures, what the checks found, what they hold back, and what changed since the last
@@ -10,6 +11,7 @@ import { missCounts } from './cases.js';
 
 const HELD = 'Held back by the checks: ';
 const NO_FIGURES = 'No figures: ';
+const UNACCOUNTED = 'the ledger says that nothing accounts for it yet';
 const NOT_COMPLETE = 'Completeness is unknown: ';
 
 const lc = (s) => String(s ?? '').toLowerCase();
@@ -93,7 +95,7 @@ function disagreements(assessment, units, summary, assessments) {
   ];
   const notes = now.filter(([name, , n]) => isCount(e[name]) && e[name] !== n)
     .map(([name, what, n]) => `Eval's count of ${what} is ${e[name]}. What is stored now gives ${n}.`);
-  if (notes.length) notes.push('Where the counts differ, eval may not have rescored since a change. Eval and the toolkit also count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.');
+  if (notes.length) notes.push(`Where the counts differ, eval may not have rescored since a change. Eval and the toolkit also count a few items differently, such as a text ${TOO_LONG}, and a rescore leaves that difference.`);
   return notes;
 }
 
@@ -216,12 +218,92 @@ const NOW = {
   skipped: ['now skipped', 'It is now skipped.'],
   removed: ['removed', 'No check judges it any more, or it is gone.'],
 };
-const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+const sentence = (text) => (/[.!?]["”’)]*$/.test(text) ? text : `${text}.`);
 
-// The lead is at most a page: the figures, what changed and what needs a person, as counts. The lists follow in full.
-function written(report, { previous, unassessed, claimed, statuses }) {
+const FIRST = 30; // how much of a passage names it
+const HINT = 200; // how much of a correction is shown that only some runs gave
+const SHOWN = 300; // how much of a judge's reason is shown when it says nothing that can be put right
+function cut(text, most) {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= most) return line;
+  const part = line.slice(0, most);
+  return `${part.slice(0, Math.max(part.lastIndexOf(' '), most / 2)).replace(/[\s,;:.]+$/, '')}...`;
+}
+
+// Names an item as a person can find it: by its passage's first words. The member is left out when there is only one.
+function namer(s) {
+  const members = new Map(s.members.map((m) => {
+    const holders = new Map();
+    for (const u of m.ledger.units) for (const c of u.claims ?? []) if (!holders.has(c)) holders.set(c, u);
+    return [m.ref.name, { points: Array.from(m.source), units: new Map(m.ledger.units.map((u) => [u.id, u])), holders }];
+  }));
+  const holder = (member, claim) => members.get(member)?.holders.get(claim);
+  const name = ({ member, claim, unit }) => {
+    const m = members.get(member);
+    const u = claim === undefined ? m?.units.get(unit) : holder(member, claim);
+    const words = u?.range && cut(m.points.slice(...u.range).join(''), FIRST);
+    return (members.size > 1 ? `${member}, ` : '') + (claim === undefined ? `unit ${unit}` : `claim ${claim}${u ? ` in unit ${u.id}` : ''}`) + (words ? `, "${words}"` : '');
+  };
+  return { name, holder };
+}
+
+// What a judge would have put right, from its own lines: a correction, or the words left out. An unsure item has them only in
+// its reason, where the runs that said otherwise follow after a slash.
+function remedies({ correction, omissions, reason = '' }) {
+  const own = (text) => text.replace(/ \/ [a-z]+: .*$/i, '').trim();
+  const said = correction ?? /^[\s*]*correction[\s*]*:[\s*]*(.+)$/im.exec(reason)?.[1];
+  const left = Array.isArray(omissions) ? omissions
+    : [...reason.matchAll(/^\s*-\s*[a-z]+\s*\|\s*"([^"]+)"\s*\|\s*(.+)$/gim)].map(([, words, add]) => ({ words, add: own(add) }));
+  return { correction: said && own(said), left };
+}
+
+// One fault or unsure item on a line. A person's words are given whole. A judge's are what to put right, or else the start of
+// its reason: the data has all of it.
+function judged(i, name) {
+  const reason = i.reason ?? i.answer ?? 'unsure';
+  if (i.judgedBy === 'person') return `- ${name}: ${i.claim !== undefined ? 'a person found it wrong' : 'a person found something missing'}: ${reason}${i.corrected ? ` ${i.corrected}` : ''}`;
+  const { correction, left } = remedies(i);
+  const votes = /^unsure: (.*? runs said [^.]*\.)/.exec(reason)?.[1];
+  const counts = votes?.replace(/ of \d+ runs/, '').replace(/\bentailed\b/g, 'supported');
+  const [lead, perhaps] = i.answer === undefined ? [counts ?? 'the runs differ.', 'Perhaps '] : [`${i.answer}.`, ''];
+  const says = (text) => (perhaps ? perhaps + text : text[0].toUpperCase() + text.slice(1));
+  const what = correction ? says(`it should say: ${perhaps ? cut(sentence(correction), HINT) : sentence(correction)}`)
+    : left.length ? `${says('left out:')} ${left.map((o) => `"${o.words}". ${sentence(o.add)}`).join(' ')}`
+      : cut(reason.replace(new RegExp(`^${i.answer ?? 'unsure'}: `), '').replace(votes ?? '', ''), SHOWN);
+  const names = Object.entries(i.names ?? {}).filter(([n]) => what.includes(n)).map(([n, is]) => ` ${n} is ${is}.`).join('');
+  return `- ${name}: ${lead}${what && what !== i.answer ? ` ${what}` : ''}${names}`;
+}
+
+// What is held back, one entry for each passage and reason, in the order of the source: { place, reason, status, count, long }.
+// long says that no check can judge it, whatever eval gives as the reason.
+function heldGroups(report, s, statuses, { name, holder }) {
+  const of = new Map(s.statements.map((x) => [lc(x.name), x]));
+  const long = new Set(report.unchecked.filter((u) => u.reason === TOO_LONG).map((u) => `${u.member}\0${u.claim ?? u.unit}`));
+  const groups = new Map();
+  for (const { statement, reason } of report.heldBack) {
+    const { member, claim } = of.get(lc(statement)) ?? {};
+    const unit = holder(member, claim)?.id;
+    const status = decidedAs(statuses, statement);
+    const isLong = [...reason.matchAll(/(?:claim|unit) (\S+)/g)].some(([, id]) => long.has(`${member}\0${id}`));
+    const parts = reason.split(/ and (?=(?:claim|unit) )/)
+      .map((p) => p.replace(/^((?:claim|unit) (\S+)).*$/s, (all, what, id) => (long.has(`${member}\0${id}`) ? `${what} is too long for a check` : all.replace('was found unsure', 'is unsure'))))
+      .map((p) => (unit && p.startsWith(`unit ${unit} `) ? `it ${p.slice(unit.length + 6)}` : p)).join(' and ');
+    const k = JSON.stringify([member, unit, parts, status]);
+    const g = groups.get(k) ?? { member, unit, place: unit ? name({ member, unit }) : 'in no passage', reason: parts, status, long: isLong, count: 0 };
+    g.count += 1;
+    groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => (a.unit === undefined) - (b.unit === undefined) || compare(a.member, b.member) || compare(a.unit, b.unit) || compare(a.reason, b.reason));
+}
+
+// The report as its owner reads it: what needs a person, the figures, what changed, then each list. The data beside it has
+// each reason whole and each Statement's name.
+function written(report, { snapshot: s, previous, unassessed, claimed, statuses }) {
   const { namespace, corpus, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, misses, changes } = report;
-  const out = [`The report on ${corpus} in ${namespace}.`, '', 'Figures, as eval gives them:', ...figureLines(report, unassessed, claimed)];
+  const names = namer(s);
+  const { name } = names;
+  const groups = heldGroups(report, s, statuses, names);
+  const out = ['', 'Figures, as eval gives them:', ...figureLines(report, unassessed, claimed)];
   if (notes.length) out.push('', 'Notes:', ...notes.map((n) => `- ${n}`));
 
   if (sample) {
@@ -246,7 +328,9 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     if (tally.length) out.push(`- ${tally.map(([label, list]) => `${label}: ${list.length}${rest(list) && ` (${rest(list)})`}.`).join(' ')}`);
   }
 
-  const undecided = heldBack.filter((h) => !decidedAs(statuses, h.statement));
+  const waiting = (long) => ({ length: groups.filter((g) => !g.status && g.long === long).reduce((n, g) => n + g.count, 0) });
+  const tooLong = unchecked.filter((u) => u.reason === TOO_LONG);
+  const unread = unchecked.filter((u) => u.reason === UNACCOUNTED);
   const needs = [
     [escalated, 'Statement escalated', 'Statements escalated', 'the evidence is inconclusive, so accept or reject each one'],
     [faults.filter((f) => f.corrected), 'fault that a person has since corrected', 'faults that a person has since corrected', 'overrule_verdict clears it'],
@@ -255,32 +339,41 @@ function written(report, { previous, unassessed, claimed, statuses }) {
     [gaps.filter(isUnanswered), 'passage not answered yet', 'passages not answered yet', 'give the file of its source again'],
     [gaps.filter((g) => !isUnanswered(g)), 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
     [report.leftOut ?? [], 'passage whose brief left something out', 'passages whose briefs left something out', 'read what was left out beside its claims, and correct or clear it in a repair'],
-    [undecided, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],
-    [unchecked, 'item not checked', 'items not checked', 'request a check, or read why it could not run'],
+    [waiting(false), 'Statement held back', 'Statements held back', 'each waits until its claim and its passage pass a check, or a person accepts it'],
+    [waiting(true), 'Statement held back whose passage or claim is too long for a check', 'Statements held back whose passages or claims are too long for a check', `only a person can accept or reject ${waiting(true).length === 1 ? 'it' : 'them'}`],
+    [tooLong, 'item too long for a check', 'items too long for a check', 'read the passage beside its claims, and accept or reject the Statements'],
+    [unread, 'passage that nothing accounts for yet', 'passages that nothing accounts for yet', 'have the source ingested to its end'],
+    [unchecked.filter((u) => !tooLong.includes(u) && !unread.includes(u)), 'item not checked', 'items not checked', 'request a check, or read why it could not run'],
   ].filter(([list]) => list.length);
   const asks = needs.map(([list, one, many, what]) => `- ${plural(list.length, one, many)}: ${what}.`);
   if (sample?.left) asks.push(`- ${plural(sample.left, 'passage')} to check: read each one of the sample and say what is missing, if anything.`);
   for (const o of sample?.open ?? []) {
     asks.push(`- ${itemName(o)} is ${o.state === 'wrong-skip' ? 'skipped' : 'recorded as captured'}, and a person found something missing: ${sentence(o.reason ?? 'no reason is recorded')} Repair it.`);
   }
-  if (asks.length) out.push('', 'Needs a person:', ...asks);
-  else out.push('', 'Needs a person: nothing.');
+  out.unshift(`The report on ${corpus} in ${namespace}.`, '', ...(asks.length ? ['Needs a person:', ...asks] : ['Needs a person: nothing.']));
 
   if (items.length) {
-    const line = (c) => `- ${c.fault ?? c.gap} ${c.fault ? 'fault' : 'gap'}, ${itemName(c)}: ${c.now ? `${sentence(c.reason ?? 'no reason is recorded')} ${NOW[c.now][1]}` : (c.gap === 'new' ? gapReason(c) : c.reason) ?? 'no reason is recorded'}`;
-    out.push('', 'New and closed:', ...items.map(line));
+    const id = (c) => `${s.members.length > 1 ? `${c.member}, ` : ''}${c.claim !== undefined ? `claim ${c.claim}` : `unit ${c.unit}`}`;
+    const fresh = (what) => items.filter((c) => c[what] === 'new');
+    out.push('', 'New and closed:');
+    for (const what of ['fault', 'gap']) if (fresh(what).length) out.push(`- New ${what}s, listed below: ${fresh(what).map(id).join(', ')}.`);
+    const line = (c) => `- closed ${c.fault ? 'fault' : 'gap'}, ${name(c)}: ${sentence(cut(c.reason ?? 'no reason is recorded', SHOWN / 2))}${c.now ? ` ${NOW[c.now][1]}` : ''}`;
+    out.push(...items.filter((c) => (c.fault ?? c.gap) === 'closed').map(line));
   }
   if (escalated.length) out.push('', 'Escalated:', ...escalated.map((x) => `- ${x.statement}${x.reason ? `: ${x.reason}` : ''}`));
-  if (heldBack.length) {
-    const line = ({ statement, reason }) => {
-      const status = decidedAs(statuses, statement);
-      return `- ${statement}: ${status ? `${sentence(reason)} Decided by a person: ${status}.` : reason}`;
-    };
-    out.push('', 'Held back by the checks:', ...heldBack.map(line));
+  if (faults.length) out.push('', 'Faults:', ...faults.map((f) => judged(f, name(f))));
+  if (unsure.length) out.push('', 'Unsure, because the runs of the check differ:', ...unsure.map((u) => judged(u, name(u))));
+  if (groups.length) {
+    out.push('', 'Held back by the checks, by passage:', ...groups.map((g) => `- ${g.place}: ${plural(g.count, 'Statement')}. ${sentence(g.reason.charAt(0).toUpperCase() + g.reason.slice(1))}${g.status ? ` Decided by a person: ${g.status}.` : ''}`));
   }
   if (report.leftOut) out.push('', 'Left out of a brief for want of room:', ...report.leftOut.map((x) => `- ${itemName(x)}: ${x.reason}.`));
   if (sample?.notShown.length) out.push('', "Passages that can't be shown:", ...sample.notShown.map((n) => `- ${itemName(n)}: ${n.reason}`));
-  out.push(...writtenLists({ faults, unsure, unchecked, gaps }));
+  if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${name(u)}: ${u.reason === TOO_LONG ? 'too long for a check' : u.reason}`));
+  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${name(g)}: ${gapReason(g)}`));
+  if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
+  if (faults.length || unsure.length || heldBack.length) {
+    out.push('', 'This text is shortened. The data of `corpus report`, or of `corpus_report`, has the name of each Statement held back in `heldBack`, and each whole reason in `faults` and `unsure`.');
+  }
   return out.join('\n') + '\n';
 }
 
@@ -294,7 +387,7 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
   const assessments = [...new Map(given.map((a) => [lc(statementOf(a)), a])).values()];
   // A unit that nothing accounts for isn't an item of the check, so the summary doesn't list it. Eval counts it as unchecked.
   const unexamined = units.filter((u) => u.state === 'unexamined')
-    .map((u) => ({ question: 'complete', member: u.member, unit: u.id, reason: 'the ledger says that nothing accounts for it yet' }));
+    .map((u) => ({ question: 'complete', member: u.member, unit: u.id, reason: UNACCOUNTED }));
   const leftOut = s.members.flatMap((m) => stillLeftOut(m.ledger.units).map((x) => ({ member: m.ref.name, ...x }))).sort(byItem);
   const report = {
     namespace: s.namespace, corpus: s.corpus, figures: figuresOf(assessment, unknown),
@@ -311,5 +404,5 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
   report.changes = last ? changesOf(last, report, s) : [];
   const assessed = new Set(assessments.map((a) => lc(statementOf(a))));
   const unassessed = s.statements.filter((x) => !assessed.has(lc(x.name))).length;
-  return { ...report, text: written(report, { previous: last, unassessed, claimed: s.statements.length, statuses: s.statuses }) };
+  return { ...report, text: written(report, { snapshot: s, previous: last, unassessed, claimed: s.statements.length, statuses: s.statuses }) };
 }

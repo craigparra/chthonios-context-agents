@@ -6,7 +6,8 @@ import { isType, key, strings, words } from './snapshot.js';
 // Returns { text, statements: [{ name, revision }], sourceDigest, context }, or { unchecked: reason }. A skipped unit
 // also has the reason that the ledger gives. It isn't in the text, so a new reason makes no answer stale.
 
-const LIMIT = 8192;
+export const LIMIT = 32 * 1024; // in bytes
+export const TOO_LONG = `over ${LIMIT / 1024} KB`; // the reason that no check can judge it
 
 const NO_STATEMENTS = '- (no Statements)';
 const BACKGROUND = 'Background, about objects of this claim:';
@@ -193,7 +194,7 @@ function finish(s, w, focus, claims, judged) {
   );
   if (background.length) lines.push(BACKGROUND, ...background.map((x) => w.line(x, true)));
   const text = lines.join('\n') + '\n';
-  if (Buffer.byteLength(text) > LIMIT) return { unchecked: 'over 8 KB' };
+  if (Buffer.byteLength(text) > LIMIT) return { unchecked: TOO_LONG };
   return {
     text,
     statements: judged.map((x) => ({ name: x.name, revision: x.revision })),

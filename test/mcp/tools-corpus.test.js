@@ -373,7 +373,7 @@ test("corpus_report and keep_report both count the misses, and mark a person's f
     assert.deepEqual([json.misses.total, json.misses.unnamed], [1, 1], name);
     assert.match(json.text, /By cause: none named 1\./, name);
     assert.deepEqual(json.faults.map((f) => [f.unit, f.judgedBy, !!f.corrected]), [['u2-cfa2', 'person', true], ['u3-0994', 'person', false]], name);
-    assert.match(json.text, /unit u2-cfa2: a person found something missing: It leaves out the year\. The person has since said/, name);
+    assert.match(json.text, /unit u2-cfa2.*: a person found something missing: It leaves out the year\. The person has since said/, name);
     if (name === 'keep_report') assert.deepEqual(JSON.parse(fake.docs.get(`${ns}/${json.kept}`).body).misses, json.misses);
   }
 });
@@ -505,12 +505,12 @@ test('settle does not wait for a count that eval and the toolkit can never share
   Object.assign(verdict.spec, at('2026-12-28T10:00:00Z'));
   const { fake } = await setup(t, { resources: [verdict, assessed(1)] });
   const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
-  // Another claim has since said something long about what this one names. The claim is over 8 KB with that as background, and
+  // Another claim has since said something long about what this one names. The claim is over 32 KB with that as background, and
   // eval still counts its Verdict, which nothing has made stale.
   const [own] = [...fake.store.values()].filter((d) => d.kind === 'Statement' && d.metadata.annotations?.['context.chthonios.org/claim'] === 's02-c01');
   await client.post('/resources', {}, { ...own, metadata: { ...own.metadata, name: 'zz-long', annotations: { ...own.metadata.annotations, 'context.chthonios.org/claim': 's02-c02' } },
-    spec: { ...own.spec, subject: own.spec.object, object: { value: 'x'.repeat(9000) } } });
-  assert.deepEqual(writeClaim(await readSnapshot(clientReader(client), ns), member, 's02-c01'), { unchecked: 'over 8 KB' });
+    spec: { ...own.spec, subject: own.spec.object, object: { value: 'x'.repeat(33_000) } } });
+  assert.deepEqual(writeClaim(await readSnapshot(clientReader(client), ns), member, 's02-c01'), { unchecked: 'over 32 KB' });
   assert.equal(await settle(client, ns, { waitMs: 30, everyMs: 10 }), undefined);
 
   // Any other lasting difference ends the wait too, and eval isn't blamed.

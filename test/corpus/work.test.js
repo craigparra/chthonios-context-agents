@@ -147,14 +147,14 @@ test("a person's verdict follows the same rule", async () => {
 test('an item whose write-out is unchecked is reported, not listed', async () => {
   const s = await snap();
   const m = s.members[0];
-  const long = 'x '.repeat(4600);
+  const long = 'x '.repeat(17000);
   const unit = m.ledger.units.find((u) => u.id === 'u6-de25');
   const points = Array.from(m.source);
   m.source = points.slice(0, unit.range[0]).join('') + long + points.slice(unit.range[1]).join('');
   unit.range = [unit.range[0], unit.range[0] + long.length];
   const w = corpusWork(s, []);
   assert.ok(!w.items.some((i) => i.claim === 's02-c01'));
-  assert.deepEqual(w.unchecked.find((u) => u.claim === 's02-c01'), { question: 'faithful', member, claim: 's02-c01', reason: 'over 8 KB' });
+  assert.deepEqual(w.unchecked.find((u) => u.claim === 's02-c01'), { question: 'faithful', member, claim: 's02-c01', reason: 'over 32 KB' });
 });
 
 test('the summary counts current verdicts for the whole corpus, with each fault and its correction', async () => {

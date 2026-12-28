@@ -118,13 +118,13 @@ The counts leave those out, and the first line says how many weren't judged and 
   assessed, accepted and held back. They are eval's, from its `CorpusAssessment`, each with its counts. A figure that eval
   doesn't give, or gives for another version of the corpus, is `unknown` with the reason.
 - `notes`: where eval's counts and what is stored now disagree. Eval may not have rescored yet. Eval and the toolkit also
-  count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.
+  count a few items differently, such as a text over 32 KB, and a rescore leaves that difference.
 - `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
-  is unexamined.
+  is unexamined. An item `over 32 KB` is too long for a check, so a person has to accept its claims.
 - `leftOut`, when there are any: each passage whose brief had no room for others that may limit what it says, with their IDs.
   It stays until the passage is asked about again, or a repair takes it out of `leftOut` in the claim file.
-- `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
-  and `text` says so and doesn't count it among what needs a person.
+- `heldBack`: the name of each Statement that the checks hold back, with the reason. One that a person has decided stays in
+  the list. `text` says so and doesn't count it among what needs a person.
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. Only `context:accepted` and
   `context:published` decide a Statement, as eval has it.
 - `sample`: how many passages of the [sample](#the-sample-a-person-checks) a person has answered, how many are left and how
@@ -136,7 +136,9 @@ The counts leave those out, and the first line says how many weren't judged and 
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
   `removed` means that no check judges it any more, or it is gone.
-- `text`: all of it written out. The figures, what changed and what needs a person come first, and the lists follow.
+- `text`: the report for the corpus's owner, shortened. What needs a person comes first, then the figures, what changed and
+  the lists. Each passage has its first words. A fault says what to put right. What is held back is counted for each passage
+  and reason, without names: `heldBack` has the names, and `faults` and `unsure` have each whole reason.
 
 With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last
 one, and the next report is compared with it. Without `--keep`, it writes nothing.
@@ -265,7 +267,7 @@ ones: 5, or `N` with `--count`. Code draws them, and the same stored records alw
 order.
 
 A passage is drawn from the units that a check found complete, and from the skipped ones, which no check judges. A unit
-whose text is over 8 KB can't be shown, so it isn't drawn: `notShown` lists each one, and the report does too.
+whose text is over 32 KB can't be shown, so it isn't drawn: `notShown` lists each one, and the report does too.
 
 | Clean answers since the last miss | Passages to check |
 |---|---|
