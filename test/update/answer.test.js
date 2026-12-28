@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { readAnswer } from '../../src/update/answer.js';
+import { termsToRead } from '../../src/update/brief.js';
 import { planUpdate } from '../../src/update/plan.js';
-import { handbookReader, member, ns } from '../corpus/handbook.js';
+import { damaged, random } from './damage.js';
+import { handbookReader, load, member, ns } from '../corpus/handbook.js';
 
 const s = await readSnapshot(handbookReader(), ns);
 const source = Buffer.from(s.members[0].source.replace('notify the Trust within 2 days; retain records for 7 years;', 'notify the Trust within 3 days; retain records for 8 years;'));
 const [segment] = planUpdate({ snapshot: s, member, bytes: source }).segments;
 const [A, B] = segment.units;
+const records = load('records.json');
+const terms = termsToRead(s).map((r) => records[[r.apiVersion, r.namespace, r.kind, r.name].join('/')]).filter(Boolean);
 const LEAD = 'u5-fe1a';
 const own = (kind, name, group = 'skos') => ({ apiVersion: `${group}.chthonios.org/v1`, namespace: ns, kind, name });
 
@@ -18,7 +22,7 @@ const claimA = (over = {}) => ({ unit: A, context: [LEAD], evidence: 'notify the
   st('provision-notify-trust', 'timeLimit', { value: 'P3D', datatype: 'xsd:duration' })], ...over });
 const skipB = { unit: B, reason: 'says nothing new' };
 const answer = (over = {}) => ({ claims: [claimA()], things: [], skipped: [skipB], gaps: [], ...over });
-const read = (a) => readAnswer(typeof a === 'string' ? a : JSON.stringify(a), { snapshot: s, source, ...segment });
+const read = (a) => readAnswer(typeof a === 'string' ? a : JSON.stringify(a), { snapshot: s, source, terms, ...segment });
 // One claim with a fault: nothing of it is kept, and its unit is a gap that says why.
 function refused(claim, why, more = {}) {
   const r = read(answer({ claims: [claim], ...more }));
@@ -56,13 +60,13 @@ test('a new thing of a kind in use is taken, when a claim that is kept names it'
 });
 
 test('evidence that isn\'t in the unit', () => {
-  refused(claimA({ evidence: 'notify the Trust within 2 days' }), /evidence isn't in the unit/);
-  refused(claimA({ evidence: 'Notify the Trust' }), /evidence isn't in the unit/);
-  refused(claimA({ evidence: 'notify the Tru' }), /evidence isn't in the unit/); // a part of a word
-  refused(claimA({ evidence: 'otify the Trust' }), /evidence isn't in the unit/);
-  refused(claimA({ evidence: '  ' }), /evidence isn't in the unit/);
-  refused(claimA({ evidence: undefined }), /evidence isn't in the unit/);
-  refused(claimA({ evidence: 'retain records for 8 years' }), /evidence isn't in the unit/); // another unit's
+  refused(claimA({ evidence: 'notify the Trust within 2 days' }), /evidence .*isn't in the unit/);
+  refused(claimA({ evidence: 'Notify the Trust' }), /evidence .*isn't in the unit/);
+  refused(claimA({ evidence: 'notify the Tru' }), /evidence .*isn't in the unit/); // a part of a word
+  refused(claimA({ evidence: 'otify the Trust' }), /evidence .*isn't in the unit/);
+  refused(claimA({ evidence: '  ' }), /evidence .*isn't in the unit/);
+  refused(claimA({ evidence: undefined }), /evidence .*isn't in the unit/);
+  refused(claimA({ evidence: 'retain records for 8 years' }), /evidence .*isn't in the unit/); // another unit's
   assert.equal(read(answer({ claims: [claimA({ evidence: ' the Trust\n within  3' })] })).claims[0].evidence, 'the Trust within 3');
 });
 
@@ -99,6 +103,9 @@ test('a new thing that can\'t be stored as it is given', () => {
   refused(named('robot'), /twice/, { things: [{ id: 'robot', kind, label: 'one' }, { id: 'robot', kind, label: 'two' }] });
   refused(named('robot'), /"class"/, { things: [{ id: 'robot', kind, label: 'one', class: 'foaf:Robot' }] });
   for (const id of ['A Robot', '../robot', 'x'.repeat(64), 'robot-']) refused(named(id), /ID/, { things: [{ id, kind, label: 'one' }] });
+  const r = read(answer({ things: [{ id: 7, kind, label: 'one' }, { kind, label: 'two' }] }));
+  assert.equal(r.problems.length, 2);
+  for (const p of r.problems) assert.match(p.reason, /ID.*isn't text/);
   // It is the corpus's already, whatever its kind: the answer would mean two things by one ID.
   for (const id of ['supplier', 'tom-reed', 'bearer']) refused(named(id), /already/, { things: [{ id, kind, label: 'one' }] });
 });
@@ -131,6 +138,8 @@ test('no Statements, or one that isn\'t whole', () => {
 test('the same claim twice is kept once, and it says so', () => {
   const r = read(answer({ claims: [claimA(), claimA()] }));
   assert.deepEqual([r.claims.length, r.gaps, r.problems.length], [1, [], 1]);
+  const turned = claimA({ statements: [...claimA().statements].reverse() });
+  assert.equal(read(answer({ claims: [claimA(), turned] })).claims.length, 1);
 });
 
 test('a denial names the predicate it denies', () => {
@@ -138,6 +147,87 @@ test('a denial names the predicate it denies', () => {
   const r = read(answer({ claims: [withStatement('trust-not-covers', 'owl:assertionProperty', 'covers')], things }));
   assert.deepEqual(r.claims[0].statements[2].object, own('ObjectProperty', 'covers', 'owl'));
   refused(withStatement('provision-notify-trust', 'bearer', 'covers'), /thing "covers"/);
+});
+
+// An answer with one claim on the one passage of a source of its own.
+function quoting(text, evidence) {
+  const next = Buffer.from(s.members[0].source.replace('notify the Trust within 2 days', () => text));
+  const [g] = planUpdate({ snapshot: s, member, bytes: next }).segments;
+  const a = { claims: [{ unit: g.units[0], evidence, statements: claimA().statements }] };
+  return readAnswer(JSON.stringify(a), { snapshot: s, source: next, ...g }).claims.length === 1;
+}
+
+test('evidence doesn\'t cut a number or a letter', () => {
+  for (const [text, part, whole] of [
+    ['pay £1,000 at once', 'pay £1', 'pay £1,000'], ['pay £1,000 at once', 'pay £1,', 'at once'], ['pay £1,000 at once', '000 at once', '£1,000 at once'],
+    ['reply in 3.5 days', '3', '3.5'], ['reply in 3.5 days', '5 days', '3.5 days'], ['be in at 10:30 daily', 'at 10', 'at 10:30'],
+    ['use form 7/12 only', 'form 7', 'form 7/12'], ['reply in 3-5 days', '5 days', '3-5 days'], ['keep it at -3 degrees', '3 degrees', '-3 degrees'],
+    ['keep it at \u22123 degrees', '3 degrees', '\u22123 degrees'], ['go to the cafe\u0301 daily', 'the cafe', 'the cafe\u0301'],
+  ]) {
+    assert.equal(quoting(text, part), false, `${part} of ${text}`);
+    assert.equal(quoting(text, whole), true, `${whole} of ${text}`);
+  }
+  assert.equal(quoting('pay it in 2024, or in 2025', 'in 2024'), true);
+});
+
+test('evidence that is refused is quoted, cut short', () => {
+  const { gaps } = refused(claimA({ evidence: `notify nobody ${'x'.repeat(500)}` }), /evidence "notify nobody x+\.\.\."/);
+  assert.ok(gaps[0].reason.length < 150);
+});
+
+test('a denial never names a thing that only shares a predicate\'s name', () => {
+  const x = { ...s, statements: s.statements.map((y) => (y.object.name === 'waiver' ? { ...y, object: { ...y.object, name: 'covers' } } : y)) };
+  const things = [{ id: 'no-cover', kind: 'owl.chthonios.org/v1/NegativePropertyAssertion', label: 'no cover' }];
+  const deny = (object) => readAnswer(JSON.stringify(answer({ claims: [withStatement('no-cover', 'owl:assertionProperty', object)], things })), { snapshot: x, source, ...segment });
+  assert.deepEqual(deny('ObjectProperty/covers').claims[0].statements[2].object, own('ObjectProperty', 'covers', 'owl'));
+  for (const id of ['covers', 'Concept/covers', 'supplier', 'no-cover']) {
+    assert.deepEqual(deny(id).claims, [], id);
+    assert.match(deny(id).gaps[0].reason, /takes a predicate/);
+  }
+});
+
+test('a kind that a predicate was never used with is a problem, unless its definition allows it', () => {
+  const kept = (claim, more) => { const r = read(answer({ claims: [claim], ...more })); assert.equal(r.claims.length, 1); assert.deepEqual(r.gaps, []); return r.problems; };
+  // The domain of bearer is Provision, which a Membership isn't.
+  const [p, ...rest] = kept(withStatement('membership-osei-audit-chair', 'bearer', 'supplier'));
+  assert.deepEqual([p.unit, rest], [A, []]);
+  assert.match(p.reason, /bearer.*Membership/);
+  assert.match(kept(withStatement('provision-notify-trust', 'covers', 'tom-reed'))[0].reason, /covers.*Thing/);
+  // bearer has no range, so its definition allows any object.
+  assert.deepEqual(kept(withStatement('provision-notify-trust', 'bearer', 'membership-osei-audit-chair')), []);
+  // A new thing is what the answer says it is.
+  const things = [{ id: 'rule', kind: 'prov.chthonios.org/v1/Activity', label: 'a rule' }];
+  assert.deepEqual(kept(claimA({ statements: [st('rule', 'rdf:type', 'Provision'), st('rule', 'bearer', 'supplier')] }), { things }), []);
+  // Without the definition nothing allows it.
+  const r = readAnswer(JSON.stringify(answer({ claims: [withStatement('provision-notify-trust', 'bearer', 'membership-osei-audit-chair')] })), { snapshot: s, source, ...segment });
+  assert.match(r.problems[0].reason, /bearer.*Membership/);
+});
+
+test('a plain literal is trimmed', () => {
+  assert.deepEqual(read(answer({ claims: [withStatement('supplier-handbook-2023', 'bibo:edition', { value: ' 2023 ' })] })).claims[0].statements[2].object, { value: '2023' });
+});
+
+test('an xsd datatype is checked, or refused when nothing here can check it', () => {
+  const typed = (datatype, value) => {
+    const x = { ...s, statements: s.statements.map((y) => (y.name === 'supplier-handbook-2023-bibo-edition' ? { ...y, object: { value: 'x', datatype } } : y)) };
+    const r = readAnswer(JSON.stringify(answer({ claims: [withStatement('supplier-handbook-2023', 'bibo:edition', { value, datatype })] })), { snapshot: x, source, ...segment });
+    assert.ok(r.claims.length || !value || /xsd:|XMLSchema#/.test(r.gaps[0].reason));
+    return r.claims.length === 1;
+  };
+  for (const [type, good, bad] of [
+    ['xsd:int', '-2147483648', '2147483648'], ['xsd:short', '32767', '32768'], ['xsd:byte', '-128', '-129'], ['xsd:long', '9223372036854775807', '9223372036854775808'],
+    ['xsd:unsignedByte', '255', '256'], ['xsd:unsignedShort', '0', '-1'], ['xsd:unsignedInt', '4294967295', '4294967296'], ['xsd:unsignedLong', '18446744073709551615', '18446744073709551616'],
+    ['xsd:nonNegativeInteger', '0', '-1'], ['xsd:positiveInteger', '1', '0'], ['xsd:nonPositiveInteger', '-1', '1'], ['xsd:negativeInteger', '-1', '0'],
+    ['xsd:string', 'any thing', ''], ['xsd:token', 'a b', 'a  b'], ['xsd:language', 'en-GB', 'e n'], ['xsd:hexBinary', '0aFF', '0a1'],
+    ['xsd:dateTimeStamp', '2024-01-02T03:04:05Z', '2024-01-02T03:04:05'], ['xsd:date', '2024-02-29', '2023-02-29'], ['xsd:boolean', 'true', 'yes'],
+    ['xsd:yearMonthDuration', 'P1Y', 'P1D'], ['xsd:dayTimeDuration', 'P1D', 'P1Y'], ['xsd:Name', 'a:b', '1a'], ['xsd:NCName', 'ab', 'a:b'], ['xsd:NMTOKEN', '1a', 'a b'],
+    ['http://www.w3.org/2001/XMLSchema#int', '7', 'seven'],
+  ]) {
+    assert.equal(typed(type, good), true, `${type} ${good}`);
+    assert.equal(typed(type, bad), false, `${type} ${bad}`);
+  }
+  assert.equal(typed('xsd:pattern', 'x'), false);
+  assert.equal(typed('other:thing', 'x'), true);
 });
 
 test('context is among the units shown, and holds the unit\'s own lead-ins', () => {
@@ -180,6 +270,9 @@ test('a fenced or prefaced answer is read', () => {
 test('an answer that can\'t be used makes every unit a gap with the reason', () => {
   const text = JSON.stringify(answer());
   for (const [a, why] of [['', /no answer/], [undefined, /no answer/], ['I can\'t do that.', /no JSON/], ['[]', /no JSON/], ['{}', /no JSON/],
+    [text.replace('"things"', '"claims":[],"things"'), /repeats/], [text.replace('"predicate"', '"obj\\u0065ct":"x","predicate"'), /repeats/],
+    [`{"claims": ${'['.repeat(8000)}${']'.repeat(8000)}}`, /nested/], [`{"claims": [${'{"a":'.repeat(8000)}1${'}'.repeat(8000)}]}`, /nested/],
+    [`${text}${' '.repeat(2 ** 20)}`, /too long/],
     [text.slice(0, -5), /cut off/], [text.replace(':', ' '), /no JSON/], ['{"claims": [,]}', /can't be read/],
     [`${text}\n${JSON.stringify(answer({ claims: [] }))}`, /several/]]) {
     const r = readAnswer(a, { snapshot: s, source, ...segment });
@@ -213,4 +306,24 @@ test('it changes nothing it is given, and the order of an answer doesn\'t matter
 
 test('a source that no longer has a unit asked about is an error', () => {
   assert.throws(() => readAnswer('{}', { snapshot: s, source, ...segment, units: ['u1-0000'] }), /u1-0000/);
+});
+
+test('no damage to an answer makes it throw, or loses a unit', () => {
+  const things = [{ id: 'auditor', kind: 'skos.chthonios.org/v1/Concept', label: 'the auditor' }];
+  const good = [answer(), answer({ claims: [withStatement('provision-notify-trust', 'addressee', 'auditor'), { ...claimA(), unit: B, evidence: 'retain records' }], things, skipped: [] }),
+    answer({ claims: [], gaps: [{ unit: A, reason: 'needs a term' }] })];
+  const next = random(7);
+  const kept = { claims: 0, gaps: 0, skipped: 0 };
+  for (let i = 0; i < Number(process.env.FUZZ ?? 300); i++) {
+    const text = damaged(good[i % good.length], next);
+    let r;
+    try { r = readAnswer(text, { snapshot: s, source, terms, ...segment }); } catch (e) { assert.fail(`round ${i} threw ${e.stack}\n${text.slice(0, 2000)}`); }
+    const [claimed, gaps, skipped] = [r.claims, r.gaps, r.skipped].map((xs) => xs.map((x) => x.unit));
+    for (const u of segment.units) assert.ok([...claimed, ...gaps, ...skipped].includes(u), `round ${i} lost ${u}\n${text}`);
+    assert.ok([...claimed, ...gaps, ...skipped].every((u) => segment.units.includes(u)));
+    assert.ok(skipped.every((u) => !gaps.includes(u) && !claimed.includes(u)));
+    assert.ok([...r.gaps, ...r.skipped, ...r.problems].every((x) => typeof x.reason === 'string' && x.reason));
+    for (const k of Object.keys(kept)) kept[k] += r[k].length;
+  }
+  assert.ok(Object.values(kept).every((n) => n > 10), JSON.stringify(kept)); // the damage leaves some answers whole
 });

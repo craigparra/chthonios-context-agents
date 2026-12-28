@@ -27,10 +27,10 @@ export function above(units, unit) {
   return out;
 }
 
-// A literal's type: { datatype } as text, { language }, or {} for plain text.
-export function literalType(v) {
+// A literal's type: { datatype } as text, { language }, or {} for plain text. ns is the corpus's namespace.
+export function literalType(v, ns) {
   const { datatype: d, language } = v ?? {};
-  if (d) return { datatype: typeof d === 'object' ? `${d.namespace}:${d.name}` : String(d) };
+  if (d) return { datatype: typeof d === 'object' ? `${d.namespace ?? ns}:${d.name}` : String(d) };
   return language ? { language } : {};
 }
 export const typeKey = ({ datatype, language }) => (datatype ? `^^${datatype}` : language ? `@${language.toLowerCase()}` : '');
@@ -54,7 +54,8 @@ function idsOf(refs, ns) {
 // The terms and things that a corpus uses, as its Statements use them:
 // - predicates: [{ id, ref, type, from, to, literals }]. type is for rdf:type. from and to are the kinds it relates, and
 //   literals has one example of each type of literal it is given, by typeKey;
-// - classes and things: [{ id, ref }]. A class is what something is said to be. Whatever else is related is a thing;
+// - classes and things: [{ id, ref }]. A class is what something is said to be. Whatever else is related is a thing. An
+//   ID stands for one resource in all three lists, and a resource that is in two has the same one in both;
 // - kinds: those a new thing may have, as `<apiVersion>/<kind>`. They are the kinds of the corpus's own things.
 //
 // It counts only Statements whose claim a ledger holds. An update that stopped part way leaves others, and a brief made
@@ -84,29 +85,29 @@ export function vocabularyOf({ namespace, members, statements }) {
         p.to.add(object.kind);
       }
     } else if (!object?.name) {
-      const type = literalType(object);
+      const type = literalType(object, namespace);
       if (!p.literals.has(typeKey(type))) p.literals.set(typeKey(type), { value: String(object?.value ?? object), ...type });
     }
   }
-  const listed = (map) => {
-    const ids = idsOf(new Map([...map].map(([k, x]) => [k, x.ref])), namespace);
-    return [...map].map(([k, x]) => ({ id: ids.get(k), ...x })).sort((a, b) => order(a.id, b.id));
-  };
+  const ids = idsOf(new Map([...predicates, ...classes, ...things].map(([k, x]) => [k, x.ref])), namespace);
+  const listed = (map) => [...map].map(([k, x]) => ({ id: ids.get(k), ...x })).sort((a, b) => order(a.id, b.id));
   return { predicates: listed(predicates), classes: listed(classes), things: listed(things), kinds: [...kinds].sort() };
 }
 
-// The references of the predicates and classes whose comments a brief gives. A snapshot has no comments, so read these
-// from the Chthonios server and give the resources as terms.
+// The references of all that a brief names. A snapshot has no comments, no definitions and no skos:prefLabel, so read
+// these from the Chthonios server and give the resources as terms.
 export function termsToRead(snapshot) {
-  const { predicates, classes } = vocabularyOf(snapshot);
-  return [...predicates, ...classes].map((x) => x.ref);
+  const { predicates, classes, things } = vocabularyOf(snapshot);
+  return [...new Map([...predicates, ...classes, ...things].map((x) => [key(x.ref, snapshot.namespace).toLowerCase(), x.ref])).values()];
 }
 
-// The words of a comment or a definition, in English if there are any.
-function commentOf(resource) {
-  const all = [resource?.spec?.rdfs?.comment, resource?.spec?.skos?.definition].flatMap((v) => [v].flat()).filter((v) => strings(v)[0]?.trim());
-  return strings(all.find((v) => v.language === 'en') ?? all.find((v) => !v.language) ?? all[0])[0];
+// The words of some literals, with the English ones first, and then those of no language.
+function wordsOf(...values) {
+  const all = values.flat().filter((v) => strings(v)[0]?.trim());
+  const rank = (v) => (v.language === 'en' ? 0 : v.language ? 2 : 1);
+  return all.sort((a, b) => rank(a) - rank(b)).flatMap(strings);
 }
+const commentOf = (r) => wordsOf(r?.spec?.rdfs?.comment, r?.spec?.skos?.definition)[0];
 
 // Quoted text between two fences that nothing in it can close.
 function fenced(lines) {
@@ -161,6 +162,7 @@ export function passageBrief(snapshot, { member, source, units, context = [], re
 
   const { namespace } = snapshot;
   const { predicates, classes, things, kinds } = vocabularyOf(snapshot);
+  if (!predicates.length) return { unchecked: 'the corpus uses no terms yet, so nothing can be said in them' };
   const keyOf = (t) => key(t, namespace).toLowerCase();
   const idOf = new Map([...things, ...classes, ...predicates].map((x) => [keyOf(x.ref), x.id]));
   const lineOf = (what, u) => `${what} ${u.id}, ${u.kind}, lines ${u.lines[0]}-${u.lines[1]}: ${oneLine(u.text)}`;
@@ -176,26 +178,28 @@ export function passageBrief(snapshot, { member, source, units, context = [], re
       written.add(c);
       const own = snapshot.statements.filter((x) => x.member === member && x.claim === c);
       for (const x of own) for (const t of [x.subject, x.object]) if (t?.name) used.add(keyOf(t));
-      const term = (t) => (t?.name ? idOf.get(keyOf(t)) ?? t.name : { value: String(t?.value ?? t), ...literalType(t) });
+      const term = (t) => (t?.name ? idOf.get(keyOf(t)) ?? t.name : { value: String(t?.value ?? t), ...literalType(t, namespace) });
       old.push(`Claim ${c}:`, ...claimLines(c).map(oneLine), ...(own.length ? [`By ID: ${JSON.stringify(own.map((x) => ({ subject: term(x.subject), predicate: term(x.predicate), object: term(x.object) })))}`] : []));
     }
   }
 
-  const comments = new Map(terms.filter(Boolean).map((r) => [keyOf({ ...r.metadata, apiVersion: r.apiVersion, kind: r.kind }), commentOf(r)]));
+  const read = new Map(terms.filter(Boolean).map((r) => [keyOf({ ...r.metadata, apiVersion: r.apiVersion, kind: r.kind }), r]));
+  const comment = (ref) => commentOf(read.get(keyOf(ref)));
   const [resources, labels] = [snapshot.resources, snapshot.predicates].map((map) => new Map([...map].map(([k, v]) => [k.toLowerCase(), v])));
   const row = (x) => JSON.stringify(x);
   const predicateRows = predicates.map(({ id, ref, type, from, to, literals }) => {
     const relates = type ? ['a class'] : [...to].sort();
-    return row({ id, label: labels.get(keyOf(ref)), comment: comments.get(keyOf(ref)), from: [...from].sort(), ...(relates.length && { to: relates }), ...(literals.size && { literals: [...literals.values()].map((v) => ({ ...v, value: v.value.length > 80 ? `${v.value.slice(0, 80)}...` : v.value })) }) });
+    return row({ id, label: labels.get(keyOf(ref)), comment: comment(ref), from: [...from].sort(), ...(relates.length && { to: relates }), ...(literals.size && { literals: [...literals.values()].map((v) => ({ ...v, value: v.value.length > 80 ? `${v.value.slice(0, 80)}...` : v.value })) }) });
   });
-  const classRows = classes.map(({ id, ref }) => row({ id, label: resources.get(keyOf(ref))?.labels[0], comment: comments.get(keyOf(ref)) }));
+  const classRows = classes.map(({ id, ref }) => row({ id, label: resources.get(keyOf(ref))?.labels[0], comment: comment(ref) }));
 
   // A thing is named in the passages when a label or its name is there, as one run of words within one unit.
   const runs = [...units, ...context].map((id) => ` ${words(now.get(id).text).join(' ')} `);
   const named = (text) => { const w = words(text).join(' '); return !!w && runs.some((r) => r.includes(` ${w} `)); };
   const ranked = [[], [], []];
   for (const { id, ref } of things) {
-    const { labels: own = [], alt = [] } = resources.get(keyOf(ref)) ?? {};
+    const { labels: given = [], alt = [] } = resources.get(keyOf(ref)) ?? {};
+    const own = [...given, ...wordsOf(read.get(keyOf(ref))?.spec?.skos?.prefLabel)];
     ranked[[...own, ...alt, ref.name].some(named) ? 0 : used.has(keyOf(ref)) ? 1 : 2]
       .push(row({ id, kind: ref.kind, ...(own.length && { label: own[0] }), ...(alt.length && { also: alt }) }));
   }
@@ -212,10 +216,10 @@ export function passageBrief(snapshot, { member, source, units, context = [], re
       ...(said.length ? [`## What a person said was wrong\n\nThey read the earlier version. Weigh what they say against the passages. An earlier unit's ID isn't one of the new version's.\n\n${
         fenced(said.map((x) => `About ${inUnits.has(x.unit) ? `unit ${x.unit}` : `earlier unit ${x.was}`}${x.claim === undefined ? '' : `, claim ${x.claim}`}: ${oneLine(x.words ?? '') || '(they marked it wrong, and gave no reason)'}`))}`] : []),
       ...(old.length ? [`## What stood here before\n\nThese passages of the earlier version are gone, and their claims with them. Say again what still holds, in the same way. Say nothing that only they said.\n\n${fenced(old)}`] : []),
-      `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given.\n\n${fenced(predicateRows)}`,
+      `## Predicates\n\n"from" and "to" are the kinds it relates in this corpus, and "literals" has an example of each literal it is given. Where "to" is a kind of property, as for a denial, the object is the ID of a predicate.\n\n${fenced(predicateRows)}`,
       `## Classes\n\n${fenced(classRows)}`,
       `## Kinds that a new thing may have\n\n${fenced(kinds)}`,
-      `## Things\n\nThose named in the passages come first.${left ? ` ${left} more ${left === 1 ? 'thing' : 'things'} of the corpus ${left === 1 ? 'is' : 'are'} left out for want of room. None is named in the passages.` : ''}\n\n${fenced([...first, ...others.slice(0, extra)])}`,
+      `## Things\n\nThose named in the passages come first.${left ? ` ${left} more ${left === 1 ? 'thing' : 'things'} of the corpus ${left === 1 ? 'is' : 'are'} left out for want of room. None has its label or its name in the passages.` : ''}\n\n${fenced([...first, ...others.slice(0, extra)])}`,
       FORM,
     ].join('\n\n') + '\n';
   };

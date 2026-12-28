@@ -89,7 +89,7 @@ test('it holds the things by ID and label, those named in the passage first', as
   assert.equal(things[0].id, 'bcp14:MUST');
   const at = (id) => things.findIndex((t) => t.id === id);
   assert.deepEqual(things[at('harbour-water-trust')], { id: 'harbour-water-trust', kind: 'Thing', label: 'Harbour Water Trust', also: ['the Trust'] });
-  assert.deepEqual(things[at('supplier')], { id: 'supplier', kind: 'Concept' });
+  assert.deepEqual(things[at('supplier')], { id: 'supplier', kind: 'Concept', label: 'Supplier of the Harbour Water Trust' });
   // Named in the passage, then used by the claims that went, then the rest.
   assert.ok(at('harbour-water-trust') < at('supplier'));
   assert.ok(at('supplier') < at('amara-osei'));
@@ -204,10 +204,63 @@ test('two resources with one name have IDs that tell them apart', async () => {
   assert.ok(ids.includes('Concept/supplier') && ids.includes('Thing/Supplier') && !ids.includes('supplier'));
 });
 
-test('termsToRead names each predicate and class once', async () => {
+// The change that gives a thing of the corpus another name, wherever its Statements name it.
+const renamed = (from, to) => (s) => {
+  for (const x of s.statements) if (x.object.name === from) x.object = { ...x.object, name: to };
+};
+
+test('a thing is known by its skos:prefLabel, in its row and in the order', async () => {
+  // Its name isn't in the passage, and the snapshot has no label of it.
+  const { text, s } = await briefed(['suppliers must:', 'a supplier of the Harbour Water Trust must:']);
+  const things = rows(text, 'Things');
+  assert.ok(things.filter((t) => t.kind === 'Concept').every((t) => t.label), 'each concept has its label');
+  assert.deepEqual(s.resources.get(`skos.chthonios.org/v1/${ns}/Concept/supplier`).labels, []);
+  const hidden = await briefed([DAYS[0], 'tell each supplier paid less than £1,000 a year']);
+  const ids = rows(hidden.text, 'Things').map((t) => t.id);
+  assert.ok(ids.indexOf('supplier-paid-under-1000-gbp') < ids.indexOf('emergency'), 'named, so before those that only the old claims use');
+});
+
+test('an ID is one thing in all three lists', async () => {
+  const { text } = await briefed(DAYS, { change: renamed('waiver', 'covers') });
+  const ids = ['Predicates', 'Classes', 'Things'].map((t) => rows(text, t).map((x) => x.id));
+  assert.ok(ids[0].includes('ObjectProperty/covers') && ids[2].includes('Concept/covers'));
+  assert.ok(!ids.flat().includes('covers'));
+  // The property that a denial names is a predicate and a thing, with one ID.
+  assert.ok(ids[0].includes('approves') && ids[2].includes('approves'));
+});
+
+test('it says that a denial names a predicate', async () => {
+  assert.match((await briefed()).text, /kind of property.*ID of a predicate/s);
+});
+
+test('a datatype with no namespace is the corpus\'s own', async () => {
+  const { text } = await briefed(DAYS, { change: (s) => {
+    for (const x of s.statements) if (x.name === 'supplier-handbook-2023-bibo-edition') x.object = { value: '2023', datatype: { apiVersion: 'rdfs.chthonios.org/v1', kind: 'Datatype', name: 'edition-no' } };
+  } });
+  assert.deepEqual(rows(text, 'Predicates').find((p) => p.id === 'bibo:edition').literals, [{ value: '2023', datatype: `${ns}:edition-no` }]);
+});
+
+test('a corpus that uses no terms is unchecked', async () => {
+  const s = await snapshot();
+  const source = edit(s, ...DAYS);
+  const { segments: [g] } = planUpdate({ snapshot: s, member, bytes: source });
+  assert.match(passageBrief({ ...s, statements: [] }, { member, source, ...g }).unchecked, /uses no terms/);
+});
+
+test('termsToRead names each predicate, class and thing once', async () => {
   const s = await snapshot();
   const refs = termsToRead(s);
   assert.ok(refs.every((r) => r.apiVersion && r.namespace && r.kind && r.name));
-  assert.ok(refs.some((r) => r.name === 'bearer') && refs.some((r) => r.name === 'Provision'));
+  assert.ok(refs.some((r) => r.name === 'bearer') && refs.some((r) => r.name === 'Provision') && refs.some((r) => r.name === 'supplier'));
   assert.equal(new Set(refs.map((r) => JSON.stringify(r))).size, refs.length);
+});
+
+test('of several languages, a row takes the English', async () => {
+  const s = await snapshot();
+  const source = edit(s, ...DAYS);
+  const { segments: [g] } = planUpdate({ snapshot: s, member, bytes: source });
+  const terms = [{ apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { namespace: ns, name: 'supplier' },
+    spec: { skos: { prefLabel: [{ value: 'fournisseur', language: 'fr' }, { value: 'supplier 1' }, { value: 'Supplier', language: 'en' }] } } }];
+  const { text } = passageBrief(s, { member, source, ...g, terms });
+  assert.equal(rows(text, 'Things').find((t) => t.id === 'supplier').label, 'Supplier');
 });

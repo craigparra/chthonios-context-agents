@@ -1,31 +1,63 @@
 import { isDeepStrictEqual } from 'node:util';
-import { literalProblem } from '../tools/check.js';
+import { literalProblem, Ontology } from '../tools/check.js';
 import { above, literalType, oneLine, typeKey, unitsIn, vocabularyOf } from './brief.js';
 
 // Reads a model's answer to a brief. The answer is data: each ID, quotation, literal and name in it is checked here, and
 // what fails is a gap with the reason. Nothing is repaired by guessing, and nothing is dropped without a word.
 
 const NEW_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const LARGEST = 2 ** 20; // characters
+const DEEPEST = 12; // the form itself has six levels
 const START = /\{\s*"(?:claims|things|skipped|gaps)"\s*:/g;
 const ZONE = '(?:Z|[+-]\\d{2}:\\d{2})?';
 const [MONTH, DAY] = ['(?:0[1-9]|1[0-2])', '(?:0[1-9]|[12]\\d|3[01])'];
 const TIME = '(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?';
 const NUMBER = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
-// How each datatype writes a value. literalProblem also knows the calendar.
+const WHOLE = '[+-]?\\d+';
+const TIMES = 'T(?=.)(?:\\d+H)?(?:\\d+M)?(?:\\d+(?:\\.\\d+)?S)?';
+const NC = '[\\p{L}_][\\p{L}\\p{N}\\p{M}_.\\-\u00b7]*';
+// How each xsd datatype writes a value. literalProblem also knows the calendar.
 const LEXICAL = Object.fromEntries(Object.entries({
-  integer: '[+-]?\\d+', int: '[+-]?\\d+', long: '[+-]?\\d+', nonNegativeInteger: '\\+?\\d+', positiveInteger: '\\+?0*[1-9]\\d*',
+  string: '.*', normalizedString: '.*', token: '\\S+(?: \\S+)*', language: '[a-zA-Z]{1,8}(?:-[a-zA-Z0-9]{1,8})*',
+  Name: `:?${NC}(?::${NC})*`, NCName: NC, NMTOKEN: '[\\p{L}\\p{N}\\p{M}_.:\\-\u00b7]+', hexBinary: '(?:[0-9a-fA-F]{2})*',
   decimal: NUMBER, double: `${NUMBER}(?:[eE][+-]?\\d+)?|[+-]?INF|NaN`, float: `${NUMBER}(?:[eE][+-]?\\d+)?|[+-]?INF|NaN`,
   boolean: 'true|false|1|0', anyURI: '\\S+',
-  duration: '-?P(?=.)(?:\\d+Y)?(?:\\d+M)?(?:\\d+D)?(?:T(?=.)(?:\\d+H)?(?:\\d+M)?(?:\\d+(?:\\.\\d+)?S)?)?',
+  duration: `-?P(?=.)(?:\\d+Y)?(?:\\d+M)?(?:\\d+D)?(?:${TIMES})?`, yearMonthDuration: '-?P(?=.)(?:\\d+Y)?(?:\\d+M)?', dayTimeDuration: `-?P(?=.)(?:\\d+D)?(?:${TIMES})?`,
   date: `\\d{4}-${MONTH}-${DAY}${ZONE}`, dateTime: `\\d{4}-${MONTH}-${DAY}T${TIME}${ZONE}`, time: `${TIME}${ZONE}`,
+  dateTimeStamp: `\\d{4}-${MONTH}-${DAY}T${TIME}(?:Z|[+-]\\d{2}:\\d{2})`,
   gYear: `-?\\d{4}${ZONE}`, gYearMonth: `\\d{4}-${MONTH}${ZONE}`, gMonth: `--${MONTH}${ZONE}`, gDay: `---${DAY}${ZONE}`, gMonthDay: `--${MONTH}-${DAY}${ZONE}`,
-}).map(([k, v]) => [k, new RegExp(`^(?:${v})$`)]));
+}).map(([k, v]) => [k, new RegExp(`^(?:${v})$`, 'u')]));
+// The whole numbers, with the least and the most that each holds.
+const RANGES = {
+  integer: [], nonNegativeInteger: [0n], positiveInteger: [1n], nonPositiveInteger: [undefined, 0n], negativeInteger: [undefined, -1n],
+  ...Object.fromEntries([['byte', 8n], ['short', 16n], ['int', 32n], ['long', 64n]].flatMap(([k, bits]) => [
+    [k, [-(2n ** (bits - 1n)), 2n ** (bits - 1n) - 1n]], [`unsigned${k[0].toUpperCase()}${k.slice(1)}`, [0n, 2n ** bits - 1n]]])),
+};
+const WHOLE_NUMBER = new RegExp(`^${WHOLE}$`);
+
+// Why a value isn't one of its datatype, if this can tell. Only xsd's own datatypes are known.
+function badValue(value, datatype) {
+  const [, name] = /^(?:xsd:|http:\/\/www\.w3\.org\/2001\/XMLSchema#)(.*)$/.exec(datatype ?? '') ?? [];
+  if (name === undefined) return undefined;
+  if (Object.hasOwn(RANGES, name)) {
+    const [least, most] = RANGES[name];
+    // BigInt is slow on a very long number, and only the ranges need it.
+    if (WHOLE_NUMBER.test(value) && value.length < 1000) {
+      const n = BigInt(value.replace(/^\+/, ''));
+      if ((least === undefined || n >= least) && (most === undefined || n <= most)) return undefined;
+    }
+  } else if (!Object.hasOwn(LEXICAL, name)) return `nothing here can check a value of ${datatype}`;
+  else if (LEXICAL[name].test(value) && !literalProblem({ value, datatype: `xsd:${name === 'dateTimeStamp' ? 'dateTime' : name}` })) return undefined;
+  return `${shown(value)} isn't a value of ${datatype}`;
+}
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isLine = (v) => typeof v === 'string' && v.trim() !== '' && !/[\p{Cc}\u2028\u2029]/u.test(v);
 // What the answer says, short enough to name in a reason.
 const shown = (v) => {
-  const text = oneLine(typeof v === 'string' ? v : JSON.stringify(v) ?? 'nothing');
+  let text;
+  try { text = typeof v === 'string' ? v : JSON.stringify(v) ?? 'nothing'; } catch { text = 'something that can\'t be written out'; }
+  text = oneLine(text);
   return JSON.stringify(text.length > 60 ? `${text.slice(0, 60)}...` : text);
 };
 const reasonOf = (v) => (typeof v === 'string' ? oneLine(v) : '');
@@ -38,39 +70,52 @@ const onlyHas = (what, v, fields) => {
   if (other !== undefined) fault(`${what} has a field ${shown(other)}, which means nothing here`);
 };
 
-// Where the object that starts at from ends, or -1.
-function endOf(text, from) {
-  let [depth, quoted] = [0, false];
+// Where the object that starts at from ends, or -1, and whether an object in it repeats a key: JSON.parse keeps only the
+// last, and what the others said would be lost.
+function scan(text, from) {
+  const open = []; // the keys so far of each object that is open, and null for a list
+  let repeats = false;
+  let last; // the string just read
   for (let i = from; i < text.length; i++) {
     const c = text[i];
-    if (quoted) {
-      if (c === '\\') i++;
-      else if (c === '"') quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return i + 1;
+    if (c === '"') {
+      const start = i;
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++;
+      last = [start, i + 1];
+    } else if (c === ':' && open.at(-1) && last) {
+      let name;
+      try { name = JSON.parse(text.slice(...last)); } catch { /* the whole can't be read either */ }
+      if (open.at(-1).has(name)) repeats = true;
+      open.at(-1).add(name);
+    } else if (c === '{' || c === '[') {
+      if (open.push(c === '{' ? new Set() : null) > DEEPEST) fault('the answer\'s JSON is nested too deep');
+    } else if (c === ']') {
+      if (open.at(-1) === null) open.pop();
+    } else if (c === '}') {
+      while (open.pop() === null);
+      if (!open.length) return { end: i + 1, repeats };
+    }
   }
-  return -1;
+  return { end: -1, repeats };
 }
 
 // The one JSON object of an answer, whatever stands around it, such as a fence or a sentence before it.
 function objectIn(answer) {
   if (typeof answer !== 'string' || !answer.trim()) fault('there is no answer');
+  if (answer.length > LARGEST) fault(`the answer is too long: over ${LARGEST} characters`);
   const found = [];
   let broken = false;
   START.lastIndex = 0;
   for (let at; (at = START.exec(answer));) {
-    const end = endOf(answer, at.index);
+    const { end, repeats } = scan(answer, at.index);
     if (end < 0) fault('the answer is cut off: its JSON has no end');
-    try {
-      const value = JSON.parse(answer.slice(at.index, end));
-      if (!found.some((x) => isDeepStrictEqual(x, value))) found.push(value);
-    } catch {
-      broken = true;
-    }
+    let value;
+    try { value = JSON.parse(answer.slice(at.index, end)); } catch { broken = true; }
+    if (value && repeats) fault('the answer repeats a key in one JSON object, so a part of it would be lost');
+    if (value && !found.some((x) => isDeepStrictEqual(x, value))) found.push(value);
+    if (found.length > 1) fault('the answer has several JSON objects that differ');
     START.lastIndex = end;
   }
-  if (found.length > 1) fault('the answer has several JSON objects that differ');
   if (!found.length) fault(broken ? 'the answer\'s JSON can\'t be read' : 'the answer has no JSON object of the form asked for');
   return found[0];
 }
@@ -83,24 +128,53 @@ function literal(v, p) {
   const type = literalType(v);
   const known = p.literals.get(typeKey(type));
   if (!known) fault(`the corpus gives ${p.id} no literal ${v.datatype ? `of the datatype ${shown(v.datatype)}` : v.language ? `in the language ${shown(v.language)}` : 'without a datatype or a language'}`);
-  const [, name] = /^(?:xsd:|http:\/\/www\.w3\.org\/2001\/XMLSchema#)(\w+)$/.exec(type.datatype ?? '') ?? [];
-  if (name && ((Object.hasOwn(LEXICAL, name) && !LEXICAL[name].test(v.value)) || literalProblem({ value: v.value, datatype: `xsd:${name}` }))) {
-    fault(`${shown(v.value)} isn't a value of ${type.datatype}`);
-  }
+  const bad = badValue(v.value, type.datatype);
+  if (bad) fault(bad);
   const { datatype, language } = known;
-  return { value: v.value, ...(datatype && { datatype }), ...(language && { language }) };
+  return { value: datatype ? v.value : v.value.trim(), ...(datatype && { datatype }), ...(language && { language }) };
 }
 
-// Whether words are in a text as they stand there, and not as a part of a longer word.
+// Whether a text can be cut at a place without cutting a word or a number: "1,000", "3.5", "10:30" and "-3" are each one.
+const JOINED = [[/[\p{L}\p{N}\p{M}]$/u, /^[\p{L}\p{N}\p{M}]/u], [/\p{Nd}$/u, /^[.,:/\-\u2013\u2212]\p{Nd}/u], [/\p{Nd}[.,:/\-\u2013\u2212]$/u, /^\p{Nd}/u], [/[+\-\u2212]$/u, /^\p{Nd}/u]];
+function cuts(text, at) {
+  const [before, after] = [text.slice(Math.max(0, at - 4), at), text.slice(at, at + 4)];
+  return JOINED.some(([a, b]) => a.test(before) && b.test(after));
+}
+
+// Whether words are in a text as they stand there, whole.
 function quotes(text, part) {
-  const joins = (a, b) => /[\p{L}\p{N}]/u.test(a ?? '') && /[\p{L}\p{N}]/u.test(b ?? '');
-  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
-    if (!joins(text[at - 1], part[0]) && !joins(part.at(-1), text[at + part.length])) return true;
-  }
+  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) if (!cuts(text, at) && !cuts(text, at + part.length)) return true;
   return false;
 }
 
-// snapshot, source, units and context are what the brief was made from. Check its revision before this.
+const isProperty = (kind) => kind.endsWith('Property');
+
+// Where a kept claim gives a predicate a subject or an object of a kind that the corpus never gave it, and the predicate's
+// own domain or range doesn't allow it either. It is worth a person's look, and no reason to refuse the claim.
+function unusual(claims, predicates, { statements, namespace }, terms) {
+  const docs = terms.filter((d) => d?.metadata);
+  const defined = new Set(docs.map((d) => `${d.apiVersion}/${d.metadata.namespace}/${d.kind}/${d.metadata.name}`.toLowerCase()));
+  const at = (t) => (t?.name && !t.namespace ? { ...t, namespace } : t);
+  const ontology = new Ontology([], docs, [...statements, ...claims.flatMap((c) => c.statements)].map((x) => ({ spec: { subject: at(x.subject), predicate: at(x.predicate), object: at(x.object) } })));
+  const byRef = new Map(predicates.map((p) => [JSON.stringify(p.ref), p]));
+  const out = [];
+  for (const { unit, statements: own } of claims) {
+    for (const x of own) {
+      const p = byRef.get(JSON.stringify(x.predicate));
+      const { apiVersion, namespace: ns, kind, name } = p.ref;
+      const said = defined.has(`${apiVersion}/${ns}/${kind}/${name}`.toLowerCase()) ? ontology.check(x) : ['domain', 'range'];
+      for (const [side, used, t] of [['domain', p.from, x.subject], ['range', p.to, p.type ? {} : x.object]]) {
+        if (t.kind && !used.has(t.kind) && said.some((m) => m.startsWith(side))) {
+          out.push({ unit, reason: `a claim gives the predicate ${p.id} ${side === 'domain' ? 'a subject' : 'an object'} of the kind ${t.kind}, and the corpus has only given it ${[...used].sort().join(', ')}` });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// snapshot, source, units, context and terms are what the brief was made from. Check its revision before this. No answer
+// makes it throw.
 //
 // Returns, in the order of the source:
 // - claims: [{ unit, context, evidence, statements: [{ subject, predicate, object }] }] with whole references. context has
@@ -109,8 +183,9 @@ function quotes(text, part) {
 //   both claims and gaps had another claim refused;
 // - things: [{ apiVersion, namespace, kind, name, label }], the new ones that these claims name. Whether the Chthonios
 //   server has one by that name already is for the caller to check;
-// - problems: [{ unit?, reason }], all that was refused or left out.
-export function readAnswer(answer, { snapshot, source, units, context = [] }) {
+// - problems: [{ unit?, reason }], all that was refused or left out, and what a kept claim relates that its predicate may
+//   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet.
+export function readAnswer(answer, { snapshot, source, units, context = [], terms = [] }) {
   const byId = unitsIn(source);
   const missing = [...units, ...context].find((id) => !byId.has(id));
   if (missing) throw new Error(`the source has no unit ${missing}: it may have changed`);
@@ -153,6 +228,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [] }) {
   const fresh = new Map();
   const newThing = (t) => {
     onlyHas(`the new thing ${shown(t?.id)}`, t, ['id', 'kind', 'label']);
+    if (typeof t.id !== 'string') fault(`the ID ${shown(t.id)} of a new thing isn't text`);
     if (!NEW_ID.test(t.id)) fault(`the ID ${shown(t.id)} of a new thing can't be a name`);
     if (taken.has(t.id)) fault(`the new thing ${shown(t.id)} has the name of one that the corpus has already`);
     if (!vocabulary.kinds.includes(t.kind)) fault(`the new thing ${shown(t.id)} has the kind ${shown(t.kind)}, which the corpus gives none of its things`);
@@ -176,13 +252,14 @@ export function readAnswer(answer, { snapshot, source, units, context = [] }) {
   }
 
   const kept = [];
+  const once = new Set();
   const seen = new Set(); // the new things that some claim names
   const used = new Set(); // and those that a claim that is kept names
   const readClaim = (c) => {
     onlyHas('a claim', c, ['unit', 'context', 'evidence', 'statements']);
     const unit = byId.get(c.unit);
     const evidence = reasonOf(c.evidence);
-    if (!/[\p{L}\p{N}]/u.test(evidence) || !quotes(oneLine(unit.text), evidence)) fault('a claim\'s evidence isn\'t in the unit');
+    if (!/[\p{L}\p{N}]/u.test(evidence) || !quotes(oneLine(unit.text), evidence)) fault(`a claim's evidence ${shown(c.evidence)} isn't in the unit`);
     const cited = c.context ?? [];
     if (!Array.isArray(cited)) fault('a claim\'s context isn\'t a list');
     const other = cited.find((id) => !shownUnits.has(id));
@@ -190,11 +267,11 @@ export function readAnswer(answer, { snapshot, source, units, context = [] }) {
     if (!Array.isArray(c.statements) || !c.statements.length) fault('a claim has no Statements');
 
     const names = new Set();
-    const thing = (id, property) => {
+    const thing = (id) => {
       const k = typeof id === 'string' ? id.toLowerCase() : fault(`${shown(id)} isn't the ID of a thing`);
       // A new thing comes first: if the corpus has one by its name, the claim means something else than that one.
       const entry = fresh.get(k);
-      if (!entry) return (known.get(k) ?? (property ? predicates.get(k) : undefined) ?? fault(`the thing ${shown(id)} is neither the corpus's nor a new one`)).ref;
+      if (!entry) return (known.get(k) ?? fault(`the thing ${shown(id)} is neither the corpus's nor a new one`)).ref;
       seen.add(k);
       if (entry.reason) fault(entry.reason);
       names.add(k);
@@ -211,8 +288,13 @@ export function readAnswer(answer, { snapshot, source, units, context = [] }) {
       if (p.type) object = ((typeof x.object === 'string' && classes.get(x.object.toLowerCase())) || fault(`the corpus doesn't use the class ${shown(x.object)}`)).ref;
       else if (isObject(x.object)) object = literal(x.object, p);
       else if (!p.to.size) fault(`the predicate ${p.id} takes a literal, and not a thing`);
-      // A denial names the predicate that it denies.
-      else object = thing(x.object, [...p.to].some((k) => k.endsWith('Property')));
+      else if ([...p.to].every(isProperty)) {
+        // A denial names the predicate that it denies.
+        const id = typeof x.object === 'string' ? x.object.toLowerCase() : '';
+        const found = predicates.get(id) ?? known.get(id);
+        if (!found || !isProperty(found.ref.kind)) fault(`the predicate ${p.id} takes a predicate, and ${shown(x.object)} isn't one the corpus uses`);
+        object = found.ref;
+      } else object = thing(x.object);
       const statement = { subject: { ...subject }, predicate: { ...p.ref }, object: { ...object } };
       if (!statements.some((y) => isDeepStrictEqual(y, statement))) statements.push(statement);
     }
@@ -227,13 +309,17 @@ export function readAnswer(answer, { snapshot, source, units, context = [] }) {
     }
     try {
       const claim = readClaim(c);
-      if (kept.some((x) => x.unit === claim.unit && isDeepStrictEqual(x.statements, claim.statements))) problems.push({ unit: c.unit, reason: 'a claim is given twice, so one is left out' });
+      const same = JSON.stringify([claim.unit, ...claim.statements.map((x) => JSON.stringify(x)).sort()]);
+      if (once.has(same)) problems.push({ unit: c.unit, reason: 'a claim is given twice, so one is left out' });
       else kept.push(claim);
+      once.add(same);
     } catch (e) {
       if (!(e instanceof Fault)) throw e;
       refuse(c.unit, e.message);
     }
   }
+
+  problems.push(...unusual(kept, vocabulary.predicates, snapshot, terms));
 
   for (const [list, map, what] of [[skipped, skips, 'skips'], [open, gaps, 'gives a gap for']]) {
     for (const x of list) {
