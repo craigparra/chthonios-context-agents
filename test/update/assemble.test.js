@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assemble, heldOnly, linksOf, placeKept, placer, readParts, shortReason, thingsOf, toldIn, wordsAtRisk } from '../../src/update/assemble.js';
+import { assemble, heldOnly, linksOf, notesIn, placeKept, placer, readParts, shortReason, thingsOf, wordsAtRisk } from '../../src/update/assemble.js';
 import { splitUnits } from '../../src/ledger/units.js';
+import { UNANSWERED } from '../../src/checks/summary.js';
+import { planAgain } from '../../src/update/again.js';
 import { planUpdate } from '../../src/update/plan.js';
-import { corpusOf, member, ns, sha } from './helpers.js';
+import { allVerdicts, corpusOf, member, ns, sha } from './helpers.js';
 
 const THING = { apiVersion: 'owl.chthonios.org/v1', kind: 'Thing', namespace: ns };
 const said = { apiVersion: 'owl.chthonios.org/v1', kind: 'DatatypeProperty', namespace: ns, name: 'says' };
@@ -11,15 +13,15 @@ const graph = { apiVersion: 'prov.chthonios.org/v1', kind: 'Entity', namespace: 
 const none = { claims: [], skipped: [], gaps: [], things: [], problems: [] };
 
 // Assembles an update of a corpus. reply(units) gives readAnswer's result for each segment, from the units' texts.
-function build(s, source, reply = () => none, { misses = [], verdicts = [], kept = [], stored = new Map(), madeBy, models = [] } = {}) {
+function build(s, source, reply = () => none, { misses = [], verdicts = [], kept = [], stored = new Map(), madeBy, models = [], graphOf = () => graph, more = [], entities = [] } = {}) {
   const bytes = Buffer.from(source);
   if (madeBy) s.members[0].ledger.madeBy = madeBy;
   s.members[0].ledger.format = 'chthonios-ledger/1';
   const plan = planUpdate({ snapshot: s, member, bytes, misses, verdicts });
   const text = new Map(splitUnits(source).map((u) => [u.id, u.text]));
   const read = plan.segments.map((g) => ({ ...none, ...reply(g.units.map((id) => ({ id, text: text.get(id) }))) }));
-  const raw = s.statements.map((x) => ({ metadata: { name: x.name, namespace: ns, annotations: { 'context.chthonios.org/source': `bibo.chthonios.org/v1/${ns}/DocumentPart/${x.claim}-part` } }, spec: { context: graph } }));
-  const out = assemble({ old: heldOnly(s), member, bytes, file: 'essay.new.md', sha256: sha(bytes), plan, read, candidates: thingsOf({ old: s, terms: [], read }), stored, raw, verdicts, kept, models });
+  const raw = s.statements.map((x) => ({ metadata: { name: x.name, namespace: ns, annotations: { 'context.chthonios.org/source': `bibo.chthonios.org/v1/${ns}/DocumentPart/${x.claim}-part` } }, spec: { context: graphOf(x.claim) } }));
+  const out = assemble({ old: heldOnly(s), member, bytes, file: 'essay.new.md', sha256: sha(bytes), plan, read, candidates: thingsOf({ old: s, terms: [], read }), stored, raw: [...raw, ...more], entities, verdicts, kept, models });
   return { ...out, plan, at: (t) => out.ledger.units.find((u) => text.get(u.id) === t) };
 }
 const claim = (u, name = 'alpha', context = []) => ({ unit: u.id, context, evidence: u.text, statements: [{ subject: { ...THING, name }, predicate: said, object: { value: u.text } }] });
@@ -72,7 +74,7 @@ test('a unit that a person said was missing something is never left skipped by a
   // A model that made a claim of it has answered the person, and the check judges that.
   assert.equal(build(s, 'Alpha runs. Except on Monday.\n', all, { misses }).at('Except on Monday.').state, 'claimed');
   // And the words pass on when that gap changes in turn.
-  assert.match(toldIn(other.at('Except on Monday.').reason), /It says when\./);
+  assert.match(notesIn(other.at('Except on Monday.').reason)[0], /It says when\./);
 });
 
 test('what a person said of a passage that is gone goes to the heading above, and never to a unit with claims', () => {
@@ -135,4 +137,128 @@ test("a person's failing Verdict is at risk until its words are in a gap or were
   assert.equal(wordsAtRisk(v, { segments: [] }, []), true);
   assert.equal(wordsAtRisk(v, { segments: [{ words: [{ words: 'Wrong.' }] }] }, []), false);
   assert.equal(wordsAtRisk({ spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'entailed' } } }, { segments: [] }, []), false);
+});
+
+const corpusGraph = { ...graph, name: 'g-essay' };
+const jo = { ...THING, name: 'jo-smith' };
+const creator = { namespace: 'dcterms', apiVersion: 'rdf.chthonios.org/v1', kind: 'Property', name: 'creator' };
+const joGraph = { ...graph, name: 'g-jo-smith' };
+const statementOf = (x, text) => x.statements.find((d) => d.metadata.annotations['context.chthonios.org/evidence'] === text);
+const byClaim = (map) => (c) => map[c] ?? corpusGraph;
+const theirs = { metadata: { name: 'attributed', namespace: ns, annotations: {} }, spec: { subject: joGraph, predicate: creator, object: jo, context: corpusGraph } };
+
+test("a new claim takes the graph of the claim it replaces, or else the corpus's own, and never somebody's", () => {
+  const s = corpusOf('Alpha runs.\n\nJo says no.\n\nGamma ends.\n\nEta stays.\n', { a: ['Alpha runs.'], b: ['Jo says no.'], c: ['Gamma ends.'], e: ['Eta stays.'] });
+  const annex = { ...graph, name: 'g-annex' };
+  const x = build(s, 'Alpha walks.\n\nJo says yes.\n\nGamma ends.\n\nEta stays.\n\nDelta starts.\n', all, { graphOf: byClaim({ a: annex, b: joGraph }), more: [theirs] });
+  assert.deepEqual(statementOf(x, 'Delta starts.').spec.context, corpusGraph);
+  assert.notDeepEqual(statementOf(x, 'Jo says yes.').spec.context, joGraph, 'a fact is never stored as a view');
+  const y = build(s, 'Alpha walks.\n\nJo says no.\n\nGamma ends.\n\nEta stays.\n', all, { graphOf: byClaim({ a: annex, b: joGraph }), more: [theirs] });
+  assert.deepEqual(statementOf(y, 'Alpha walks.').spec.context, annex);
+  assert.deepEqual(y.statuses[0].spec.context, annex);
+  // The graph's own resource can say whose it is, too.
+  const entity = { apiVersion: graph.apiVersion, kind: 'Entity', metadata: { namespace: ns, name: 'g-jo-smith' }, spec: { prov: { wasAttributedTo: jo } } };
+  const z = build(s, 'Alpha runs.\n\nJo says yes.\n\nGamma ends.\n\nEta stays.\n', all, { graphOf: byClaim({ b: joGraph }), entities: [entity] });
+  assert.deepEqual(z.statements[0].spec.context, corpusGraph);
+});
+
+const view = (u, context = []) => ({ ...claim(u, 'alpha', context), holder: jo });
+
+test("a view goes in its holder's graph, which is made and attributed when there is none", () => {
+  const s = corpusOf('By Jo Smith.\n\nGamma ends.\n', { a: ['By Jo Smith.'], c: ['Gamma ends.'] });
+  const x = build(s, 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', (us) => ({ claims: us.map((u) => view(u, [idOf('By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', 'By Jo Smith.')])) }), { graphOf: () => corpusGraph });
+  assert.deepEqual(statementOf(x, 'It will fail.').spec.context, { namespace: ns, apiVersion: graph.apiVersion, kind: 'Entity', name: 'g-jo-smith' });
+  const [made] = x.things;
+  assert.deepEqual([made.kind, made.metadata.name, made.spec.dcterms.isPartOf, !!made.spec.rdfs.label], ['Entity', 'g-jo-smith', corpusGraph, true]);
+  // Its attribution is a claim of its own, in the corpus's graph, with the unit that names the holder as evidence.
+  const by = statementOf(x, 'By Jo Smith.');
+  assert.deepEqual([by.spec.subject.name, by.spec.predicate, by.spec.object.name, by.spec.context], ['g-jo-smith', creator, 'jo-smith', corpusGraph]);
+  assert.ok(x.at('By Jo Smith.').claims.includes(by.metadata.annotations['context.chthonios.org/claim']));
+  assert.equal(x.evidence.length, 2);
+
+  const y = build(s, 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', (us) => ({ claims: us.map((u) => view(u)) }), { more: [theirs], graphOf: () => corpusGraph });
+  assert.deepEqual([statementOf(y, 'It will fail.').spec.context.name, y.things.length, y.statements.length], ['g-jo-smith', 0, 1]);
+
+  // Another thing has the graph's name.
+  const other = { apiVersion: graph.apiVersion, kind: 'Entity', metadata: { namespace: ns, name: 'g-jo-smith' }, spec: { rdfs: { label: { value: 'Something else' } } } };
+  const z = build(s, 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', (us) => ({ claims: us.map((u) => view(u)) }), { entities: [other], graphOf: () => corpusGraph });
+  assert.match(z.things[0].metadata.name, /^g-jo-smith-[0-9a-f]{8}$/);
+});
+
+test("a new thing has rdfs:label beside the corpus's own label", () => {
+  const s = corpusOf('Alpha runs.\n', { a: ['Alpha runs.'] });
+  Object.assign(s.statements[0], { subject: { ...THING, name: 'alpha' }, predicate: said });
+  const terms = [{ apiVersion: THING.apiVersion, kind: 'Thing', metadata: { namespace: ns, name: 'alpha' }, spec: { skos: { prefLabel: { value: 'Alpha', language: 'en' } } } }];
+  const read = [{ ...none, things: [{ ...THING, name: 'beta', label: 'Beta' }] }];
+  const label = { value: 'Beta', language: 'en' };
+  assert.deepEqual(thingsOf({ old: s, terms, read })[0].get('beta')[0].spec, { rdfs: { label }, skos: { prefLabel: label } });
+});
+
+test('a link says in its name what it links, unless that is too long', () => {
+  const at = (name) => ({ metadata: { name, namespace: ns }, spec: {} });
+  assert.deepEqual(linksOf('c-0123456789ab', [at('c-0123456789ab-1'), at('x'.repeat(117))]).map((l) => l.metadata.name),
+    ['c-0123456789ab-ev-1-supports-c-0123456789ab-1', 'c-0123456789ab-ev-1-supports-2']);
+});
+
+test('what a person said of a unit that a new answer cites is kept, when the source is the same', () => {
+  const s = corpusOf('All suppliers:\n\n- pay\n- report\n', { a: ['pay', ['All suppliers:']] }, { states: { report: { state: 'gap', reason: `${UNANSWERED}timeout` } } });
+  const verdicts = allVerdicts(s).filter((v) => v.spec.eval.unit).map((v) => ({ ...v, spec: { ...v.spec, rdfs: { comment: { value: 'It names no date.' } }, eval: { ...v.spec.eval, answer: 'incomplete', judgedBy: 'person' } } }));
+  const { bytes, sha256 } = s.members[0];
+  const run = (given) => {
+    const plan = planAgain({ snapshot: s, member });
+    assert.deepEqual(plan.segments.map((g) => g.units.length), [1]);
+    const [unit] = plan.segments[0].units;
+    const [cited] = plan.segments[0].context;
+    const read = [{ ...none, claims: [{ unit, context: [cited], evidence: 'report', statements: [{ subject: { ...THING, name: 'x' }, predicate: said, object: { value: 'y' } }] }] }];
+    return assemble({ old: s, member, bytes, file: 'essay.md', sha256, plan, read, candidates: thingsOf({ old: s, terms: [], read }), stored: new Map(), raw: [], verdicts: given, kept: [], models: [] });
+  };
+  const lead = verdicts.filter((v) => v.spec.eval.unit === s.members[0].ledger.units[0].id);
+  assert.equal(lead.length, 1);
+  const told = (out) => [...out.ledger.units.map((u) => u.reason), ...out.unplaced.map((u) => u.words)].filter((r) => r?.includes('It names no date.'));
+  assert.equal(told(run(lead)).length, 1);
+  assert.equal(told(run([])).length, 0);
+});
+
+test('a strength is a second Statement about the first, of the same claim', () => {
+  const s = corpusOf('Alpha runs.\n', { a: ['Alpha runs.'] });
+  const must = { apiVersion: 'bcp14.chthonios.org/v1', namespace: 'bcp14', kind: 'Keyword', name: 'MUST' };
+  const x = build(s, 'Alpha runs.\n\nBeta runs.\n', ([u]) => { const c = claim(u); return { claims: [{ ...c, statements: [{ ...c.statements[0], strength: must }, ...claim(u, 'beta').statements] }] }; });
+  const names = x.statements.map((d) => d.metadata.name);
+  assert.equal(new Set(names).size, 3);
+  const strong = x.statements.filter((d) => d.spec.predicate.name === 'type');
+  assert.equal(strong.length, 1);
+  assert.deepEqual(strong[0].spec, {
+    subject: { namespace: ns, apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: x.statements.find((d) => d.spec.subject.name === 'alpha').metadata.name },
+    predicate: { apiVersion: 'rdf.chthonios.org/v1', namespace: 'dcterms', kind: 'Property', name: 'type' }, object: must, context: graph });
+  assert.ok(x.statements.every((d) => !('strength' in d.spec)));
+  assert.equal(new Set(x.statements.map((d) => d.metadata.annotations['context.chthonios.org/claim'])).size, 1);
+  assert.deepEqual(x.statuses.map((d) => d.metadata.name), names.map((n) => `${n}-status`));
+  const plain = build(s, 'Alpha runs.\n\nBeta runs.\n', all);
+  assert.notDeepEqual(plain.at('Beta runs.').claims, x.at('Beta runs.').claims, 'another strength is another claim');
+});
+
+test('a holder that is new, and whose name is taken, has its new name everywhere', () => {
+  const s = corpusOf('Alpha runs.\n', { a: ['Alpha runs.'] });
+  const source = 'Alpha runs.\n\nJo Smith says it will fail.\n';
+  const taken = { apiVersion: THING.apiVersion, kind: 'Thing', metadata: { namespace: ns, name: 'jo-smith' }, spec: { rdfs: { label: { value: 'Another Jo' } } } };
+  const x = build(s, source, ([u]) => ({ claims: [{ ...claim(u, 'jo-smith'), holder: jo }], things: [{ ...THING, name: 'jo-smith', label: 'Jo Smith' }] }),
+    { stored: new Map([[`${THING.apiVersion}/${ns}/thing/jo-smith`.toLowerCase(), taken]]) });
+  const { name } = x.things.find((d) => d.kind === 'Thing').metadata;
+  assert.match(name, /^jo-smith-[0-9a-f]{8}$/);
+  const views = x.things.find((d) => d.kind === 'Entity');
+  assert.equal(views.metadata.name, `g-${name}`);
+  assert.equal(views.spec.rdfs.label.value, 'Views of Jo Smith');
+  const by = x.statements.find((d) => d.spec.predicate.name === 'creator');
+  assert.deepEqual([by.spec.subject.name, by.spec.object.name], [`g-${name}`, name]);
+  assert.deepEqual(x.statements.filter((d) => d !== by).map((d) => [d.spec.subject.name, d.spec.context.name]), [[name, `g-${name}`]]);
+});
+
+test('a claim can cite the title and the first unit, which no segment has', () => {
+  const s = corpusOf('# On Alpha\n\nBy Jo.\n\nAlpha runs.\n', { a: ['Alpha runs.'] });
+  const source = '# On Alpha\n\nBy Jo.\n\nAlpha runs.\n\nBeta runs.\n';
+  const x = build(s, source, ([u]) => ({ claims: [claim(u, 'alpha', [idOf(source, 'On Alpha'), idOf(source, 'By Jo.')])] }));
+  const [c] = x.at('Beta runs.').claims;
+  assert.deepEqual([x.at('On Alpha').state, x.at('On Alpha').citedBy], ['structure', [c]]);
+  assert.deepEqual([x.at('By Jo.').state, x.at('By Jo.').citedBy], ['skipped', [c]]);
+  assert.equal(x.evidence.length, 1);
 });

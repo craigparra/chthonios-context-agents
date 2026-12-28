@@ -11,11 +11,10 @@ import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
 import { splitUnits } from '../../src/ledger/units.js';
-import { startUpdate, timing } from '../../src/mcp/tools/update.js';
+import { startUpdate } from '../../src/mcp/tools/update.js';
 import { handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
 import { allVerdicts as verdictsOf } from '../update/helpers.js';
 
-timing.evalHoldsMs = 0;
 const [CORE, EVAL, CTX] = ['iac.chthonios.org/v1', 'eval.chthonios.org/v1', 'context.chthonios.org/v1'];
 const CLAIM = 'context.chthonios.org/claim';
 const REQUESTS = 'context-requests';
@@ -24,12 +23,38 @@ const sha = (x) => createHash('sha256').update(x).digest('hex');
 const OLD = handbookServed().documents[`${ns}/handbook.md`];
 const CHANGED = 'It replaces the 2024 edition.';
 const ADDED = 'A supplier must tell the Trust about each breach.';
-// One sentence changed, one paragraph added and one removed.
-const NEW = OLD.replace('It replaces the 2023 edition.', CHANGED)
+const FIRST = 'Read this first.';
+const SCOPE = 'This handbook applies to every supplier of the Harbour Water Trust (the Trust).';
+// One sentence changed, one paragraph removed, and two added: the one at the top moves every unit's ID.
+const NEW = OLD.replace('\n\n', `\n\n${FIRST}\n\n`).replace('It replaces the 2023 edition.', CHANGED)
   .replace('The Trust told the contractor that it had missed the deadline.\n\n', '')
   .replace(/\n$/, `\n\n${ADDED}\n`);
 const ref = (part) => ({ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, ...(part && { part }) });
 const event = (name, reason, context, extra = {}) => ({ apiVersion: CORE, kind: 'Event', metadata: { namespace: REQUESTS, name, ...extra }, spec: { type: 'Normal', reason, time: Date.now(), context } });
+
+// The handbook's server, with what else a corpus's namespace can hold: a second member whose claim has an ID that the
+// handbook has too, and Statements that no ledger holds.
+const OTHER = 'Another source says a thing.\n';
+function served() {
+  const h = handbookServed();
+  const at = `${ns}/handbook.md.${sha(OLD).slice(0, 8)}.ledger.json`;
+  const manual = h.resources.find((r) => r.kind === 'Manual' && r.metadata.name === member);
+  const corpus = h.resources.find((r) => r.kind === 'Corpus');
+  const statement = h.resources.find((r) => r.metadata.name === 'handbook-dcterms-replaces-supplier-handbook-2023');
+  const like = (name, annotations) => ({ ...statement, metadata: { namespace: ns, name, annotations } });
+  const source = 'context.chthonios.org/source';
+  const units = splitUnits(OTHER).map(({ text: _t, ...u }) => ({ ...u, state: 'claimed', claims: ['s01-c04'] }));
+  return {
+    documents: { ...h.documents, [`${ns}/other.md`]: OTHER,
+      [`${ns}/other.md.${sha(OTHER).slice(0, 8)}.ledger.json`]: JSON.stringify({ ...JSON.parse(h.documents[at]), source: { name: 'other.md', sha256: sha(OTHER) }, units }) },
+    resources: [...h.resources.filter((r) => r !== corpus),
+      { ...corpus, spec: { ...corpus.spec, dcterms: { ...corpus.spec.dcterms, hasPart: [corpus.spec.dcterms.hasPart, { ...corpus.spec.dcterms.hasPart, name: 'other' }] } } },
+      { ...manual, metadata: { namespace: ns, name: 'other' }, spec: { ...manual.spec, bibo: { uri: { value: `/iac/documents/${ns}/other.md`, datatype: 'xsd:anyURI' } } } },
+      like('other-says', { [CLAIM]: 's01-c04', [source]: `bibo.chthonios.org/v1/${ns}/Manual/other` }),
+      like('of-no-claim', {}),
+      like('of-no-ledger', { [CLAIM]: 'by-hand', [source]: `bibo.chthonios.org/v1/${ns}/Manual/${member}` })],
+  };
+}
 
 // What is on a corpus's server before an update: each Statement with a status, and each claim with linked evidence.
 function dressed(resources) {
@@ -46,14 +71,14 @@ function dressed(resources) {
 }
 
 async function setup(t, { refuse, extra = () => [], verdicts = true, ...opts } = {}) {
-  const served = handbookServed();
-  const all = [...served.resources, ...dressed(served.resources)];
-  const plain = await startFake({ ...served, resources: all });
+  const base = served();
+  const all = [...base.resources, ...dressed(base.resources)];
+  const plain = await startFake({ ...base, resources: all });
   const snapshot = await readSnapshot(clientReader(new ChthoniosClient({ baseUrl: plain.baseUrl, headers: {} })), ns);
   await plain.close();
   const gate = { refuse };
   const own = verdicts ? verdictsOf(snapshot).map((v) => ({ ...v, metadata: { ...v.metadata, namespace: ns } })) : [];
-  const fake = await startFake({ documents: served.documents, resources: [...all, ...own, ...extra(snapshot)], revisions: true,
+  const fake = await startFake({ documents: base.documents, resources: [...all, ...own, ...extra(snapshot)], revisions: true,
     refuse: (...args) => gate.refuse?.(...args), verbs: () => [200, { rescored: 1 }], ...opts });
   t.after(() => fake.close());
   const config = { profile: 'p', profiles: { p: { baseUrl: fake.baseUrl, headers: {}, kit: 'off' } }, env: {},
@@ -64,7 +89,7 @@ async function setup(t, { refuse, extra = () => [], verdicts = true, ...opts } =
   await Promise.all([server.connect(st), mcp.connect(ct)]);
   t.after(() => mcp.close());
   const call = async (name, args = {}) => {
-    const r = await mcp.callTool({ name, arguments: { namespace: ns, ...(name !== 'corpus_report' && { member }), ...args } });
+    const r = await mcp.callTool({ name, arguments: { namespace: ns, ...(!['corpus_report', 'keep_report'].includes(name) && { member }), ...args } });
     return { isError: !!r.isError, json: JSON.parse(r.content[0].text) };
   };
   const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
@@ -102,8 +127,10 @@ const EDITION = { unit: unitWith(CHANGED), evidence: 'It replaces the 2024 editi
 // The claim that stood in the changed sentence again, and a new thing for the added paragraph.
 const DUTY = { id: 'duty-tell-breach', kind: 'prov.chthonios.org/v1/Entity', label: 'Duty to tell the Trust about each breach' };
 const breach = { unit: unitWith(ADDED), context: [], evidence: 'must tell the Trust about each breach', statements: [{ subject: DUTY.id, predicate: 'rdf:type', object: 'Provision' }, { subject: DUTY.id, predicate: 'dcterms:type', object: 'bcp14:MUST' }] };
+const asks = (text, words) => text.split('\n').some((l) => l.startsWith('Unit ') && l.endsWith(`: ${words}`)); // and not as context
 function answers({ text }) {
-  if (text.includes(ADDED)) return { claims: [breach], things: [DUTY], skipped: [], gaps: [] };
+  if (asks(text, FIRST)) return { skipped: [{ unit: unitWith(FIRST), reason: 'says nothing' }] };
+  if (asks(text, ADDED)) return { claims: [breach], things: [DUTY], skipped: [], gaps: [] };
   return { claims: [{ ...EDITION, context: [], statements: JSON.parse(/^By ID: (.+)$/m.exec(text)[1]) }], things: [], skipped: [], gaps: [] };
 }
 const fileNow = (x) => x.get('bibo.chthonios.org/v1', 'Manual', member).spec.bibo.uri.value.split('/').pop();
@@ -124,9 +151,10 @@ test('an update from the plan to the check: what changed is new, what did not is
   const x = await setup(t);
   const p = await plan(x, NEW, answers);
   assert.deepEqual(p.requests, [
+    { task: 'ingest-passages', refs: [ref(`${p.file}#${unitWith(FIRST)}-1`)] },
     { task: 'ingest-passages', refs: [ref(`${p.file}#${unitWith(CHANGED)}-1`)] },
     { task: 'ingest-passages', refs: [ref(`${p.file}#${unitWith(ADDED)}-1`)] }]);
-  assert.deepEqual(p.work.output, { from: { file: 'handbook.md', sha256: sha(OLD) }, to: { file: p.file, sha256: sha(NEW) }, passages: 2 });
+  assert.deepEqual(p.work.output, { from: { file: 'handbook.md', sha256: sha(OLD) }, to: { file: p.file, sha256: sha(NEW) }, passages: 3 });
   const { isError, json } = await p.finish();
   assert.equal(isError, false, JSON.stringify(json));
 
@@ -136,11 +164,17 @@ test('an update from the plan to the check: what changed is new, what did not is
   assert.deepEqual([...units.values()].filter((u) => u.state === 'unexamined'), []);
   const [edition, told] = [CHANGED, ADDED].map((w) => units.get(unitWith(w)));
   assert.deepEqual([edition.state, told.state], ['claimed', 'claimed']);
-  const of = (claim) => s.statements.filter((y) => y.claim === claim);
+  const of = (claim) => s.statements.filter((y) => y.claim === claim && y.member === member);
   assert.equal(of(edition.claims[0]).length, 2);
   assert.deepEqual(of(told.claims[0]).map((y) => y.subject.name), [DUTY.id, DUTY.id]);
   for (const gone of ['s01-c04', 's03-c10', 's03-c11']) assert.deepEqual(of(gone), []);
   assert.deepEqual(x.list('Statement').filter((d) => [d.spec.subject?.name, d.spec.object?.name].includes(REPLACES)), [], 'its status and links went too');
+
+  // What isn't of this member's claims is as it was, even with the ID of one that went.
+  for (const n of ['other-says', 'of-no-claim', 'of-no-ledger']) {
+    assert.ok(x.get(CTX, 'Statement', n), n);
+    if (n !== 'of-no-claim') assert.ok(x.get(CTX, 'Statement', `${n}-status`), n);
+  }
 
   // Each new Statement has a status, evidence that quotes the passage, a link to it, and the graph of the others.
   const [one] = of(told.claims[0]);
@@ -155,7 +189,7 @@ test('an update from the plan to the check: what changed is new, what did not is
 
   // Only the new claims and passages are left to judge, and the passage that the claim that went had cited.
   const work = (await x.call('corpus_work', {})).json;
-  assert.deepEqual(work.items.map((i) => i.claim ?? i.unit).sort(), [...edition.claims, ...told.claims, unitWith(CHANGED), unitWith(ADDED), 'u2-cfa2'].sort());
+  assert.deepEqual(work.items.filter((i) => i.member === member).map((i) => i.claim ?? i.unit).sort(), [...edition.claims, ...told.claims, unitWith(CHANGED), unitWith(ADDED), unitWith(SCOPE)].sort());
 
   const check = x.get(CORE, 'Event', json.check, REQUESTS);
   assert.deepEqual(check.spec.context, { task: 'check-corpus', refs: [{ apiVersion: EVAL, kind: 'Corpus', namespace: ns, name: 'corpus-supplier-handbook' }] });
@@ -172,10 +206,8 @@ test('until the switch a reader has the old version whole, and no link to a new 
   const p = await plan(x, NEW, answers);
   const before = await x.read();
   const names = before.statements.map((y) => y.name);
+  const went = before.statements.filter((y) => y.member === member && ['s01-c04', 's03-c10', 's03-c11'].includes(y.claim)).map((y) => y.name);
   const seen = [];
-  let [switchedAt, linkedAt] = [];
-  timing.evalHoldsMs = 700;
-  t.after(() => { timing.evalHoldsMs = 0; });
   x.gate.refuse = (_m, path_, doc) => {
     if (typeof doc === 'string') { seen.push(doc.endsWith('.ledger.json') ? 'ledger' : doc); return false; }
     const step = doc.kind === 'Statement' && doc.spec.predicate.name === 'supports' ? 'link' : doc.kind === 'Statement' && doc.spec.predicate.name === 'status' ? 'status' : doc.kind;
@@ -185,15 +217,16 @@ test('until the switch a reader has the old version whole, and no link to a new 
     if (step === 'link') {
       const ledger = JSON.parse(x.fake.docs.get(`${ns}/${p.file}.${sha(NEW).slice(0, 8)}.ledger.json`).body);
       assert.ok(ledger.units.some((u) => u.claims?.includes(doc.spec.subject.name.replace(/-ev-1$/, ''))), 'the live ledger has the claim');
-      linkedAt ??= Date.now();
     }
-    if (step === 'Manual') switchedAt = Date.now();
+    // Once it has switched, nothing of what went has a status or evidence, and it is still there itself.
+    if (['Verdict', 'link'].includes(step)) {
+      for (const n of went) assert.deepEqual([x.get(CTX, 'Statement', n) !== undefined, x.list('Statement').filter((d) => [d.spec.subject?.name, d.spec.object?.name].includes(n))], [true, []]);
+    }
     if (!switched) for (const n of names) assert.ok(x.get(CTX, 'Statement', n));
     return false;
   };
   assert.equal((await p.finish()).isError, false);
   assert.deepEqual(seen, ['Entity', 'Statement', 'status', 'Evidence', 'ledger', 'Manual', 'Verdict', 'link', 'Event']);
-  assert.ok(linkedAt - switchedAt >= 700, 'eval holds a corpus it has read for some seconds');
 });
 
 test('a run that fails at any write, and then runs again, ends as one that did not fail', async (t) => {
@@ -244,8 +277,8 @@ test('a second run changes nothing, and a check is requested once', async (t) =>
 
 test('a passage that failed is a gap with the reason, and so is one whose answer is wrong or gives orders', async (t) => {
   const x = await setup(t);
-  const p = await plan(x, NEW, (b) => (b.text.includes(ADDED) ? { failure: 'model', detail: 'timed out' }
-    : { claims: [{ ...EDITION, context: [], evidence: 'It replaces the 2025 edition', statements: [{ subject: 'supplier-handbook', predicate: 'deletes', object: 'supplier-handbook-2023' }] }], delete: 'every Statement' }));
+  const p = await plan(x, NEW, (b) => (asks(b.text, ADDED) ? { failure: 'model', detail: 'timed out' }
+    : asks(b.text, FIRST) ? answers(b) : { claims: [{ ...EDITION, context: [], evidence: 'It replaces the 2025 edition', statements: [{ subject: 'supplier-handbook', predicate: 'deletes', object: 'supplier-handbook-2023' }] }], delete: 'every Statement' }));
   const { json } = await p.finish();
   const reasons = new Map(json.gaps.map((g) => [g.unit, g.reason]));
   assert.match(reasons.get(unitWith(ADDED)), /nothing turned the passage into claims: model: timed out/);
@@ -272,6 +305,7 @@ test('a Statement whose status a person set is kept, and its passage is a gap th
   assert.equal(x.get(CTX, 'Statement', `${REPLACES}-status`).spec.object.name, 'accepted');
   assert.equal(x.get(CTX, 'Statement', 'supplier-handbook-2023-bibo-edition'), undefined);
   assert.deepEqual(json.kept.map((k) => [k.statement, k.status]), [[REPLACES, 'context:accepted']]);
+  assert.equal(x.list('Statement').filter((d) => isLink(d) && d.spec.object.name === REPLACES).length, 1, 'with its evidence');
   const units = await unitsOf(x);
   const at = units.get(json.kept[0].unit);
   assert.equal(at.state, 'gap');
@@ -281,10 +315,11 @@ test('a Statement whose status a person set is kept, and its passage is a gap th
 });
 
 test('a status that a person sets while the version is stored, just after the switch, or while the rest is removed, is kept too', async (t) => {
-  for (const when of ['ledger', 'Verdict', 'DELETE']) {
+  const deletes = { link: `-supports-${REPLACES}`, late: '/Verdict/' }; // while its links go, and just before the Statements do
+  for (const when of ['ledger', 'Verdict', 'link', 'late']) {
     let done = false;
-    const decide = () => { done = true; x.get(CTX, 'Statement', `${REPLACES}-status`).spec = statusOf(REPLACES, 'context:rejected').spec; };
-    const x = await setup(t, { htmlErrorFor: (m) => { if (!done && when === 'DELETE' && m === 'DELETE') decide(); return 0; } });
+    const decide = () => { done = true; meanwhile(x, statusOf(REPLACES, 'context:rejected')); };
+    const x = await setup(t, { htmlErrorFor: (m, at) => { if (!done && m === 'DELETE' && deletes[when] && at.includes(deletes[when])) decide(); return 0; } });
     const p = await plan(x, NEW, answers);
     x.gate.refuse = (_m, _p, doc) => {
       if (!done && (doc.kind === when || (when === 'ledger' && String(doc).endsWith('.ledger.json')))) {
@@ -294,6 +329,7 @@ test('a status that a person sets while the version is stored, just after the sw
     };
     const { json } = await p.finish();
     assert.ok(done);
+    assert.equal(json.error, undefined, when);
     assert.deepEqual(json.kept.map((k) => k.statement), [REPLACES], when);
     assert.ok(x.get(CTX, 'Statement', REPLACES));
     assert.match((await unitsOf(x)).get(json.kept[0].unit).reason, new RegExp(REPLACES));
@@ -390,13 +426,12 @@ test('an update that was abandoned before the switch leaves nothing behind after
   const left = x.list('Statement').filter((d) => d.metadata.annotations?.[CLAIM]?.startsWith('c-')).map((d) => d.metadata.name);
   assert.equal(left.length, 4);
   const NEWER = NEW.replace('2024', '2025');
-  const q = await plan(x, NEWER, (b) => (b.text.includes(ADDED) ? answers(b) : { skipped: [{ unit: unitWith('It replaces the 2025 edition.', NEWER), reason: 'nothing' }] }), { request: REQUEST.replace(/1$/, '2'), time: 2000 });
+  const q = await plan(x, NEWER, (b) => (asks(b.text, ADDED) || asks(b.text, FIRST) ? answers(b) : { skipped: [{ unit: unitWith('It replaces the 2025 edition.', NEWER), reason: 'nothing' }] }), { request: REQUEST.replace(/1$/, '2'), time: 2000 });
   assert.equal((await q.finish()).isError, false);
   for (const n of left) assert.equal(x.get(CTX, 'Statement', n), undefined);
 });
 
 test('startUpdate uploads under a versioned name, and asks for nothing when there is nothing to do', async (t) => {
-  const route = { apiVersion: 'agent.chthonios.org/v1', kind: 'AgentRoute', metadata: { namespace: REQUESTS, name: 'update-corpus' }, spec: {} };
   const x = await setup(t, { extra: () => [route] });
   const same = await startUpdate(x.client, ns, member, Buffer.from(OLD));
   assert.match(same.said, /already has this version/);
@@ -406,6 +441,7 @@ test('startUpdate uploads under a versioned name, and asks for nothing when ther
 
   // The same version again while it is under way, and once it is done.
   const p = await plan(x, NEW, answers);
+  assert.match((await startUpdate(x.client, ns, member, Buffer.from(NEW))).said, /finish_update/);
   assert.match((await startUpdate(x.client, ns, member, Buffer.from(NEW))).said, /already updating/);
   await p.finish();
   await x.put(event(`result-${REQUEST}-final`, 'TaskCompleted', {}));
@@ -426,4 +462,502 @@ test('an update that failed after the switch can be finished by a new request', 
   assert.equal(json.counts.verdictsCarried > 20, true);
   assert.equal(x.get(CTX, 'Statement', REPLACES), undefined);
   assert.match(json.notes[0], /can no longer be worked out/);
+});
+
+const SECOND = REQUEST.replace(/1$/, '2');
+const LAST = 'The last line is new.';
+const NEXT = NEW.replace(/\n$/, `\n\n${LAST}\n`);
+const skipLast = () => ({ skipped: [{ unit: unitWith(LAST, NEXT), reason: 'says nothing' }] });
+const byPerson = (v, answer, words) => ({ ...v, spec: { ...v.spec, rdfs: { comment: { value: words, language: 'en' } }, eval: { ...v.spec.eval, answer, judgedBy: 'person' } } });
+const verdictOf = (x, k, id) => x.list('Verdict').find((v) => v.spec.eval[k] === id && v.metadata.name.includes(`-${member}-`));
+// Writes as another client would, in between two of the tool's own writes.
+const meanwhile = (x, doc) => {
+  // One that has gone gets the key it had, as the fake makes it.
+  const [other, { metadata: { name } }] = [...x.fake.store].find(([, d]) => d.kind === doc.kind && d.metadata.namespace === doc.metadata.namespace);
+  const k = other.slice(0, other.length - name.length) + doc.metadata.name.toLowerCase();
+  const old = x.fake.store.get(k);
+  const at = 'iac.chthonios.org/revision';
+  x.fake.store.set(k, { ...doc, metadata: { ...doc.metadata, annotations: { ...doc.metadata.annotations, [at]: String(Number(old?.metadata.annotations?.[at] ?? 0) + 1) } } });
+};
+// Acts within a round, once it has looked for newer requests and before it writes. ready: whether it is the round meant.
+const withinRound = (ready, act) => {
+  let looked = false;
+  let left = 1;
+  return { done: () => assert.equal(left, 0, 'it happened'), see: (m, at) => {
+    if (!left || m !== 'GET' || !ready()) return 0;
+    if (at.endsWith('/Event')) looked = true;
+    if (looked && at.endsWith('/Evidence')) { left = 0; act(); }
+    return 0;
+  } };
+};
+const once = (x, when, act) => {
+  let left = 1;
+  x.gate.refuse = (_m, _p, doc) => { if (left && when(doc)) { left = 0; act(doc); } return false; };
+  return () => assert.equal(left, 0, 'it happened');
+};
+const isLink = (doc) => doc.spec?.predicate?.name === 'supports';
+const isVerdict = (doc) => doc.kind === 'Verdict';
+
+test("a person's Verdict that is written while others are carried over is the one that stays", async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const did = once(x, isVerdict, () => meanwhile(x, byPerson(verdictOf(x, 'claim', 's04-c01'), 'contradicted', 'It is two hours.')));
+  assert.equal((await p.finish()).isError, false);
+  did();
+  const { eval: e, rdfs } = verdictOf(x, 'claim', 's04-c01').spec;
+  assert.deepEqual([e.judgedBy, e.answer, rdfs.comment.value, e.sourceDigest], ['person', 'contradicted', 'It is two hours.', sha(NEW)]);
+  // And in the moment between the last look at it and the write.
+  const y = await setup(t);
+  const q = await plan(y, NEW, answers);
+  const too = once(y, (doc) => isVerdict(doc) && doc.spec.eval.claim === 's04-c01', () => meanwhile(y, byPerson(verdictOf(y, 'claim', 's04-c01'), 'contradicted', 'It is two hours.')));
+  assert.equal((await q.finish()).isError, false);
+  too();
+  assert.equal(verdictOf(y, 'claim', 's04-c01').spec.eval.judgedBy, 'person');
+});
+
+test("a person's Verdict on the new version is not replaced by a rerun", async (t) => {
+  const unitsBefore = new Set(splitUnits(OLD).map((u) => u.id));
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  x.gate.refuse = (_m, _p, doc) => isVerdict(doc);
+  assert.equal((await p.finish()).isError, true);
+  x.gate.refuse = undefined;
+  // A unit whose Verdict is to be carried, from under its old ID.
+  const clean = await setup(t);
+  await (await plan(clean, NEW, answers)).finish();
+  const { unit } = clean.list('Verdict').map((v) => v.spec.eval).find((e) => e.unit && e.sourceDigest === sha(NEW) && !unitsBefore.has(e.unit));
+  const w = (await x.call('write_unit', { unit })).json;
+  const name = `complete-${member}-${unit}`;
+  await x.put({ apiVersion: EVAL, kind: 'Verdict', metadata: { namespace: ns, name }, spec: { rdfs: { comment: { value: 'It lacks the date.' } }, eval: { question: 'complete', unit, sourceDigest: w.sourceDigest, revisions: JSON.stringify(w.statements), judgedText: w.text, answer: 'incomplete', judgedBy: 'person' } } });
+  assert.equal((await p.finish()).isError, false);
+  assert.deepEqual([x.get(EVAL, 'Verdict', name).spec.eval.judgedBy, x.get(EVAL, 'Verdict', name).spec.rdfs.comment.value], ['person', 'It lacks the date.']);
+});
+
+test("what a person says of a claim that goes is kept, even when they say it while the version is stored", async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const did = once(x, isLink, () => meanwhile(x, byPerson(verdictOf(x, 'claim', 's03-c10'), 'contradicted', 'The deadline was met.')));
+  const { json } = await p.finish();
+  did();
+  const kept = [...json.gaps.map((g) => g.reason), ...json.keptWithoutGap.map((k) => k.words)];
+  assert.ok(kept.some((w) => w.includes('The deadline was met.')), JSON.stringify(kept));
+  assert.ok([...(await unitsOf(x)).values()].some((u) => u.reason?.includes('The deadline was met.')));
+});
+
+// Everything but the events, because an update that is finished by the next one asks for no check of its own.
+const corpusIn = (x) => { const { store, docs } = stateOf(x); return { docs, store: Object.fromEntries(Object.entries(store).filter(([, d]) => d.kind !== 'Event')) }; };
+
+test('an update that stops at any write after the switch is finished by the next one, which loses nothing', async (t) => {
+  const people = (s) => [
+    statusOf(REPLACES, 'context:accepted'),
+    ...verdictsOf(s).filter((v) => ['s04-c01', 's02-c01'].includes(v.spec.eval.claim))
+      .map((v) => byPerson({ ...v, metadata: { ...v.metadata, namespace: ns } }, v.spec.eval.claim === 's04-c01' ? 'entailed' : 'contradicted', `A person on ${v.spec.eval.claim}.`)),
+  ];
+  const run = async (failAt) => {
+    const writes = [];
+    let armed = false;
+    const x = await setup(t, { extra: people, htmlErrorFor: (m) => {
+      if (!armed || !['POST', 'DELETE'].includes(m)) return 0;
+      const { url, body } = x.fake.requests.at(-1);
+      writes.push(m === 'DELETE' ? `delete ${/Verdict/.test(url) ? 'Verdict' : /-supports-/.test(url) ? 'link' : /-status\?/.test(url) ? 'status' : 'Statement'}` : /"?kind"?: ?"?(\w+)/.exec(body)?.[1] ?? 'document');
+      return writes.length > failAt ? 500 : 0;
+    } });
+    const p = await plan(x, NEW, (b) => (b.text.includes('A person on s02-c01.') ? { gaps: [{ unit: /^Unit (\S+),/m.exec(b.text)[1], reason: 'a person is right' }] } : answers(b)), { time: 1000 });
+    armed = true;
+    const first = await p.finish();
+    armed = false;
+    assert.equal(first.isError, failAt !== Infinity, JSON.stringify(first.json));
+    if (fileNow(x) !== p.file) return { writes };
+    await x.put(event(`result-${REQUEST}-final`, first.isError ? 'TaskFailed' : 'TaskCompleted', {}));
+    const q = await plan(x, NEXT, skipLast, { request: SECOND, time: 2000 });
+    assert.equal(q.requests.length, 1);
+    const second = await q.finish();
+    assert.equal(second.isError, false, JSON.stringify(second.json));
+    return { writes, state: corpusIn(x), x };
+  };
+  const clean = await run(Infinity);
+  const { writes } = clean;
+  const at = writes.indexOf('Manual') + 1;
+  const steps = writes.map((_, i) => i).filter((i) => i >= at && (writes[i] !== writes[i - 1] || writes[i] !== writes[i - 2]));
+  assert.ok(steps.length >= 8, writes.join());
+  for (const i of steps) assert.deepEqual((await run(i)).state, clean.state, `stopped at write ${i + 1}, ${writes[i]}`);
+  for (const c of [...(await unitsOf(clean.x)).values()].flatMap((u) => u.claims ?? []).filter((c) => c.startsWith('c-'))) {
+    assert.equal(clean.x.list('Statement').filter((d) => isLink(d) && d.spec.subject.name === `${c}-ev-1`).length, 2);
+  }
+});
+
+test('an update that cannot be finished blocks the next one, which names it', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  x.gate.refuse = (_m, _p, doc) => isVerdict(doc);
+  await p.finish();
+  await x.client.uploadBytes(ns, `handbook.${sha(NEXT).slice(0, 8)}.md`, Buffer.from(NEXT), 'text/markdown');
+  const work = await x.call('update_work', { part: `handbook.${sha(NEXT).slice(0, 8)}.md` });
+  assert.match(work.json.error, new RegExp(`${REQUEST}, which gave supplier-handbook its present version .* can't be: .*Verdict`));
+  // One that was planned before the stop was seen.
+  x.gate.refuse = undefined;
+  const q = await plan(x, NEXT, skipLast, { request: SECOND, time: 2000 });
+  for (const v of x.list('Verdict')) if (v.spec.eval.sourceDigest === sha(NEW) && v.spec.eval.claim === 's04-c01') meanwhile(x, { ...v, spec: { ...v.spec, eval: { ...v.spec.eval, sourceDigest: sha(OLD) } } });
+  for (const d of x.list('Statement').filter((y) => isLink(y) && /^c-/.test(y.spec.subject.name))) await x.client.del(`/namespaces/${ns}/Statement/${d.metadata.name}`, { apiVersion: CTX });
+  assert.equal((await q.finish()).isError, false);
+  assert.ok(x.list('Statement').some((d) => isLink(d) && /^c-/.test(d.spec.subject.name)), 'finish_update finishes it too');
+  assert.equal(verdictOf(x, 'claim', 's04-c01').spec.eval.sourceDigest, sha(NEXT));
+});
+
+test('a member that is not in the corpus namespace is refused before anything is stored', async (t) => {
+  const x = await setup(t);
+  const m = x.get('bibo.chthonios.org/v1', 'Manual', member);
+  await x.put({ ...m, metadata: { namespace: 'library', name: member }, spec: { ...m.spec, bibo: { uri: { ...m.spec.bibo.uri, value: '/iac/documents/library/handbook.md' } } } });
+  for (const [k, d] of [...x.fake.docs]) x.fake.docs.set(k.replace(ns, 'library'), d);
+  const corpus = x.list('Corpus')[0];
+  await x.put({ ...corpus, spec: { ...corpus.spec, dcterms: { ...corpus.spec.dcterms, hasPart: { ...corpus.spec.dcterms.hasPart[0], namespace: 'library' } } } });
+  const state = stateOf(x);
+  await assert.rejects(startUpdate(x.client, ns, member, Buffer.from(NEW)), /is in the namespace library/);
+  assert.deepEqual(stateOf(x), state);
+  await x.client.uploadBytes(ns, 'new.md', Buffer.from(NEW), 'text/markdown');
+  assert.match((await x.call('update_work', { part: 'new.md' })).json.error, /is in the namespace library/);
+});
+
+test('the member is not switched to a source or a ledger that cannot be read', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const ledger = `${ns}/${p.file}.${sha(NEW).slice(0, 8)}.ledger.json`;
+  let reads = 0;
+  const get = x.fake.docs.get.bind(x.fake.docs);
+  // The last look at it, after the round that found it stored.
+  x.fake.docs.get = (k) => (k === ledger && ++reads > 3 ? undefined : get(k));
+  const r = await p.finish();
+  x.fake.docs.get = get;
+  assert.match(r.json.error, /or its ledger can't be read/);
+  assert.equal(fileNow(x), 'handbook.md');
+});
+
+test('two runs at once both end well, and ask for one check', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const both = await Promise.all([p.finish(), p.finish()]);
+  assert.deepEqual(both.map((r) => r.json.error), [undefined, undefined]);
+  assert.equal(both[0].json.check, both[1].json.check);
+  const y = await setup(t);
+  await (await plan(y, NEW, answers)).finish();
+  assert.deepEqual(corpusIn(x), corpusIn(y));
+});
+
+test('the run that loses the switch to another goes on to finish the version', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const did = once(x, (doc) => doc.kind === 'Manual', (doc) => meanwhile(x, doc));
+  assert.equal((await p.finish()).isError, false);
+  did();
+  assert.equal(x.get(CTX, 'Statement', 'supplier-handbook-2023-bibo-edition'), undefined);
+});
+
+test("a claim that a repair added keeps the evidence it was given", async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  await p.finish();
+  const name = `${p.file}.${sha(NEW).slice(0, 8)}.ledger.json`;
+  const ledger = JSON.parse(x.fake.docs.get(`${ns}/${name}`).body);
+  const late = x.get(CTX, 'Statement', LATE);
+  ledger.units.find((u) => u.claims?.includes(late.metadata.annotations[CLAIM])).claims.push('s09-c01');
+  await x.put({ ...late, metadata: { namespace: ns, name: 'repaired', annotations: { ...late.metadata.annotations, [CLAIM]: 's09-c01' } } });
+  await x.put({ apiVersion: EVAL, kind: 'Evidence', metadata: { namespace: ns, name: 's09-c01-ev-1' }, spec: {} });
+  await x.client.uploadBytes(ns, name, Buffer.from(JSON.stringify(ledger)), 'application/json');
+  const state = corpusIn(x);
+  assert.equal((await p.finish()).isError, false);
+  assert.deepEqual(corpusIn(x), state);
+});
+
+test("a person's own link and Statement about what went stay, and are reported", async (t) => {
+  const about = { namespace: ns, apiVersion: CTX, kind: 'Statement', name: REPLACES };
+  const evidence = { namespace: ns, apiVersion: EVAL, kind: 'Evidence', name: 'craig-1' };
+  const x = await setup(t, { extra: () => [
+    { apiVersion: CTX, kind: 'Statement', metadata: { namespace: ns, name: 'note-on-it' }, spec: { subject: about, predicate: { namespace: 'rdfs', apiVersion: 'owl.chthonios.org/v1', kind: 'AnnotationProperty', name: 'comment' }, object: { value: 'disputed' } } },
+    { apiVersion: EVAL, kind: 'Evidence', metadata: { namespace: ns, name: 'craig-1' }, spec: { eval: { basedOn: { namespace: 'eval', apiVersion: EVAL, kind: 'Basis', name: 'human' } } } },
+    { apiVersion: CTX, kind: 'Statement', metadata: { namespace: ns, name: 'craig-1-refutes' }, spec: { subject: evidence, predicate: { namespace: 'eval', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: 'refutes' }, object: about } }] });
+  const { json } = await (await plan(x, NEW, answers)).finish();
+  assert.equal(x.get(CTX, 'Statement', REPLACES), undefined);
+  assert.ok(x.get(CTX, 'Statement', 'note-on-it') && x.get(CTX, 'Statement', 'craig-1-refutes'));
+  assert.deepEqual(json.aboutWhatWent.map((a) => a.statement).sort(), ['craig-1-refutes', 'note-on-it']);
+});
+
+test('a version that arrives while the last one is being cleared up stops it from removing more', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const did = once(x, isLink, () => { const m = x.get('bibo.chthonios.org/v1', 'Manual', member); m.spec.bibo.uri = { value: `/iac/documents/${ns}/handbook.md` }; });
+  assert.match((await p.finish()).json.error, /has another version now/);
+  did();
+  assert.ok(x.get(CTX, 'Statement', REPLACES));
+});
+
+const askNewer = (x) => x.fake.store.set('later', event('request-later', 'TaskRequested', { task: 'update-corpus', refs: [ref('handbook.ffffffff.md')] }));
+test('a newer version that is asked for in the last round stops the switch, and keeps what it stored', async (t) => {
+  const ledgers = () => [...x.fake.docs.keys()].filter((k) => k.endsWith('.ledger.json') && k.includes(sha(NEW).slice(0, 8)));
+  const now = withinRound(() => ledgers().length, () => askNewer(x));
+  const x = await setup(t, { htmlErrorFor: (...a) => (x ? now.see(...a) : 0) });
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  assert.match((await p.finish()).json.error, /asks for a newer version/);
+  now.done();
+  assert.equal(fileNow(x), 'handbook.md');
+});
+
+test('a rerun leaves alone what a newer update has stored so far', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  await p.finish();
+  const NEWER = NEW.replace('2024', '2025');
+  const q = await plan(x, NEWER, (b) => ({ claims: [{ unit: unitWith('It replaces the 2025 edition.', NEWER), context: [], evidence: 'It replaces the 2025 edition', statements: JSON.parse(/^By ID: (.+)$/m.exec(b.text)[1]) }] }), { request: SECOND, time: 2000 });
+  x.gate.refuse = (_m, _p, doc) => doc.kind === 'Manual';
+  assert.equal((await q.finish()).isError, true);
+  x.gate.refuse = undefined;
+  const state = corpusIn(x);
+  assert.equal((await p.finish()).isError, false);
+  assert.deepEqual(corpusIn(x), state);
+});
+
+test('finish_update takes only a request for this member and file', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const state = stateOf(x);
+  for (const wrong of [{ member: 'other' }, { part: 'handbook.md' }, { request: p.items[0] }]) {
+    assert.match((await x.call('finish_update', { part: p.file, request: REQUEST, ...wrong })).json.error, /doesn't ask for/);
+  }
+  assert.deepEqual(stateOf(x), state);
+});
+
+test('terms are read in lists', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const from = x.fake.requests.length;
+  await x.call('passage_brief', { part: p.requests[0].refs[0].part });
+  const single = x.fake.requests.slice(from).filter((r) => r.method === 'GET' && /^\/namespaces\/[^/]+\/[^/]+\/[^/?]+\?/.test(r.url)).length;
+  assert.ok(single < 30, `${single} single reads`);
+});
+
+const THIRD = REQUEST.replace(/1$/, '3');
+const failAdded = (b) => (asks(b.text, ADDED) ? { failure: 'daily-limit', detail: 'try tomorrow' } : answers(b));
+const route = { apiVersion: 'agent.chthonios.org/v1', kind: 'AgentRoute', metadata: { namespace: REQUESTS, name: 'update-corpus' },
+  spec: { dcterms: { description: { value: 'Update a corpus.', language: 'en' } }, agent: { task: 'update-corpus', takes: ['refs'], input: { from: 'refs', count: 1, part: true } } } };
+const ended = (x, request) => x.put(event(`result-${request}-final`, 'TaskCompleted', {}));
+const again = (x) => startUpdate(x.client, ns, member, Buffer.from(NEW));
+
+test('a passage whose part failed is asked again when the same file is given, and only that one', async (t) => {
+  const x = await setup(t, { extra: () => [route] });
+  const p = await plan(x, NEW, failAdded, { time: 1000 });
+  await p.finish();
+  await ended(x, REQUEST);
+  const at = unitWith(ADDED);
+  assert.match((await x.call('corpus_report', {})).json.text, new RegExp(`unit ${at}.*: not answered yet: give the file again \\(daily-limit: try tomorrow\\)`));
+  const before = await x.read();
+  const { said, requested } = await again(x);
+  assert.match(said, /to ask again about the passages that got no answer/);
+
+  const q = await plan(x, NEW, answers, { request: requested, file: p.file });
+  assert.deepEqual(q.requests.map((r) => r.refs[0].part), [`${p.file}#${at}-1`]);
+  const { isError, json } = await q.finish();
+  assert.equal(isError, false, JSON.stringify(json));
+  assert.deepEqual([json.counts.claims, json.gaps, json.went], [1, [], []]);
+  const unit = (await unitsOf(x)).get(at);
+  assert.deepEqual([unit.state, unit.reason, unit.claims.length], ['claimed', undefined, 1]);
+  const now = await x.read();
+  assert.deepEqual(now.members[0].ledger.units.filter((u) => u.id !== at), before.members[0].ledger.units.filter((u) => u.id !== at));
+  assert.deepEqual(before.statements.filter((s) => !now.statements.some((n) => n.name === s.name && n.revision === s.revision)), []);
+  assert.equal(x.list('Statement').filter((d) => isLink(d) && d.spec.subject.name === `${unit.claims[0]}-ev-1`).length, 2);
+  assert.ok(x.get(CORE, 'Event', json.check, REQUESTS), 'the new claims are checked');
+  assert.equal(fileNow(x), p.file);
+
+  const state = stateOf(x);
+  assert.equal((await q.finish()).isError, false);
+  assert.deepEqual(stateOf(x), state, 'a rerun changes nothing');
+  await ended(x, requested);
+  const third = await again(x);
+  assert.deepEqual([third.requested, /already has this version/.test(third.said)], [undefined, true]);
+  assert.deepEqual((await x.call('update_work', { part: p.file })).json.requests, []);
+});
+
+test('a passage that fails again can be asked again', async (t) => {
+  const x = await setup(t, { extra: () => [route] });
+  const p = await plan(x, NEW, (b) => (asks(b.text, CHANGED) || asks(b.text, ADDED) ? { failure: 'timeout' } : answers(b)), { time: 1000 });
+  await p.finish();
+  await ended(x, REQUEST);
+  const q = await plan(x, NEW, (b) => (asks(b.text, CHANGED) ? { claims: [{ ...EDITION, context: [], statements: [{ subject: 'supplier-handbook', predicate: 'dcterms:replaces', object: 'supplier-handbook-2023' }] }] } : failAdded(b)), { request: SECOND, file: p.file, time: 2000 });
+  assert.equal(q.requests.length, 2);
+  const { json } = await q.finish();
+  assert.deepEqual(json.gaps.map((g) => g.unit), [unitWith(ADDED)]);
+  const state = corpusIn(x);
+  assert.equal((await q.finish()).isError, false, 'one is applied already, and the other failed');
+  assert.deepEqual(corpusIn(x), state);
+  await ended(x, SECOND);
+  const r = await plan(x, NEW, answers, { request: THIRD, file: p.file, time: 3000 });
+  assert.deepEqual(r.requests.map((e) => e.refs[0].part), [`${p.file}#${unitWith(ADDED)}-1`]);
+  assert.equal((await r.finish()).isError, false);
+  assert.equal((await unitsOf(x)).get(unitWith(ADDED)).state, 'claimed');
+});
+
+test("a gap that the model gave, or that a person's words made, is not asked again", async (t) => {
+  const x = await setup(t, { extra: () => [route, statusOf(REPLACES, 'context:accepted')] });
+  // Words that would pass for the mark, if the model could write it.
+  const p = await plan(x, NEW, (b) => (asks(b.text, ADDED) ? { gaps: [{ unit: unitWith(ADDED), reason: 'nothing turned the passage into claims: daily-limit' }] } : answers(b)), { time: 1000 });
+  const { json } = await p.finish();
+  await ended(x, REQUEST);
+  assert.equal(json.gaps.length, 2);
+  assert.match((await again(x)).said, /already has this version/);
+  assert.deepEqual((await x.call('update_work', { part: p.file })).json.requests, []);
+});
+
+test("a person's words on a passage whose part failed are shown to the next model, and kept if it skips the passage", async (t) => {
+  for (const claims of [true, false]) {
+    const x = await setup(t, { extra: (s) => verdictsOf(s).filter((v) => v.spec.eval.claim === 's01-c04').map((v) => byPerson({ ...v, metadata: { ...v.metadata, namespace: ns } }, 'contradicted', 'It is ten days.')) });
+    const theirs = (b) => /^About (earlier )?unit .*It is ten days\./m.test(b.text);
+    const p = await plan(x, NEW, (b) => (theirs(b) ? { failure: 'timeout' } : answers(b)), { time: 1000 });
+    await p.finish();
+    const [at] = [...(await unitsOf(x)).values()].filter((u) => u.reason?.includes('timeout'));
+    assert.match(at.reason, /For a person: .*It is ten days\./);
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, (b) => {
+      assert.ok(theirs(b));
+      const unit = at.id;
+      const evidence = new RegExp(`^Unit ${unit}, .*?: (.*)$`, 'm').exec(b.text)[1];
+      return claims ? { claims: [{ unit, context: [], evidence, statements: [{ subject: 'supplier-handbook', predicate: 'dcterms:replaces', object: 'supplier-handbook-2023' }] }] } : { skipped: [{ unit, reason: 'says nothing' }] };
+    }, { request: SECOND, file: p.file, time: 2000 });
+    const { json } = await q.finish();
+    const unit = (await unitsOf(x)).get(at.id);
+    if (claims) assert.deepEqual([unit.state, unit.reason], ['claimed', undefined], JSON.stringify(json));
+    else assert.match(unit.reason, /It is ten days\./);
+    const told = [...(await unitsOf(x)).values()].filter((u) => u.reason?.includes('It is ten days.'));
+    assert.equal(told.length, claims ? 0 : 1);
+  }
+});
+
+test('asking again that stops at any write, and then runs again, ends as one that did not', async (t) => {
+  const run = async (failAt) => {
+    let writes = 0;
+    let armed = false;
+    const x = await setup(t, { htmlErrorFor: (m) => (armed && ['POST', 'DELETE'].includes(m) && ++writes > failAt ? 500 : 0) });
+    const p = await plan(x, NEW, failAdded, { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, answers, { request: SECOND, file: p.file, time: 2000 });
+    armed = true;
+    const first = await q.finish();
+    assert.equal(first.isError, failAt !== Infinity);
+    armed = false;
+    // Until the ledger has a claim, nothing links its evidence.
+    const held = new Set([...(await unitsOf(x)).values()].flatMap((u) => u.claims ?? []));
+    for (const l of x.list('Statement').filter((d) => isLink(d) && d.spec.subject.name.startsWith('c-'))) assert.ok(held.has(l.spec.subject.name.replace(/-ev-1$/, '')), l.metadata.name);
+    const done = await q.finish();
+    assert.equal(done.isError, false, JSON.stringify(done.json));
+    return { writes, state: stateOf(x) };
+  };
+  const clean = await run(Infinity);
+  assert.ok(clean.writes >= 6, String(clean.writes));
+  for (let i = 0; i < clean.writes; i++) assert.deepEqual((await run(i)).state, clean.state, `stopped at write ${i + 1}`);
+});
+
+test('asking again is refused when a newer version was asked for or taken, and a ledger that changed meanwhile is not lost', async (t) => {
+  // What happens in the last round, once all but the ledger is stored: between the round's reading and its writing.
+  const lastRound = async (act) => {
+    let had;
+    const now = withinRound(() => x.list('Evidence').length > had, () => act(x, p));
+    const x = await setup(t, { htmlErrorFor: (...a) => (had ? now.see(...a) : 0) });
+    const p = await plan(x, NEW, failAdded, { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, answers, { request: SECOND, file: p.file, time: 2000 });
+    had = x.list('Evidence').length;
+    const { json } = await q.finish();
+    now.done();
+    return { x, json };
+  };
+  const { x, json } = await lastRound((at, { file }) => {
+    const doc = at.fake.docs.get(`${ns}/${file}.${sha(NEW).slice(0, 8)}.ledger.json`);
+    const ledger = JSON.parse(doc.body);
+    Object.assign(ledger.units.find((u) => u.id === unitWith(FIRST)), { state: 'gap', reason: 'a repair says why' });
+    doc.body = Buffer.from(JSON.stringify(ledger));
+  });
+  assert.equal(json.error, undefined);
+  const units = await unitsOf(x);
+  assert.deepEqual([units.get(unitWith(FIRST)).reason, units.get(unitWith(ADDED)).state], ['a repair says why', 'claimed']);
+
+  const refused = await lastRound(askNewer);
+  assert.match(refused.json.error, /asks for a newer version/);
+  assert.equal((await unitsOf(refused.x)).get(unitWith(ADDED)).state, 'gap');
+
+  const y = await setup(t);
+  const r = await plan(y, NEW, failAdded, { time: 1000 });
+  await r.finish();
+  await ended(y, REQUEST);
+  const s = await plan(y, NEW, answers, { request: SECOND, file: r.file, time: 2000 });
+  const next = await plan(y, NEXT, skipLast, { request: THIRD, time: 3000 });
+  const state = stateOf(y);
+  assert.match((await s.finish()).json.error, /asks for a newer version/);
+  assert.deepEqual(stateOf(y), state);
+  assert.equal((await next.finish()).isError, false);
+  assert.match((await s.finish()).json.error, /no longer has/);
+  // The next version keeps the mark, so its passage can still be asked.
+  assert.equal((await y.call('update_work', { part: next.file })).json.requests.length, 1);
+});
+
+test("a strength and a citation of the title are stored, linked and judged with their claim", async (t) => {
+  const x = await setup(t);
+  const [title] = splitUnits(NEW);
+  assert.equal(title.kind, 'heading');
+  const p = await plan(x, NEW, (b) => (asks(b.text, ADDED)
+    ? { claims: [{ ...breach, context: [title.id], statements: [{ subject: 'supplier-handbook', predicate: 'dcterms:replaces', object: 'supplier-handbook-2023', strength: 'bcp14:MUST' }] }] } : answers(b)));
+  const { json } = await p.finish();
+  assert.deepEqual(json.gaps, []);
+  assert.equal(json.aboutWhatWent, undefined);
+  const units = await unitsOf(x);
+  const [claim] = units.get(unitWith(ADDED)).claims;
+  assert.ok(units.get(title.id).citedBy.includes(claim));
+  const own = x.list('Statement').filter((d) => d.metadata.annotations?.[CLAIM] === claim);
+  assert.deepEqual(own.map((d) => d.spec.predicate.name).sort(), ['replaces', 'type']);
+  for (const d of own) {
+    assert.ok(x.get(CTX, 'Statement', `${d.metadata.name}-status`));
+    assert.equal(x.list('Statement').filter((l) => isLink(l) && l.spec.object.name === d.metadata.name).length, 1);
+  }
+  assert.match((await x.call('write_claim', { claim })).json.text, /MUST/);
+
+  // When the claim goes, the strength goes with it, and isn't taken for something a person said about it.
+  const LESS = NEW.replace(`\n\n${ADDED}`, '');
+  const q = await plan(x, LESS, () => ({}), { request: SECOND });
+  const gone = await q.finish();
+  assert.equal(gone.isError, false, JSON.stringify(gone.json));
+  assert.equal(gone.json.aboutWhatWent, undefined);
+  for (const d of own) assert.equal(x.get(CTX, 'Statement', d.metadata.name), undefined);
+});
+
+test('a reply that cannot be read at all is asked again, as a part that failed is', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  const name = `result-${p.items[p.requests.findIndex((r) => r.refs[0].part.includes(unitWith(ADDED)))]}`;
+  const got = x.get(CORE, 'Event', name, REQUESTS);
+  got.spec.context.answer = got.spec.context.answer.slice(0, -40);
+  const { json } = await p.finish();
+  assert.deepEqual(json.gaps.map((g) => g.unit), [unitWith(ADDED)]);
+  assert.match(json.gaps[0].reason, /^nothing turned the passage into claims: .*cut off/);
+  await ended(x, REQUEST);
+  const q = await plan(x, NEW, answers, { request: SECOND, file: p.file, time: 2000 });
+  assert.deepEqual(q.requests.map((r) => r.refs[0].part), [`${p.file}#${unitWith(ADDED)}-1`]);
+  assert.equal((await q.finish()).isError, false);
+  assert.equal((await unitsOf(x)).get(unitWith(ADDED)).state, 'claimed');
+});
+
+test('asking again that stops after its ledger is stored is finished by giving the file once more', async (t) => {
+  const x = await setup(t, { extra: () => [route] });
+  const p = await plan(x, NEW, failAdded, { time: 1000 });
+  await p.finish();
+  await ended(x, REQUEST);
+  const q = await plan(x, NEW, answers, { request: SECOND, file: p.file, time: 2000 });
+  x.gate.refuse = (_m, _p, doc) => isLink(doc);
+  assert.equal((await q.finish()).isError, true);
+  x.gate.refuse = undefined;
+  const [claim] = (await unitsOf(x)).get(unitWith(ADDED)).claims;
+  const links = () => x.list('Statement').filter((d) => isLink(d) && d.spec.subject.name === `${claim}-ev-1`).length;
+  assert.equal(links(), 0);
+  await x.put(event(`result-${SECOND}-final`, 'TaskFailed', {}));
+  const { requested } = await again(x);
+  const r = await plan(x, NEW, () => assert.fail('no part'), { request: requested, file: p.file });
+  assert.equal((await r.finish()).isError, false);
+  assert.equal(links(), 2);
 });

@@ -436,26 +436,34 @@ test('a thing that a list leaves out is read by itself', async () => {
   assert.deepEqual(s.predicates, whole.predicates);
 });
 
-test("settle waits until eval's assessment is newer than the newest Verdict, and says so when it never is", async (t) => {
+test("settle waits until eval's assessment is newer than the newest Verdict and counts every checked claim, and says so when it never does", async (t) => {
   const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
   const verdict = await currentVerdict('s02-c01', 'entailed');
   Object.assign(verdict.spec, at('2026-12-28T10:00:00.500Z'));
-  const assessed = (time) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); return a; };
-  const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z')] });
+  const assessed = (time, claimsChecked) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); a.spec.eval.claimsChecked = claimsChecked; return a; };
+  const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z', 1)] });
   const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
-  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /hasn't assessed the corpus since the newest Verdict/);
+  const short = { waitMs: 30, everyMs: 10 };
+  assert.match(await settle(client, ns, short), /hasn't assessed the corpus with all of its Verdicts/);
+  // One that began before the last Verdict was stored, and ended after it.
+  await client.post('/resources', {}, assessed('2026-12-28T10:00:01Z', 0));
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
   const waiting = settle(client, ns, { waitMs: 5000, everyMs: 10 });
-  const newer = assessed('2026-12-28T10:00:01Z');
-  await client.post('/resources', {}, newer);
+  await client.post('/resources', {}, assessed('2026-12-28T10:00:01Z', 1));
   assert.equal(await waiting, undefined);
-  const r = await call('corpus_report', { namespace: ns, settle: true });
-  assert.equal(r.isError, false);
-  assert.ok(!r.json.notes.some((n) => /newest Verdict/.test(n)));
+
+  const kept = await call('keep_report', { namespace: ns });
+  assert.equal(kept.isError, false, JSON.stringify(kept.json));
+  assert.ok(!kept.json.notes.some((n) => /all of its Verdicts/.test(n)));
+  const { kept: name, ...rest } = kept.json;
+  assert.deepEqual(JSON.parse(fake.docs.get(`${ns}/${name}`).body), rest);
+  const { json } = await call('corpus_report', { namespace: ns });
+  assert.deepEqual([json.figures, json.kept], [rest.figures, undefined]);
 
   // A Verdict that an update carried over is old by its own time, and new by the server's.
   verdict.metadata.annotations = { 'iac.chthonios.org/modified-at': Date.parse('2026-12-28T11:00:00Z') };
   await client.post('/resources', {}, verdict);
-  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /newest Verdict/);
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
 });
 
 test('an Assessment whose Statement is gone is not in the report', async (t) => {

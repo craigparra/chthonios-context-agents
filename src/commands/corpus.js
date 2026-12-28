@@ -17,7 +17,7 @@ const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim 
        chth-ctx corpus [--base URL] [--profile NAME] sample <namespace> [--count N]
        chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
        chth-ctx corpus [--base URL] [--profile NAME] workspace <namespace> <folder>
-       chth-ctx corpus [--base URL] [--profile NAME] update <namespace> <member> <file>
+       chth-ctx corpus [--base URL] [--profile NAME] update <namespace> <member> <file> [--again]
 Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary, report,
 sample and repairs print JSON. sample gives the next passages for a person to check: 5, or N with --count. workspace
 rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for each document part, and prints
@@ -68,7 +68,7 @@ export async function run(argv) {
     const { client } = openTarget({ base: values.base, profile: values.profile });
     const [ns, member, id] = rest;
     if (sub === 'update') {
-      const { file, said } = await startUpdate(client, ns, member, fs.readFileSync(id));
+      const { file, said } = await startUpdate(client, ns, member, fs.readFileSync(id), { again: values.again });
       process.stdout.write(`${file}: ${said}\n`);
       return 0;
     }

@@ -63,7 +63,7 @@ function statusesOf(all, namespace) {
 
 // Reads resources by reference, each once: first(refs) lists each kind of which several are wanted, and one(ref) gives
 // one, read by itself when no list had it. Names ignore case, as on the Chthonios server.
-function lookup(reader, namespace) {
+export function lookup(reader, namespace) {
   const group = (t) => [t.apiVersion, (t.namespace ?? namespace).toLowerCase(), t.kind].join('\0');
   const idOf = (t) => `${group(t)}\0${t.name.toLowerCase()}`;
   const found = new Map();
