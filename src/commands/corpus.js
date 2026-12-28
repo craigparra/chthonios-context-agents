@@ -96,7 +96,7 @@ export async function run(argv) {
       const { files, left } = corpusWorkspace(s, await readStored(reader, s));
       writeFiles(rest[1], files);
       for (const x of left) {
-        process.stderr.write(`corpus: the Statement ${x.statement} is left out, because no ledger lists its claim ${x.claim} of ${x.member}. Its status is ${x.status ?? 'not set'}\n`);
+        process.stderr.write(`corpus: the Statement ${x.statement} is left out, because ${x.waits ? `its claim ${x.claim} of ${x.member} waits for a passage's answer` : `no ledger lists its claim ${x.claim} of ${x.member}`}. Its status is ${x.status ?? 'not set'}\n`);
       }
       return 0;
     }

@@ -57,6 +57,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
   });
 
   const claimIds = new Map();
+  const taken = new Set(claimFiles.flatMap(({ doc }) => list(doc?.taken)));
   for (const { file, doc } of claimFiles) {
     const error = (m) => errors.push(`${file}: ${m}`);
     let source = loaded[0];
@@ -88,6 +89,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
     for (const c of list(doc?.claims)) {
       if (claimIds.has(c.id)) error(`claim ${c.id} is also in ${claimIds.get(c.id)}`);
       claimIds.set(c.id, file);
+      if (taken.has(c.id)) error(`claim ${c.id} is taken: a Statement that waits for a passage's answer has it. Give this claim another ID`);
       if (!c.unit) { error(`claim ${c.id} names no unit`); continue; }
       const unit = find(c.unit, `claim ${c.id}`);
       if (!unit) continue;

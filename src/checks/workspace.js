@@ -1,10 +1,11 @@
 import YAML from 'yaml';
-import { CTX, EVAL, isStatus, key } from './snapshot.js';
+import { CTX, EVAL, isStatus, keptFor, key } from './snapshot.js';
 import { writeClaimLines } from './write.js';
 import { norm } from '../ledger/ledger.js';
 import { splitUnits } from '../ledger/units.js';
 import { keyToRef } from '../mcp/refs.js';
 import { refsIn } from '../tools/check.js';
+import { waitingIn } from '../update/waits.js';
 
 // Rebuilds the workspace an ingest had from what the Chthonios server stores, so that a later session can repair the
 // corpus. The same snapshot always gives the same files.
@@ -139,15 +140,21 @@ function claimFile(s, m, annotations, { from, to }) {
     const reason = ownReason(u, claims);
     if (reason) doc[u.state === 'gap' ? 'gaps' : 'skipped'].push({ units: [u.id], reason, ...(u.waits && { waits: u.waits }) });
   }
+  // A waiting claim is in no claim file, but its Statements still have its ID.
+  const taken = [...waitingIn(units.slice(from, to + 1))];
+  if (taken.length) doc.taken = taken;
   return doc;
 }
 
 // Returns { files, left }. left has the Statements that are in no file, because no ledger lists their claim, such as one
-// that an update kept for a person's status: no claim file could hold it, so a check of the folder would always fail.
+// that an update kept for a person's status: no claim file could hold it, so a check of the folder would always fail. Of those that
+// wait for a passage's answer, it has only the ones that a person decided on, with waits.
 export function corpusWorkspace(s, stored) {
   const listed = new Map(s.members.map((m) => [m.ref.name, new Set(m.ledger.units.flatMap((u) => u.claims ?? []))]));
-  const left = sorted(s.statements.filter((x) => !listed.get(x.member)?.has(x.claim)), (x) => x.name)
-    .map(({ name, claim, member }) => ({ statement: name, member, claim, status: s.statuses.get(name.toLowerCase()) }));
+  const statusIn = (x) => s.statuses.get(x.name.toLowerCase());
+  const waiting = new Set((s.waiting ?? []).filter((x) => keptFor(statusIn(x))));
+  const left = sorted([...s.statements.filter((x) => !listed.get(x.member)?.has(x.claim)), ...waiting], (x) => x.name)
+    .map((x) => ({ statement: x.name, member: x.member, claim: x.claim, status: statusIn(x), ...(waiting.has(x) && { waits: true }) }));
   const isLeft = new Set(left.map((x) => x.statement.toLowerCase()));
   const about = ({ metadata, spec }) => (isStatus(spec?.predicate) ? String(spec.subject?.name) : metadata.name).toLowerCase();
   const statements = sorted(stored.statements.filter((x) => !isLeft.has(about(x))), (x) => x.metadata.name);

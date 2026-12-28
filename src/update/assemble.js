@@ -10,7 +10,7 @@ import { SPLITTER } from '../ledger/units.js';
 import { readAnswer } from './answer.js';
 import { heldOnly, oneLine, unitsIn, vocabularyOf, wordsLine } from './brief.js';
 import { carryVerdicts } from './carry.js';
-import { moved, stoodBefore, waitingIn } from './waits.js';
+import { linksIn, moved, stoodBefore, waitingIn } from './waits.js';
 
 // Builds the whole of a new version from the plan of an update and the answers on its passages: the things, the
 // Statements, their evidence and the ledger. It reads and writes nothing, and the same input always gives the same
@@ -267,11 +267,14 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
 
   const things = new Map();
   const [statements, statuses, evidence, fresh] = [[], [], [], []];
+  const recorded = linksIn(m.ledger.units);
   const addClaim = ({ unit: at, evidence: quote, own, segment, context }, cited) => {
     const claim = `c-${digest([m.sha256, sha256, member, at, cited, quote, own], 12)}`;
     const source = sourceFor(at, segment);
     const unit = byId.get(at);
     unit.claims = [...(unit.claims ?? []), claim];
+    // One that waited is held again. The ledger has its person's links until settleVersion has stored them.
+    if (recorded.has(claim)) unit.links = [...(unit.links ?? []), ...recorded.get(claim)];
     for (const id of cited) byId.get(id).citedBy = [...(byId.get(id).citedBy ?? []), claim];
     // The strength of a Statement is another one about it, after all of the claim's own.
     const nameOf = (n) => `${claim}-${n + 1}`;

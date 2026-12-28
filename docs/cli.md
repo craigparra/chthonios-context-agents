@@ -184,10 +184,18 @@ Give the same file again to finish what is left:
 - If a passage got no answer, such as when a model's daily limit was reached or its reply couldn't be read, it asks for
   that passage again, and for no other. The report lists such a gap as "not answered yet: give the file again".
 
-What stood where a passage got no answer waits for it. Its Statements stay stored, without links to their evidence or a
-status that eval gave, and no check, report or rebuilt workspace has them as current. The ledger's gap lists them in
-`waits`, and the report says how many there are. So the next ask has the same terms and the same earlier claims as the
-first. An answer lets go of them, and so does a version of the source without the passage.
+What stood where a passage got no answer waits for it. Its Statements stay stored, without links to their evidence, and no
+check or report has them as current. Eval gives them `insufficient`. The ledger's gap lists them in `waits`, and the report
+says how many there are. So the next ask has the same terms and the same earlier claims as the first. An answer lets go of
+them, and so does a version of the source without the passage. If you give the gap a reason of your own in a repair, the
+next update lets go of them.
+
+A person's evidence for such a Statement stays stored too, and the result names it in `waiting`. `waits` has its link, which
+comes back if the same Statement is held again. A status that a person set keeps its Statement. `corpus workspace` names that
+Statement, and leaves it out of the folder.
+
+If eval missed that a link was removed, a waiting Statement's `Assessment`, `<statement>-assessment`, still has the gate
+`auto-accepted`. Run the MCP tool `rescore` on the Statement: eval scores it again without the link.
 
 The source must be in its corpus's own namespace. Any other is refused.
 
@@ -230,7 +238,8 @@ statuses that eval gave it and the links to its evidence. Then `Verdict`s are ca
 the Statements that went are deleted last. Until then they show without a status. A `Verdict` that a person gives on the new
 version meanwhile is kept.
 
-A person's own links and Statements about something that went stay too, and the result lists them in `aboutWhatWent`.
+A person's own links, evidence and Statements about something that went stay too, and the result lists them in
+`aboutWhatWent`.
 
 Eval must read the ledger again before it accepts a Statement, as the eval service in the current `chthonios-context` pack
 does. An older one isn't safe here: for a few seconds after the switch, it can accept a new claim that no check has judged.

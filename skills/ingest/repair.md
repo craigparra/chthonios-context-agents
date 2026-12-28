@@ -22,6 +22,9 @@ The command names each Statement that it leaves out because no ledger lists its 
 status. An update of the source keeps such a Statement when a person set its status. Don't add it to the folder, unless the
 row `unknown claim` below has you correct its claim file.
 
+A `gaps` entry with `waits` is a passage that no model has answered for yet, and `waits` is what stood there before. Leave it
+as it is, and give no claim an ID that the file lists in `taken`.
+
 If you have an ingest folder from an earlier session, it may be behind the Chthonios server. Compare the ledgers:
 
 ```sh

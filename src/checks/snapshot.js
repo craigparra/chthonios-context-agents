@@ -98,6 +98,13 @@ export function lookup(reader, namespace) {
   };
 }
 
+// The status for which an update keeps a Statement, or undefined. Eval sets its own, and a candidate or a draft waits for a
+// person. Any other is a person's, also one that an organisation has made for itself, and what is removed can't be had back.
+export function keptFor(status) {
+  const lc = (x) => x.toLowerCase();
+  return status === undefined || ['context:candidate', 'context:draft'].includes(lc(status)) || lc(status).startsWith('eval:') ? undefined : status;
+}
+
 export async function readSnapshot(reader, namespace) {
   const things = lookup(reader, namespace);
   const corpora = await reader.list(EVAL, namespace, 'Corpus');

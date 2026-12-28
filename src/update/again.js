@@ -1,6 +1,7 @@
 import { UNANSWERED } from '../checks/summary.js';
 import { segments } from './align.js';
 import { notesIn, wordsIn } from './assemble.js';
+import { stillWaits } from './waits.js';
 
 const unanswered = (u) => u.state === 'gap' && !!u.reason?.startsWith(UNANSWERED);
 
@@ -20,7 +21,11 @@ export function planAgain({ snapshot, member }) {
     segments: segments(alignment, units).map((g) => ({
       ...g, words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
     })),
-    units: units.map((u) => { if (!asked.has(u.id)) return u; const { reason: _r, ...rest } = u; return { ...rest, state: 'unexamined' }; }),
+    units: units.map((u) => {
+      const { reason, waits: _w, links: _l, ...rest } = u;
+      const waits = stillWaits(u);
+      return { ...rest, ...(asked.has(u.id) ? { state: 'unexamined' } : reason !== undefined && { reason }), ...(waits && { waits }) };
+    }),
     store: [], remove: [], gone: [],
   };
 }

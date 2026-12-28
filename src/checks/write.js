@@ -105,21 +105,29 @@ const isNode = (t) => (t.namespace === 'rdf' && t.name === 'Statement') || (t.na
 
 // "Rules and views" in skills/ingest/patterns.md stores who holds a view as the dcterms:creator of its node, and of the
 // graph that has the holder's views. The word creator doesn't tell a judge that somebody thinks what the passage says, so
-// these two are written in plain words. The corpus's own graph holds the Statements about itself, and isn't one of views.
+// these two are written in plain words. A graph is one of views when all that it holds is on nodes of views, and the creator of
+// each node is the graph's own. So the corpus's graph isn't one, and neither is one whose creator isn't who holds its views.
 function viewsIn(s) {
   const at = (t) => key(t, s.namespace);
   const of = (x) => x.subject.name && at(x.subject);
-  let graphs;
+  const isNodes = (x) => isType(x.predicate) && isNode(x.object);
+  const creatorsOf = (k) => new Set(s.statements.filter((x) => isCreator(x.predicate) && of(x) === k).map((x) => (x.object.name ? at(x.object) : undefined)));
+  const isOnly = (set, holder) => set.size === 1 && set.has(holder);
+  const known = new Map();
+  const isOfViews = (graph) => {
+    const own = s.statements.filter((x) => x.context?.name && at(x.context) === graph);
+    const nodes = new Set(own.filter(isNodes).map(of));
+    const [holder] = creatorsOf(graph);
+    return holder !== undefined && nodes.size > 0 && own.every((x) => nodes.has(of(x))) && [graph, ...nodes].every((k) => isOnly(creatorsOf(k), holder));
+  };
   return {
     isGraph(t) {
       if (!t.name || !isEntity(t)) return false;
-      if (!graphs) {
-        const used = new Set(s.statements.filter((x) => x.context?.name).map((x) => at(x.context)));
-        graphs = new Set(s.statements.filter((x) => isCreator(x.predicate) && used.has(of(x)) && !(x.context?.name && at(x.context) === of(x))).map(of));
-      }
-      return graphs.has(at(t));
+      const k = at(t);
+      if (!known.has(k)) known.set(k, isOfViews(k));
+      return known.get(k);
     },
-    isNode: (t) => !!t.name && s.statements.some((x) => isType(x.predicate) && isNode(x.object) && of(x) === at(t)),
+    isNode: (t) => !!t.name && s.statements.some((x) => isNodes(x) && of(x) === at(t)),
   };
 }
 

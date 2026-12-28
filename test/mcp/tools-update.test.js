@@ -1714,3 +1714,121 @@ test('what stood where a reply could not be read waits too', async (t) => {
   assert.deepEqual((await p.finish()).json.waiting, [{ claim: 's01-c04', unit: AT }]);
   for (const n of OLDER) assert.ok(x.get(CTX, 'Statement', n), n);
 });
+
+const HUMAN = { apiVersion: EVAL, kind: 'Evidence', metadata: { namespace: ns, name: 'craig-1' }, spec: { eval: { basedOn: { namespace: 'eval', apiVersion: EVAL, kind: 'Basis', name: 'human' } } } };
+const linkBy = (statement, how = 'supports') => ({ apiVersion: CTX, kind: 'Statement', metadata: { namespace: ns, name: `craig-1-${how}-it` }, spec: {
+  subject: { namespace: ns, apiVersion: EVAL, kind: 'Evidence', name: 'craig-1' }, predicate: { namespace: 'eval', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: how }, object: { namespace: ns, apiVersion: CTX, kind: 'Statement', name: statement } } });
+const plain = (d) => ({ name: d.metadata.name, spec: d.spec });
+
+test("while a Statement waits, a person's evidence is not linked to it, and the ledger says what was", async (t) => {
+  for (const late of [false, true]) {
+    const link = linkBy(REPLACES);
+    const x = await setup(t, { extra: () => (late ? [HUMAN] : [HUMAN, link]) });
+    const p = await plan(x, NEAR, timeout, { time: 1000 });
+    const did = late ? once(x, isVerdict, () => meanwhile(x, link)) : () => {};
+    const { json } = await p.finish();
+    did();
+    assert.equal(json.error, undefined);
+    assert.deepEqual(json.waiting, [{ claim: 's01-c04', unit: AT, evidence: ['craig-1'] }]);
+    assert.deepEqual([x.get(CTX, 'Statement', link.metadata.name), !!x.get(EVAL, 'Evidence', 'craig-1')], [undefined, true]);
+    const recorded = async (text) => (await unitsOf(x)).get(unitWith(CHANGED, text)).waits.flatMap((w) => w.claims ?? []).flatMap((c) => c.links ?? []);
+    assert.deepEqual(await recorded(NEAR), [plain(link)]);
+    // Another update keeps the record.
+    await ended(x, REQUEST);
+    const moved = NEAR.replace('\n\n', `\n\n${FIRST}\n\n`);
+    const q = await plan(x, moved, () => ({ skipped: [{ unit: unitWith(FIRST, moved), reason: 'says nothing' }] }), { request: SECOND, time: 2000 });
+    assert.deepEqual((await q.finish()).json.waiting.map((w) => w.evidence), [['craig-1']]);
+    assert.deepEqual(await recorded(moved), [plain(link)]);
+    // When the Statement goes at last, the evidence is named.
+    await ended(x, SECOND);
+    const r = await plan(x, moved, sayAgain(moved), { request: THIRD, file: q.file, time: 3000 });
+    const done = (await r.finish()).json;
+    assert.deepEqual([done.error, done.aboutWhatWent], [undefined, [{ evidence: 'craig-1', about: REPLACES }]]);
+    assert.ok(x.get(EVAL, 'Evidence', 'craig-1'));
+  }
+});
+
+test("a Statement that is held again has its person's link again, wherever the update stops", async (t) => {
+  const NEARER = (b) => sayAgain(NEAR)(b);
+  const run = async (failAt) => {
+    let [armed, writes] = [false, 0];
+    const x = await setup(t, { extra: () => [HUMAN], htmlErrorFor: (m) => (armed && ['POST', 'DELETE'].includes(m) && ++writes > failAt ? 500 : 0) });
+    const said = [];
+    const p = await plan(x, NEAR, (b) => { said.push(NEARER(b)); return said[0]; }, { time: 1000 });
+    assert.equal((await p.finish()).json.error, undefined);
+    await ended(x, REQUEST);
+    const [claim] = (await unitsOf(x)).get(AT).claims;
+    const link = linkBy(`${claim}-1`);
+    await x.put(link);
+    // The old words come back, but no model answers. Then the new ones do.
+    const back = await plan(x, OLD, timeout, { request: SECOND, time: 2000 });
+    const went = await back.finish();
+    assert.deepEqual([went.json.error, went.json.waiting.map((w) => [w.claim, w.evidence])], [undefined, [[claim, ['craig-1']]]]);
+    assert.equal(x.get(CTX, 'Statement', link.metadata.name), undefined);
+    await ended(x, SECOND);
+    const again = await plan(x, NEAR, () => said[0], { request: THIRD, time: 3000 });
+    armed = true;
+    const first = await again.finish();
+    armed = false;
+    if (failAt !== Infinity) assert.equal(first.isError, true);
+    const { json } = failAt === Infinity ? first : await again.finish();
+    assert.equal(json.error, undefined);
+    assert.deepEqual((await unitsOf(x)).get(AT).claims, [claim]);
+    assert.deepEqual(plain(x.get(CTX, 'Statement', link.metadata.name)).spec, link.spec, `write ${failAt}`);
+    // A person who takes it away again isn't overruled by a second delivery.
+    const state = stateOf(x);
+    await ended(x, THIRD);
+    x.fake.store.delete([...x.fake.store].find(([, d]) => d.metadata.name === link.metadata.name)[0]);
+    assert.equal((await again.finish()).json.error, undefined);
+    assert.equal(x.get(CTX, 'Statement', link.metadata.name), undefined);
+    return { writes, state };
+  };
+  const clean = await run(Infinity);
+  for (let i = 0; i < clean.writes; i += i < 8 || i > clean.writes - 14 ? 1 : 5) assert.deepEqual((await run(i)).state, clean.state, `write ${i + 1} of ${clean.writes}`);
+});
+
+test('an answer lets go of what waited, though the earlier requests are gone', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEAR, timeout, { time: 1000 });
+  await p.finish();
+  for (const [k, d] of [...x.fake.store]) if (d.kind === 'Event') x.fake.store.delete(k);
+  const q = await plan(x, NEAR, sayAgain(NEAR), { request: SECOND, file: p.file, time: 2000 });
+  assert.equal((await q.finish()).json.error, undefined);
+  for (const n of OLDER) assert.deepEqual([x.get(CTX, 'Statement', n), about(x, n)], [undefined, []], n);
+});
+
+test('a gap with a reason of its own lets go of what waits at the next update', async (t) => {
+  const x = await setup(t);
+  await (await plan(x, NEAR, timeout, { time: 1000 })).finish();
+  await ended(x, REQUEST);
+  const m = (await x.read()).members.find((y) => y.ref.name === member);
+  const ledger = structuredClone(m.ledger);
+  ledger.units.find((u) => u.id === AT).reason = 'the edition it replaces is not in the corpus';
+  await x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify(ledger)), 'application/json');
+  const moved = NEAR.replace('\n\n', `\n\n${FIRST}\n\n`);
+  const q = await plan(x, moved, () => ({ skipped: [{ unit: unitWith(FIRST, moved), reason: 'says nothing' }] }), { request: SECOND, time: 2000 });
+  const { json } = await q.finish();
+  assert.deepEqual([json.error, json.waiting], [undefined, []]);
+  const u = (await unitsOf(x)).get(unitWith(CHANGED, moved));
+  assert.deepEqual([u.state, u.waits, u.reason], ['gap', undefined, 'the edition it replaces is not in the corpus']);
+  for (const n of OLDER) assert.equal(x.get(CTX, 'Statement', n), undefined, n);
+});
+
+test('a rebuilt folder names the claims that wait as taken, and a waiting Statement that a person decided on', async (t) => {
+  const x = await setup(t, { extra: () => [statusOf(REPLACES, 'context:accepted')] });
+  await (await plan(x, NEAR, timeout, { time: 1000 })).finish();
+  const s = await x.read();
+  const { files, left } = corpusWorkspace(s, await readStored(clientReader(x.client), s));
+  assert.deepEqual(left.filter((l) => OLDER.includes(l.statement)), [{ statement: REPLACES, member, claim: 's01-c04', status: 'context:accepted', waits: true }]);
+  const claimFiles = Object.entries(files).filter(([n]) => n.startsWith('claims/supplier-handbook')).map(([file, doc]) => ({ file, doc: YAML.parse(doc) }));
+  const at = claimFiles.find(({ doc }) => doc.taken);
+  assert.deepEqual(at.doc.taken, ['s01-c04']);
+  const check = () => account({ sources: [{ name: s.members[0].file, bytes: s.members[0].bytes }], claimFiles }).errors;
+  assert.deepEqual(check(), []);
+  // A repair that answers the passage by hand.
+  at.doc.gaps = at.doc.gaps.filter((g) => !g.waits);
+  at.doc.claims.push({ id: 's01-c04', unit: AT, context: [], evidence: EDITION.evidence, status: 'accepted', statements: ['new'] });
+  assert.deepEqual(check(), [`${at.file}: claim s01-c04 is taken: a Statement that waits for a passage's answer has it. Give this claim another ID`]);
+  at.doc.claims.at(-1).id = 's01-c99';
+  assert.deepEqual(check(), []);
+});

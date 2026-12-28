@@ -5,7 +5,7 @@ import { clean } from '../checks/workspace.js';
 import { passagesIn } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { alignment as alignmentOf } from './align.js';
-import { moved } from './waits.js';
+import { moved, stillWaits } from './waits.js';
 
 // Carries over what a new version of a source leaves unchanged: the ledger's units with their claims, and the Verdicts.
 // It reads and writes nothing. planUpdate in plan.js calls these in the right order.
@@ -145,7 +145,7 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements } = {})
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
       ...(reason && { reason }),
-      ...(old?.waits && { waits: moved(old.waits, newOf) }),
+      ...(old && stillWaits(old) && { waits: moved(old.waits, newOf) }),
     };
   });
 }

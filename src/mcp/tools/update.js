@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { openMisses, withdrawnFaults } from '../../checks/sample.js';
-import { clientReader, CTX, EVAL, isStatus, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
+import { clientReader, CTX, EVAL, isStatus, keptFor, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
 import { UNANSWERED } from '../../checks/summary.js';
 import { verdictName } from '../../checks/work.js';
 import { clean } from '../../checks/workspace.js';
@@ -13,7 +13,7 @@ import { segments } from '../../update/align.js';
 import { passageBrief, termsToRead, wordsShown } from '../../update/brief.js';
 import { carryVerdicts } from '../../update/carry.js';
 import { planUpdate } from '../../update/plan.js';
-import { waitingAt, waitingIn } from '../../update/waits.js';
+import { linksIn, recordLinks, waitingAt, waitingIn } from '../../update/waits.js';
 import { ChthoniosError } from '../client.js';
 import { listEvents, listSpotChecks, listVerdicts, notFound } from './corpus.js';
 import { offeredTask, REQUESTS, requestTask } from './requests.js';
@@ -43,11 +43,6 @@ const passageOf = (file, g) => `${file}#${g.units[0]}-${g.units.length}`;
 const AGAIN = 'Run "chth-ctx corpus update" again';
 const read = (client, apiVersion, ns, kind, name) => notFound(client.get(at(ns, kind, name), { apiVersion }), undefined);
 const apply = (client, doc) => client.post('/resources', {}, doc);
-// The status for which an update keeps a Statement, or undefined. Eval sets its own, and a candidate or a draft waits for a
-// person. Any other is a person's, also one that an organisation has made for itself, and what is removed can't be had back.
-function keptFor(status) {
-  return status === undefined || ['context:candidate', 'context:draft'].includes(lc(status)) || lc(status).startsWith('eval:') ? undefined : status;
-}
 const claimsIn = (m) => new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
 
 // Stores a resource over the one that was read, or in place of none. false when something has changed that one since: the
@@ -445,7 +440,8 @@ async function settleVersion(client, live, job) {
   // What waits for a passage's answer loses its links and statuses too, but stays stored.
   const waiting = waitingIn(m.ledger.units);
   const lettingGo = (units) => units.flatMap((x) => [...(x.claims ?? []), ...waitingIn([x])]);
-  const left = new Set(lettingGo(memberOf(old, member).ledger.units));
+  const earlier = [...memberOf(old, member).ledger.units, ...(job.waited ?? [])];
+  const left = new Set(lettingGo(earlier));
   for (const u of updates) {
     const text = u.from && u.from.sha256 !== from.sha256 && await reader.file(ns, ledgerName(u.from.file, u.from.sha256));
     if (text) for (const c of lettingGo(JSON.parse(Buffer.from(text).toString('utf8')).units ?? [])) left.add(c);
@@ -455,14 +451,21 @@ async function settleVersion(client, live, job) {
   // A person's link is one from evidence that a person gave.
   const persons = new Set((await reader.list(EVAL, ns, 'Evidence')).filter((e) => refs(e.spec?.eval?.basedOn).some((b) => b.name === 'human')).map((e) => lc(e.metadata.name)));
   const isPersons = (r) => refs(r.spec.subject).some((e) => e.kind === 'Evidence' && persons.has(lc(e.name)));
-  // Removes the links and statuses of a Statement, but none that a person gave. Returns the status that a person set.
+  // Removes the links and statuses of a Statement, but none that a person gave. Returns the status that a person set. Eval
+  // finds no check of a waiting claim, because no ledger holds it, and would accept it by a person's evidence. So that link goes
+  // too, once the ledger has it.
   const strip = async (x, raw) => {
     const of = (what, where) => raw.filter((r) => what(r.spec?.predicate) && [r.spec[where]].flat().some(pointsAt(x.name, ns)));
     const statuses = [];
     for (const { metadata: { name } } of of(isStatus, 'subject')) statuses.push(await read(client, CTX, ns, 'Statement', name)); // as it is now
     const said = statuses.map((r) => givenBy(r, ns)).find(Boolean);
     if (said) return said;
-    for (const r of of(isLink, 'object')) if (!isPersons(r)) await del(CTX, 'Statement', r.metadata.name);
+    const links = of(isLink, 'object');
+    if (waiting.has(x.claim) && links.some(isPersons)) {
+      recordLinks(units, x.claim, links.filter(isPersons).map((r) => ({ name: r.metadata.name, spec: r.spec })));
+      await saveLedger();
+    }
+    for (const r of links) if (waiting.has(x.claim) || !isPersons(r)) await del(CTX, 'Statement', r.metadata.name);
     for (const r of statuses.filter(Boolean)) {
       const late = givenBy(await read(client, CTX, ns, 'Statement', r.metadata.name), ns);
       if (late) return late;
@@ -470,8 +473,6 @@ async function settleVersion(client, live, job) {
     }
     return undefined;
   };
-  let raw = await reader.list(CTX, ns, 'Statement');
-  for (const x of going) await strip(x, raw);
 
   // The new version's units, and where to say in them what a person must see.
   const oldUnits = memberOf(old, member).ledger.units;
@@ -509,8 +510,11 @@ async function settleVersion(client, live, job) {
     return true;
   };
 
-  // A failing Verdict that doesn't hold any more, on a claim or a unit that is still there: the check replaces it.
   use(live);
+  let raw = await reader.list(CTX, ns, 'Statement');
+  for (const x of going) await strip(x, raw);
+
+  // A failing Verdict that doesn't hold any more, on a claim or a unit that is still there: the check replaces it.
   const carried = await carryOver(client, { old, now, plan, ns, member, sha256: to.sha256, first: async ({ open }, verdicts) => {
     if (settled) return;
     const names = new Set(open.map((x) => verdictName(x.claim === undefined ? 'complete' : 'faithful', member, x.claim ?? x.unit)));
@@ -526,7 +530,13 @@ async function settleVersion(client, live, job) {
   const missing = [...held].filter((c) => madeHere(c) && evidence.has(`${c}-ev-1`))
     .flatMap((c) => linksOf(c, now.statements.filter((x) => x.member === member && x.claim === c).map((x) => rawOf.get(x.name)).filter(Boolean)))
     .filter((r) => !linked.has(lc(`${r.spec.subject.name}\0${r.spec.object.name}`)));
-  if (missing.length) await storeAll(client, 'links', missing);
+  // A person's link to what waited comes back once the claim is held again, but not when they have removed it since.
+  const names = new Set(raw.map((x) => lc(x.metadata.name)));
+  const back = (settled ? [] : m.ledger.units.flatMap((u) => u.links ?? [])).filter(({ spec }) => {
+    const [by, to] = [spec.subject, spec.object].map((r) => refs(r)[0]?.name);
+    return evidence.has(lc(by)) && names.has(lc(to)) && !linked.has(lc(`${by}\0${to}`));
+  }).map(({ name, spec }) => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: ns }, spec }));
+  if (missing.length || back.length) await storeAll(client, 'links', [...missing, ...back]);
 
   // A status that a person set keeps its Statement, even one set since the version was worked out.
   const again = await readSnapshot(reader, ns);
@@ -555,6 +565,7 @@ async function settleVersion(client, live, job) {
   }
 
   const touched = [];
+  const recorded = linksIn(earlier);
   const goes = new Set(going.filter((x) => !statusIn(x) && !waiting.has(x.claim)).map((x) => lc(x.name)));
   raw = await reader.list(CTX, ns, 'Statement');
   for (const x of going) {
@@ -569,6 +580,8 @@ async function settleVersion(client, live, job) {
       if (goes.has(lc(r.metadata.name)) || isStatus(r.spec?.predicate) || (isLink(r.spec?.predicate) && !isPersons(r))) continue;
       if ([r.spec?.subject, r.spec?.object].flat().some(pointsAt(x.name, ns))) touched.push({ statement: r.metadata.name, about: x.name });
     }
+    // A person's evidence whose link went while this waited.
+    for (const { spec } of recorded.get(x.claim) ?? []) if (refs(spec.object).some(pointsAt(x.name, ns))) touched.push({ evidence: refs(spec.subject)[0].name, about: x.name });
     await del(CTX, 'Statement', x.name);
     removed.statements += 1;
   }
@@ -610,6 +623,8 @@ async function answerAgain(client, s, job) {
       const ledger = ledgerName(to.file, to.sha256);
       const last = await clientReader(client).file(ns, ledger);
       if (last && Buffer.compare(Buffer.from(last), Buffer.from(memberOf(live, member).ledgerBytes)) === 0) {
+        // The ledger that says what waited is replaced, and the requests that led to it can be gone.
+        job.waited = memberOf(live, member).ledger.units.filter((u) => u.waits);
         if (!built.ledgerStored) await client.uploadBytes(ns, ledger, built.ledger, 'application/json');
         return { live: await readSnapshot(clientReader(client), ns), built };
       }
@@ -689,7 +704,7 @@ export async function finishUpdate(client, { namespace: ns, member, part: file, 
     kept: done.kept.filter((k) => k.unit),
     // What a person decided or said that no gap could hold, because every passage near it has claims. It stays where it was.
     keptWithoutGap: [...homeless, ...unplaced],
-    // A person's own links and Statements about something that was removed. They stay, and point at nothing.
+    // A person's own links, evidence and Statements about something that was removed. They stay, and are about nothing.
     ...(done.touched.length && { aboutWhatWent: done.touched }),
     ...(notes.length && { notes }),
     check,

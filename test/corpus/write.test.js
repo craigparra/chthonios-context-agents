@@ -213,3 +213,22 @@ test('any other creator is written as it was', () => {
   s.statements.find((x) => x.claim === 'whose').subject = s.statements.find((x) => x.claim === 'whose').context;
   assert.equal(creator(s, 'whose'), '- Entity 1 | Creator | Jo Smith', "the corpus's graph");
 });
+
+test("a graph's creator is said to hold its views only when each of them is theirs", () => {
+  const line = (s) => text(writeClaim(s, essay.member, 'whose')).split('\n').find((l) => l.startsWith('- '));
+  const OLDER = '- Entity 1 | Creator | Jo Smith';
+  const creators = (s) => s.statements.filter((x) => x.claim === 'view' && x.predicate.name === 'creator');
+  assert.equal(line(viewed()), '- Views in this source | are held by | Jo Smith');
+  const other = viewed();
+  for (const x of creators(other)) x.object = { ...x.object, name: 'somebody-else' };
+  assert.equal(line(other), OLDER, "another's view");
+  const none = viewed();
+  none.statements = none.statements.filter((x) => !creators(none).includes(x));
+  assert.equal(line(none), OLDER, 'a view of nobody');
+  const both = viewed();
+  both.statements.push({ ...creators(both)[0], name: 'view-9', object: { ...creators(both)[0].object, name: 'somebody-else' } });
+  assert.equal(line(both), OLDER, 'a view of two');
+  const facts = viewed();
+  for (const x of facts.statements) if (x.claim !== 'whose') x.context = facts.statements.find((y) => y.claim === 'whose').subject;
+  assert.equal(line(facts), OLDER, "the corpus's own graph, with its author's views");
+});
