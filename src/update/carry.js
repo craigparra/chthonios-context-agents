@@ -1,50 +1,144 @@
+import { isType, strings } from '../checks/snapshot.js';
+import { ACCEPT } from '../checks/verdict.js';
 import { isCurrent, verdictName } from '../checks/work.js';
 import { clean } from '../checks/workspace.js';
-import { writeClaim, writePassages, writeUnit } from '../checks/write.js';
+import { passagesIn } from '../checks/write.js';
 import { STRUCTURE } from '../ledger/ledger.js';
 import { alignment as alignmentOf } from './align.js';
 
 // Carries over what a new version of a source leaves unchanged: the ledger's units with their claims, and the Verdicts.
-// It reads and writes nothing.
+// It reads and writes nothing. planUpdate in plan.js calls these in the right order.
 
-// What the ledger's citations add to an alignment. A claim stands only while its unit and every unit it cites are
-// matched. When one isn't, all the claims of its unit go, and the unit counts as changed. That passes on to the claims
-// that cite it. A unit that is claimed only because such claims cite it, as a lead-in is, has then nothing that says
-// what it says, so it counts as changed too. Returns the alignment, and the claims that go.
-function settled(oldLedger, { same }, newUnits) {
+const PASSED_OVER = new Set(['skipped', 'gap']);
+const CLAIMED = new Set(['claimed', 'captured']);
+const UNIT_ID = /(?<![\p{L}\p{N}_-])u\d+-[0-9a-f]{4}(?![\p{L}\p{N}_-])/gu;
+
+// Whether a text has an ID as a whole word: "s1-c1" isn't in "s1-c10".
+function names(text, id) {
+  const part = (c) => c !== undefined && /[\p{L}\p{N}_-]/u.test(c);
+  for (let at = text.indexOf(id); id && at >= 0; at = text.indexOf(id, at + 1)) if (!part(text[at - 1]) && !part(text[at + id.length])) return true;
+  return false;
+}
+
+// The place of the last heading before each unit, by the unit's ID. -1 is none.
+function sectionsOf(units) {
+  let last = -1;
+  return new Map(units.map((u, i) => {
+    const at = last;
+    if (u.kind === 'heading') last = i;
+    return [u.id, at];
+  }));
+}
+
+// The old units that the new version's text alone reopens: a skipped one under another heading than before, because its
+// reason was about that section, and one whose claim cites a unit with something new between the two, in one section of
+// either version, because its "it" may now be something else.
+function movedGround(units, alike, newUnits) {
+  const [before, after] = [sectionsOf(units), sectionsOf(newUnits)];
+  const newOf = new Map([...alike].map(([n, o]) => [o, n]));
+  const at = new Map(newUnits.map((u, i) => [u.id, i]));
+  const added = [0]; // how many units with new words come before each place
+  for (const u of newUnits) added.push(added.at(-1) + (alike.has(u.id) ? 0 : 1));
+  const holders = new Map();
+  for (const u of units) for (const c of u.claims ?? []) holders.set(c, [...(holders.get(c) ?? []), u]);
+  const out = new Set();
+  for (const u of units) {
+    const n = newOf.get(u.id);
+    if (n === undefined) continue;
+    const [was, now] = [units[before.get(u.id)]?.id, newUnits[after.get(n)]?.id];
+    if (u.state === 'skipped' && (now && alike.get(now)) !== was) out.add(u.id);
+    for (const h of (u.citedBy ?? []).flatMap((c) => holders.get(c) ?? [])) {
+      const m = newOf.get(h.id);
+      if (m === undefined || (before.get(h.id) !== before.get(u.id) && after.get(m) !== after.get(n))) continue;
+      const [from, to] = [at.get(n), at.get(m)].sort((a, b) => a - b);
+      if (added[to] > added[from + 1]) out.add(h.id);
+    }
+  }
+  return out;
+}
+
+// The new headings and table headers with other words than before, where the old one in their place had something to lose.
+function renamed(units, alike, newUnits, holds) {
+  const out = [];
+  const place = new Map(units.map((u, i) => [u.id, i]));
+  let from = 0;
+  let fresh = [];
+  const close = (to) => {
+    if (fresh.length && units.slice(from, to).some((u) => STRUCTURE.has(u.kind) && holds(u))) out.push(...fresh);
+    fresh = [];
+    from = to + 1;
+  };
+  for (const u of newUnits) {
+    if (alike.has(u.id)) close(place.get(alike.get(u.id)) ?? from - 1);
+    else if (STRUCTURE.has(u.kind)) fresh.push(u.id);
+  }
+  close(units.length);
+  return out;
+}
+
+// What the ledger adds to an alignment. These matched units count as changed too, and all their claims go:
+// - one that the ledger doesn't have, that nobody examined, or that is in reopen (old IDs);
+// - one that movedGround finds;
+// - one with a claim that cites a unit that isn't matched;
+// - one that is claimed only because claims that went cite it, as a lead-in is;
+// - a skipped or gap one whose reason names a claim that went or a unit that isn't matched.
+// Each can cause another. A heading or table header is in changed only if it had a claim, was skipped or a gap, or is in
+// reopen.
+// What nothing records can't be found: a pronoun with no citation, or a reason that names neither a claim nor a unit.
+function settled(oldLedger, { same, changed, alike }, newUnits, reopen = []) {
   const { units } = oldLedger;
+  const again = new Set(reopen);
   const known = new Set(units.map((u) => u.id));
-  const matched = new Set([...same.values()].filter((id) => known.has(id)));
+  const drop = new Set([...again, ...movedGround(units, alike, newUnits), ...units.filter((u) => u.state === 'unexamined').map((u) => u.id)]);
+  const matched = new Set([...same.values()].filter((id) => known.has(id) && !drop.has(id)));
   const lost = new Set();
-  for (let before; before !== matched.size + lost.size * (units.length + 1);) {
-    before = matched.size + lost.size * (units.length + 1);
+  const claimIds = [...new Set(units.flatMap((u) => u.claims ?? []))];
+  const named = new Map(units.filter((u) => PASSED_OVER.has(u.state) && u.reason).map((u) => (
+    [u.id, { claims: claimIds.filter((c) => names(u.reason, c)), units: (u.reason.match(UNIT_ID) ?? []).filter((id) => known.has(id)) }])));
+  for (let before; before !== `${matched.size} ${lost.size}`;) {
+    before = `${matched.size} ${lost.size}`;
     for (const u of units) {
       const { claims = [], citedBy = [] } = u;
-      const idle = !claims.length && citedBy.length && citedBy.every((c) => lost.has(c)) && ['claimed', 'captured'].includes(u.state);
-      if (claims.some((c) => lost.has(c)) || idle) matched.delete(u.id);
+      const idle = !claims.length && citedBy.length && citedBy.every((c) => lost.has(c)) && CLAIMED.has(u.state);
+      const reason = named.get(u.id);
+      if (idle || claims.some((c) => lost.has(c)) || reason?.claims.some((c) => lost.has(c)) || reason?.units.some((id) => !matched.has(id))) matched.delete(u.id);
       if (!matched.has(u.id)) for (const c of [...claims, ...citedBy]) lost.add(c);
     }
   }
-  return { alignment: alignmentOf(new Map([...same].filter(([, id]) => matched.has(id))), units, newUnits), lost };
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const holds = (u) => !!u && (!!u.claims?.length || PASSED_OVER.has(u.state) || u.state === 'unexamined');
+  const asked = new Set([...changed, ...renamed(units, alike, newUnits, holds), ...[...alike].filter(([, id]) => !matched.has(id) && (holds(byId.get(id)) || again.has(id))).map(([n]) => n)]);
+  return { alignment: alignmentOf(new Map([...same].filter(([, id]) => matched.has(id))), alike, units, newUnits, asked), lost };
 }
 
 // The alignment to plan the work from. alignUnits sees only the text, so this one can have more in changed. Settling it
-// again changes nothing.
-export const settle = (oldLedger, alignment, newUnits) => settled(oldLedger, alignment, newUnits).alignment;
+// again changes nothing. reopen: the old IDs of other units to ask about again.
+export const settle = (oldLedger, alignment, newUnits, { reopen } = {}) => settled(oldLedger, alignment, newUnits, reopen).alignment;
 
 // The new ledger's units. A matched one keeps its state, claims, citations and reason, without the citations of claims
-// that went. A changed one is unexamined until it has an answer.
-export function carryLedger(oldLedger, alignment, newUnits) {
-  const { alignment: { same }, lost } = settled(oldLedger, alignment, newUnits);
+// that went, and its reason names units by their new IDs. A changed one is unexamined until it has an answer.
+// statements: those of the old version's claims. With them, a lead-in that was claimed by citations alone, beside claims
+// that say nothing, becomes the gap that the ledger's own rules make of it.
+export function carryLedger(oldLedger, alignment, newUnits, { statements } = {}) {
+  const { alignment: { same, changed }, lost } = settled(oldLedger, alignment, newUnits);
   const byId = new Map(oldLedger.units.map((u) => [u.id, u]));
+  const isChanged = new Set(changed);
+  const newId = new Map([...same].map(([n, o]) => [o, n]));
+  const live = statements && new Set(statements.map((x) => x.claim));
   return newUnits.map(({ id, kind, range, lines, parent }) => {
     const old = byId.get(same.get(id));
     const citedBy = old?.citedBy?.filter((c) => !lost.has(c));
+    let state = old?.state ?? (STRUCTURE.has(kind) && !isChanged.has(id) ? 'structure' : 'unexamined');
+    let reason = old?.reason?.replace(UNIT_ID, (u) => newId.get(u) ?? u);
+    if (live && CLAIMED.has(state) && old.claims?.length && old.citedBy?.length && !citedBy.length && !old.claims.some((c) => live.has(c))) {
+      state = 'gap';
+      reason = `rejected: ${old.claims.join(', ')}`;
+    }
     return {
-      id, kind, range, lines, parent, state: old?.state ?? (STRUCTURE.has(kind) ? 'structure' : 'unexamined'),
+      id, kind, range, lines, parent, state,
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
-      ...(old?.reason && { reason: old.reason }),
+      ...(reason && { reason }),
     };
   });
 }
@@ -56,56 +150,84 @@ function updated(snapshot, nextSnapshot) {
   return pairs[0];
 }
 
-// The Verdicts to store for the new version, and the names of those to remove. alignment is of the member whose source
-// changed. A Verdict is carried when it is current for the old version, and its Statements and the passages its judge
-// saw are the same but for unit IDs and line numbers. As in isCurrent, a changed label or background doesn't stop it.
-// Store them in the order given: a Verdict comes before the one that takes its old name. A name is removed when the new
-// version has no such claim or unit. Any other Verdict that isn't carried is stale, and the check replaces it.
+// What a Verdict on one claim or unit is compared with, for each version of the member.
+function judgedIn(s, m) {
+  const byClaim = new Map();
+  for (const x of s.statements) if (x.member === m.ref.name) byClaim.set(x.claim, [...(byClaim.get(x.claim) ?? []), x]);
+  const units = new Map(m.ledger.units.map((u) => [u.id, u]));
+  const statements = ({ claim, unit }) => {
+    const u = units.get(unit);
+    const claims = claim !== undefined ? [claim] : [...new Set([...(u?.claims ?? []), ...(u?.citedBy ?? [])])];
+    return claims.flatMap((c) => byClaim.get(c) ?? []);
+  };
+  // isCurrent wants the written text, but reads only its passages. So a text that is too long to judge is no reason to
+  // drop the answer it had. Eval compares the passages exactly, so this does too.
+  const holds = (v, item, seen) => {
+    const { judgedText } = v.spec.eval;
+    const own = statements(item);
+    if (seen === undefined || (item.claim !== undefined && own.every((x) => isType(x.predicate)))) return false;
+    return isCurrent(v, { text: seen, sourceDigest: m.sha256, statements: own }) && (!judgedText || judgedText === seen || judgedText.startsWith(`${seen}Claim `));
+  };
+  return { units, byClaim, holds, passages: passagesIn(s, m.ref.name) };
+}
+
+// The Verdicts to store for the new version, the names of those to remove, and what a person said that is in neither.
+// alignment is of the member whose source changed. A Verdict is carried when it is current for the old version, and its
+// Statements and the passages its judge saw are the same but for unit IDs and line numbers. As in isCurrent, a changed
+// label or background doesn't stop it. Its judgedText takes the new passages, and keeps the lines about claims that its
+// judge read. Store them in the order given: a Verdict comes before the one that takes its old name.
+//
+// A name is removed when the new version has no such claim or unit. Any other Verdict that isn't carried is stale, and
+// the check replaces it. open lists a person's current failing Verdicts that aren't carried: [{ unit, claim, words }],
+// with the old unit. Nothing else keeps those words.
 export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment) {
   const [old, next] = updated(snapshot, nextSnapshot) ?? [];
-  if (!old) return { store: [], remove: [] };
+  if (!old) return { store: [], remove: [], open: [] };
   const member = old.ref.name;
   const newId = new Map([...alignment.same].map(([n, o]) => [o, n]));
-  const nextUnits = new Map(next.ledger.units.map((u) => [u.id, u]));
+  const [was, now] = [judgedIn(snapshot, old), judgedIn(nextSnapshot, next)];
   // Names an old unit as the new version does.
   const place = (u) => {
-    const now = nextUnits.get(newId.get(u.id));
-    return now ? `${now.id}, lines ${now.lines[0]}-${now.lines[1]}` : 'gone';
+    const n = now.units.get(newId.get(u.id));
+    return n ? `${n.id}, lines ${n.lines[0]}-${n.lines[1]}` : 'gone';
   };
-  const write = (s, { claim, unit }) => (claim !== undefined ? writeClaim(s, member, claim) : writeUnit(s, member, unit));
 
-  const carry = (v) => {
-    const { claim, unit, question, judgedText } = v.spec.eval;
-    const at = claim !== undefined ? { claim } : { unit };
-    const to = claim !== undefined ? { claim } : { unit: newId.get(unit) };
-    const seen = writePassages(snapshot, member, at);
-    if (!seen || !isCurrent(v, write(snapshot, at))) return undefined;
-    // Eval's own test of the passages is stricter than isCurrent's.
-    if (judgedText && judgedText !== seen && !judgedText.startsWith(`${seen}Claim `)) return undefined;
-    if (writePassages(snapshot, member, at, place) !== writePassages(nextSnapshot, member, to)) return undefined;
-    const written = write(nextSnapshot, to);
+  const carry = (v, at, seen) => {
+    const { question, judgedText } = v.spec.eval;
+    const to = at.claim !== undefined ? at : { unit: newId.get(at.unit) };
+    const passages = now.passages(to);
+    if (was.passages(at, place) !== passages) return undefined;
     const { metadata, ...rest } = clean(v);
     const carried = {
       ...rest,
-      metadata: { ...metadata, name: verdictName(question, member, claim ?? to.unit) },
-      spec: { ...v.spec, eval: { ...v.spec.eval, ...to, sourceDigest: next.sha256, ...(judgedText && { judgedText: written.text }) } },
+      metadata: { ...metadata, name: verdictName(question, member, to.claim ?? to.unit) },
+      spec: { ...v.spec, eval: { ...v.spec.eval, ...to, sourceDigest: next.sha256, ...(judgedText && { judgedText: passages + judgedText.slice(seen.length) }) } },
     };
-    return isCurrent(carried, written) ? carried : undefined;
+    return now.holds(carried, to, passages) ? carried : undefined;
   };
 
-  const claims = new Set([...next.ledger.units.flatMap((u) => u.claims ?? []), ...nextSnapshot.statements.filter((x) => x.member === member).map((x) => x.claim)]);
-  const own = verdicts.filter((v) => {
+  const carried = new Map(); // by the old name
+  const [remove, open] = [[], []];
+  const held = new Set(next.ledger.units.flatMap((u) => u.claims ?? []));
+  for (const v of verdicts) {
     const e = v?.spec?.eval;
-    return e && v.metadata?.name === verdictName(e.question, member, e.claim ?? e.unit);
-  });
-  const carried = new Map(own.map((v) => [v.metadata.name, carry(v)]).filter(([, v]) => v)); // by the old name
+    if (!e || v.metadata?.name !== verdictName(e.question, member, e.claim ?? e.unit)) continue;
+    const at = e.claim !== undefined ? { claim: e.claim } : { unit: e.unit };
+    if (!(e.claim !== undefined ? held.has(e.claim) || now.byClaim.has(e.claim) : now.units.has(e.unit))) remove.push(v.metadata.name);
+    const seen = was.passages(at);
+    if (!was.holds(v, at, seen)) continue;
+    const c = carry(v, at, seen);
+    if (c) carried.set(v.metadata.name, c);
+    else if (e.judgedBy === 'person' && e.answer !== ACCEPT[e.question]) {
+      const units = e.claim !== undefined ? old.ledger.units.filter((u) => u.claims?.includes(e.claim)).map((u) => u.id) : [e.unit];
+      open.push(...units.map((unit) => ({ unit, ...(e.claim !== undefined && { claim: e.claim }), words: strings(v.spec.rdfs?.comment)[0] })));
+    }
+  }
   const store = new Set();
-  const add = (v) => {
-    const holder = carried.get(v.metadata.name);
-    if (holder && holder !== v && !store.has(holder)) add(holder);
-    store.add(v);
-  };
-  for (const v of carried.values()) add(v);
-  const remove = own.filter(({ spec: { eval: e } }) => !(e.claim !== undefined ? claims.has(e.claim) : nextUnits.has(e.unit))).map((v) => v.metadata.name);
-  return { store: [...store], remove };
+  for (const first of carried.values()) {
+    const chain = [];
+    for (let v = first; v && !store.has(v) && !chain.includes(v); v = carried.get(v.metadata.name)) chain.push(v);
+    for (const v of chain.reverse()) store.add(v);
+  }
+  return { store: [...store], remove, open };
 }

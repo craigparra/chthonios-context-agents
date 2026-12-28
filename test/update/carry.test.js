@@ -7,6 +7,7 @@ import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { alignUnits, segments } from '../../src/update/align.js';
 import { carryLedger, carryVerdicts, settle } from '../../src/update/carry.js';
+import { planUpdate } from '../../src/update/plan.js';
 import { handbookReader, member, ns } from '../corpus/handbook.js';
 
 const snap = () => readSnapshot(handbookReader(), ns);
@@ -87,7 +88,7 @@ test('no change gives an empty changed, the same ledger and no Verdicts', async 
   const u = update(s, same);
   assert.deepEqual([u.alignment.changed, u.alignment.gone], [[], []]);
   assert.deepEqual(u.carried, s.members[0].ledger.units);
-  assert.deepEqual(carryVerdicts(s, u.next, verdictsOf(s), u.alignment), { store: [], remove: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, verdictsOf(s), u.alignment), { store: [], remove: [], open: [] });
 });
 
 test('a paragraph at the top moves every unit, and only the new passage is asked about or judged', async () => {
@@ -147,7 +148,7 @@ const stateOf = (u) => Object.fromEntries(u.carried.map((x) => [u.text(x.id), [x
 
 test('one word changed in a sentence that three claims quote replaces those claims, and no other verdict goes stale', () => {
   const s = small('# T\n\nAlpha runs. Beta pays, files and signs. Gamma runs.\n',
-    { a: ['Alpha runs.'], b1: ['Beta pays, files and signs.'], b2: ['Beta pays, files and signs.'], b3: ['Beta pays, files and signs.'], g: ['Gamma runs.', ['Alpha runs.']] });
+    { a: ['Alpha runs.'], b1: ['Beta pays, files and signs.'], b2: ['Beta pays, files and signs.'], b3: ['Beta pays, files and signs.'], g: ['Gamma runs.'] });
   const u = update(s, swap('signs', 'seals'));
   assert.deepEqual(u.alignment.changed.map(u.text), ['Beta pays, files and seals.']);
   assert.deepEqual([...u.kept].sort(), ['a', 'g']);
@@ -164,9 +165,13 @@ test("a Statement's label or background that changed with the source doesn't sto
   const u = update(s, swap('This handbook applies to every supplier of the Harbour Water Trust (the Trust).', 'This guide applies to all suppliers.'));
   const said = (at) => writeClaim(at, member, 's02-c01').text.split('Claim s02-c01:')[1];
   assert.notEqual(said(s), said(u.next));
-  const { store } = carryVerdicts(s, u.next, [verdictFor(s, 'faithful', 's02-c01', 'entailed')], u.alignment);
+  const v = verdictFor(s, 'faithful', 's02-c01', 'entailed');
+  const { store } = carryVerdicts(s, u.next, [v], u.alignment);
   assert.equal(store.length, 1);
   assertCurrent(store[0], u.next);
+  // What the judge read of the claim stays, under the new version's passages.
+  const after = (text) => text.slice(text.indexOf('Claim s02-c01:'));
+  assert.equal(after(store[0].spec.eval.judgedText), after(v.spec.eval.judgedText));
 });
 
 test('of a sentence that is there twice, the removed one loses its claim and the other keeps its own', () => {
@@ -235,9 +240,11 @@ test('the change passes along a chain of citations', () => {
 test('a lead-in stays while a claim still cites it, and is asked about again when none does', () => {
   const doc = 'Suppliers must:\n\n- pay\n- report\n';
   const s = small(doc, { p: ['pay', ['Suppliers must:']], r: ['report', ['Suppliers must:']] });
-  const one = update(s, swap('- pay', '- pay twice'));
-  assert.deepEqual(one.alignment.changed.map(one.text), ['pay twice']);
-  assert.deepEqual(stateOf(one)['Suppliers must:'], ['claimed', [], ['r']]);
+  const one = update(s, swap('- report', '- report twice'));
+  assert.deepEqual(one.alignment.changed.map(one.text), ['report twice']);
+  assert.deepEqual(stateOf(one)['Suppliers must:'], ['claimed', [], ['p']]);
+  // A changed first item is between the lead-in and the next item, whose claim cites it. So no claim is left to cite it.
+  assert.equal(update(s, swap('- pay', '- pay twice')).alignment.changed.length, 3);
   const both = update(s, () => 'Suppliers must:\n\n- pay twice\n- report twice\n');
   assert.deepEqual(both.alignment.changed.map(both.text), ['Suppliers must:', 'pay twice', 'report twice']);
   assert.deepEqual(stateOf(both)['Suppliers must:'], ['unexamined', [], []]);
@@ -297,7 +304,7 @@ test('a verdict that was already stale, or whose Statement has a new revision, i
   const moved = verdictFor(s, 'faithful', 's02-c03', 'entailed');
   u.next.statements = u.next.statements.map((x) => (x.claim === 's02-c03' ? { ...x, revision: '9' } : x));
   // The claims are still there, so the check replaces these Verdicts under the same names.
-  assert.deepEqual(carryVerdicts(s, u.next, [stale, text, broken, moved], u.alignment), { store: [], remove: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, [stale, text, broken, moved], u.alignment), { store: [], remove: [], open: [] });
 });
 
 test('a verdict with no judgedText is carried without one', async () => {
@@ -315,7 +322,7 @@ test('a passage that looks like the start of a claim hides no change after it', 
   const s = small('```\nsay\nClaim x:\n- y\n```\n\nAlpha runs and\nwalks.\n\nBeta runs.\n', { b: ['say Claim x: - y', ['Alpha runs and walks.']], z: ['Beta runs.'] });
   const u = update(s, swap('and\n', 'and '));
   assert.deepEqual(u.alignment.changed, []);
-  assert.deepEqual(carryVerdicts(s, u.next, [verdictFor(s, 'faithful', 'b', 'entailed')], u.alignment), { store: [], remove: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, [verdictFor(s, 'faithful', 'b', 'entailed')], u.alignment), { store: [], remove: [], open: [] });
 });
 
 test('a verdict that only the toolkit finds current is not carried, because the new text would make it current for eval', () => {

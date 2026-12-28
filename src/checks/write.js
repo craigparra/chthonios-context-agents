@@ -12,18 +12,27 @@ const LIMIT = 8192;
 // before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it.
 export const passagesOf = (text) => text.split(/^Claim \S+:\n- /m)[0];
 
-const cutter = (m) => {
+// What is looked up in a member's source and ledger, worked out once.
+function viewOf(m) {
   const points = Array.from(m.source);
-  return (u) => points.slice(u.range[0], u.range[1]).join('');
-};
+  const { units } = m.ledger;
+  const view = { m, cut: (u) => points.slice(u.range[0], u.range[1]).join(''), holders: new Map(), citing: new Map(), byId: new Map(), headings: units.filter((u) => u.kind === 'heading') };
+  const put = (map, k, u) => (map.has(k) ? map.get(k).push(u) : map.set(k, [u]));
+  for (const u of units) {
+    view.byId.set(u.id, u);
+    for (const c of new Set(u.claims)) put(view.holders, c, u); // the units that hold a claim, and those it cites
+    for (const c of new Set(u.citedBy)) put(view.citing, c, u);
+  }
+  return view;
+}
 const placeOf = (u) => `${u.id}, lines ${u.lines[0]}-${u.lines[1]}`;
 
 // The passages as lines. It sorts focus and context by their place in the source.
-function passageLines(m, cut, focus, context, place = placeOf) {
+function passageLines({ headings, cut }, focus, context, place = placeOf) {
   const byStart = (a, b) => a.range[0] - b.range[0];
   focus.sort(byStart);
   context.sort(byStart);
-  const heading = m.ledger.units.filter((u) => u.kind === 'heading' && u.range[0] < focus[0].range[0]).pop();
+  const heading = headings.findLast((u) => u.range[0] < focus[0].range[0]);
   return [
     'Section: ' + (heading ? cut(heading).replace(/^#+\s*/, '') : '(none)'),
     ...focus.map((u) => `Unit ${place(u)}: ${cut(u)}`),
@@ -32,8 +41,8 @@ function passageLines(m, cut, focus, context, place = placeOf) {
 }
 
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
-function writer(s, m) {
-  const cut = cutter(m);
+function writer(s, view) {
+  const { m, cut } = view;
   const runs = m.ledger.units.map((u) => words(cut(u)).join(' '));
   // A label names something only if its words appear in order, as one run, within one unit.
   const inSource = (label) => {
@@ -69,14 +78,16 @@ function writer(s, m) {
   const line = (x, background = false) =>
     '- ' + (background ? object(x.subject, {}) : subject(x.subject)) + ' | ' +
     (s.predicates.get(key(x.predicate, s.namespace)) ?? x.predicate.name) + ' | ' + object(x.object, x.predicate);
-  return { cut, line };
+  return { view, line };
 }
 
 // The lines of one claim's Statements.
 const claimLines = (w, own) => (own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']);
 
-function finish(s, m, w, focus, context, claims, judged) {
-  const lines = passageLines(m, w.cut, focus, context);
+function finish(s, w, focus, claims, judged) {
+  const { m, cut } = w.view;
+  const context = contextOf(w.view, focus, claims);
+  const lines = passageLines(w.view, focus, context);
   const objects = new Set();
   for (const c of claims) {
     const own = judged.filter((x) => x.claim === c);
@@ -94,32 +105,36 @@ function finish(s, m, w, focus, context, claims, judged) {
     statements: judged.map((x) => ({ name: x.name, revision: x.revision })),
     sourceDigest: m.sha256,
     source: m.ref,
-    context: [...focus, ...context].map(w.cut).join('\n'),
+    context: [...focus, ...context].map(cut).join('\n'),
   };
 }
 
 const memberNamed = (s, name) => s.members.find((m) => m.ref.name === name);
-const contextOf = (m, focus, claims) => {
-  const ids = new Set(focus.map((u) => u.id));
-  const parents = new Set(focus.map((u) => u.parent).filter((p) => !!p));
-  return m.ledger.units.filter((u) => !ids.has(u.id) && (parents.has(u.id) || (u.citedBy ?? []).some((c) => claims.includes(c))));
-};
+// The lead-ins or table headers of the units judged, and what the claims cite.
+function contextOf({ byId, citing }, focus, claims) {
+  const units = [...focus.map((u) => byId.get(u.parent)), ...claims.flatMap((c) => citing.get(c) ?? [])];
+  return [...new Set(units)].filter((u) => u && !focus.includes(u));
+}
 
 const claimsOn = (unit) => [...new Set([...(unit.claims ?? []), ...(unit.citedBy ?? [])])].sort();
 
-// The passages of one claim or unit exactly, as eval works them out. passagesOf reads them back from a written text, and
-// stops early at a source line that looks like a claim. place says how a unit is named. Undefined when no unit is judged.
-export function writePassages(s, member, { claim, unit }, place) {
+// Gives a function that writes the passages of one claim or unit exactly, as eval works them out. passagesOf reads them
+// back from a written text, and stops early at a source line that looks like a claim. place says how a unit is named.
+// It gives undefined when no unit is judged. The source and the ledger are read once, so don't change them in between.
+export function passagesIn(s, member) {
   const m = memberNamed(s, member);
-  const focus = (m?.ledger.units ?? []).filter((u) => (claim !== undefined ? (u.claims ?? []).includes(claim) : u.id === unit));
-  if (!focus.length) return undefined;
-  const claims = claim !== undefined ? [claim] : claimsOn(focus[0]);
-  return passageLines(m, cutter(m), focus, contextOf(m, focus, claims), place).join('\n') + '\n';
+  const view = m && viewOf(m);
+  return ({ claim, unit }, place) => {
+    const focus = [...(claim !== undefined ? view?.holders.get(claim) ?? [] : [view?.byId.get(unit)].filter(Boolean))];
+    if (!focus.length) return undefined;
+    const claims = claim !== undefined ? [claim] : claimsOn(focus[0]);
+    return passageLines(view, focus, contextOf(view, focus, claims), place).join('\n') + '\n';
+  };
 }
 
 // The lines under `Claim <id>:` alone, whatever the claim's size or Statements.
 export function writeClaimLines(s, m, id) {
-  return claimLines(writer(s, m), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
+  return claimLines(writer(s, viewOf(m)), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
 }
 
 export function writeClaim(s, member, id) {
@@ -131,7 +146,7 @@ export function writeClaim(s, member, id) {
   if (!judged.length) return { unchecked: 'no statements' };
   if (judged.every((x) => isType(x.predicate))) return { unchecked: 'types only' };
   if (!focus.length) return { unchecked: 'unknown claim' };
-  return finish(s, m, writer(s, m), focus, contextOf(m, focus, [id]), [id], judged);
+  return finish(s, writer(s, viewOf(m)), focus, [id], judged);
 }
 
 export function writeUnit(s, member, id) {
@@ -140,6 +155,6 @@ export function writeUnit(s, member, id) {
   if (!m || !unit) return { unchecked: 'unknown unit' };
   const claims = claimsOn(unit);
   const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
-  const written = finish(s, m, writer(s, m), [unit], contextOf(m, [unit], claims), claims, judged);
+  const written = finish(s, writer(s, viewOf(m)), [unit], claims, judged);
   return unit.state === 'skipped' && !written.unchecked && unit.reason ? { ...written, reason: unit.reason } : written;
 }
