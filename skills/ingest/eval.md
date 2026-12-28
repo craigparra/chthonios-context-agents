@@ -196,10 +196,15 @@ The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks
 
 ## Request a check
 
-First make sure that the ledger is uploaded and the evidence is applied. Then call `corpus_work`:
+First make sure that the ledger is uploaded and the evidence is applied. Then call `corpus_work`. Whether or not it lists `items`, deal with its `unchecked` first:
+
+- **`unknown claim`:** no ledger lists the claim. Correct its claim file, run the Phase 7 check, upload the ledger and call `corpus_work` again.
+- **Anything else**, such as `over 8 KB`: no check can judge it, so a person has to accept its claims.
+
+Then go by the rest of what it gives:
 
 - **It gives an error**, such as `no ledger for <source>`. No check of the corpus can run. Put right what it names. If you can't, don't request a check: report the error, and treat the claims held back as when the task isn't listed, below.
-- **It lists no `items`.** There is nothing to request. A person has to accept the claims of anything in `unchecked`, except an `unknown claim`: no ledger lists that one, so correct its claim file and upload the ledger.
+- **It lists no `items`.** There is nothing to request.
 - **It lists `items`.** Call `open_work`. If its `open` has a `check-corpus` for this corpus, wait for that one and don't request another. When it finishes, call `corpus_work` again. Otherwise look for `check-corpus` in `tasks`.
 
 What to do about the task:

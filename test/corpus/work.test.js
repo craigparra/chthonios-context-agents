@@ -5,6 +5,7 @@ import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { corpusItems, corpusWork, isCurrent, verdictName } from '../../src/checks/work.js';
 import { personVerdict } from '../../src/checks/verdict.js';
 import { corpusSummary } from '../../src/checks/summary.js';
+import { corpusWorkspace, readStored } from '../../src/checks/workspace.js';
 import { handbookReader, member, ns } from './handbook.js';
 
 const snap = () => readSnapshot(handbookReader(), ns);
@@ -291,4 +292,42 @@ test('the report counts one gap in the singular, and says nothing of gaps when t
   assert.deepEqual(none.gaps, []);
   assert.match(none.text, /units leave nothing out\.\n/);
   assert.doesNotMatch(none.text, /gap/i);
+});
+
+// A claim's status and evidence links, as a server that merges annotations holds them: with the claim and its source.
+async function withSupport() {
+  const reader = handbookReader();
+  const context = 'context.chthonios.org/v1';
+  const all = await reader.list(context, ns, 'Statement');
+  const about = all.find((x) => x.metadata.annotations?.['context.chthonios.org/claim'] === 's02-c01');
+  const statement = { apiVersion: context, namespace: ns, kind: 'Statement', name: about.metadata.name };
+  const evidence = { apiVersion: 'eval.chthonios.org/v1', namespace: ns, kind: 'Evidence', name: 'ev-1' };
+  const add = (name, at, predicate, spec) => ({
+    ...about, metadata: { ...about.metadata, name, annotations: { ...about.metadata.annotations, 'iac.chthonios.org/revision': '7' } },
+    spec: { ...spec, predicate: { apiVersion: 'owl.chthonios.org/v1', namespace: at, kind: 'ObjectProperty', name: predicate } },
+  });
+  const added = [
+    add(`${statement.name}-status`, 'context', 'status', { subject: statement, object: { apiVersion: 'skos.chthonios.org/v1', namespace: 'eval', kind: 'Concept', name: 'insufficient' } }),
+    add('ev-1-supports', 'eval', 'supports', { subject: evidence, object: statement }),
+    add('ev-1-refutes', 'eval', 'refutes', { subject: evidence, object: statement }),
+  ];
+  return { status: added[0].metadata.name, reader: { ...reader, async list(api, at, kind) { return [...await reader.list(api, at, kind), ...(kind === 'Statement' ? added : [])]; } } };
+}
+
+test("a claim's status and evidence links are not its Statements, even with its annotations", async () => {
+  const plain = await snap();
+  const s = await readSnapshot((await withSupport()).reader, ns);
+  // Each item with its text and its revisions.
+  assert.deepEqual(corpusItems(s), corpusItems(plain));
+  assert.deepEqual(s, plain);
+  assert.deepEqual(corpusWork(s, verdictsOf(plain)).items, []);
+});
+
+test("a rebuilt claim file doesn't name its status and evidence links, and the status is kept", async () => {
+  const { reader, status } = await withSupport();
+  const claimsOf = (files) => Object.entries(files).filter(([f]) => f.startsWith('claims/'));
+  const rebuilt = async (r) => { const s = await readSnapshot(r, ns); return corpusWorkspace(s, await readStored(r, s)).files; };
+  const files = await rebuilt(reader);
+  assert.deepEqual(claimsOf(files), claimsOf(await rebuilt(handbookReader())));
+  assert.ok(files['statements.yaml'].includes(`name: ${status}\n`));
 });

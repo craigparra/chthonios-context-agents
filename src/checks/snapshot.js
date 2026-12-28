@@ -19,6 +19,10 @@ export const strings = (value) =>
   [value].flat().flatMap((v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' && typeof v.value === 'string' ? [v.value] : []));
 export const words = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 export const isType = (p) => p.namespace === 'rdf' && p.name === 'type';
+export const isStatus = (p) => p?.namespace === 'context' && p.name === 'status';
+// A status or an evidence link is about a Statement, not part of its claim. The server can give it the claim's
+// annotations, and it changes without the claim changing. Eval leaves the same ones out.
+const isSupport = (p) => isStatus(p) || (p?.namespace === 'eval' && (p.name === 'supports' || p.name === 'refutes'));
 
 const enc = encodeURIComponent;
 const missing = (e) => {
@@ -84,6 +88,7 @@ export async function readSnapshot(reader, namespace) {
 
   const statements = [];
   for (const s of await reader.list(CTX, namespace, 'Statement')) {
+    if (isSupport(s.spec?.predicate)) continue;
     const a = s.metadata?.annotations ?? {};
     const claim = a[CLAIM];
     const member = typeof a[SOURCE] === 'string' ? await owner(a[SOURCE]) : undefined;

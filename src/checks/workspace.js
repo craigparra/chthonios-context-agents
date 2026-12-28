@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { CTX, EVAL, key } from './snapshot.js';
+import { CTX, EVAL, isStatus, key } from './snapshot.js';
 import { writeClaimLines } from './write.js';
 import { norm } from '../ledger/ledger.js';
 import { splitUnits } from '../ledger/units.js';
@@ -20,8 +20,6 @@ const isCheck = (r) => r.apiVersion === EVAL && CHECKS.has(String(r.kind).toLowe
 const recordKey = (r) => key({ ...r.metadata, apiVersion: r.apiVersion, kind: r.kind });
 const sorted = (items, by) => [...items].sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
 const yaml = (doc) => YAML.stringify(doc, { lineWidth: 0 });
-
-const isStatus = (p) => p?.namespace === 'context' && p.name === 'status';
 
 // The current corpus's Statements as the server holds them, each with its status Statement, which `check` needs, and every resource of its namespace that they name, or that one of
 // those resources names in turn: `check --offline` resolves each reference from the workspace's own files.

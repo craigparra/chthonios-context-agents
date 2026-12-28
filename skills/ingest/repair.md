@@ -117,6 +117,10 @@ check passes it. Tell the user which corrected Statements have no evidence: they
 If the pass changed no Statement and no claim's `context`, recorded no gap and stored no overrule, stop and report what
 is left. Never request a check after a pass that changed nothing.
 
+Call `open_work` first. If its `open` has a `check-corpus` for this corpus, wait for that one and don't request another.
+When it finishes, call `corpus_work`, and request a check only if it lists `items`. If it lists none, start again
+from step 2.
+
 Call `request_task` for `check-corpus` with the corpus's `Corpus` as the ref, once. The ref's `apiVersion` is
 `eval.chthonios.org/v1`, and `corpus_work` gives the `Corpus`'s name as `corpus`. Only what changed is judged again.
 Give the user's go-ahead from step 2, in their words, as `note`. Read the result with `open_work`. If the check is still
