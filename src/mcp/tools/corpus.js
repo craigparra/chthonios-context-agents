@@ -4,14 +4,15 @@ import { writeClaim, writeUnit } from '../../checks/write.js';
 import { writeStatement } from '../../checks/statement.js';
 import { corpusWork, currentVerdicts } from '../../checks/work.js';
 import { corpusSummary } from '../../checks/summary.js';
+import { corpusReport } from '../../checks/report.js';
 import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
-// Read-only tools over one corpus: write a claim or unit out for a judge, list what a check has to judge,
-// turn a judge's answer or a person's word into a Verdict, and summarise the Verdicts. A local session and the agent
-// server call the same ones.
+// Tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, turn a judge's answer
+// or a person's word into a Verdict, summarise the Verdicts, and report on the corpus. A local session and the agent
+// server call the same ones. They only read, except that a report is uploaded when the caller asks to keep it.
 
 const EVAL = 'eval.chthonios.org/v1';
 const CORE = 'iac.chthonios.org/v1';
@@ -73,6 +74,29 @@ export async function checkHistory(client, ns, requests = REQUESTS) {
 export async function repairs(client, s, requests) {
   const summary = corpusSummary(s, await listVerdicts(client, s.namespace));
   return corpusRepairs(s, summary, await checkHistory(client, s.namespace, requests));
+}
+
+async function lastReport(client, path) {
+  const text = await notFound(client.getText(path), undefined);
+  if (text === undefined) return undefined;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+// The report on a corpus, compared with the last one kept. With keep, it is uploaded beside the corpus as
+// <corpus>.report.json, in place of the last one.
+export async function report(client, s, { keep = false } = {}) {
+  const at = `/namespaces/${enc(s.namespace)}`;
+  const name = `${s.corpus}.report.json`;
+  const [verdicts, assessment, { items: assessments }, previous] = await Promise.all([
+    listVerdicts(client, s.namespace),
+    notFound(client.get(`${at}/CorpusAssessment/${enc(`${s.corpus}-assessment`)}`, { apiVersion: EVAL }), undefined),
+    notFound(client.listAll(`${at}/Assessment`, { apiVersion: EVAL }), { items: [] }),
+    lastReport(client, `/documents/${enc(s.namespace)}/${enc(name)}`),
+  ]);
+  const out = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts), assessment, assessments, previous });
+  if (!keep) return out;
+  await client.uploadBytes(s.namespace, name, Buffer.from(JSON.stringify(out, null, 1) + '\n', 'utf8'), 'application/json');
+  return { ...out, kept: name };
 }
 
 // What was written out, with the question it asks a judge and the revision of the source it was cut from.
@@ -158,6 +182,11 @@ export function register(server, ctxFor) {
       const failures = check ? await checkFailures(client, check, requests) : [];
       return corpusSummary(s, await listVerdicts(client, ns), failures);
     });
+
+  tool(server, 'corpus_report',
+    'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, changes, text}, and kept with the document\'s name.',
+    { namespace, keep: z.boolean().optional().describe('Upload the report as the document <corpus>.report.json in the namespace, in place of the last one. The next report is compared with it') },
+    async ({ profile, namespace: ns, keep }) => report(ctxFor(profile).client, await snapshot(profile, ns), { keep }));
 
   tool(server, 'corpus_repairs',
     'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',

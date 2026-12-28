@@ -12,7 +12,7 @@ import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
-import { handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
+import { corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 
@@ -56,6 +56,22 @@ test('corpus summary prints the summary as JSON', async (t) => {
   const r = await run(['--base', base, 'summary', ns]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).claims.unchecked, 24);
+});
+
+test('corpus report prints the same as the tool, and writes one document only with --keep', async (t) => {
+  const fixture = handbookServed();
+  const fake = await startFake({ ...fixture, resources: [...fixture.resources, corpusAssessment()] });
+  t.after(() => fake.close());
+  const writes = () => fake.requests.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.url}`);
+  const r = await run(['--base', fake.baseUrl, 'report', ns]);
+  assert.equal(r.status, 0, r.stderr);
+  const report = JSON.parse(r.stdout);
+  assert.deepEqual(report, await toolResult(t, fake.baseUrl, 'corpus_report', { namespace: ns }));
+  assert.deepEqual(writes(), []);
+  const kept = await run(['--base', fake.baseUrl, 'report', ns, '--keep']);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.deepEqual(JSON.parse(kept.stdout), { ...report, kept: 'corpus-supplier-handbook.report.json' });
+  assert.deepEqual(writes(), [`POST /documents/${ns}`]);
 });
 
 async function toolResult(t, baseUrl, name, args) {

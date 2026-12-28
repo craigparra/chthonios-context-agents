@@ -25,3 +25,26 @@ export function handbookServed() {
   );
   return { resources, documents };
 }
+
+const EVAL = 'eval.chthonios.org/v1';
+const comment = (value) => (value ? { rdfs: { comment: { value, language: 'en' } } } : {});
+const gate = (name) => ({ namespace: 'eval', apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', name });
+
+// The handbook's CorpusAssessment, as eval writes it when every check has passed. figures replaces some, and leaves
+// out those that are undefined.
+export function corpusAssessment(figures = {}, said) {
+  const all = { unitsCaptured: 21, unitsClaimed: 0, unitsSkipped: 0, unitsGap: 2, unitsUnexamined: 0, accountedFor: 0.913043, completeness: 0.913043, skipRate: 0,
+    claimsChecked: 24, claimsFaithful: 24, statementsAssessed: 113, statementsAccepted: 90, gatesHeldBack: 0, agentChecks: 'complete', ...figures };
+  return { apiVersion: EVAL, kind: 'CorpusAssessment', metadata: { namespace: ns, name: 'corpus-supplier-handbook-assessment' }, spec: {
+    eval: { againstCorpus: { namespace: ns, apiVersion: EVAL, kind: 'Corpus', name: 'corpus-supplier-handbook' },
+      ...Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) },
+    ...comment(said) } };
+}
+
+// One Statement's Assessment. With evidenceGate, a check holds it back.
+export function assessmentOf(statement, { evidenceGate } = {}, said) {
+  return { apiVersion: EVAL, kind: 'Assessment', metadata: { namespace: ns, name: `${statement}-assessment` }, spec: {
+    eval: { assesses: { namespace: ns, apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: statement }, gate: gate('insufficient'),
+      ...(evidenceGate && { evidenceGate: gate('auto-accepted') }) },
+    ...comment(said) } };
+}

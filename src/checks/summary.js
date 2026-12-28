@@ -13,29 +13,35 @@ function parsed(text) {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-// The summary as a person reads it: how much passed, the counts, then each fault, each unsure item, what wasn't
-// checked and each recorded gap, and where to repair.
-function written({ namespace, claims, units, faults, unsure, byPerson, unchecked, gaps }) {
-  const line = (what, c) => `${what}: ${c.passed} passed, ${c.failed} failed, ${c.unsure} unsure, ${c.unchecked} unchecked.`;
-  const where = (f) => `${f.member}, ${f.claim !== undefined ? `claim ${f.claim}` : `unit ${f.unit}`}`;
-  const passed = (c) => `${c.passed} of ${c.checked + c.unchecked}`;
-  const lead = `The check of ${namespace}: ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`
-    + (gaps.length ? ` ${gaps.length === 1 ? '1 unit is recorded as a gap' : `${gaps.length} units are recorded as gaps`}.` : '');
-  const out = [lead, '', line('Claims', claims), line('Units', units)];
-  if (byPerson > 0) out.push(`Passed on a person's word: ${byPerson}.`);
+export const itemName = (i) => `${i.member}, ${i.claim !== undefined ? `claim ${i.claim}` : `unit ${i.unit}`}`;
+
+// The lines that list each fault, each unsure item, what wasn't checked and each recorded gap, and where to repair.
+export function writtenLists({ faults, unsure, unchecked, gaps }) {
+  const out = [];
   if (faults.length) out.push('', 'Faults:');
   for (const f of faults) {
-    out.push(`- ${where(f)}: ${f.reason ?? f.answer}`);
+    out.push(`- ${itemName(f)}: ${f.reason ?? f.answer}`);
     if (f.correction !== undefined && !f.reason?.includes(f.correction)) out.push(`  Correction: ${f.correction}`);
     if (Array.isArray(f.omissions)) {
       for (const o of f.omissions) if (!f.reason?.includes(o.words)) out.push(`  Left out: "${o.words}". ${o.add}`);
     } else if (f.omissions !== undefined) out.push(`  Left out: ${f.omissions}`);
   }
-  if (unsure.length) out.push('', 'Unsure:', ...unsure.map((u) => `- ${where(u)}: ${u.reason ?? 'unsure'}`));
-  if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${where(u)}: ${u.reason}`));
-  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${where(g)}: ${g.reason}`));
+  if (unsure.length) out.push('', 'Unsure:', ...unsure.map((u) => `- ${itemName(u)}: ${u.reason ?? 'unsure'}`));
+  if (unchecked.length) out.push('', 'Not checked:', ...unchecked.map((u) => `- ${itemName(u)}: ${u.reason}`));
+  if (gaps.length) out.push('', 'Gaps:', ...gaps.map((g) => `- ${itemName(g)}: ${g.reason}`));
   if (faults.length || unsure.length) out.push('', 'To repair them, use chth-ctx-ingest: "Repair after a check".');
-  return out.join('\n') + '\n';
+  return out;
+}
+
+// The summary as a person reads it: how much passed, the counts, then the lists.
+function written({ namespace, claims, units, byPerson, gaps, ...lists }) {
+  const line = (what, c) => `${what}: ${c.passed} passed, ${c.failed} failed, ${c.unsure} unsure, ${c.unchecked} unchecked.`;
+  const passed = (c) => `${c.passed} of ${c.checked + c.unchecked}`;
+  const lead = `The check of ${namespace}: ${passed(claims)} claims say what their passages say, and ${passed(units)} units leave nothing out.`
+    + (gaps.length ? ` ${gaps.length === 1 ? '1 unit is recorded as a gap' : `${gaps.length} units are recorded as gaps`}.` : '');
+  const out = [lead, '', line('Claims', claims), line('Units', units)];
+  if (byPerson > 0) out.push(`Passed on a person's word: ${byPerson}.`);
+  return [...out, ...writtenLists({ ...lists, gaps })].join('\n') + '\n';
 }
 
 export function corpusSummary(s, verdicts, failures = []) {

@@ -93,6 +93,7 @@ chth-ctx corpus write-claim context-bench-supplier-handbook-r4 supplier-handbook
 chth-ctx corpus write-unit context-bench-supplier-handbook-r4 supplier-handbook u9-33de
 chth-ctx corpus work context-bench-supplier-handbook-r4 [--again]
 chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
+chth-ctx corpus report context-bench-supplier-handbook-r4 [--keep]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
 ```
@@ -107,12 +108,28 @@ and the passages its judge saw are unchanged. With `--again`, it lists them all,
 unsure item, and counts what a person passed. It also lists each unit that the ledger records as a gap, with its reason.
 The counts leave those out. With `--check`, it also gives the reason each of that check's failed items wasn't judged.
 
+`report` says how far the corpus can be trusted. It gives:
+
+- `figures`: completeness, fidelity, the share of units skipped, the share accounted for, and how many Statements are
+  assessed, accepted and held back. They are eval's, from its `CorpusAssessment`, each with its counts. A figure that eval
+  doesn't give, or gives for another version of the corpus, is `unknown` with the reason.
+- `notes`: where eval's counts and what is stored now disagree, which happens until eval rescores.
+- `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
+  is unexamined.
+- `heldBack`: each Statement that the checks hold back, with the reason.
+- `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
+  fault has not always passed: `now` says when its item is unchecked or unsure.
+- `text`: all of it written out. The figures, what changed and what needs a person come first, and the lists follow.
+
+With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last
+one, and the next report is compared with it. Without `--keep`, it writes nothing.
+
 `repairs` lists what the checks found that may still be repaired, and what is a gap. A fault gets 3 repairs and an
 unsure item 1. A repair is counted for each new `Verdict` that the completed checks list for it since it last passed
 one. A check that judges nothing anew counts none. A check that couldn't judge the item neither counts nor starts the
 count again. A check requested with `again` judges unchanged items anew, and uses up a pass. An item that is out of
-passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. `work`, `summary` and
-`repairs` print JSON.
+passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. `work`, `summary`,
+`report` and `repairs` print JSON.
 
 `workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
 each file it writes:
@@ -128,8 +145,8 @@ each file it writes:
 The folder must be new or empty: a folder that holds files is refused. A corpus whose document parts interleave is
 refused too, because its claims can't be split into one file for each part.
 
-The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary` and `corpus_repairs` do the same as the
-commands of those names. `workspace` has no tool.
+The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report` and `corpus_repairs` do the
+same as the commands of those names. `workspace` has no tool.
 
 ### `query-check`
 

@@ -12,7 +12,7 @@ import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { checkHistory } from '../../src/mcp/tools/corpus.js';
-import { handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
+import { assessmentOf, corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CORE = 'iac.chthonios.org/v1';
 
@@ -119,17 +119,48 @@ test('overrule_verdict refuses what no check faulted', async (t) => {
   assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET'), []);
 });
 
-test('nothing is written to the Chthonios server by any corpus tool', async (t) => {
+test('nothing is written to the Chthonios server by any corpus tool, unless a report is kept', async (t) => {
   const { fake, call } = await setup(t);
   await call('write_claim', { namespace: ns, member, claim: 's02-c01' });
   await call('write_unit', { namespace: ns, member, unit: 'u9-33de' });
   await call('corpus_work', { namespace: ns });
   await call('corpus_summary', { namespace: ns, check: 'request-x' });
+  await call('corpus_report', { namespace: ns });
   const prepared = (await call('write_claim', { namespace: ns, member, claim: 's02-c01' })).json;
   const recorded = await call('record_verdict', { prepared, judgement: { verdict: 'entailed', votes: {}, answer: 'entailed: yes', model: 'm', provider: 'p' },
     request: { task: 'check-claim', refs: [{ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, part: 's02-c01' }] } });
   assert.equal(recorded.json.resource.metadata.name, verdictName('faithful', member, 's02-c01'));
   assert.deepEqual(fake.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.url), []);
+});
+
+test('corpus_report quotes eval, and with keep uploads one document that the next one is compared with', async (t) => {
+  const { fake, call } = await setup(t, { resources: [corpusAssessment({ claimsChecked: 1, claimsFaithful: 1 }), await currentVerdict('s02-c01', 'entailed'),
+    assessmentOf('held', { evidenceGate: true }, 'Held back by the checks: claim s02-c04 has not been checked')] });
+  const writes = () => fake.requests.filter((r) => r.method !== 'GET');
+  const first = await call('corpus_report', { namespace: ns });
+  assert.equal(first.isError, false, JSON.stringify(first.json));
+  assert.deepEqual(first.json.figures.fidelity, { value: 1, of: 1, count: 1 });
+  assert.deepEqual(first.json.heldBack, [{ statement: 'held', reason: 'claim s02-c04 has not been checked' }]);
+  assert.deepEqual(writes(), []);
+
+  const { kept, ...report } = (await call('corpus_report', { namespace: ns, keep: true })).json;
+  assert.equal(kept, 'corpus-supplier-handbook.report.json');
+  assert.deepEqual(writes().map((r) => r.url), [`/documents/${ns}`]);
+  assert.deepEqual(JSON.parse(fake.docs.get(`${ns}/${kept}`).body.toString('utf8')), report);
+  assert.deepEqual(report, first.json);
+
+  const fault = await currentVerdict('s02-c04', 'overstated');
+  fake.store.set([ns, 'eval.chthonios.org/v1', 'verdict', fault.metadata.name].join('|').toLowerCase(), fault);
+  const next = (await call('corpus_report', { namespace: ns })).json;
+  assert.deepEqual(next.changes.map((c) => [c.fault, c.claim]), [['new', 's02-c04']]);
+  assert.equal(writes().length, 1);
+});
+
+test('corpus_report works where eval has written nothing', async (t) => {
+  const { call } = await setup(t, { htmlErrorFor: (m, p) => (/\/(Verdict|Assessment|CorpusAssessment\/[^/]+)$/.test(p) ? 404 : 0) });
+  const r = await call('corpus_report', { namespace: ns });
+  assert.equal(r.isError, false, JSON.stringify(r.json));
+  assert.match(r.json.figures.completeness.unknown, /hasn't assessed/);
 });
 
 const statement = (annotations) => ({ apiVersion: 'context.chthonios.org/v1', kind: 'Statement',

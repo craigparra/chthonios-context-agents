@@ -5,21 +5,23 @@ import { writeClaim, writeUnit } from '../checks/write.js';
 import { corpusWork } from '../checks/work.js';
 import { corpusSummary } from '../checks/summary.js';
 import { corpusWorkspace, readStored } from '../checks/workspace.js';
-import { checkFailures, listVerdicts, repairs } from '../mcp/tools/corpus.js';
+import { checkFailures, listVerdicts, repairs, report } from '../mcp/tools/corpus.js';
 import { openTarget, parseToolArgs } from '../tools/runtime.js';
 
 const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim <namespace> <member> <claim>
        chth-ctx corpus [--base URL] [--profile NAME] write-unit <namespace> <member> <unit>
        chth-ctx corpus [--base URL] [--profile NAME] work <namespace> [--again]
        chth-ctx corpus [--base URL] [--profile NAME] summary <namespace> [--check NAME]
+       chth-ctx corpus [--base URL] [--profile NAME] report <namespace> [--keep]
        chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
        chth-ctx corpus [--base URL] [--profile NAME] workspace <namespace> <folder>
-Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary and repairs
-print JSON. workspace rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for
-each document part, and prints each file it writes. Nothing is written to the server.
+Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary, report
+and repairs print JSON. workspace rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file
+for each document part, and prints each file it writes. Only report --keep writes to the Chthonios server: it uploads
+the report as the document <corpus>.report.json, and the next report is compared with it.
 `;
 
-const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, repairs: 1, workspace: 2 };
+const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, report: 1, repairs: 1, workspace: 2 };
 
 // Refuses a folder that holds anything. A missing one is made when the first file is written.
 function checkEmpty(folder) {
@@ -46,7 +48,7 @@ export async function run(argv) {
   }
   let parsed;
   try {
-    parsed = parseToolArgs(argv, { allowPositionals: true, options: { again: { type: 'boolean', default: false }, check: { type: 'string' } } });
+    parsed = parseToolArgs(argv, { allowPositionals: true, options: { again: { type: 'boolean', default: false }, check: { type: 'string' }, keep: { type: 'boolean', default: false } } });
   } catch (e) {
     process.stderr.write(`corpus: ${e.message}\n${USAGE}`);
     return 2;
@@ -75,8 +77,9 @@ export async function run(argv) {
       process.stdout.write(w.text);
       return 0;
     }
-    if (sub === 'repairs') {
-      process.stdout.write(JSON.stringify(await repairs(client, s), null, 1) + '\n');
+    if (sub === 'repairs' || sub === 'report') {
+      const out = sub === 'repairs' ? await repairs(client, s) : await report(client, s, { keep: values.keep });
+      process.stdout.write(JSON.stringify(out, null, 1) + '\n');
       return 0;
     }
     const verdicts = await listVerdicts(client, ns);
