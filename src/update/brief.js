@@ -199,7 +199,9 @@ export function passageBrief(snapshot, { member, source, units, context = [], re
   const ranked = [[], [], []];
   for (const { id, ref } of things) {
     const { labels: given = [], alt = [] } = resources.get(keyOf(ref)) ?? {};
-    const own = [...given, ...wordsOf(read.get(keyOf(ref))?.spec?.skos?.prefLabel)];
+    const { skos, dcterms } = read.get(keyOf(ref))?.spec ?? {};
+    const own = [...given, ...wordsOf(skos?.prefLabel)];
+    if (!own.length) own.push(...wordsOf(dcterms?.title));
     ranked[[...own, ...alt, ref.name].some(named) ? 0 : used.has(keyOf(ref)) ? 1 : 2]
       .push(row({ id, kind: ref.kind, ...(own.length && { label: own[0] }), ...(alt.length && { also: alt }) }));
   }

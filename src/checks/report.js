@@ -105,7 +105,7 @@ function heldBackOf(assessments) {
 
 // The status that a person gave a Statement, or undefined while it has none, one that can't be read or one that
 // eval sets.
-function decidedAs(statuses, statement) {
+export function decidedAs(statuses, statement) {
   const status = statuses.get(lc(statement));
   return status === undefined || lc(status) === 'context:candidate' || lc(status).startsWith('eval:') ? undefined : status;
 }
@@ -254,9 +254,9 @@ function written(report, { previous, unassessed, claimed, statuses }) {
 }
 
 // summary is corpusSummary's result, assessment the CorpusAssessment or undefined, assessments the namespace's
-// Assessments, previous the last kept report or undefined, sample what drawSample returned, and open
-// what openMisses did.
-export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample, open = [] }) {
+// Assessments, previous the last kept report or undefined, sample what drawSample returned, open what
+// openMisses did, and unsettled a note that eval hasn't caught up with the Verdicts.
+export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous, sample, open = [], unsettled }) {
   const unknown = unusable(assessment, s);
   const units = s.members.flatMap((m) => m.ledger.units.map((u) => ({ ...u, member: m.ref.name })));
   const assessments = [...new Map(given.map((a) => [lc(statementOf(a)), a])).values()];
@@ -270,6 +270,7 @@ export function corpusReport({ snapshot: s, summary, assessment, assessments: gi
     heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
     ...(sample && { sample: { size: sample.size, clean: sample.clean, answered: sample.answered, left: sample.left, misses: sample.misses, open, notShown: sample.notShown } }),
   };
+  if (unsettled) report.notes.push(unsettled);
   const last = usable(previous) ? previous : undefined;
   if (previous !== undefined && !last) report.notes.push("The last kept report can't be used, so nothing is compared with it.");
   report.changes = last ? changesOf(last, report, s) : [];

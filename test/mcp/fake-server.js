@@ -10,14 +10,18 @@
 //   applyStatus: a status (e.g. 403) that every POST /resources answers with a JSON {message} body, storing nothing.
 //   refuse(method, path, doc): true answers 403 with a JSON {message} body, storing nothing. Asked for each document
 //     of a POST /resources, and for a POST /documents/<ns> with the file name as doc.
+//   revisions: true keeps the revision annotation as the server does. A change raises it, a write that changes nothing
+//     doesn't, annotations are merged, and a document with an older revision is refused with 409.
 //   htmlErrorFor(method, path): returns a status to answer with a text/html body, or undefined.
 //   maxPage: a server-side page size cap; a list returns at most this many items whatever limit asks.
 // Returns {baseUrl, requests: [{method, url, headers, body}], store, docs, close()}; docs maps '<ns>/<file>' to {contentType, body}.
+import { isDeepStrictEqual } from 'node:util';
 import http from 'node:http';
 import path from 'node:path';
 import YAML from 'yaml';
 import { indexValue, isRef } from '../../src/mcp/refs.js';
 
+const REVISION = 'iac.chthonios.org/revision';
 const lc = (s) => String(s ?? '').toLowerCase();
 const skey = (ns, api, kind, name) => [lc(ns), lc(api), lc(kind), lc(name)].join('|');
 
@@ -47,9 +51,23 @@ function matcher(expr) {
 
 //   verbs: (verb, namespace, kind, name, apiVersion) => [status, body] answers POST /namespaces/<ns>/<Kind>/<name>/<verb>
 //     (an extended verb, such as the Statement kind's similar and rescore); without it, those get a 404.
-export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, refuse, maxPage, verbs, subject, me } = {}) {
+export async function startFake({ statements = [], resources = [], documents = {}, crds = [], failAfter, htmlErrorFor, applyStatus, refuse, maxPage, verbs, subject, me, revisions = false } = {}) {
   const store = new Map();
-  const put = (d) => store.set(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name), d);
+  const put = (d) => {
+    const k = skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name);
+    const old = store.get(k);
+    if (!revisions) return store.set(k, d);
+    const annotations = { ...old?.metadata.annotations, ...d.metadata.annotations };
+    const next = { ...d, metadata: { ...d.metadata, annotations: { ...annotations, [REVISION]: String(old?.metadata.annotations[REVISION] ?? annotations[REVISION] ?? 1) } } };
+    if (old && isDeepStrictEqual(next, old)) return undefined;
+    if (old) next.metadata.annotations[REVISION] = String(Number(old.metadata.annotations[REVISION]) + 1);
+    return store.set(k, next);
+  };
+  const stale = (d) => {
+    const old = store.get(skey(d.metadata?.namespace, d.apiVersion, d.kind, d.metadata?.name));
+    const [given, has] = [d, old].map((x) => Number(x?.metadata?.annotations?.[REVISION]));
+    return revisions && given < has;
+  };
   [...statements, ...resources].forEach(put);
   for (const k of Object.keys(documents)) {
     const [namespace, name] = k.split('/');
@@ -131,6 +149,8 @@ export async function startFake({ statements = [], resources = [], documents = {
         const parsed = YAML.parseAllDocuments(raw.toString('utf8')).map((d) => d.toJS()).filter((d) => d && d.kind);
         const refused = parsed.find((d) => refuse?.(req.method, p, d));
         if (refused) return send(res, 403, { message: `forbidden: ${refused.kind} ${refused.metadata?.name} refused by fake` });
+        const old = parsed.find(stale);
+        if (old) return send(res, 409, { message: `conflict: ${old.kind} ${old.metadata.name} has a newer revision` });
         let kept = 0;
         for (const d of parsed) {
           if (armed) {

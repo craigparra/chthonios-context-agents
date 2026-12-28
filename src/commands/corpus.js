@@ -6,6 +6,7 @@ import { corpusWork } from '../checks/work.js';
 import { corpusSummary } from '../checks/summary.js';
 import { corpusWorkspace, readStored } from '../checks/workspace.js';
 import { checkFailures, listVerdicts, repairs, report, sample } from '../mcp/tools/corpus.js';
+import { startUpdate } from '../mcp/tools/update.js';
 import { openTarget, parseToolArgs } from '../tools/runtime.js';
 
 const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim <namespace> <member> <claim>
@@ -16,14 +17,16 @@ const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim 
        chth-ctx corpus [--base URL] [--profile NAME] sample <namespace> [--count N]
        chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
        chth-ctx corpus [--base URL] [--profile NAME] workspace <namespace> <folder>
+       chth-ctx corpus [--base URL] [--profile NAME] update <namespace> <member> <file>
 Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary, report,
 sample and repairs print JSON. sample gives the next passages for a person to check: 5, or N with --count. workspace
 rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for each document part, and prints
-each file it writes. Only report --keep writes to the Chthonios server: it uploads the report as the document
-<corpus>.report.json, and the next report is compared with it.
+each file it writes. Only two commands write to the Chthonios server. report --keep uploads the report as the document
+<corpus>.report.json, and the next report is compared with it. update uploads a new version of a source beside the one in
+use, and asks for the task update-corpus, which a model works on. It asks for nothing when the source is unchanged.
 `;
 
-const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, report: 1, sample: 1, repairs: 1, workspace: 2 };
+const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, report: 1, sample: 1, repairs: 1, workspace: 2, update: 3 };
 
 // Refuses a folder that holds anything. A missing one is made when the first file is written.
 function checkEmpty(folder) {
@@ -64,6 +67,11 @@ export async function run(argv) {
   try {
     const { client } = openTarget({ base: values.base, profile: values.profile });
     const [ns, member, id] = rest;
+    if (sub === 'update') {
+      const { file, said } = await startUpdate(client, ns, member, fs.readFileSync(id));
+      process.stdout.write(`${file}: ${said}\n`);
+      return 0;
+    }
     if (sub === 'workspace') checkEmpty(rest[1]);
     const reader = clientReader(client);
     const s = await readSnapshot(reader, ns);

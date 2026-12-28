@@ -11,10 +11,11 @@ import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
-import { checkHistory } from '../../src/mcp/tools/corpus.js';
+import { checkHistory, settle } from '../../src/mcp/tools/corpus.js';
 import { assessmentOf, corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
 const CORE = 'iac.chthonios.org/v1';
+const HELD = 'supplier-handbook-2023-bibo-edition'; // one of the handbook's Statements
 
 async function setup(t, { resources = [], ...opts } = {}) {
   const served = handbookServed();
@@ -136,12 +137,12 @@ test('nothing is written to the Chthonios server by any corpus tool, unless a re
 
 test('corpus_report quotes eval, and with keep uploads one document that the next one is compared with', async (t) => {
   const { fake, call } = await setup(t, { resources: [corpusAssessment({ claimsChecked: 1, claimsFaithful: 1 }), await currentVerdict('s02-c01', 'entailed'),
-    assessmentOf('held', { evidenceGate: true }, 'Held back by the checks: claim s02-c04 has not been checked')] });
+    assessmentOf(HELD, { evidenceGate: true }, 'Held back by the checks: claim s02-c04 has not been checked')] });
   const writes = () => fake.requests.filter((r) => r.method !== 'GET');
   const first = await call('corpus_report', { namespace: ns });
   assert.equal(first.isError, false, JSON.stringify(first.json));
   assert.deepEqual(first.json.figures.fidelity, { value: 1, of: 1, count: 1 });
-  assert.deepEqual(first.json.heldBack, [{ statement: 'held', reason: 'claim s02-c04 has not been checked' }]);
+  assert.deepEqual(first.json.heldBack, [{ statement: HELD, reason: 'claim s02-c04 has not been checked' }]);
   assert.deepEqual(writes(), []);
 
   const { kept, ...report } = (await call('corpus_report', { namespace: ns, keep: true })).json;
@@ -433,4 +434,32 @@ test('a thing that a list leaves out is read by itself', async () => {
   assert.ok(lists.includes(at[3]));
   assert.deepEqual(s.resources, whole.resources);
   assert.deepEqual(s.predicates, whole.predicates);
+});
+
+test("settle waits until eval's assessment is newer than the newest Verdict, and says so when it never is", async (t) => {
+  const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
+  const verdict = await currentVerdict('s02-c01', 'entailed');
+  Object.assign(verdict.spec, at('2026-12-28T10:00:00.500Z'));
+  const assessed = (time) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); return a; };
+  const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z')] });
+  const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
+  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /hasn't assessed the corpus since the newest Verdict/);
+  const waiting = settle(client, ns, { waitMs: 5000, everyMs: 10 });
+  const newer = assessed('2026-12-28T10:00:01Z');
+  await client.post('/resources', {}, newer);
+  assert.equal(await waiting, undefined);
+  const r = await call('corpus_report', { namespace: ns, settle: true });
+  assert.equal(r.isError, false);
+  assert.ok(!r.json.notes.some((n) => /newest Verdict/.test(n)));
+
+  // A Verdict that an update carried over is old by its own time, and new by the server's.
+  verdict.metadata.annotations = { 'iac.chthonios.org/modified-at': Date.parse('2026-12-28T11:00:00Z') };
+  await client.post('/resources', {}, verdict);
+  assert.match(await settle(client, ns, { waitMs: 30, everyMs: 10 }), /newest Verdict/);
+});
+
+test('an Assessment whose Statement is gone is not in the report', async (t) => {
+  const { call } = await setup(t, { resources: [corpusAssessment(), assessmentOf('no-such-statement', { gate: 'escalated' }), assessmentOf('supplier-handbook-2023-bibo-edition', { gate: 'escalated' })] });
+  const { json } = await call('corpus_report', { namespace: ns });
+  assert.deepEqual(json.escalated.map((e) => e.statement), ['supplier-handbook-2023-bibo-edition']);
 });

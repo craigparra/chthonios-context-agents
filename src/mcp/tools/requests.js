@@ -5,7 +5,7 @@ import { CORE } from '../graph.js';
 import { enc, segment, tool } from './util.js';
 
 // The contract with chthonios-context-agents-server: a person asks with one Event, an agent answers with another.
-const REQUESTS = 'context-requests';
+export const REQUESTS = 'context-requests';
 const CTX = 'context.chthonios.org/';
 const AGENT = 'agent.chthonios.org/v1';
 const FINISHED = 20;
@@ -86,6 +86,70 @@ function outcome(event) {
     : { state: 'failed', finished: time, failure: context.failure };
 }
 
+// Asks for one named task, as request_task does. A retry with the same id finds the first request.
+export async function requestTask(client, { task, text, refs, note, id = randomUUID(), namespace: ns = REQUESTS }) {
+  const { tasks: offered, reads } = await tasks(client, ns);
+  const chosen = offered.find((t) => t.task === task);
+  if (!chosen) {
+    throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
+  }
+  const takes = chosen.takes.map((t) => ({ input: String(t).replace(/\?$/, ''), optional: String(t).endsWith('?') }));
+  const given = { text, refs };
+  for (const key of ['text', 'refs']) {
+    const take = takes.find((t) => t.input === key);
+    if (given[key] === undefined) { if (take && !take.optional) throw new Error(`task ${task} needs ${key}`); }
+    else if (!take) throw new Error(`task ${task} does not take ${key}`);
+  }
+  if (text === undefined && refs === undefined) throw new Error(`give task ${task} text or refs`);
+  if (text !== undefined && (!text.trim() || [...text].length > TEXT)) throw new Error(`text must be 1 to ${TEXT} characters, not blank`);
+  if (refs !== undefined) {
+    if (refs.length < 1 || refs.length > REFS) throw new Error(`give 1 to ${REFS} refs`);
+    const read = reads.get(task);
+    if (read && refs.length > read.count) {
+      throw new Error(`task ${task} reads ${read.count} ${read.count === 1 ? 'ref' : 'refs'}, not ${refs.length}. Send one request for each`);
+    }
+    for (const [i, r] of refs.entries()) {
+      if (read && r.part !== undefined && !read.part(i)) throw new Error(`task ${task} does not read part of a ref`);
+      if (chosen.refKinds && !chosen.refKinds.includes(`${r.apiVersion}/${r.kind}`)) throw new Error(`task ${task} may not take a ${r.kind}`);
+      const where = `ref ${r.kind} ${r.namespace}/${r.name}`;
+      const found = await orNull(client.get(path(r.namespace, r.kind, r.name), { apiVersion: r.apiVersion }));
+      if (!found) throw new Error(`${where} not found`);
+      if (r.apiVersion === CORE && r.kind === 'Event' && found.spec?.reason === 'TaskFailed') throw new Error(`${where} is a failed result`);
+    }
+  }
+  const context = { task, ...(refs !== undefined && { refs }), ...(text !== undefined && { text }) };
+  const sameRefs = (a, b) => Array.isArray(a) && a.length === b.length && a.every((r, i) => REF_KEYS.every((k) => r?.[k] === b[i][k]));
+  return write(client, ns, id, note, context, (c) => c.text === text && (refs === undefined ? c.refs === undefined : sameRefs(c.refs, refs)));
+}
+
+// Writes the request once. A retry with the same id finds it, and matches only the same task and inputs.
+async function write(client, ns, id, note, context, matches) {
+  const name = `request-${id}`;
+  const read = () => orNull(client.get(path(ns, 'Event', name), { apiVersion: CORE }));
+  const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === context.task
+    && matches(event.spec.context);
+  let stored = await read();
+  if (!stored) {
+    const subject = await person(client);
+    try {
+      await client.post('/resources', {}, {
+        apiVersion: CORE, kind: 'Event',
+        metadata: { namespace: ns, name, annotations: {
+          [CTX + 'protocol']: '1', [CTX + 'process']: 'task', [CTX + 'transition']: 'requested',
+          ...(subject && { [CTX + 'participants']: [subject] }),
+        } },
+        spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context },
+      });
+      stored = await read();
+    } catch (e) {
+      e.message += `. The request may or may not be stored. Retry with id ${id}`;
+      throw e;
+    }
+  }
+  if (!same(stored)) throw new Error(stored ? `request ${id} is already used for something else` : `The request was not stored. Retry with id ${id}`);
+  return { request: { namespace: ns, name }, id, state: 'open' };
+}
+
 export function register(server, ctxFor) {
   tool(server, 'request_task',
     'Ask for one named task, with the text and refs the task takes. Writes a request Event under the profile\'s login, and an agent works on it later, which can incur a model charge. Returns at once with {request, state}; read the result with open_work. Call it only when the user clearly asks for the work. To retry after an uncertain write, pass the same id.',
@@ -100,69 +164,7 @@ export function register(server, ctxFor) {
       id: z.uuid().optional().describe('Only for a retry: the id from the first attempt'),
       namespace,
     },
-    async ({ profile, task, text, refs, note, id = randomUUID(), namespace: ns }) => {
-      const { client } = ctxFor(profile);
-      const { tasks: offered, reads } = await tasks(client, ns);
-      const chosen = offered.find((t) => t.task === task);
-      if (!chosen) {
-        throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
-      }
-      const takes = chosen.takes.map((t) => ({ input: String(t).replace(/\?$/, ''), optional: String(t).endsWith('?') }));
-      const given = { text, refs };
-      for (const key of ['text', 'refs']) {
-        const take = takes.find((t) => t.input === key);
-        if (given[key] === undefined) { if (take && !take.optional) throw new Error(`task ${task} needs ${key}`); }
-        else if (!take) throw new Error(`task ${task} does not take ${key}`);
-      }
-      if (text === undefined && refs === undefined) throw new Error(`give task ${task} text or refs`);
-      if (text !== undefined && (!text.trim() || [...text].length > TEXT)) throw new Error(`text must be 1 to ${TEXT} characters, not blank`);
-      if (refs !== undefined) {
-        if (refs.length < 1 || refs.length > REFS) throw new Error(`give 1 to ${REFS} refs`);
-        const read = reads.get(task);
-        if (read && refs.length > read.count) {
-          throw new Error(`task ${task} reads ${read.count} ${read.count === 1 ? 'ref' : 'refs'}, not ${refs.length}. Send one request for each`);
-        }
-        for (const [i, r] of refs.entries()) {
-          if (read && r.part !== undefined && !read.part(i)) throw new Error(`task ${task} does not read part of a ref`);
-          if (chosen.refKinds && !chosen.refKinds.includes(`${r.apiVersion}/${r.kind}`)) throw new Error(`task ${task} may not take a ${r.kind}`);
-          const where = `ref ${r.kind} ${r.namespace}/${r.name}`;
-          const found = await orNull(client.get(path(r.namespace, r.kind, r.name), { apiVersion: r.apiVersion }));
-          if (!found) throw new Error(`${where} not found`);
-          if (r.apiVersion === CORE && r.kind === 'Event' && found.spec?.reason === 'TaskFailed') throw new Error(`${where} is a failed result`);
-        }
-      }
-      const context = { task, ...(refs !== undefined && { refs }), ...(text !== undefined && { text }) };
-      const sameRefs = (a, b) => Array.isArray(a) && a.length === b.length && a.every((r, i) => REF_KEYS.every((k) => r?.[k] === b[i][k]));
-      return write(client, ns, id, note, context, (c) => c.text === text && (refs === undefined ? c.refs === undefined : sameRefs(c.refs, refs)));
-    });
-
-  // Writes the request once. A retry with the same id finds it, and matches only the same task and inputs.
-  async function write(client, ns, id, note, context, matches) {
-      const name = `request-${id}`;
-      const read = () => orNull(client.get(path(ns, 'Event', name), { apiVersion: CORE }));
-      const same = (event) => event?.spec?.reason === 'TaskRequested' && event.spec.context?.task === context.task
-        && matches(event.spec.context);
-      let stored = await read();
-      if (!stored) {
-        const subject = await person(client);
-        try {
-          await client.post('/resources', {}, {
-            apiVersion: CORE, kind: 'Event',
-            metadata: { namespace: ns, name, annotations: {
-              [CTX + 'protocol']: '1', [CTX + 'process']: 'task', [CTX + 'transition']: 'requested',
-              ...(subject && { [CTX + 'participants']: [subject] }),
-            } },
-            spec: { type: 'Normal', reason: 'TaskRequested', time: Date.now(), note, context },
-          });
-          stored = await read();
-        } catch (e) {
-          e.message += `. The request may or may not be stored. Retry with id ${id}`;
-          throw e;
-        }
-      }
-      if (!same(stored)) throw new Error(stored ? `request ${id} is already used for something else` : `The request was not stored. Retry with id ${id}`);
-      return { request: { namespace: ns, name }, id, state: 'open' };
-  }
+    async ({ profile, ...asked }) => requestTask(ctxFor(profile).client, asked));
 
   tool(server, 'open_work',
     'What the secretary needs on arrival: the tasks that can be requested, the caller\'s open requests, their latest results with evidence, and open intents that involve them. Read-only, with no model call. identified is false when the server does not know the caller; then everything in the namespace is listed and may belong to others.',

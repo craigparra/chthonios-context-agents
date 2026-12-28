@@ -92,10 +92,21 @@ These store nothing, except `corpus_report` with `keep`. A check of a corpus and
 | `record_verdict` | Turns a judge's answer on a claim or unit into the `Verdict` to store. It stores nothing |
 | `corpus_summary` | Counts the corpus's current `Verdict`s, with each fault and its correction, as data and as text. It also lists what is unsure, counts what a person passed, and lists each unit that the ledger records as a gap |
 | `overrule_verdict` | Makes the `Verdict` that passes a claim or unit that a check faulted or was unsure of, on a person's word and with their reason. It stores nothing: `apply` stores it. A later check leaves it alone until the source, the Statements or the passages the judge sees change |
-| `corpus_report` | Reports [how far a corpus can be trusted](cli.md#corpus): eval's figures with their counts, the faults, gaps and unchecked items, what the checks hold back, what is escalated to a person, how much of the sample is answered, and what changed since the last kept report. With `keep`, it uploads the report as `<corpus>.report.json`, for the next one to be compared with |
+| `corpus_report` | Reports [how far a corpus can be trusted](cli.md#corpus): eval's figures with their counts, the faults, gaps and unchecked items, what the checks hold back, what is escalated to a person, how much of the sample is answered, and what changed since the last kept report. With `keep`, it uploads the report as `<corpus>.report.json`, for the next one to be compared with. With `settle`, it first waits up to 5 minutes for eval to assess the corpus since the newest `Verdict` |
 | `corpus_sample` | Gives the next passages for [a person to check](cli.md#the-sample-a-person-checks), 5 unless `count` says otherwise, with how many are answered and left, the current answers, and the passages too long to show |
 | `answer_sample` | Makes the `SpotCheck` that records a person's answer on one passage of the sample, only on their explicit word and in their own words. A miss on a unit that isn't skipped also gives the `Verdict` that fails it. It stores nothing: `apply` stores them. It takes the `seen` value of the text the person saw, and refuses when the text has changed or the unit isn't in the current sample. Call it again on a passage to correct an answer: the newest one counts, and every one stays. A corrected miss still starts the count of clean answers again |
 | `corpus_repairs` | Lists what a check found that may still be repaired, and what is out of passes. A fault and an unsure item each get 3 repairs, counted by new `Verdict`s since the item last passed a check. A check that couldn't judge the item neither counts nor starts the count again. A check requested with `again` gives new ones, and uses up a pass. A gap that the ledger records takes an item out of `repair`. A skipped unit in which a person found something missing is listed as a `wrong-skip`, and one that the ledger says is captured as `missed` |
+
+### Give a source a new version
+
+[`chth-ctx corpus update`](cli.md#give-a-source-a-new-version) uploads the new file and starts the work. The agent server
+calls these.
+
+| Tool | Does |
+|---|---|
+| `update_work` | Lists the changed passages, with the `ingest-passages` request for each, and the two versions it compared. It stores nothing |
+| `passage_brief` | Writes out one of those passages for the model that turns it into claims. Returns `text` and `revision`, or `unchecked` with the reason. It stores nothing |
+| `finish_update` | Stores the new version when each passage has a result, points the member at the new file, carries over the `Verdict`s that still hold, removes what only the old version had, and requests one check. It can run again after a failure. Returns `counts`, `gaps`, `problems` with the answers, the claims that `went`, the Statements that a person's status `kept`, what is in `keptWithoutGap`, `staleLabels` and the `check`'s name. `staleLabels` lists each thing that a new claim uses again though the words of its label have left the source |
 
 ### Deliver a flow
 

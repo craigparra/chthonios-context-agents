@@ -198,3 +198,29 @@ test('an unknown subcommand or missing arguments exit 2', async () => {
   assert.equal((await run(['frobnicate'])).status, 2);
   assert.equal((await run(['write-claim', ns])).status, 2);
 });
+
+test('corpus update uploads a new version beside the old one and requests the update, and does neither for the same bytes', async (t) => {
+  const h = handbookServed();
+  const route = { apiVersion: 'agent.chthonios.org/v1', kind: 'AgentRoute', metadata: { namespace: 'context-requests', name: 'update-corpus' },
+    spec: { dcterms: { description: { value: 'Update a corpus.', language: 'en' } }, agent: { task: 'update-corpus', takes: ['refs'], input: { from: 'refs', count: 1, part: true } } } };
+  const fake = await startFake({ ...h, resources: [...h.resources, route], me: 'craig' });
+  t.after(() => fake.close());
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-update-'));
+  const file = path.join(folder, 'anything.md');
+  const old = h.documents[`${ns}/handbook.md`];
+  fs.writeFileSync(file, old);
+  const same = await run(['--base', fake.baseUrl, 'update', ns, member, file]);
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /handbook\.md: supplier-handbook already has this version, so nothing is requested/);
+  assert.deepEqual(fake.requests.filter((r) => r.method === 'POST'), []);
+
+  fs.writeFileSync(file, `${old}\nOne more thing.\n`);
+  const next = await run(['--base', fake.baseUrl, 'update', ns, member, file]);
+  assert.equal(next.status, 0, next.stderr);
+  const [, name, request] = /^(handbook\.[0-9a-f]{8}\.md): requested (request-\S+)/.exec(next.stdout);
+  assert.equal(fake.docs.get(`${ns}/${name}`).body.toString(), `${old}\nOne more thing.\n`);
+  const event = [...fake.store.values()].find((d) => d.kind === 'Event' && d.metadata.name === request);
+  assert.deepEqual(event.spec.context, { task: 'update-corpus', refs: [{ apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', namespace: ns, name: member, part: name }] });
+  assert.match((await run(['--base', fake.baseUrl, 'update', ns, member, file])).stdout, /is already updating/);
+  assert.equal((await run(['--base', fake.baseUrl, 'update', ns, member])).status, 2);
+});
