@@ -6,7 +6,8 @@ import { splitUnits, SPLITTER } from './units.js';
 // claim says everything the unit does, so `claimed` is the best state given here.
 
 const FORMAT = 'chthonios-ledger/1';
-const STRUCTURE = new Set(['heading', 'header']);
+// Headings and table headers are only context: they need no claim.
+export const STRUCTURE = new Set(['heading', 'header']);
 const UNQUOTED_WORDS = 3;
 export const norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);

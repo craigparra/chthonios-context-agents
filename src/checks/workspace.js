@@ -46,7 +46,7 @@ export async function readStored(reader, s) {
 }
 
 // A stored resource without the annotations and labels the server adds.
-function clean(r) {
+export function clean(r) {
   const metadata = { ...r.metadata };
   for (const field of ['annotations', 'labels']) {
     const kept = Object.entries(metadata[field] ?? {}).filter(([k]) => !k.startsWith(SERVER));

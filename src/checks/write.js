@@ -12,10 +12,28 @@ const LIMIT = 8192;
 // before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it.
 export const passagesOf = (text) => text.split(/^Claim \S+:\n- /m)[0];
 
+const cutter = (m) => {
+  const points = Array.from(m.source);
+  return (u) => points.slice(u.range[0], u.range[1]).join('');
+};
+const placeOf = (u) => `${u.id}, lines ${u.lines[0]}-${u.lines[1]}`;
+
+// The passages as lines. It sorts focus and context by their place in the source.
+function passageLines(m, cut, focus, context, place = placeOf) {
+  const byStart = (a, b) => a.range[0] - b.range[0];
+  focus.sort(byStart);
+  context.sort(byStart);
+  const heading = m.ledger.units.filter((u) => u.kind === 'heading' && u.range[0] < focus[0].range[0]).pop();
+  return [
+    'Section: ' + (heading ? cut(heading).replace(/^#+\s*/, '') : '(none)'),
+    ...focus.map((u) => `Unit ${place(u)}: ${cut(u)}`),
+    ...context.map((u) => `Context ${place(u)}: ${cut(u)}`),
+  ];
+}
+
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
 function writer(s, m) {
-  const points = Array.from(m.source);
-  const cut = (u) => points.slice(u.range[0], u.range[1]).join('');
+  const cut = cutter(m);
   const runs = m.ledger.units.map((u) => words(cut(u)).join(' '));
   // A label names something only if its words appear in order, as one run, within one unit.
   const inSource = (label) => {
@@ -51,24 +69,14 @@ function writer(s, m) {
   const line = (x, background = false) =>
     '- ' + (background ? object(x.subject, {}) : subject(x.subject)) + ' | ' +
     (s.predicates.get(key(x.predicate, s.namespace)) ?? x.predicate.name) + ' | ' + object(x.object, x.predicate);
-  const unitLine = (label, u) => `${label} ${u.id}, lines ${u.lines[0]}-${u.lines[1]}: ${cut(u)}`;
-  const section = (first) => [...m.ledger.units].filter((u) => u.kind === 'heading' && u.range[0] < first.range[0]).pop();
-  return { cut, line, unitLine, section };
+  return { cut, line };
 }
 
 // The lines of one claim's Statements.
 const claimLines = (w, own) => (own.length ? own.map((x) => w.line(x)) : ['- (no Statements)']);
 
 function finish(s, m, w, focus, context, claims, judged) {
-  const byStart = (a, b) => a.range[0] - b.range[0];
-  focus.sort(byStart);
-  context.sort(byStart);
-  const heading = w.section(focus[0]);
-  const lines = [
-    'Section: ' + (heading ? w.cut(heading).replace(/^#+\s*/, '') : '(none)'),
-    ...focus.map((u) => w.unitLine('Unit', u)),
-    ...context.map((u) => w.unitLine('Context', u)),
-  ];
+  const lines = passageLines(m, w.cut, focus, context);
   const objects = new Set();
   for (const c of claims) {
     const own = judged.filter((x) => x.claim === c);
@@ -97,6 +105,18 @@ const contextOf = (m, focus, claims) => {
   return m.ledger.units.filter((u) => !ids.has(u.id) && (parents.has(u.id) || (u.citedBy ?? []).some((c) => claims.includes(c))));
 };
 
+const claimsOn = (unit) => [...new Set([...(unit.claims ?? []), ...(unit.citedBy ?? [])])].sort();
+
+// The passages of one claim or unit exactly, as eval works them out. passagesOf reads them back from a written text, and
+// stops early at a source line that looks like a claim. place says how a unit is named. Undefined when no unit is judged.
+export function writePassages(s, member, { claim, unit }, place) {
+  const m = memberNamed(s, member);
+  const focus = (m?.ledger.units ?? []).filter((u) => (claim !== undefined ? (u.claims ?? []).includes(claim) : u.id === unit));
+  if (!focus.length) return undefined;
+  const claims = claim !== undefined ? [claim] : claimsOn(focus[0]);
+  return passageLines(m, cutter(m), focus, contextOf(m, focus, claims), place).join('\n') + '\n';
+}
+
 // The lines under `Claim <id>:` alone, whatever the claim's size or Statements.
 export function writeClaimLines(s, m, id) {
   return claimLines(writer(s, m), s.statements.filter((x) => x.member === m.ref.name && x.claim === id));
@@ -118,7 +138,7 @@ export function writeUnit(s, member, id) {
   const m = memberNamed(s, member);
   const unit = m?.ledger.units.find((u) => u.id === id);
   if (!m || !unit) return { unchecked: 'unknown unit' };
-  const claims = [...new Set([...(unit.claims ?? []), ...(unit.citedBy ?? [])])].sort();
+  const claims = claimsOn(unit);
   const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
   const written = finish(s, m, writer(s, m), [unit], contextOf(m, [unit], claims), claims, judged);
   return unit.state === 'skipped' && !written.unchecked && unit.reason ? { ...written, reason: unit.reason } : written;
