@@ -72,10 +72,10 @@ test('the same words as another kind of unit are not the same passage', () => {
   assert.deepEqual(a.news, ['Alpha runs']);
 });
 
-test('a segment holds at most 12 units, and each has its lead-in and heading as context', () => {
-  const items = (word) => Array.from({ length: 30 }, (_, i) => `- ${word} ${i}`).join('\n');
+test('a segment holds at most 4 units, and each has its lead-in and heading as context', () => {
+  const items = (word) => Array.from({ length: 10 }, (_, i) => `- ${word} ${i}`).join('\n');
   const a = align(para('# Top', 'Suppliers must:', items('old')), para('# Top', 'Suppliers must:', items('new')));
-  assert.deepEqual(a.segs.map((s) => s.units.length), [12, 12, 6]);
+  assert.deepEqual(a.segs.map((s) => s.units.length), [4, 4, 2]);
   assert.deepEqual(a.segs.flatMap((s) => s.units), a.changed);
   assert.deepEqual(a.segs.flatMap((s) => s.replaces), a.gone);
   for (const s of a.segs) {
@@ -85,9 +85,9 @@ test('a segment holds at most 12 units, and each has its lead-in and heading as 
 });
 
 test('a changed lead-in in an earlier segment is still context for the later one', () => {
-  const items = Array.from({ length: 14 }, (_, i) => `- item ${i}`).join('\n');
+  const items = Array.from({ length: 6 }, (_, i) => `- item ${i}`).join('\n');
   const a = align(para('Suppliers must:', items), para('Suppliers should:', items));
-  assert.deepEqual(a.segs.map((s) => [s.units.length, s.context]), [[12, []], [3, [a.n[0].id]]]);
+  assert.deepEqual(a.segs.map((s) => [s.units.length, s.context]), [[4, []], [3, [a.n[0].id]]]);
 });
 
 test('a segment replaces only what went from its own place', () => {

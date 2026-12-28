@@ -122,10 +122,10 @@ test('a matched heading that loses its claim through a citation is asked about',
 });
 
 test('a heading that is asked about begins its own segment, and is context for the next', () => {
-  const lines = Array.from({ length: 14 }, (_, i) => `Fact ${i} is old.`);
+  const lines = Array.from({ length: 6 }, (_, i) => `Fact ${i} is old.`);
   const s = corpusOf(`# T\n\nIntro old.\n\n# Guide of 2024\n\n${lines.join('\n\n')}\n`, { t: ['Guide of 2024'] });
   const p = plan(s, `# T\n\nIntro new.\n\n# Guide of 2025\n\n${lines.join('\n\n').replaceAll('old', 'new')}\n`);
-  assert.deepEqual(p.segments.map((g) => [g.units.length, g.context.map(p.text)]), [[1, ['T']], [12, ['T']], [3, ['Guide of 2025']]]);
+  assert.deepEqual(p.segments.map((g) => [g.units.length, g.context.map(p.text)]), [[1, ['T']], [4, ['T']], [3, ['Guide of 2025']]]);
 });
 
 test('a skipped unit is asked about again when its heading changed, and a claimed one is not', () => {

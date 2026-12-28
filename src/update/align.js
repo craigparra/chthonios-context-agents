@@ -4,7 +4,7 @@ import { STRUCTURE } from '../ledger/ledger.js';
 // renumbers every unit after it. A unit is matched by its kind, its text and its order instead. Both lists of units come
 // from splitUnits, because a ledger holds no text.
 
-const SEGMENT = 12;
+const SEGMENT = 4; // units: a model call has 60 seconds, and one that fails makes every unit of its segment a gap
 const MATCH = 2 ** 26;
 const LARGEST = 10 ** 8; // pairs of units compared, at one byte each: 10,000 units against 10,000
 const [DOWN, RIGHT, TAKE] = [0, 1, 2];
@@ -95,7 +95,7 @@ function replace(old, changed) {
   }
 }
 
-// Each run of changed units, cut into segments of at most 12: [{ units, context, replaces }]. A heading begins its own.
+// Each run of changed units, cut into segments of at most 4: [{ units, context, replaces }]. A heading begins its own.
 // context is the lead-ins and table headers above its units and the heading before them, without its own units. replaces
 // is the old units that went from the same place, between the same two matched units. When several segments share a
 // place, an old unit goes with the unit that has its words, and the others are divided in order. Each goes to one segment.
