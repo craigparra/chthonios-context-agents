@@ -3,7 +3,8 @@ import { isType, key, strings, words } from './snapshot.js';
 // Writes one claim or one unit of a corpus out as plain text, for a judge. Code writes it, so a model that wrote the
 // claim can't repair or hide a fault in the telling. The same snapshot always gives the same text.
 //
-// Returns { text, statements: [{ name, revision }], sourceDigest, context }, or { unchecked: reason }.
+// Returns { text, statements: [{ name, revision }], sourceDigest, context }, or { unchecked: reason }. A skipped unit
+// also has the reason that the ledger gives. It isn't in the text, so a new reason makes no answer stale.
 
 const LIMIT = 8192;
 
@@ -119,5 +120,6 @@ export function writeUnit(s, member, id) {
   if (!m || !unit) return { unchecked: 'unknown unit' };
   const claims = [...new Set([...(unit.claims ?? []), ...(unit.citedBy ?? [])])].sort();
   const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
-  return finish(s, m, writer(s, m), [unit], contextOf(m, [unit], claims), claims, judged);
+  const written = finish(s, m, writer(s, m), [unit], contextOf(m, [unit], claims), claims, judged);
+  return unit.state === 'skipped' && !written.unchecked && unit.reason ? { ...written, reason: unit.reason } : written;
 }

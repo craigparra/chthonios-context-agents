@@ -63,9 +63,10 @@ export function recordVerdict({ request, prepared, judgement, versions = {} }, n
   };
 }
 
-// A person's word that a check is wrong: the same Verdict, under the same name, passing the item as it is now.
+// A person's word on a claim or unit: the same Verdict as a judge's, under the same name, on the item as it is now. It
+// passes the item, as when a check is wrong, unless answer says otherwise.
 // member: the member's ref. written: what writeClaim or writeUnit returned.
-export function personVerdict({ member, question, id, written, reason }, now = new Date()) {
+export function personVerdict({ member, question, id, written, reason, answer = ACCEPT[question] }, now = new Date()) {
   return {
     resource: {
       apiVersion: EVAL,
@@ -80,7 +81,7 @@ export function personVerdict({ member, question, id, written, reason }, now = n
           sourceDigest: written.sourceDigest,
           revisions: JSON.stringify(written.statements),
           judgedText: written.text,
-          answer: ACCEPT[question],
+          answer,
           judgedBy: 'person',
         },
         prov: { generatedAtTime: now.toISOString() },

@@ -7,11 +7,12 @@ import { corpusSummary } from '../../checks/summary.js';
 import { corpusReport } from '../../checks/report.js';
 import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
+import { answerSample, drawSample, processOf } from '../../checks/sample.js';
 import { ChthoniosError } from '../client.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
 // Tools over one corpus: write a claim or unit out for a judge, list what a check has to judge, turn a judge's answer
-// or a person's word into a Verdict, summarise the Verdicts, and report on the corpus. A local session and the agent
+// or a person's word into a Verdict, draw the passages a person checks, summarise the Verdicts, and report on the corpus. A local session and the agent
 // server call the same ones. They only read, except that a report is uploaded when the caller asks to keep it.
 
 const EVAL = 'eval.chthonios.org/v1';
@@ -30,6 +31,18 @@ async function notFound(promise, fallback) {
 
 export const listVerdicts = async (client, ns) =>
   (await notFound(client.listAll(`/namespaces/${enc(ns)}/Verdict`, { apiVersion: EVAL }), { items: [] })).items;
+
+// Every SpotCheck on the Chthonios server, because clean answers add up across corpora. One whose pack is older doesn't
+// have the kind and answers 400, so there are no answers yet.
+async function listSpotChecks(client) {
+  try { return (await client.listAll('/kinds/SpotCheck', { apiVersion: EVAL })).items; } catch (e) {
+    if (e instanceof ChthoniosError && (e.status === 400 || e.status === 404)) return [];
+    throw e;
+  }
+}
+
+const readAssessment = (client, s) =>
+  notFound(client.get(`/namespaces/${enc(s.namespace)}/CorpusAssessment/${enc(`${s.corpus}-assessment`)}`, { apiVersion: EVAL }), undefined);
 
 const listEvents = async (client, requests) =>
   (await notFound(client.listAll(`/namespaces/${enc(requests)}/Event`, { apiVersion: CORE }), { items: [] })).items;
@@ -73,7 +86,20 @@ export async function checkHistory(client, ns, requests = REQUESTS) {
 // What may still be repaired in a corpus, from its current Verdicts and its earlier checks.
 export async function repairs(client, s, requests) {
   const summary = corpusSummary(s, await listVerdicts(client, s.namespace));
-  return corpusRepairs(s, summary, await checkHistory(client, s.namespace, requests));
+  return corpusRepairs(s, summary, await checkHistory(client, s.namespace, requests), await listSpotChecks(client));
+}
+
+async function drawn(client, s) {
+  const [verdicts, spotChecks, assessment] = await Promise.all([listVerdicts(client, s.namespace), listSpotChecks(client), readAssessment(client, s)]);
+  return { verdicts, assessment, sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }) };
+}
+
+export const SAMPLE_COUNT = 5;
+
+// The sample that a person checks, with the next passages to ask about. left says how many there are in all.
+export async function sample(client, s, { count = SAMPLE_COUNT } = {}) {
+  const { sample: all } = await drawn(client, s);
+  return { ...all, items: all.items.slice(0, count) };
 }
 
 async function lastReport(client, path) {
@@ -87,13 +113,15 @@ async function lastReport(client, path) {
 export async function report(client, s, { keep = false } = {}) {
   const at = `/namespaces/${enc(s.namespace)}`;
   const name = `${s.corpus}.report.json`;
-  const [verdicts, assessment, { items: assessments }, previous] = await Promise.all([
+  const [verdicts, spotChecks, assessment, { items: assessments }, previous] = await Promise.all([
     listVerdicts(client, s.namespace),
-    notFound(client.get(`${at}/CorpusAssessment/${enc(`${s.corpus}-assessment`)}`, { apiVersion: EVAL }), undefined),
+    listSpotChecks(client),
+    readAssessment(client, s),
     notFound(client.listAll(`${at}/Assessment`, { apiVersion: EVAL }), { items: [] }),
     lastReport(client, `/documents/${enc(s.namespace)}/${enc(name)}`),
   ]);
-  const out = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts), assessment, assessments, previous });
+  const out = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts), assessment, assessments, previous,
+    sample: drawSample({ snapshot: s, verdicts, spotChecks, assessment }) });
   if (!keep) return out;
   await client.uploadBytes(s.namespace, name, Buffer.from(JSON.stringify(out, null, 1) + '\n', 'utf8'), 'application/json');
   return { ...out, kept: name };
@@ -158,6 +186,28 @@ export function register(server, ctxFor) {
       return personVerdict({ member: written.source, question, id, written, reason });
     });
 
+  tool(server, 'corpus_sample',
+    'Draw the passages of a corpus that a person checks, so that models aren\'t its only judges. Code draws them from the units found complete and the skipped ones, and the same records always give the same passages in the same order. The size is 30, then 10 once 100 clean answers have added up for the same genre and process, then 5 once 300 have. A miss puts it back to 30. Read-only. Returns {seed, size, clean, answered, left, misses, items}: items are the next passages not yet answered, each {member, unit, unitState, text, reason}, where text is the passage with its claims and reason says why a skipped one was skipped. Show them to the user one at a time, and never answer for them.',
+    { namespace, count: z.number().int().min(1).optional().describe(`How many passages to give. Default: ${SAMPLE_COUNT}`) },
+    async ({ profile, namespace: ns, count }) => sample(ctxFor(profile).client, await snapshot(profile, ns), { count }));
+
+  tool(server, 'answer_sample',
+    'Make the SpotCheck that records the user\'s answer on one passage of the sample. Call it only on the user\'s explicit word on that passage, in the user\'s own words. Never answer for them. Without missing, nothing in the passage is missing. With it, a unit that isn\'t skipped also gets the Verdict that fails it, so that it is repaired. It stores nothing: apply stores every one of the resources. Returns {resources}. Refused unless the unit is in the current sample and not yet answered.',
+    {
+      namespace, member,
+      unit: z.string().min(1).describe('The unit ID, such as "u9-33de"'),
+      missing: z.string().optional().describe('What is missing from the Statements, in the user\'s own words. Leave it out only when the user says that nothing is'),
+    },
+    async ({ profile, namespace: ns, member: m, unit, missing }) => {
+      const s = await snapshot(profile, ns);
+      const { verdicts, assessment, sample: { seed, items } } = await drawn(ctxFor(profile).client, s);
+      const item = items.find((i) => i.member === m && i.unit === unit);
+      if (!item) throw new Error(`Unit ${unit} of ${m} isn't in the current sample: it may be answered already, or the corpus has changed. Read corpus_sample again`);
+      const written = writeUnit(s, m, unit);
+      const { genre } = s.members.find((x) => x.ref.name === m);
+      return answerSample({ item, written, member: written.source, seed, process: processOf(s, m, verdicts, assessment), genre, missing }, new Date());
+    });
+
   tool(server, 'corpus_work',
     'List what a check of a corpus has to judge: each claim with Statements and each claimed unit that has no current Verdict. Read-only. Returns {namespace, corpus, items, requests, current, unchecked}: requests[i] is the context of the check-claim or check-unit request for items[i]. With again, current Verdicts are ignored, except a person\'s.',
     { namespace, corpus: segment.optional().describe('The Corpus to check. Refused unless it is the namespace\'s current one'),
@@ -184,12 +234,12 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'corpus_report',
-    'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; each Statement escalated to a person and not yet decided; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, escalated, changes, text}, and kept with the document\'s name.',
+    'Report on a whole corpus: eval\'s figures for completeness, fidelity, skipped and accounted-for units and its Statements, each with its counts, or unknown with the reason; the faults, unsure and unchecked items and gaps; each Statement the checks hold back, with the reason; each Statement escalated to a person and not yet decided; how much of the sample a person has answered; and what changed since the last kept report. notes says where eval\'s counts and what is stored now disagree. text has it all written out, with the figures, the changes and what needs a person first. Read-only unless keep is given. Returns {namespace, corpus, figures, notes, faults, unsure, unchecked, gaps, heldBack, escalated, sample, changes, text}, and kept with the document\'s name.',
     { namespace, keep: z.boolean().optional().describe('Upload the report as the document <corpus>.report.json in the namespace, in place of the last one. The next report is compared with it') },
     async ({ profile, namespace: ns, keep }) => report(ctxFor(profile).client, await snapshot(profile, ns), { keep }));
 
   tool(server, 'corpus_repairs',
-    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
+    'List what the checks of a corpus found that may still be repaired, and what is out of passes: a fault gets 3 repairs and an unsure item 1. A repair is counted for each new Verdict that the completed checks list for it since it last passed one, so a check that judges nothing anew counts none, and one that couldn\'t judge the item neither counts nor starts the count again. A check requested with again judges unchanged items anew, and uses up a pass. An item whose gap the ledger records is in gaps, not in repair, whatever its passes. A skipped unit in which a person found something missing has the state wrong-skip, and is listed until it is no longer skipped. Read-only. Returns {namespace, repair, gaps, unchecked}: repair[i] has pass and of, gaps[i] has reason and recorded, which says the ledger already has the gap.',
     { namespace, requests: segment.optional().describe('The namespace that holds requests and results. Default: context-requests') },
     async ({ profile, namespace: ns, requests }) => repairs(ctxFor(profile).client, await snapshot(profile, ns), requests));
 }

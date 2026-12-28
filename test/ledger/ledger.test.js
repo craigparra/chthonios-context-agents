@@ -40,6 +40,16 @@ test('a complete segment passes, and the ledger holds no source text', () => {
   assert.deepEqual(r.summary, ['ledger duties.md: 6 units: 5 claimed, 0 skipped, 1 gap, 0 unexamined']);
 });
 
+test('madeBy is stored in each ledger when it is given, and changes nothing else', () => {
+  const plain = run(good()).ledgers[0];
+  assert.equal('madeBy' in plain, false);
+  const input = { sources: [{ name: 'duties.md', bytes: Buffer.from(TEXT) }], claimFiles: [{ file: 'claims/s01.yaml', doc: good() }], complete: true };
+  assert.equal(JSON.stringify(account({ ...input, madeBy: undefined }).ledgers[0]), JSON.stringify(plain));
+  const { madeBy, ...rest } = account({ ...input, madeBy: 'claude-opus-5-6; chth-ctx-ingest 0.1.15' }).ledgers[0];
+  assert.equal(madeBy, 'claude-opus-5-6; chth-ctx-ingest 0.1.15');
+  assert.equal(JSON.stringify(rest), JSON.stringify(plain));
+});
+
 test('removing any one claim or gap is an error', () => {
   for (let n = 0; n < 4; n++) {
     const doc = good();

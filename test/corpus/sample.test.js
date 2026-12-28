@@ -1,0 +1,290 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readSnapshot } from '../../src/checks/snapshot.js';
+import { isCurrent, verdictName } from '../../src/checks/work.js';
+import { writeUnit } from '../../src/checks/write.js';
+import { corpusSummary } from '../../src/checks/summary.js';
+import { corpusRepairs } from '../../src/checks/repair.js';
+import { corpusReport } from '../../src/checks/report.js';
+import { answerSample, drawSample, processOf, sampleSize } from '../../src/checks/sample.js';
+import { corpusAssessment, handbookReader, member, ns } from './handbook.js';
+
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+const T0 = Date.parse('2026-12-28T00:00:00.000Z');
+const at = (i) => new Date(T0 + i * 1000);
+const GENRE = 'unknown';
+const REASON = 'only a greeting';
+
+const unitOf = (s, id, m = 0) => s.members[m].ledger.units.find((u) => u.id === id);
+const skip = (s, id) => Object.assign(unitOf(s, id), { state: 'skipped', reason: REASON });
+
+// The handbook's snapshot. Its member can be given a genre, as its record has it.
+function snap(genre) {
+  const reader = handbookReader();
+  return readSnapshot({ ...reader, async read(api, where, kind, name) {
+    const r = await reader.read(api, where, kind, name);
+    if (genre === undefined || name !== member) return r;
+    return { ...r, spec: { ...r.spec, eval: { genre: { namespace: 'eval', apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', name: genre } } } };
+  } }, ns);
+}
+
+// The handbook twice over, as two members with sources of their own.
+async function pair(genres) {
+  const s = await snap();
+  const [one] = s.members;
+  const other = structuredClone({ ...one, ref: { ...one.ref, name: 'second' } });
+  s.members = [{ ...one, genre: genres[0] }, { ...other, genre: genres[1] }];
+  s.statements = [...s.statements, ...s.statements.map((x) => ({ ...x, member: 'second' }))];
+  return s;
+}
+
+// A passing complete Verdict for each claimed unit, except those given another answer. undefined gives none.
+function verdicts(s, answers = {}) {
+  return s.members.flatMap((m) => m.ledger.units.filter((u) => u.state === 'claimed').flatMap((u) => {
+    const answer = u.id in answers ? answers[u.id] : 'complete';
+    if (!answer) return [];
+    const w = writeUnit(s, m.ref.name, u.id);
+    return [{ metadata: { namespace: ns, name: verdictName('complete', m.ref.name, u.id) }, spec: { eval: { question: 'complete', unit: u.id, answer,
+      sourceDigest: w.sourceDigest, revisions: JSON.stringify(w.statements), judgedText: w.text, judgedBy: 'agents-server', judgeModel: 'glm-5', skillVersion: '3' } } }];
+  }));
+}
+
+const input = (s, change = {}) => ({ snapshot: s, verdicts: verdicts(s), spotChecks: [], assessment: undefined, ...change });
+const processFor = (s, v = verdicts(s), name = member) => processOf(s, name, v, undefined);
+
+// Clean or missing answers of another corpus with the same genre and process.
+const earlier = (n, { answer = 'nothing-missing', from = 0, genre = GENRE, process = 'p' } = {}) => Array.from({ length: n }, (_, i) => ({
+  apiVersion: 'eval.chthonios.org/v1', kind: 'SpotCheck', metadata: { namespace: 'elsewhere', name: `spot-other-u${i}-${from + i}` },
+  spec: { eval: { unit: `u${i}`, inSource: { namespace: 'elsewhere', apiVersion: 'bibo.chthonios.org/v1', kind: 'Manual', name: 'other' }, answer, process, documentGenre: genre },
+    prov: { generatedAtTime: at(from + i).toISOString() } } }));
+
+// A person's answer on one unit of the snapshot.
+function answered(s, id, { missing, when = 5000, name = member } = {}) {
+  const u = s.members.find((m) => m.ref.name === name).ledger.units.find((x) => x.id === id);
+  const item = { member: name, unit: id, unitState: u.state === 'skipped' ? 'skipped' : 'captured' };
+  const written = writeUnit(s, name, id);
+  return answerSample({ item, written, member: written.source, seed: 'x', process: processFor(s, undefined, name), genre: GENRE, missing }, at(when)).resources;
+}
+
+test('the size falls as clean answers add up, and a miss puts it back', () => {
+  const size = (checks, of = { genre: GENRE, process: 'p' }) => sampleSize(checks, of).size;
+  for (const [n, want] of [[0, 30], [99, 30], [100, 10], [299, 10], [300, 5], [400, 5]]) {
+    assert.deepEqual(sampleSize(earlier(n), { genre: GENRE, process: 'p' }), { size: want, clean: n, lastMiss: undefined });
+  }
+  const missed = [...earlier(300), ...earlier(1, { answer: 'missing', from: 300 })];
+  assert.deepEqual(sampleSize(missed, { genre: GENRE, process: 'p' }), { size: 30, clean: 0, lastMiss: at(300).toISOString() });
+  assert.equal(size(earlier(300), { genre: 'ticket', process: 'p' }), 30);
+  assert.equal(size(earlier(300), { genre: GENRE, process: 'q' }), 30);
+  const mixed = [...missed, ...earlier(100, { from: 301 }), ...earlier(5, { answer: 'missing', from: 500, process: 'q' })];
+  assert.equal(size(mixed), 10, 'a miss of another process says nothing of this one');
+  assert.deepEqual(sampleSize([...mixed].reverse(), { genre: GENRE, process: 'p' }), sampleSize(mixed, { genre: GENRE, process: 'p' }));
+});
+
+test('a miss at the same moment as a clean answer comes last, and an answer with no time never lowers the size', () => {
+  const pairOf = { genre: GENRE, process: 'p' };
+  assert.equal(sampleSize([...earlier(1, { answer: 'missing' }), ...earlier(1)], pairOf).clean, 0);
+  const undated = (list) => list.map((c) => ({ ...c, spec: { eval: c.spec.eval } }));
+  assert.equal(sampleSize(undated(earlier(100)), pairOf).size, 30);
+  assert.equal(sampleSize([...earlier(100), ...undated(earlier(1, { answer: 'missing' }))], pairOf).size, 30);
+  const typed = earlier(100).map((c) => ({ ...c, spec: { ...c.spec, prov: { generatedAtTime: { value: c.spec.prov.generatedAtTime, datatype: 'xsd:dateTime' } } } }));
+  assert.equal(sampleSize(typed, pairOf).size, 10);
+});
+
+test('a miss that is repaired and then answered clean still starts the count', async () => {
+  const s = await snap();
+  const process = processFor(s);
+  const old = earlier(300, { process });
+  const [miss] = answered(s, 'u2-cfa2', { missing: 'the date', when: 1000 });
+  s.statements.find((x) => unitOf(s, 'u2-cfa2').claims.includes(x.claim)).revision = 'later';
+  const [clean] = answered(s, 'u2-cfa2', { when: 2000 });
+  const r = drawSample(input(s, { spotChecks: [...old, miss, clean] }));
+  assert.deepEqual([r.size, r.clean, r.answered, r.misses], [30, 1, 1, 0]);
+});
+
+test('the same records give the same items in the same order, and another ledger gives another', async () => {
+  const s = await snap();
+  const a = drawSample(input(s));
+  assert.equal(a.seed, sha([s.corpus, sha(s.members[0].ledgerBytes)].join(' ')));
+  const ranked = [...a.items].map((i) => i.unit).sort((x, y) => (sha(`${a.seed} ${member} ${x}`) < sha(`${a.seed} ${member} ${y}`) ? -1 : 1));
+  assert.deepEqual(a.items.map((i) => i.unit), ranked);
+  const turned = await snap();
+  turned.members[0].ledger.units.reverse();
+  turned.statements.reverse();
+  assert.deepEqual(drawSample({ ...input(await snap()), verdicts: verdicts(s).reverse() }), a);
+  assert.deepEqual(drawSample(input(turned)).items.map((i) => i.unit), ranked);
+  const other = await snap();
+  other.members[0].ledgerBytes = Buffer.concat([Buffer.from(other.members[0].ledgerBytes), Buffer.from('\n')]);
+  const b = drawSample(input(other));
+  assert.notEqual(b.seed, a.seed);
+  assert.notDeepEqual(b.items.map((i) => i.unit), ranked);
+});
+
+test('only captured, passed and skipped units are drawn, and a skipped one with its reason', async () => {
+  const s = await snap();
+  skip(s, 'u2-cfa2');
+  unitOf(s, 'u3-0994').state = 'captured';
+  unitOf(s, 'u5-fe1a').state = 'unexamined';
+  const v = verdicts(s, { 'u6-de25': 'incomplete', 'u7-84f2': 'unsure', 'u8-fe7e': undefined });
+  v.find((x) => x.spec.eval.unit === 'u9-33de').spec.eval.sourceDigest = 'earlier';
+  const { items } = drawSample(input(s, { verdicts: v }));
+  const kept = s.members[0].ledger.units.filter((u) => !['structure', 'gap', 'unexamined'].includes(u.state) && !['u6-de25', 'u7-84f2', 'u8-fe7e', 'u9-33de'].includes(u.id));
+  assert.deepEqual(items.map((i) => i.unit).sort(), kept.map((u) => u.id).sort());
+  for (const i of items) {
+    assert.equal(i.text, writeUnit(s, member, i.unit).text);
+    assert.equal(i.unitState, i.unit === 'u2-cfa2' ? 'skipped' : 'captured');
+    assert.equal(i.reason, i.unit === 'u2-cfa2' ? REASON : undefined);
+  }
+});
+
+test('writeUnit gives a skipped unit its reason, beside the text and not in it', async () => {
+  const s = await snap();
+  assert.equal('reason' in writeUnit(s, member, 'u2-cfa2'), false);
+  const before = writeUnit(s, member, 'u2-cfa2').text;
+  skip(s, 'u2-cfa2');
+  const w = writeUnit(s, member, 'u2-cfa2');
+  assert.deepEqual([w.reason, w.text], [REASON, before]);
+});
+
+test('a corpus with fewer passages than the size is drawn whole, and left reaches 0', async () => {
+  const s = await snap();
+  const first = drawSample(input(s));
+  assert.deepEqual([first.size, first.clean, first.answered, first.left, first.items.length], [30, 0, 0, 21, 21]);
+  const spotChecks = first.items.flatMap((i, n) => answered(s, i.unit, { when: 5000 + n }));
+  const some = drawSample(input(s, { spotChecks: spotChecks.slice(0, 5) }));
+  assert.deepEqual([some.answered, some.left, some.clean], [5, 16, 5]);
+  assert.deepEqual(some.items, first.items.slice(5));
+  const all = drawSample(input(s, { spotChecks }));
+  assert.deepEqual([all.answered, all.left, all.items], [21, 0, []]);
+  assert.equal(drawSample(input(s, { verdicts: [] })).left, 0);
+});
+
+test('answers with the same genre and process anywhere on the Chthonios server make the sample smaller', async () => {
+  const s = await snap();
+  const r = drawSample(input(s, { spotChecks: earlier(300, { process: processFor(s) }) }));
+  assert.deepEqual([r.size, r.clean, r.answered, r.left, r.items.length], [5, 300, 0, 5, 5]);
+});
+
+test('an answered unit is asked again only when its Statements, passage or source change, and its old answer still counts', async () => {
+  const id = 'u2-cfa2';
+  const s = await snap();
+  const spotChecks = answered(s, id);
+  const asks = (x) => { const r = drawSample(input(x, { spotChecks })); return [r.items.some((i) => i.unit === id), r.answered, r.clean]; };
+  assert.deepEqual(asks(s), [false, 1, 1]);
+  const statement = await snap();
+  statement.statements.find((x) => unitOf(statement, id).claims.includes(x.claim)).revision = 'later';
+  assert.deepEqual(asks(statement), [true, 0, 1]);
+  const source = await snap();
+  source.members[0].sha256 = 'later';
+  assert.deepEqual(asks(source), [true, 0, 1]);
+  const passage = await snap();
+  unitOf(passage, 'u3-0994').citedBy = [...unitOf(passage, id).claims];
+  assert.deepEqual(asks(passage), [true, 0, 1]);
+});
+
+test('an answer of another corpus on a member of the same name answers nothing here', async () => {
+  const s = await snap();
+  const [c] = answered(s, 'u2-cfa2');
+  c.metadata.namespace = 'elsewhere';
+  c.spec.eval.inSource = { ...c.spec.eval.inSource, namespace: 'elsewhere' };
+  assert.deepEqual([drawSample(input(s, { spotChecks: [c] })).answered, drawSample(input(s, { spotChecks: [c] })).clean], [0, 1]);
+});
+
+test('with members of two genres, the larger size is used', async () => {
+  const s = await pair(['document', 'ticket']);
+  const v = verdicts(s);
+  const clean = (genre, n, name) => earlier(n, { genre, process: processFor(s, v, name) });
+  const size = (...spotChecks) => { const r = drawSample(input(s, { verdicts: v, spotChecks: spotChecks.flat() })); return [r.size, r.clean, r.left]; };
+  assert.deepEqual(size(clean('document', 300, member)), [30, 0, 30]);
+  assert.deepEqual(size(clean('document', 300, member), clean('ticket', 100, 'second')), [10, 100, 10]);
+  assert.deepEqual(size(clean('document', 300, member), clean('ticket', 301, 'second')), [5, 300, 5]);
+});
+
+test("a member's genre is its concept's name, or unknown", async () => {
+  assert.equal((await snap()).members[0].genre, 'unknown');
+  assert.equal((await snap('meeting-notes')).members[0].genre, 'meeting-notes');
+});
+
+test('the process names what made the corpus, what judged it and the method', async () => {
+  const s = await snap();
+  assert.equal(processOf(s, member, [], undefined), 'unknown; units/1; unknown');
+  s.members[0].ledger.madeBy = 'claude-opus-5-6; chth-ctx-ingest 0.1.15';
+  const v = verdicts(s);
+  v[0].spec.eval.judgeModel = 'a-model';
+  v[1].spec.eval.skillVersion = '2';
+  Object.assign(v[2].spec.eval, { judgedBy: 'person', judgeModel: 'nobody' });
+  v.push({ metadata: { name: 'complete-another-u1' }, spec: { eval: { question: 'complete', unit: 'u1', judgeModel: 'elsewhere' } } });
+  const assessment = corpusAssessment();
+  assessment.spec.eval.computedBy = { namespace: 'eval', apiVersion: 'eval.chthonios.org/v1', kind: 'Method', name: 'method-3.0.0' };
+  const want = 'claude-opus-5-6; chth-ctx-ingest 0.1.15; units/1; a-model; glm-5; 2; 3; method-3.0.0';
+  assert.equal(processOf(s, member, v, assessment), want);
+  assert.equal(processOf(s, member, [...v].reverse(), assessment), want);
+});
+
+test('a clean answer is one SpotCheck, and a miss on a captured unit also makes a failing Verdict', async () => {
+  const s = await snap();
+  const written = writeUnit(s, member, 'u2-cfa2');
+  const args = { item: { member, unit: 'u2-cfa2', unitState: 'captured' }, written, member: written.source, seed: 'the-seed', process: 'p', genre: 'document' };
+  const now = new Date('2026-12-28T09:05:07.123Z');
+  const { resources: [clean, ...none] } = answerSample(args, now);
+  assert.deepEqual(none, []);
+  assert.deepEqual(clean, { apiVersion: 'eval.chthonios.org/v1', kind: 'SpotCheck', metadata: { namespace: ns, name: `spot-${member}-u2-cfa2-20261228090507` }, spec: {
+    eval: { unit: 'u2-cfa2', inSource: written.source, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), judgedText: written.text,
+      unitState: 'captured', answer: 'nothing-missing', seed: 'the-seed', process: 'p', documentGenre: 'document' },
+    prov: { generatedAtTime: '2026-12-28T09:05:07.123Z' } } });
+
+  const { resources: [miss, verdict] } = answerSample({ ...args, missing: 'The date is missing.' }, now);
+  assert.equal(miss.spec.eval.answer, 'missing');
+  assert.equal(miss.spec.rdfs.comment.value, 'The date is missing.');
+  assert.equal(verdict.kind, 'Verdict');
+  assert.equal(verdict.metadata.name, `complete-${member}-u2-cfa2`);
+  assert.deepEqual([verdict.spec.eval.answer, verdict.spec.eval.judgedBy, verdict.spec.rdfs.comment.value], ['incomplete', 'person', 'The date is missing.']);
+  assert.ok(isCurrent(verdict, written));
+  assert.throws(() => answerSample({ ...args, missing: '  ' }, now), /what is missing/i);
+});
+
+test('a miss on a captured unit is a fault of the summary, may be repaired, and counts as answered', async () => {
+  const s = await snap();
+  const [check, verdict] = answered(s, 'u2-cfa2', { missing: 'The date is missing.' });
+  const v = [...verdicts(s, { 'u2-cfa2': undefined }), verdict];
+  const summary = corpusSummary(s, v);
+  assert.deepEqual(summary.faults.map((f) => [f.unit, f.answer, f.reason]), [['u2-cfa2', 'incomplete', 'The date is missing.']]);
+  assert.deepEqual(corpusRepairs(s, summary, [], [check]).repair.map((r) => [r.unit, r.state]), [['u2-cfa2', 'fault']]);
+  const r = drawSample(input(s, { verdicts: v, spotChecks: [check] }));
+  assert.deepEqual([r.answered, r.left, r.misses, r.clean], [1, 20, 1, 0]);
+  assert.ok(!r.items.some((i) => i.unit === 'u2-cfa2'));
+});
+
+test('a miss on a skipped unit gives the SpotCheck alone, and may be repaired until the unit is no longer skipped', async () => {
+  const s = await snap();
+  skip(s, 'u2-cfa2');
+  const resources = answered(s, 'u2-cfa2', { missing: 'It names the owner.' });
+  assert.deepEqual(resources.map((r) => [r.kind, r.spec.eval.unitState]), [['SpotCheck', 'skipped']]);
+  const summary = corpusSummary(s, verdicts(s));
+  assert.deepEqual(summary.faults, []);
+  const repair = (x, checks) => corpusRepairs(x, corpusSummary(x, verdicts(x)), [], checks).repair;
+  assert.deepEqual(repair(s, resources), [{ member, unit: 'u2-cfa2', state: 'wrong-skip', reason: 'It names the owner.', pass: 1, of: 3 }]);
+  assert.deepEqual(corpusRepairs(s, summary, []).repair, []);
+  const clean = answered(s, 'u2-cfa2', { when: 6000 });
+  assert.deepEqual(repair(s, [...clean, ...resources]), [], 'the newest answer counts');
+  const stale = structuredClone(resources);
+  stale[0].spec.eval.sourceDigest = 'earlier';
+  assert.deepEqual(repair(s, stale), []);
+  unitOf(s, 'u2-cfa2').state = 'claimed';
+  assert.deepEqual(repair(s, resources), []);
+});
+
+test('the report says how many of the sample are answered and how many are misses', async () => {
+  const s = await snap();
+  const base = { snapshot: s, summary: corpusSummary(s, verdicts(s)), assessment: corpusAssessment(), assessments: [] };
+  assert.equal('sample' in corpusReport(base), false);
+  const report = (spotChecks) => corpusReport({ ...base, sample: drawSample(input(s, { spotChecks })) });
+  const lines = (r) => r.text.split('\n').filter((l) => /^Sample/.test(l));
+  const none = report([]);
+  assert.deepEqual(none.sample, { size: 30, clean: 0, answered: 0, left: 21, misses: 0 });
+  assert.deepEqual(lines(none), ['Sample that a person checks: 0 of 21 passages answered, no misses.']);
+  assert.match(none.text, /Needs a person:[^]*- 21 passages to check: /);
+  assert.deepEqual(lines(report(answered(s, 'u2-cfa2', { missing: 'x' }).slice(0, 1))), ['Sample that a person checks: 1 of 21 passages answered, 1 miss.']);
+  const all = s.members[0].ledger.units.filter((u) => u.state === 'claimed').flatMap((u) => answered(s, u.id));
+  assert.doesNotMatch(report(all).text, /passages? to check/);
+});

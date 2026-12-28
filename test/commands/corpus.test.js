@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { readSnapshot } from '../../src/checks/snapshot.js';
-import { writeClaim } from '../../src/checks/write.js';
+import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
 import { corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
 
@@ -106,6 +106,24 @@ test('corpus repairs prints the same as the tool', async (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), await toolResult(t, base, 'corpus_repairs', { namespace: ns }));
   assert.deepEqual(JSON.parse(r.stdout).repair.map((x) => [x.claim, x.pass, x.of]), [['s02-c04', 1, 3]]);
+});
+
+test('corpus sample prints the same as the tool, and refuses a count that is no number', async (t) => {
+  const s = await readSnapshot(handbookReader(), ns);
+  const passed = ['u2-cfa2', 'u3-0994'].map((unit) => {
+    const written = writeUnit(s, member, unit);
+    return { apiVersion: 'eval.chthonios.org/v1', kind: 'Verdict', metadata: { namespace: ns, name: verdictName('complete', member, unit) },
+      spec: { eval: { question: 'complete', unit, sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), answer: 'complete' } } };
+  });
+  const fixture = handbookServed();
+  const fake = await startFake({ ...fixture, resources: [...fixture.resources, ...passed] });
+  t.after(() => fake.close());
+  const r = await run(['--base', fake.baseUrl, 'sample', ns, '--count', '1']);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual([out.left, out.items.length], [2, 1]);
+  assert.deepEqual(out, await toolResult(t, fake.baseUrl, 'corpus_sample', { namespace: ns, count: 1 }));
+  for (const count of ['0', 'x', '1.5']) assert.equal((await run(['--base', fake.baseUrl, 'sample', ns, '--count', count])).status, 2, count);
 });
 
 test('corpus repairs exits 1 when the stored ledger doesn\'t match the source', async (t) => {

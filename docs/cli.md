@@ -47,7 +47,7 @@ With no command, it runs `install`.
 | `kit` | Lists, pulls, publishes, releases and retires [kit items](kit.md#manage-the-kit-from-the-command-line) |
 | `terms` | Searches the service's vocabulary |
 | `units` | Splits a source into the units an ingest must account for. It contacts no service |
-| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, and rebuilds an ingest workspace. It only reads the Chthonios server |
+| `corpus` | Writes a corpus's claims out as a judge sees them, lists what a check has to judge and what may be repaired, summarises the verdicts, reports on the corpus, draws the passages a person checks, and rebuilds an ingest workspace. Only `report --keep` writes to the Chthonios server |
 | `praxis` | Installs, lists, checks and removes a [praxis](praxis.md): an area of agent work with its routes and rules. It never releases a kit item |
 | `flow` | [Emits a stored flow](flow.md) as a package of software, into a folder, or [delivers it](flow.md#deliver-a-flow) to its own branch of a git repository, or [judges a written body](flow.md#judge-a-body). It evaluates nothing itself |
 | `query-check` | Checks that a web query reveals nothing from a guarded corpus. It contacts no service |
@@ -94,6 +94,7 @@ chth-ctx corpus write-unit context-bench-supplier-handbook-r4 supplier-handbook 
 chth-ctx corpus work context-bench-supplier-handbook-r4 [--again]
 chth-ctx corpus summary context-bench-supplier-handbook-r4 [--check REQUEST]
 chth-ctx corpus report context-bench-supplier-handbook-r4 [--keep]
+chth-ctx corpus sample context-bench-supplier-handbook-r4 [--count N]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
 ```
@@ -121,6 +122,8 @@ The counts leave those out. With `--check`, it also gives the reason each of tha
   and `text` says so and doesn't count it among what needs a person.
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. No status, one that can't be
   read, `context:candidate` and any status of eval's decide nothing.
+- `sample`: how many passages of the [sample](#the-sample-a-person-checks) a person has answered, how many are left and how
+  many of the answers are misses.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
   `removed` means that no check judges it any more, or it is gone.
@@ -133,8 +136,9 @@ one, and the next report is compared with it. Without `--keep`, it writes nothin
 unsure item 1. A repair is counted for each new `Verdict` that the completed checks list for it since it last passed
 one. A check that judges nothing anew counts none. A check that couldn't judge the item neither counts nor starts the
 count again. A check requested with `again` judges unchanged items anew, and uses up a pass. An item that is out of
-passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. `work`, `summary`,
-`report` and `repairs` print JSON.
+passes is a gap. A gap that the ledger records takes an item out of `repair`, whatever its passes. A skipped unit in which
+a person found something missing is in `repair` as a `wrong-skip`, until it is no longer skipped. No check judges it, so
+its `pass` stays 1. `work`, `summary`, `report`, `sample` and `repairs` print JSON.
 
 `workspace` writes a folder: the corpus's ingest workspace, rebuilt from what the Chthonios server stores. It prints
 each file it writes:
@@ -150,8 +154,39 @@ each file it writes:
 The folder must be new or empty: a folder that holds files is refused. A corpus whose document parts interleave is
 refused too, because its claims can't be split into one file for each part.
 
-The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report` and `corpus_repairs` do the
-same as the commands of those names. `workspace` has no tool.
+The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report`, `corpus_sample` and
+`corpus_repairs` do the same as the commands of those names. `workspace` has no tool.
+
+#### The sample a person checks
+
+Models judge a corpus, and they can share a blind spot. So a person checks a few passages too. `sample` gives the next
+ones: 5, or `N` with `--count`. Code draws them, and the same stored records always give the same passages in the same
+order.
+
+A passage is drawn from the units that a check found complete, and from the skipped ones, which no check judges. A unit
+whose text is over 8 KB can't be written out, so it isn't drawn.
+
+| Clean answers since the last miss | Passages to check |
+|---|---|
+| Under 100 | 30 |
+| 100 to 299 | 10 |
+| 300 or more | 5 |
+
+A corpus with fewer passages is checked whole. Clean answers add up across every corpus on the Chthonios server with the
+same genre and process. The genre is the source's `eval:genre`, or `unknown`. The process is what wrote the ledger
+(`check --made-by`), its splitter, the models and skill versions that judged, and eval's method. A miss starts the count
+again. Where a corpus has several sources, the largest of their sizes is used.
+
+It prints:
+
+- `size`, `clean`: the size of the sample, and the clean answers it comes from.
+- `answered`, `left`, `misses`: the passages answered, those still to answer, and the answers that are misses. An answer
+  is current while the passage, its Statements and its source are unchanged. After that the passage can be drawn again,
+  and the old answer still counts towards the size.
+- `items`: each passage, with its `member`, `unit`, `unitState` and `text`. A skipped one has the `reason` it was skipped.
+- `seed`: what the order comes from. It changes with the corpus's ledgers.
+
+The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It has no command.
 
 ### `query-check`
 
@@ -187,6 +222,7 @@ chth-ctx check --source source/report.md --claims claims --ledger ledger resourc
 | `--claims DIR` | Checks that claims and Statements refer to each other, and that a negated claim doesn't assert what it denies |
 | `--ledger DIR` | Fails if a unit in a started segment has no claim, citation, gap or skip reason. Writes a ledger for each source to `DIR`. Needs `--source` and `--claims` |
 | `--complete` | With `--ledger`, also fails on units in no segment and claims with no Statement |
+| `--made-by TEXT` | With `--ledger`, stores in each ledger what wrote the claims: the model and the skill's version, such as `claude-opus-5-6; chth-ctx-ingest 0.1.15`. [The sample](#the-sample-a-person-checks) uses it |
 | `--offline` | Uses the cached vocabulary and schemas. Run once without it first |
 | `--refresh` | Rebuilds the cache first |
 

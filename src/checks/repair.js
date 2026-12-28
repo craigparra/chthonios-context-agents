@@ -1,8 +1,11 @@
+import { wrongSkips } from './sample.js';
+
 // Which faults of a check may still be repaired, and which are out of passes. Code counts, from the results of earlier
 // checks, so that repairing and checking again comes to an end. It counts the distinct Verdicts that found an item, not
 // the checks: a check that judges nothing anew lists the same Verdicts and counts none. A check requested with again
 // judges unchanged items anew, so it uses up a pass. A check that couldn't judge an item says nothing of it. An item
-// whose gap the ledger records is not repaired.
+// whose gap the ledger records is not repaired. A skipped unit in which a person found something missing is a wrong skip.
+// No check judges it, so no pass is counted: it is listed until the unit is no longer skipped.
 //
 // history: [{ check, finished, listed: [{ member, claim | unit, judged? }], unchecked: [{ member, claim | unit }] }],
 // oldest first.
@@ -37,7 +40,7 @@ function recorded(s, item) {
   return units.length > 0 && units.every((u) => u.state === 'gap');
 }
 
-export function corpusRepairs(s, summary, history) {
+export function corpusRepairs(s, summary, history, spotChecks = []) {
   const out = { namespace: summary.namespace, repair: [], gaps: [], unchecked: summary.claims.unchecked + summary.units.unchecked };
   const items = [
     ...summary.faults.map((f) => ({ ...f, state: 'fault' })),
@@ -51,6 +54,9 @@ export function corpusRepairs(s, summary, history) {
     if (repaired >= limit) out.gaps.push({ ...item, reason, recorded: gap });
     else if (gap) out.gaps.push({ ...item, reason: 'the ledger records a gap', recorded: true });
     else out.repair.push({ ...item, pass: repaired + 1, of: limit });
+  }
+  for (const { member, unit, reason } of wrongSkips(s, spotChecks)) {
+    out.repair.push({ member, unit, state: 'wrong-skip', reason, pass: 1, of: RULES.fault.limit });
   }
   return out;
 }

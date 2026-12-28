@@ -1,12 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
 import { startFake } from '../mcp/fake-server.js';
 import { runCheck } from '../../src/tools/check.js';
-import { splitUnits } from '../../src/ledger/units.js';
+import { splitUnits, SPLITTER } from '../../src/ledger/units.js';
 
 const CTX = 'context.chthonios.org/v1';
 const FOAF = 'foaf.chthonios.org/v1';
@@ -300,6 +301,25 @@ test('--ledger fails on every part of the source that is dropped', async () => {
     const noException = await run(claims.map((c, n) => (n === i ? { ...c, context: [] } : c)));
     assert.ok(ledgerErrors(noException).some((e) => e.includes(`c${i} doesn't cite its lead-in`)), noException.out);
   }
+});
+
+test('--made-by is stored in the ledger, and without it the ledger is byte for byte as before', async () => {
+  const [u] = splitUnits('Alice knows Bob.');
+  const files = { 'source/m.md': 'Alice knows Bob.', 'made/s01.yaml': YAML.stringify({ units: [u.id], claims: [], skipped: [{ units: [u.id], reason: 'known' }] }) };
+  const ledger = async (...more) => {
+    fs.rmSync('made-ledger', { recursive: true, force: true });
+    const r = await runCheckOn([person('alice')], ['--source', 'source/m.md', '--claims', 'made', '--ledger', 'made-ledger', ...more], files);
+    assert.notEqual(r.code, 2, r.out);
+    return fs.readFileSync(path.join('made-ledger', fs.readdirSync('made-ledger')[0]), 'utf8');
+  };
+  const sha256 = createHash('sha256').update(files['source/m.md']).digest('hex');
+  const plain = { format: 'chthonios-ledger/1', splitter: SPLITTER, source: { name: 'm.md', sha256 },
+    counts: { structure: 0, claimed: 0, skipped: 1, gap: 0, unexamined: 0 },
+    units: [{ id: u.id, kind: u.kind, range: u.range, lines: u.lines, parent: u.parent, state: 'skipped', reason: 'known' }] };
+  assert.equal(await ledger(), `${JSON.stringify(plain, null, 1)}\n`);
+  assert.equal(JSON.parse(await ledger('--made-by', 'a-model; chth-ctx-ingest 1')).madeBy, 'a-model; chth-ctx-ingest 1');
+  assert.equal((await runCheckOn([person('alice')], ['--made-by', 'x'])).code, 2);
+  assert.equal((await runCheckOn([person('alice')], ['--source', 'source/m.md', '--claims', 'made', '--ledger', 'made-ledger', '--made-by', ' '], files)).code, 2);
 });
 
 test('--ledger needs a source and claims, and its absence is pointed out', async () => {

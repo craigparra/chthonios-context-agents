@@ -11,7 +11,7 @@ import { keyToRef } from '../mcp/refs.js';
 // Port of check.py: same checks, messages and exit codes.
 // Validation uses ajv in place of jsonschema, so schema messages are worded as jsonschema words them where it matters.
 
-const USAGE = 'usage: check [--source FILE]... [--claims DIR] [--ledger DIR [--complete]] [--base URL] [--profile NAME] [--offline] [--refresh] files...\n';
+const USAGE = 'usage: check [--source FILE]... [--claims DIR] [--ledger DIR [--complete] [--made-by TEXT]] [--base URL] [--profile NAME] [--offline] [--refresh] files...\n';
 const CTX = 'context.chthonios.org/v1';
 const CORE_STATUSES = new Set(['candidate', 'draft', 'accepted', 'published']);
 const EVIDENCE = 'context.chthonios.org/evidence';
@@ -573,7 +573,7 @@ async function check(values, files, io) {
   // 5. the ledger: every unit of the source is accounted for
   let ledger = [];
   if (values.ledger) {
-    const r = account({ sources: values.source.map((f) => ({ name: f, bytes: fs.readFileSync(f) })), claimFiles, complete: values.complete });
+    const r = account({ sources: values.source.map((f) => ({ name: f, bytes: fs.readFileSync(f) })), claimFiles, complete: values.complete, madeBy: values['made-by'] });
     errors.push(...r.errors);
     warnings.push(...r.warnings);
     ledger = r.summary;
@@ -600,11 +600,13 @@ export async function runCheck(argv, io) {
   try {
     parsed = parseToolArgs(argv, {
       allowPositionals: true,
-      options: { source: { type: 'string', multiple: true, default: [] }, claims: { type: 'string' }, ledger: { type: 'string' }, complete: { type: 'boolean', default: false }, offline: { type: 'boolean', default: false } },
+      options: { source: { type: 'string', multiple: true, default: [] }, claims: { type: 'string' }, ledger: { type: 'string' }, complete: { type: 'boolean', default: false }, 'made-by': { type: 'string' }, offline: { type: 'boolean', default: false } },
     });
     if (!parsed.positionals.length) throw new Error('the following arguments are required: files');
     if (parsed.values.ledger && !(parsed.values.source.length && parsed.values.claims)) throw new Error('--ledger needs --source and --claims');
     if (parsed.values.complete && !parsed.values.ledger) throw new Error('--complete needs --ledger');
+    if (parsed.values['made-by'] !== undefined && !parsed.values.ledger) throw new Error('--made-by needs --ledger');
+    if (parsed.values['made-by']?.trim() === '') throw new Error('--made-by is blank: give the model and the skill version');
   } catch (e) {
     io.err(`${USAGE}check: error: ${e.message}\n`);
     return 2;

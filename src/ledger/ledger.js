@@ -43,7 +43,8 @@ function unquoted(unit) {
   return rest.split(/[\0|]+/).map((s) => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((s) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length >= UNQUOTED_WORDS);
 }
 
-export function account({ sources, claimFiles, complete = false }) {
+// madeBy: what wrote the claims, such as the model and the skill's version. Each ledger stores it when it is given.
+export function account({ sources, claimFiles, complete = false, madeBy }) {
   const errors = [];
   const warnings = [];
   const names = new Set();
@@ -170,7 +171,7 @@ export function account({ sources, claimFiles, complete = false }) {
     if (outside.length) {
       (complete ? errors : warnings).push(`${s.name}: ${outside.length} ${outside.length === 1 ? 'unit is' : 'units are'} in no segment${complete ? '' : ' yet'}: ${outside.slice(0, 5).join(', ')}${outside.length > 5 ? ', ...' : ''}`);
     }
-    ledgers.push({ format: FORMAT, splitter: SPLITTER, source: { name: s.name, sha256: s.sha256 }, counts, units });
+    ledgers.push({ format: FORMAT, splitter: SPLITTER, ...(madeBy !== undefined && { madeBy }), source: { name: s.name, sha256: s.sha256 }, counts, units });
     summary.push(`ledger ${s.name}: ${units.length - counts.structure} units: ${counts.claimed} claimed, ${counts.skipped} skipped, ${counts.gap} gap, ${counts.unexamined} unexamined`);
   }
   return { ledgers, errors, warnings, summary };
