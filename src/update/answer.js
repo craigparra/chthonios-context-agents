@@ -47,7 +47,11 @@ function badValue(value, datatype) {
       if ((least === undefined || n >= least) && (most === undefined || n <= most)) return undefined;
     }
   } else if (!Object.hasOwn(LEXICAL, name)) return `nothing here can check a value of ${datatype}`;
-  else if (LEXICAL[name].test(value) && !literalProblem({ value, datatype: `xsd:${name === 'dateTimeStamp' ? 'dateTime' : name}` })) return undefined;
+  else if (LEXICAL[name].test(value)) {
+    // A day of a month is one that some year has, so it is checked in a leap year.
+    const dated = name === 'gMonthDay' ? { value: `2024-${value.slice(2, 7)}`, datatype: 'xsd:date' } : { value, datatype: `xsd:${name === 'dateTimeStamp' ? 'dateTime' : name}` };
+    if (!literalProblem(dated)) return undefined;
+  }
   return `${shown(value)} isn't a value of ${datatype}`;
 }
 
@@ -135,7 +139,8 @@ function literal(v, p) {
 }
 
 // Whether a text can be cut at a place without cutting a word or a number: "1,000", "3.5", "10:30" and "-3" are each one.
-const JOINED = [[/[\p{L}\p{N}\p{M}]$/u, /^[\p{L}\p{N}\p{M}]/u], [/\p{Nd}$/u, /^[.,:/\-\u2013\u2212]\p{Nd}/u], [/\p{Nd}[.,:/\-\u2013\u2212]$/u, /^\p{Nd}/u], [/[+\-\u2212]$/u, /^\p{Nd}/u]];
+// A hyphen after a letter is no sign: "mid-2024".
+const JOINED = [[/[\p{L}\p{N}\p{M}]$/u, /^[\p{L}\p{N}\p{M}]/u], [/\p{Nd}$/u, /^[.,:/\-\u2013\u2212]\p{Nd}/u], [/\p{Nd}[.,:/\-\u2013\u2212]$/u, /^\p{Nd}/u], [/(?<![\p{L}\p{N}\p{M}])[+\-\u2212]$/u, /^\p{Nd}/u]];
 function cuts(text, at) {
   const [before, after] = [text.slice(Math.max(0, at - 4), at), text.slice(at, at + 4)];
   return JOINED.some(([a, b]) => a.test(before) && b.test(after));
@@ -278,7 +283,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
       const { label, ...ref } = entry.thing;
       return ref;
     };
-    const statements = [];
+    const statements = new Map(); // by what each says, so that one given twice is kept once
     for (const x of c.statements) {
       onlyHas('a Statement', x, ['subject', 'predicate', 'object']);
       if (typeof x.subject !== 'string') fault('the subject of a Statement isn\'t the ID of a thing');
@@ -296,11 +301,11 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
         object = found.ref;
       } else object = thing(x.object);
       const statement = { subject: { ...subject }, predicate: { ...p.ref }, object: { ...object } };
-      if (!statements.some((y) => isDeepStrictEqual(y, statement))) statements.push(statement);
+      statements.set(JSON.stringify(statement), statement);
     }
     for (const id of names) used.add(id);
     const leadIns = above(byId, unit).filter((u) => u.kind === 'lead-in').map((u) => u.id);
-    return { unit: unit.id, context: inOrder(new Set([...cited, ...leadIns])).filter((id) => id !== unit.id), evidence, statements };
+    return { unit: unit.id, context: inOrder(new Set([...cited, ...leadIns])).filter((id) => id !== unit.id), evidence, statements: [...statements.values()] };
   };
   for (const c of claims) {
     if (!asked.has(c?.unit)) {

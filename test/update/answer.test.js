@@ -142,6 +142,13 @@ test('the same claim twice is kept once, and it says so', () => {
   assert.equal(read(answer({ claims: [claimA(), turned] })).claims.length, 1);
 });
 
+test('a claim of thousands of Statements is read quickly', () => {
+  const statements = Array.from({ length: 8000 }, (_, i) => st('provision-notify-trust', 'timeLimit', { value: `P${i % 7999}D`, datatype: 'xsd:duration' }));
+  const from = performance.now();
+  assert.equal(read(answer({ claims: [claimA({ statements })] })).claims[0].statements.length, 7999);
+  assert.ok(performance.now() - from < 2000);
+});
+
 test('a denial names the predicate it denies', () => {
   const things = [{ id: 'trust-not-covers', kind: 'owl.chthonios.org/v1/NegativePropertyAssertion', label: 'the Trust does not cover it' }];
   const r = read(answer({ claims: [withStatement('trust-not-covers', 'owl:assertionProperty', 'covers')], things }));
@@ -168,6 +175,9 @@ test('evidence doesn\'t cut a number or a letter', () => {
     assert.equal(quoting(text, whole), true, `${whole} of ${text}`);
   }
   assert.equal(quoting('pay it in 2024, or in 2025', 'in 2024'), true);
+  // After a letter a hyphen joins words, and is no sign.
+  assert.equal(quoting('pay it from the mid-2024 budget', '2024 budget'), true);
+  assert.equal(quoting('keep it at (-3) degrees', '3) degrees'), false);
 });
 
 test('evidence that is refused is quoted, cut short', () => {
@@ -221,6 +231,7 @@ test('an xsd datatype is checked, or refused when nothing here can check it', ()
     ['xsd:string', 'any thing', ''], ['xsd:token', 'a b', 'a  b'], ['xsd:language', 'en-GB', 'e n'], ['xsd:hexBinary', '0aFF', '0a1'],
     ['xsd:dateTimeStamp', '2024-01-02T03:04:05Z', '2024-01-02T03:04:05'], ['xsd:date', '2024-02-29', '2023-02-29'], ['xsd:boolean', 'true', 'yes'],
     ['xsd:yearMonthDuration', 'P1Y', 'P1D'], ['xsd:dayTimeDuration', 'P1D', 'P1Y'], ['xsd:Name', 'a:b', '1a'], ['xsd:NCName', 'ab', 'a:b'], ['xsd:NMTOKEN', '1a', 'a b'],
+    ['xsd:gMonthDay', '--02-29', '--02-30'], ['xsd:gMonthDay', '--04-30Z', '--04-31Z'],
     ['http://www.w3.org/2001/XMLSchema#int', '7', 'seven'],
   ]) {
     assert.equal(typed(type, good), true, `${type} ${good}`);

@@ -264,3 +264,13 @@ test('of several languages, a row takes the English', async () => {
   const { text } = passageBrief(s, { member, source, ...g, terms });
   assert.equal(rows(text, 'Things').find((t) => t.id === 'supplier').label, 'Supplier');
 });
+
+test('a thing with no other label takes its dcterms:title', async () => {
+  const s = await snapshot();
+  const source = edit(s, ...DAYS);
+  const { segments: [g] } = planUpdate({ snapshot: s, member, bytes: source });
+  const titled = (name, more) => ({ apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { namespace: ns, name }, spec: { dcterms: { title: { value: 'A title', language: 'en' } }, ...more } });
+  const { text } = passageBrief(s, { member, source, ...g, terms: [titled('supplier'), titled('waiver', { skos: { prefLabel: 'Waiver' } })] });
+  const label = (id) => rows(text, 'Things').find((t) => t.id === id).label;
+  assert.deepEqual([label('supplier'), label('waiver')], ['A title', 'Waiver']);
+});
