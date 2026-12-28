@@ -11,14 +11,26 @@ Use this when `plan.yaml` records `reviewMode: eval`. Agents write **evidence**,
 - Read the **corpus** and **session** resources (Phase 0): the members' `dcterms:accessRights` decide whether the web pass runs, and the session's `eval:connectedTo` services are where the authenticated pass may go (Corpus, session and access, below).
 - For read-only work, draft evidence and report any existing gates you can verify. Leave new scores pending until writes are authorised.
 
+## The ledger goes up first
+
+Eval looks for a claim's check only when a ledger on the server has the claim. Without one, it accepts the claim on its evidence alone, and the claim keeps that acceptance until a check fails it. So before you apply any evidence, in every batch and on a resumed run:
+
+1. If they aren't on the server yet, apply the `Corpus`, its members and their document parts, and upload each source (Phase 1). Eval finds the ledger through them.
+2. Run the Phase 7 check with `--ledger`. It writes the batch's new claims to `ledger/`.
+3. Upload every file in `ledger/` beside its source, with `upload_document`. If an upload fails, apply no evidence.
+4. Wait 10 seconds, because eval can hold the earlier ledger that long.
+
+Repeat steps 2 to 4 whenever you add or change a claim. A partly finished ledger is fine: units not reached yet are `unexamined`.
+
 ## The loop, per batch
 
 1. **Kinds first.** Reuse existing entities by reference and start new ones as `owl.chthonios.org/v1` `Thing` with a label. Write candidate `rdf:type` Statements for all the types the text could plausibly support. Use the heuristics' `prefers`/`over`, `eval:competesWith` and `owl:disjointWith` to find the alternatives. Include the evidence annotation and claim as in Phase 6. Run `check`, then apply new candidates with their initial `context:candidate` statuses. Preserve existing statuses and read them back on resume.
-2. **Look up existing evidence first** (Reusing evidence, below), and draft links for what applies. Then **draft new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Before linking evidence, run the independent source check in [reviewer.md](reviewer.md). Validate findings and correct claims or links. Add only genuinely new evidence or refutations, preserving original source keys. Reviewer agreement adds no evidence. Recheck and apply authorised corrections, then the Evidence resources and finally their links.
-3. **Read the gates** after applying evidence (queries below). For `eval:insufficient` or `eval:escalated`, run **one** targeted follow-up pass. Look for counterevidence about the competing claims or for a missing source. Have the reviewer check any new or changed claims, evidence or links before applying updates, even when the claim is unchanged. Reread the gates after updates. Do not restart the follow-up pass. Bring remaining escalations and unresolved conflicts to the ontologist (below), and record insufficient evidence as pending. A missing gate needs scoring verification or recovery.
-4. **Relations.** Keep types and relations with pending source review unresolved even if a gate is favourable. Choose predicates against settled types (Phase 5). Where types compete, require one verified `eval:auto-accepted` type and a resolved conflict before relying on a type. Defer any dependent relation while the type remains unresolved. Apply checked new relation candidates with their initial statuses, then repeat steps 2 and 3 for them.
+2. **Look up existing evidence first** (Reusing evidence, below), and draft links for what applies. Then **draft new evidence for types**: run the passes below for each type Statement, as short separate steps, each producing a few small pieces of evidence. Before linking evidence, run the independent source check in [reviewer.md](reviewer.md). Validate findings and correct claims or links. Add only genuinely new evidence or refutations, preserving original source keys. Reviewer agreement adds no evidence. Recheck and apply authorised corrections, [upload the ledger](#the-ledger-goes-up-first) and wait 10 seconds, then apply the Evidence resources and finally their links.
+3. **Read the gates** after applying evidence (queries below). Where the Assessment has an `evidenceGate`, the checks hold the Statement back: leave it pending until the check in step 6, add no evidence, and ask nobody about it. For any other `eval:insufficient` or `eval:escalated`, run **one** targeted follow-up pass. Look for counterevidence about the competing claims or for a missing source. Have the reviewer check any new or changed claims, evidence or links before applying updates, even when the claim is unchanged. Reread the gates after updates. Do not restart the follow-up pass. Bring remaining escalations and unresolved conflicts to the ontologist (below), and record insufficient evidence as pending. A missing gate needs scoring verification or recovery.
+4. **Relations.** Keep types and relations with pending source review unresolved even if a gate is favourable. Choose predicates against settled types (Phase 5). Where types compete, require one verified `eval:auto-accepted` type and a resolved conflict before relying on a type. Defer any dependent relation while the type remains unresolved. Apply checked new relation candidates with their initial statuses, then repeat steps 2 and 3 for them. In a corpus with a ledger they stay `eval:insufficient` until a check passes their claims. Types don't wait.
 5. **Escalations** go to the ontologist as they come up in either batch. Their answers become `human` evidence. Read the gate after the service rescores.
-6. **Close** (Phase 10) with coverage by observed gate, unresolved work and the competency queries.
+6. **Request the check** once, in Phase 10, when the last batch's ledger is uploaded and its evidence is applied ([Held back by the checks](#held-back-by-the-checks)).
+7. **Close** (Phase 10) with coverage by observed gate, unresolved work and the competency queries.
 
 ## Evidence passes
 
@@ -164,3 +176,29 @@ curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/namespaces/<n
 ```
 
 This rescores the entire namespace from stored evidence. Verify the affected Assessments and gates again. A denied read leaves scoring unverified. Offer full ontologist review or a pause if the outcome remains unverified or scoring stalls. Keep the recorded mode until the user chooses to change it.
+
+## Held back by the checks
+
+An `insufficient` Statement has one of two causes. Read its Assessment:
+
+- **No `evidenceGate`:** it lacks evidence, or another Statement of its claim does. Follow step 3 of the loop.
+- **An `evidenceGate`:** the checks hold it back. `evidenceGate` is the gate its evidence alone would give. More evidence never clears this, and nor does a person's answer as `human` evidence. Until its check passes, an uncertain claim is `insufficient` and never `escalated`.
+
+The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks: `. There can be several, joined by "and". Deal with each:
+
+| Reason | Do |
+|---|---|
+| `claim <id> has not been checked`, or `unit <id> has not been checked` | Request a check |
+| `... was found <answer>`, such as `overstated`, `incomplete` or `unsure` | Repair it: [repair.md](repair.md) |
+| `... has changed since its check` | Request a check. If the change was a mistake, put it right first |
+| `unit <id> is a gap`, or `skipped` or `unexamined` | If the unit's entry in the claim file is wrong or unfinished, correct it, run the Phase 7 check, upload the ledger and request a check. Otherwise leave the claim held back, and report it |
+| `the checks couldn't be read` | See that each source and its ledger are on the server, and upload what is missing. Then `rescore`. If the reason stays, report it |
+
+**To request a check**, first make sure that the ledger is uploaded and the evidence is applied. Look for `check-corpus` in the `tasks` that `open_work` lists.
+
+- **It is listed.** Tell the user that a check can incur a model charge, and get their go-ahead. Call `request_task` for `check-corpus` once, with the corpus's `Corpus` (`eval.chthonios.org/v1`) as the ref and the user's words as `note`. One request covers the whole corpus, and judges only what has no current verdict. Read the result with `open_work`. If it is still running, say so and leave the claims pending.
+- **It isn't listed, or the user declines.** Say so, and that these claims stay `insufficient` until a check passes them or a person accepts them. Show them as in [Escalations](#escalations). For each claim that the person explicitly accepts, call `set_status` with `context:accepted` on its Statements, and write their answer in `review.md`. Eval never changes a status that a person set.
+
+When the check finishes, eval rescores the namespace. Allow about a minute, or run `rescore`, then read the gates again. A claim that passed now has the gate its evidence gives. If that is `escalated`, follow steps 3 and 5 of the loop. If the check found faults or unsure items, follow [repair.md](repair.md). If a claim still `has not been checked`, `corpus_summary` says why. An item `over 8 KB` can't be judged, so don't request a check for it again: a person has to accept its claim.
+
+An older eval service never writes an `evidenceGate`, so nothing here applies to it.

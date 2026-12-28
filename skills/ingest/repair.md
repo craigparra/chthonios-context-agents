@@ -3,6 +3,9 @@
 A check of a corpus judges whether each claim says what its passage says, and whether each unit leaves nothing out.
 This page repairs what it found. The source decides, not the check.
 
+In eval mode, a relation whose claim failed, was unsure or has changed stays `insufficient` until a check passes it. More
+evidence never clears that. [eval.md](eval.md#held-back-by-the-checks) says how to read the reason.
+
 ## 1. Find the workspace
 
 Use the folder the corpus was ingested in if this session ingested it. Otherwise run this, with a new or empty folder as
@@ -94,17 +97,20 @@ In eval mode, once the corrected Statements are applied, call `set_status` with 
 Statement. `rescore` changes only a candidate or an eval gate, so an acceptance of the old wording would stand. From
 each result's `before`, tell the user which corrected Statements a person had accepted.
 
+Then upload the new ledger beside its source, with `upload_document`. In eval mode, wait 10 seconds before you go on to the
+evidence. An added claim whose evidence goes first is accepted without a check.
+
 In eval mode, evidence stays linked to a Statement's name, so support for the old wording would still count. For each
 corrected or replaced Statement, call `query_statements` with `object` set to
 `context.chthonios.org/v1/<ns>/Statement/<name>`. Its `eval:supports` and `eval:refutes` rows are the evidence links.
 Read the Evidence of each, and delete each one that was about the old wording with `delete`. That removes the link and
 leaves the Evidence. A person's answer about the old wording is one of them. Keep a link that still bears on the new
 wording. For a replaced Statement, link that Evidence to the new name, and delete every link to the old one. Remove
-deleted links from your files too. Then give each corrected or added Statement its evidence as [eval.md](eval.md) says.
-Tell the user which corrected Statements have no evidence: they aren't scored, and stay candidates.
+deleted links from your files too.
 
-Then upload the new ledger beside its source, with `upload_document`. In eval mode, run `rescore` after the upload: the
-gate sets each status, and the `CorpusAssessment` is made from the new ledger.
+Last, in eval mode, give each corrected or added Statement its evidence as [eval.md](eval.md) says, and run `rescore`. The
+gate sets each status, and the `CorpusAssessment` is made from the new ledger. What changed stays `insufficient` until the next check
+passes it. Tell the user which corrected Statements have no evidence: they aren't scored, and stay candidates.
 
 ## 7. Ask for another check
 
@@ -116,7 +122,11 @@ Call `request_task` for `check-corpus` with the corpus's `Corpus` as the ref, on
 Give the user's go-ahead from step 2, in their words, as `note`. Read the result with `open_work`. If the check is still
 running, say so and stop there. When it lists faults or unsure items, start again from step 2.
 
+If `open_work` doesn't list `check-corpus` in its `tasks`, say so and stop. In eval mode, a person then has to accept what
+changed, as [eval.md](eval.md#held-back-by-the-checks) says.
+
 ## 8. Stop
 
 Stop when `corpus_repairs` gives no `repair` after the check. What changed counts as unchecked until then, so an empty
 `repair` before it proves nothing. Report what was corrected, what a person overruled, and each gap with its reason.
+In eval mode, read the gates again and report what is still held back. A claim whose unit is a gap stays `insufficient`.

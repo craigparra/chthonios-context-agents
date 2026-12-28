@@ -68,6 +68,10 @@ A check of a corpus works this way. Install the corpus [praxis](praxis.md), then
 corpus's `Corpus` resource (`eval.chthonios.org/v1`). Its answer counts the claims and units that passed and failed, and
 lists each fault.
 
+Where eval scores the corpus, new claims need this check. From eval method 3.0.0, a relation whose claim is in a ledger stays
+`insufficient` until a check passes the claim. Types don't wait. The Assessment's `evidenceGate` shows that the checks hold a
+Statement back, and its `rdfs:comment` gives the reason.
+
 ## Be greeted when a session starts
 
 The [example handler](../examples/secretary-hook/arrival.cjs) asks your agent to check for results at the start of a

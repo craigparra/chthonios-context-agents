@@ -98,6 +98,31 @@ test('the ingest skill says how to repair what a check found', () => {
   assert.match(skill, /\]\(repair\.md\)/);
 });
 
+test('the ingest skill uploads the ledger before the evidence, and requests a check for what the checks hold back', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-ingest');
+  // Evidence scored before a ledger has its claim is accepted, and keeps that without a check.
+  const inOrder = (text, ...parts) => {
+    const at = parts.map((p) => text.indexOf(p));
+    assert.ok(at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])), `${parts} at ${at}`);
+  };
+  const evalPage = files.get('eval.md');
+  const skill = files.get('SKILL.md');
+  const evalRound = skill.slice(skill.indexOf('#### Eval mode'), skill.indexOf('#### Full ontologist review'));
+  inOrder(evalRound, 'apply checked new candidates', '[upload the ledger]', 'wait 10 seconds', 'then apply evidence');
+  inOrder(evalPage, '[upload the ledger]', 'wait 10 seconds', 'then apply the Evidence resources');
+  inOrder(files.get('repair.md'), 'upload the new ledger', 'wait 10 seconds', 'link that Evidence to the new name', 'its evidence as [eval.md]', 'run `rescore`');
+  // Eval's own words for each reason, and what to do.
+  for (const reason of ['Held back by the checks: ', 'has not been checked', 'was found <answer>', 'has changed since its check', 'is a gap', "the checks couldn't be read"]) {
+    assert.ok(evalPage.includes(reason), reason);
+  }
+  assert.match(evalPage, /`request_task` for `check-corpus` once/);
+  for (const [rel, anchor] of [['SKILL.md', 'the-ledger-goes-up-first'], ['SKILL.md', 'held-back-by-the-checks'], ['repair.md', 'held-back-by-the-checks']]) {
+    assert.ok(files.get(rel).includes(`(eval.md#${anchor})`), `${rel} links ${anchor}`);
+  }
+  assert.match(evalPage, /^## The ledger goes up first$/m);
+  assert.match(evalPage, /^## Held back by the checks$/m);
+});
+
 test('the bootstrap routes tasks to the packaged skills and renders the pinned CLI', () => {
   assert.equal(BOOTSTRAP, 'skills');
   const out = renderBootstrap({ cli: CLI, profile: 'shared' });
