@@ -103,16 +103,17 @@ function heldBackOf(assessments) {
   }).sort(byStatement);
 }
 
-// The Statements that eval asks a person about, and whose status still says so.
-function escalatedOf(assessments, statuses) {
-  return assessments.filter((a) => gateOf(a) === 'escalated' && lc(statuses.get(lc(statementOf(a)))) === 'eval:escalated')
-    .map((a) => ({ statement: statementOf(a), ...(commentOf(a) && { reason: commentOf(a) }) })).sort(byStatement);
-}
-
-// The status that a person gave a Statement, or undefined while it has none or one that eval sets.
+// The status that a person gave a Statement, or undefined while it has none, one that can't be read or one that
+// eval sets.
 function decidedAs(statuses, statement) {
   const status = statuses.get(lc(statement));
   return status === undefined || lc(status) === 'context:candidate' || lc(status).startsWith('eval:') ? undefined : status;
+}
+
+// The Statements that eval asks a person about, until a person has decided.
+function escalatedOf(assessments, statuses) {
+  return assessments.filter((a) => gateOf(a) === 'escalated' && !decidedAs(statuses, statementOf(a)))
+    .map((a) => ({ statement: statementOf(a), ...(commentOf(a) && { reason: commentOf(a) }) })).sort(byStatement);
 }
 
 // The figures as a list, with each count of the Statements on its own.
@@ -191,7 +192,7 @@ const NOW = {
   unsure: ['now unsure', 'The check is now unsure of it.'],
   gap: ['now a gap', 'It is now recorded as a gap.'],
   skipped: ['now skipped', 'It is now skipped.'],
-  removed: ['removed', 'It is no longer in the corpus.'],
+  removed: ['removed', 'No check judges it any more, or it is gone.'],
 };
 const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 

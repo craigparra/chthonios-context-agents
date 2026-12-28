@@ -252,13 +252,18 @@ async function settledBut(assessments, statuses) {
 }
 const needs = (text) => text.slice(text.indexOf('Needs a person')).split('\n\n')[0];
 
-test('an escalated Statement needs a person until its status is no longer escalated', async () => {
+test('an escalated Statement needs a person until a person has decided it', async () => {
   const asked = assessmentOf('asked', { gate: 'escalated' }, 'Entailed by x through rdfs:subClassOf');
   const bare = assessmentOf('also-asked', { gate: 'escalated' });
   const open = await settledBut([asked, bare], [statusOf('asked', 'eval:escalated'), statusOf('also-asked', 'eval:escalated')]);
   assert.deepEqual(open.escalated, [{ statement: 'also-asked' }, { statement: 'asked', reason: 'Entailed by x through rdfs:subClassOf' }]);
   assert.match(needs(open.text), /2 Statements escalated: /);
   assert.match(open.text, /\nEscalated:\n- also-asked\n- asked: Entailed by x/);
+  for (const statuses of [[], [statusOf('asked', 'context:candidate')], [statusOf('asked', 'eval:insufficient')]]) {
+    const undecided = await settledBut([asked], statuses);
+    assert.deepEqual(undecided.escalated.map((x) => x.statement), ['asked'], JSON.stringify(statuses));
+    assert.match(needs(undecided.text), /1 Statement escalated: /);
+  }
   for (const status of ['context:accepted', 'context:rejected', 'context:draft']) {
     const settled = await settledBut([asked], [statusOf('asked', status)]);
     assert.deepEqual(settled.escalated, [], status);
@@ -280,6 +285,29 @@ test('a held-back Statement needs a person only while nobody has decided it, and
     assert.match(r.text, /Needs a person: nothing\./);
     assert.ok(r.text.includes(`- held: claim s02-c04 was found overstated. Decided by a person: ${status}.`), r.text);
   }
+});
+
+test("a status that can't be read decides nothing", async () => {
+  for (const object of [{}, undefined, { value: '' }]) {
+    const status = statusOf('waits', 'context:accepted');
+    status.spec.object = object;
+    const held = await settledBut([assessmentOf('waits', { evidenceGate: true }, 'Held back by the checks: x')], [status]);
+    assert.match(needs(held.text), /1 Statement held back: /);
+    assert.doesNotMatch(held.text, /Decided by a person/);
+    const asked = await settledBut([assessmentOf('waits', { gate: 'escalated' })], [status]);
+    assert.deepEqual(asked.escalated, [{ statement: 'waits' }]);
+  }
+});
+
+test('a closed fault whose claim has only types left says that no check judges it', async () => {
+  const s = await snap();
+  const previous = corpusReport(await partial({ summary: corpusSummary(s, verdicts(s, { 's02-c04': 'overstated' })) }));
+  const snapshot = await snap();
+  for (const x of snapshot.statements) if (x.claim === 's02-c04') x.predicate = { namespace: 'rdf', name: 'type' };
+  const r = corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessments: [], previous });
+  assert.equal(r.changes.find((c) => c.claim === 's02-c04').now, 'removed');
+  assert.match(r.text, /claim s02-c04: Because of s02-c04\. No check judges it any more, or it is gone\./);
+  assert.doesNotMatch(r.text, /no longer in the corpus/);
 });
 
 test("a Statement's status is the one that eval reads, when there are several", async () => {

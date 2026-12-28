@@ -47,7 +47,7 @@ export function clientReader(client) {
 }
 
 // Each Statement's current status, such as "eval:escalated", by its name in lower case. Eval reads and writes the one
-// named <statement>-status, so that one is used when there are several.
+// named <statement>-status, so that one is used when there are several. One that can't be read is undefined.
 function statusesOf(all, namespace) {
   const statuses = new Map();
   const here = (t) => t?.kind === 'Statement' && (t.namespace ?? namespace).toLowerCase() === namespace.toLowerCase();
@@ -56,7 +56,7 @@ function statusesOf(all, namespace) {
   const byEval = (s) => s.metadata.name.toLowerCase() === `${s.spec.subject.name}-status`.toLowerCase();
   for (const s of [...status.filter((x) => !byEval(x)), ...status.filter(byEval)]) {
     const [at] = refs(s.spec.object);
-    statuses.set(s.spec.subject.name.toLowerCase(), at ? `${at.namespace ?? namespace}:${at.name}` : strings(s.spec.object)[0] ?? 'unreadable');
+    statuses.set(s.spec.subject.name.toLowerCase(), at ? `${at.namespace ?? namespace}:${at.name}` : strings(s.spec.object)[0] || undefined);
   }
   return statuses;
 }

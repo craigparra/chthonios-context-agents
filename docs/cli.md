@@ -119,9 +119,11 @@ The counts leave those out. With `--check`, it also gives the reason each of tha
   is unexamined.
 - `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
   and `text` says so and doesn't count it among what needs a person.
-- `escalated`: each Statement that eval asks a person about, until its status is no longer `eval:escalated`.
+- `escalated`: each Statement that eval asks a person about, until a person has decided it. No status, one that can't be
+  read, `context:candidate` and any status of eval's decide nothing.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
+  `removed` means that no check judges it any more, or it is gone.
 - `text`: all of it written out. The figures, what changed and what needs a person come first, and the lists follow.
 
 With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last
