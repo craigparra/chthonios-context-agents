@@ -49,7 +49,8 @@ function movedGround(units, alike, newUnits) {
     const n = newOf.get(u.id);
     if (n === undefined) continue;
     const [was, now] = [units[before.get(u.id)]?.id, newUnits[after.get(n)]?.id];
-    if (u.state === 'skipped' && (now && alike.get(now)) !== was) out.add(u.id);
+    const moved = now === undefined ? was !== undefined : was === undefined || alike.get(now) !== was;
+    if (u.state === 'skipped' && moved) out.add(u.id);
     for (const h of (u.citedBy ?? []).flatMap((c) => holders.get(c) ?? [])) {
       const m = newOf.get(h.id);
       if (m === undefined || isUnder(h, u.id) || (before.get(h.id) !== before.get(u.id) && after.get(m) !== after.get(n))) continue;

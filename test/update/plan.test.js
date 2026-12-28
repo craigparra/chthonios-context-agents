@@ -133,6 +133,9 @@ test('a skipped unit is asked about again when its heading changed, and a claime
   assert.deepEqual(plan(s, '# Rules in force\n\nPay weekly. Alpha runs.\n\n# Rest\n\nSee above.\n').asked, ['Pay weekly.']);
   assert.deepEqual(plan(s, '# Old rules\n\nPay weekly. Alpha runs.\n\n# Rest\n\n## In force\n\nSee above.\n').asked, ['See above.']);
   assert.deepEqual(plan(s, 'Pay weekly. Alpha runs.\n\n# Rest\n\nSee above.\n').asked, ['Pay weekly.']);
+  const bare = corpusOf('They pay weekly. Alpha runs.\n', { a: ['Alpha runs.'] });
+  assert.deepEqual(plan(bare, '# Obligations\n\nThey pay weekly. Alpha runs.\n').asked, ['They pay weekly.'], 'a first heading above it');
+  assert.deepEqual(plan(bare, 'They pay weekly. Alpha runs. Beta runs.\n').asked, ['Beta runs.'], 'no heading before or after');
 });
 
 test('a skipped or gap unit is asked about again when its reason names a claim or a unit that went', () => {
