@@ -424,3 +424,56 @@ test('a fault or an unsure item says what to put right, and its whole reason is 
   ]);
   assert.equal(r.faults.find((f) => f.claim === 's02-c01').reason, long);
 });
+
+// The report's lines for these faults and unsure items of the handbook.
+async function linesOf(faults, unsure = []) {
+  const input = await partial();
+  const { text } = corpusReport({ ...input, summary: { ...input.summary, faults, unsure } });
+  return [...listOf(text, 'Faults:'), ...listOf(text, 'Unsure, because the runs of the check differ:')];
+}
+const claimFault = (x) => ({ question: 'faithful', member, claim: 's02-c04', answer: 'overstated', ...x });
+const unsureClaim = (reason) => ({ question: 'faithful', member, claim: 's02-c05', reason });
+
+test('a correction keeps its own slashes, and ends only where another run begins', async () => {
+  const fee = 'Pay the fee of 5 / month: always in advance.';
+  const [stored] = await linesOf([claimFault({ correction: fee, reason: `overstated: No.\nCorrection: ${fee}` })]);
+  assert.ok(stored.endsWith(`It should say: ${fee}`), stored);
+  const verdict = 'Write it / complete: then send it.';
+  const [own] = await linesOf([claimFault({ correction: verdict, reason: `overstated: No.\nCorrection: ${verdict}` })]);
+  assert.ok(own.endsWith(`It should say: ${verdict}`), own);
+  for (const next of ['entailed: Yes.', '**Entailed:** Yes.', 'Entailed. Yes.']) {
+    const [line] = await linesOf([], [unsureClaim(`unsure: 2 of 3 runs said overstated, 1 said entailed. overstated: No.\nCorrection: ${fee} / ${next}`)]);
+    assert.ok(line.endsWith(`Perhaps it should say: ${fee}`), line);
+  }
+  const [long] = await linesOf([], [unsureClaim(`unsure: 2 of 3 runs said overstated, 1 said entailed. overstated: No.\nCorrection: ${'It is so. '.repeat(40)} / entailed: Yes.`)]);
+  assert.match(long, /It is so\.\.\. \(shortened\)$/);
+});
+
+test('an unsure item says when another run gives another correction, and none is no correction', async () => {
+  const of = (a, b) => unsureClaim(`unsure: 1 of 3 runs said entailed, 1 said overstated, 1 said unsupported. entailed: Yes. / overstated: No.\nCorrection: ${a} / unsupported: Not said.\nCorrection: ${b}`);
+  assert.match((await linesOf([], [of('It is red.', 'It is blue.')]))[0], /Perhaps it should say: It is red\. Another run gives another correction\.$/);
+  for (const other of ['it is  red', 'none', 'None.']) assert.match((await linesOf([], [of('It is red.', other)]))[0], /should say: It is red\.$/);
+  assert.match((await linesOf([], [of('none', 'It is blue.')]))[0], /should say: It is blue\.$/);
+  const [line] = await linesOf([claimFault({ answer: 'unsupported', correction: 'none', reason: 'unsupported: Nothing says so.\nCorrection: none' })]);
+  assert.match(line, /: unsupported\. Nothing says so\./);
+  assert.doesNotMatch(line, /should say/);
+});
+
+test('a line explains only the names it has', async () => {
+  const names = { 'Entity 1': 'g-one', 'Entity 10': 'g-ten' };
+  const [line] = await linesOf([claimFault({ correction: 'Entity 10 pays.', reason: 'overstated: No.\nCorrection: Entity 10 pays.', names })]);
+  assert.ok(line.endsWith('It should say: Entity 10 pays. Entity 10 is g-ten.'), line);
+});
+
+test("a judge's rejection of an item that has since grown too long stays in the reason", async () => {
+  const s = await snap();
+  const [own] = s.statements.filter((x) => x.claim === 's02-c01' && x.object.name);
+  s.statements.push({ ...own, name: 'zz-long', object: { value: 'x'.repeat(33_000) } });
+  const said = async (why) => {
+    const r = corpusReport({ snapshot: s, summary: corpusSummary(s, verdicts(s)), assessment: corpusAssessment(), assessments: [assessmentOf(own.name, { evidenceGate: true }, `Held back by the checks: ${why}`)] });
+    return listOf(r.text, 'Held back by the checks, by passage:')[0].split('1 Statement. ')[1];
+  };
+  assert.equal(await said('claim s02-c01 was found overstated'), 'Claim s02-c01 was found overstated, and is now too long for a check.');
+  assert.equal(await said('claim s02-c01 was found unsure and unit u6-de25 has not been checked'), 'The check is unsure of claim s02-c01, which is now too long for a check. The passage is too long for a check.');
+  assert.equal(await said('claim s02-c01 has changed since its check'), 'Claim s02-c01 is too long for a check.');
+});

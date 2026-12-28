@@ -221,7 +221,7 @@ const NOW = {
 const sentence = (text) => (/[.!?]["”’)]*$/.test(text) ? text : `${text}.`);
 
 const FIRST = 30; // how much of a passage names it
-const HINT = 200; // how much of a correction is shown that only some runs gave
+const HINT = 180; // how much of a correction is shown that only some runs gave
 const SHOWN = 300; // how much of a judge's reason is shown when it says nothing that can be put right
 function cut(text, most) {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -229,6 +229,9 @@ function cut(text, most) {
   const part = line.slice(0, most);
   return `${part.slice(0, Math.max(part.lastIndexOf(' '), most / 2)).replace(/[\s,;:.]+$/, '')}...`;
 }
+
+// As cut, and says so, because a correction can end in dots of its own.
+const shorten = (text, most) => (text.length > most ? `${cut(text, most)} (shortened)` : text);
 
 // Names an item as a person can find it: by its passage's first words. The member is left out when there is only one.
 function namer(s) {
@@ -247,14 +250,19 @@ function namer(s) {
   return { name, holder };
 }
 
-// What a judge would have put right, from its own lines: a correction, or the words left out. An unsure item has them only in
-// its reason, where the runs that said otherwise follow after a slash.
-function remedies({ correction, omissions, reason = '' }) {
-  const own = (text) => text.replace(/ \/ [a-z]+: .*$/i, '').trim();
-  const said = correction ?? /^[\s*]*correction[\s*]*:[\s*]*(.+)$/im.exec(reason)?.[1];
+// An unsure item's reason has one answer for each verdict, joined by " / ". Each opens with its verdict.
+const NEXT_RUN = / \/ (?=[\s*]*(?:entailed|overstated|unsupported|contradicted|complete|incomplete)[\s*]*[:.,])/i;
+const squash = (text) => text.toLowerCase().split(/[\s.*]+/).filter(Boolean).join(' ');
+
+// What a judge would have put right: a correction, or the words left out. A fault has them stored. An unsure item has them only
+// in the lines of its reason, and its runs can differ: another says so. A judge writes "none" when nothing can be put right.
+function remedies({ answer, correction, omissions, reason = '' }) {
+  const runs = answer === undefined ? reason.split(NEXT_RUN) : [reason];
+  const found = correction !== undefined ? [correction] : runs.flatMap((r) => /^[\s*]*correction[\s*]*:[\s*]*(.+)$/im.exec(r)?.[1].trim() ?? []);
+  const said = found.filter((c) => !['', 'none'].includes(squash(c)));
   const left = Array.isArray(omissions) ? omissions
-    : [...reason.matchAll(/^\s*-\s*[a-z]+\s*\|\s*"([^"]+)"\s*\|\s*(.+)$/gim)].map(([, words, add]) => ({ words, add: own(add) }));
-  return { correction: said && own(said), left };
+    : runs.flatMap((r) => [...r.matchAll(/^\s*-\s*[a-z]+\s*\|\s*"([^"]+)"\s*\|\s*(.+)$/gim)]).map(([, words, add]) => ({ words, add: add.trim() }));
+  return { correction: said[0], another: new Set(said.map(squash)).size > 1, left };
 }
 
 // One fault or unsure item on a line. A person's words are given whole. A judge's are what to put right, or else the start of
@@ -262,15 +270,15 @@ function remedies({ correction, omissions, reason = '' }) {
 function judged(i, name) {
   const reason = i.reason ?? i.answer ?? 'unsure';
   if (i.judgedBy === 'person') return `- ${name}: ${i.claim !== undefined ? 'a person found it wrong' : 'a person found something missing'}: ${reason}${i.corrected ? ` ${i.corrected}` : ''}`;
-  const { correction, left } = remedies(i);
+  const { correction, another, left } = remedies(i);
   const votes = /^unsure: (.*? runs said [^.]*\.)/.exec(reason)?.[1];
   const counts = votes?.replace(/ of \d+ runs/, '').replace(/\bentailed\b/g, 'supported');
   const [lead, perhaps] = i.answer === undefined ? [counts ?? 'the runs differ.', 'Perhaps '] : [`${i.answer}.`, ''];
   const says = (text) => (perhaps ? perhaps + text : text[0].toUpperCase() + text.slice(1));
-  const what = correction ? says(`it should say: ${perhaps ? cut(sentence(correction), HINT) : sentence(correction)}`)
+  const what = correction ? says(`it should say: ${perhaps ? shorten(sentence(correction), HINT) : sentence(correction)}${another ? ' Another run gives another correction.' : ''}`)
     : left.length ? `${says('left out:')} ${left.map((o) => `"${o.words}". ${sentence(o.add)}`).join(' ')}`
       : cut(reason.replace(new RegExp(`^${i.answer ?? 'unsure'}: `), '').replace(votes ?? '', ''), SHOWN);
-  const names = Object.entries(i.names ?? {}).filter(([n]) => what.includes(n)).map(([n, is]) => ` ${n} is ${is}.`).join('');
+  const names = Object.entries(i.names ?? {}).filter(([n]) => what.split(n).slice(1).some((after) => !/^\d/.test(after))).map(([n, is]) => ` ${n} is ${is}.`).join('');
   return `- ${name}: ${lead}${what && what !== i.answer ? ` ${what}` : ''}${names}`;
 }
 
@@ -286,8 +294,13 @@ function heldGroups(report, s, statuses, { name, holder }) {
     const status = decidedAs(statuses, statement);
     const isLong = [...reason.matchAll(/(?:claim|unit) (\S+)/g)].some(([, id]) => long.has(`${member}\0${id}`));
     const parts = reason.split(/ and (?=(?:claim|unit) )/)
-      .map((p) => p.replace(/^((?:claim|unit) (\S+)).*$/s, (all, what, id) => (long.has(`${member}\0${id}`) ? `${what} is too long for a check` : all.replace('was found unsure', 'is unsure'))))
-      .map((p) => (unit && p.startsWith(`unit ${unit} `) ? `it ${p.slice(unit.length + 6)}` : p)).join(' and ');
+      .map((p) => p.replace(/^((?:claim|unit) (\S+)).*$/s, (all, what, id) => {
+        if (!long.has(`${member}\0${id}`)) return all;
+        return / (?:has not been checked|has changed since its check)$/.test(all) ? `${what} is too long for a check` : `${all}, and is now too long for a check`;
+      }))
+      .map((p, n) => (unit && p.startsWith(`unit ${unit} `) ? `${n ? 'the passage' : 'it'} ${p.slice(unit.length + 6)}` : p))
+      .map((p) => p.replace(/^(.+?) was found unsure/, 'the check is unsure of $1').replace(/^(the check is unsure of .*), and is now/, '$1, which is now'))
+      .map((p) => sentence(p.charAt(0).toUpperCase() + p.slice(1))).join(' ');
     const k = JSON.stringify([member, unit, parts, status]);
     const g = groups.get(k) ?? { member, unit, place: unit ? name({ member, unit }) : 'in no passage', reason: parts, status, long: isLong, count: 0 };
     g.count += 1;
@@ -364,7 +377,7 @@ function written(report, { snapshot: s, previous, unassessed, claimed, statuses 
   if (faults.length) out.push('', 'Faults:', ...faults.map((f) => judged(f, name(f))));
   if (unsure.length) out.push('', 'Unsure, because the runs of the check differ:', ...unsure.map((u) => judged(u, name(u))));
   if (groups.length) {
-    out.push('', 'Held back by the checks, by passage:', ...groups.map((g) => `- ${g.place}: ${plural(g.count, 'Statement')}. ${sentence(g.reason.charAt(0).toUpperCase() + g.reason.slice(1))}${g.status ? ` Decided by a person: ${g.status}.` : ''}`));
+    out.push('', 'Held back by the checks, by passage:', ...groups.map((g) => `- ${g.place}: ${plural(g.count, 'Statement')}. ${g.reason}${g.status ? ` Decided by a person: ${g.status}.` : ''}`));
   }
   if (report.leftOut) out.push('', 'Left out of a brief for want of room:', ...report.leftOut.map((x) => `- ${itemName(x)}: ${x.reason}.`));
   if (sample?.notShown.length) out.push('', "Passages that can't be shown:", ...sample.notShown.map((n) => `- ${itemName(n)}: ${n.reason}`));
