@@ -46,6 +46,21 @@ export function clientReader(client) {
   };
 }
 
+// Each Statement's current status, such as "eval:escalated", by its name in lower case. Eval reads and writes the one
+// named <statement>-status, so that one is used when there are several.
+function statusesOf(all, namespace) {
+  const statuses = new Map();
+  const here = (t) => t?.kind === 'Statement' && (t.namespace ?? namespace).toLowerCase() === namespace.toLowerCase();
+  const status = all.filter((s) => isStatus(s.spec?.predicate) && here(refs(s.spec.subject)[0]))
+    .sort((x, y) => (x.metadata.name < y.metadata.name ? -1 : 1));
+  const byEval = (s) => s.metadata.name.toLowerCase() === `${s.spec.subject.name}-status`.toLowerCase();
+  for (const s of [...status.filter((x) => !byEval(x)), ...status.filter(byEval)]) {
+    const [at] = refs(s.spec.object);
+    statuses.set(s.spec.subject.name.toLowerCase(), at ? `${at.namespace ?? namespace}:${at.name}` : strings(s.spec.object)[0] ?? 'unreadable');
+  }
+  return statuses;
+}
+
 export async function readSnapshot(reader, namespace) {
   const corpora = await reader.list(EVAL, namespace, 'Corpus');
   const earlier = new Set(
@@ -87,7 +102,8 @@ export async function readSnapshot(reader, namespace) {
   };
 
   const statements = [];
-  for (const s of await reader.list(CTX, namespace, 'Statement')) {
+  const all = await reader.list(CTX, namespace, 'Statement');
+  for (const s of all) {
     if (isSupport(s.spec?.predicate)) continue;
     const a = s.metadata?.annotations ?? {};
     const claim = a[CLAIM];
@@ -114,5 +130,5 @@ export async function readSnapshot(reader, namespace) {
       predicates.set(key(p, namespace), strings(r?.spec?.rdfs?.label)[0] ?? p.name);
     }
   }
-  return { namespace, corpus: current[0].metadata.name, members, statements, resources, predicates };
+  return { namespace, corpus: current[0].metadata.name, members, statements, statuses: statusesOf(all, namespace), resources, predicates };
 }

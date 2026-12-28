@@ -4,9 +4,13 @@ import { readSnapshot } from '../../src/checks/snapshot.js';
 import { corpusItems, verdictName } from '../../src/checks/work.js';
 import { corpusSummary } from '../../src/checks/summary.js';
 import { corpusReport } from '../../src/checks/report.js';
-import { assessmentOf, corpusAssessment, handbookReader, member, ns } from './handbook.js';
+import { assessmentOf, assessmentsWith, corpusAssessment, handbookReader, member, ns, statusOf } from './handbook.js';
 
-const snap = () => readSnapshot(handbookReader(), ns);
+// The handbook's snapshot, with these status Statements too.
+const snap = (statuses = []) => {
+  const reader = handbookReader();
+  return readSnapshot({ ...reader, async list(api, at, kind) { return [...await reader.list(api, at, kind), ...(kind === 'Statement' ? statuses : [])]; } }, ns);
+};
 const CORPUS = 'corpus-supplier-handbook';
 const FIGURES = ['completeness', 'fidelity', 'skipRate', 'accountedFor'];
 
@@ -29,7 +33,7 @@ const COUNTS = { unitsCaptured: 20, unitsClaimed: 1, completeness: 0.869565, acc
 
 async function partial(change = {}) {
   const snapshot = await snap();
-  return { snapshot, summary: corpusSummary(snapshot, verdicts(snapshot, PARTIAL)), assessment: corpusAssessment(COUNTS), assessments: [], ...change };
+  return { snapshot, summary: corpusSummary(snapshot, verdicts(snapshot, PARTIAL)), assessment: corpusAssessment(COUNTS), assessments: assessmentsWith(), ...change };
 }
 
 const line = (text, start) => text.split('\n').find((l) => l.startsWith(`- ${start}`));
@@ -50,7 +54,7 @@ test("every figure is the assessment's, with its counts and what is unchecked be
   assert.match(line(r.text, 'Fidelity'), /95\.8% \(23 of 24 .*Not checked: none\./);
   assert.match(line(r.text, 'Accounted for'), /91\.3% \(21 of 23 .*Not checked: 1 unit\./);
   assert.match(line(r.text, 'Skipped'), /0% \(0 of 23 .*No check judges a skipped unit\./);
-  assert.match(line(r.text, 'Statements'), /90 of 113 .*Not assessed: \d+/);
+  assert.match(line(r.text, 'Statements'), /90 of 113 .*Not assessed: none of the \d+ Statements that have a claim\./);
 });
 
 test("a figure is quoted as eval gives it, and isn't worked out again", async () => {
@@ -104,9 +108,25 @@ test('a figure that the assessment leaves out is unknown, never 0', async () => 
 test("where eval and the Verdicts disagree, the report quotes eval and says so", async () => {
   const r = corpusReport(await partial({ assessment: corpusAssessment({ ...COUNTS, claimsFaithful: 24 }) }));
   assert.equal(r.figures.fidelity.count, 24);
-  assert.equal(r.notes.length, 1);
+  assert.equal(r.notes.length, 2);
   assert.match(r.notes[0], /24.*23/);
-  assert.ok(r.text.includes(r.notes[0]));
+  assert.match(r.notes[1], /rescored.*count a few items differently/);
+  for (const n of r.notes) assert.ok(r.text.includes(n));
+});
+
+test("eval's counts of the Statements are compared with the Assessments", async () => {
+  const r = corpusReport(await partial({ assessment: corpusAssessment({ ...COUNTS, statementsAssessed: 114, statementsAccepted: 91 }) }));
+  assert.match(r.notes[0], /Statements assessed is 114.* 113\./);
+  assert.match(r.notes[1], /Statements accepted is 91.* 90\./);
+  assert.equal(r.notes.length, 3);
+  assert.deepEqual([r.figures.statements.assessed, r.figures.statements.accepted], [114, 91]);
+});
+
+test('a Statement with no Assessment is counted among those that have a claim', async () => {
+  const input = await partial();
+  const [{ name }] = input.snapshot.statements;
+  const r = corpusReport({ ...input, assessments: input.assessments.filter((a) => a.spec.eval.assesses.name !== name) });
+  assert.match(line(r.text, 'Statements'), new RegExp(`Not assessed: 1 of the ${input.snapshot.statements.length} Statements that have a claim\\.`));
 });
 
 test('each held-back Statement is listed once with its reason', async () => {
@@ -116,7 +136,7 @@ test('each held-back Statement is listed once with its reason', async () => {
     assessmentOf('c-three', { evidenceGate: true }),
     assessmentOf('free', {}, 'Held back with the rest of its claim, because these are not accepted: x'),
   ];
-  const r = corpusReport(await partial({ assessments: [...held, held[0]], assessment: corpusAssessment({ ...COUNTS, gatesHeldBack: 3 }) }));
+  const r = corpusReport(await partial({ assessments: [...assessmentsWith(held), held[0]], assessment: corpusAssessment({ ...COUNTS, gatesHeldBack: 3 }) }));
   assert.deepEqual(r.heldBack, [
     { statement: 'a-one', reason: 'claim s02-c01 has not been checked' },
     { statement: 'b-two', reason: 'claim s02-c04 was found overstated' },
@@ -162,9 +182,9 @@ test('against the previous report, a changed figure, a new fault and a closed ga
     { fault: 'new', member, claim: 's02-c01', reason: 'Because of s02-c01.' },
     { fault: 'closed', member, claim: 's02-c04', reason: 'Because of s02-c04.', now: 'unchecked' },
   ]);
-  assert.deepEqual(r.changes.filter((c) => c.gap).map((c) => [c.gap, c.unit]), [['closed', 'u20-998e']]);
+  assert.deepEqual(r.changes.filter((c) => c.gap).map((c) => [c.gap, c.unit, c.now]), [['closed', 'u20-998e', 'skipped']]);
   assert.match(r.text, /Completeness: 87% \(20 of 23\) to 95\.5% \(21 of 22\)/);
-  assert.match(r.text, /New faults: 1\. Closed faults: 1\. Closed gaps: 1\./);
+  assert.match(r.text, /New faults: 1\. Closed faults: 1 \(1 now unchecked\)\. Closed gaps: 1 \(1 now skipped\)\./);
   assert.match(r.text, /claim s02-c04: .*now unchecked/);
 });
 
@@ -188,7 +208,7 @@ test('a kept report that can\'t be used is noted, and nothing is compared with i
 test('an unexamined unit is listed as unchecked, as eval counts it', async () => {
   const snapshot = await snap();
   snapshot.members[0].ledger.units.find((u) => u.id === 'u9-33de').state = 'unexamined';
-  const r = corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessments: [],
+  const r = corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessments: assessmentsWith(),
     assessment: corpusAssessment({ ...COUNTS, unitsClaimed: 0, unitsUnexamined: 1, accountedFor: 0.869565, claimsFaithful: 24 }) });
   assert.deepEqual(r.unchecked.map((u) => [u.unit, u.reason]), [['u9-33de', 'the ledger says that nothing accounts for it yet']]);
   assert.match(line(r.text, 'Completeness'), /Not checked: 1 unit\./);
@@ -205,4 +225,69 @@ test('the lead says what needs a person, then every list follows in full', async
   for (const u of s.members[0].ledger.units) if (u.state === 'gap') u.state = 'skipped';
   const clean = corpusReport({ ...input, summary: corpusSummary(s, verdicts(s)) });
   assert.match(clean.text, /Needs a person: nothing\./);
+});
+
+test('a closed fault says when its claim is gone, or its unit is now a gap or skipped', async () => {
+  const s = await snap();
+  const previous = corpusReport(await partial({ summary: corpusSummary(s, verdicts(s, {
+    's02-c04': 'overstated', 's02-c01': 'unsupported', 'u9-33de': 'incomplete', 'u6-de25': 'incomplete', 'u20-998e': 'incomplete' })) }));
+  const snapshot = await snap();
+  const { ledger } = snapshot.members[0];
+  snapshot.statements = snapshot.statements.filter((x) => x.claim !== 's02-c04');
+  ledger.units.find((u) => u.id === 'u9-33de').state = 'gap';
+  ledger.units.find((u) => u.id === 'u6-de25').state = 'skipped';
+  ledger.units = ledger.units.filter((u) => u.id !== 'u25-55e0');
+  const r = corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessments: [], previous });
+  assert.deepEqual(r.changes.filter((c) => c.fault).map((c) => [c.fault, c.claim ?? c.unit, c.now]),
+    [['closed', 's02-c01', undefined], ['closed', 's02-c04', 'removed'], ['closed', 'u6-de25', 'skipped'], ['closed', 'u9-33de', 'gap']]);
+  assert.deepEqual(r.changes.filter((c) => c.gap).map((c) => [c.gap, c.unit, c.now]), [['new', 'u9-33de', undefined], ['closed', 'u25-55e0', 'removed']]);
+  assert.match(r.text, /Closed faults: 4 \(1 now a gap, 1 now skipped, 1 removed\)\./);
+});
+
+// A corpus whose checks all passed and that has no gap, so that only its Statements can need a person.
+async function settledBut(assessments, statuses) {
+  const snapshot = await snap(statuses);
+  for (const u of snapshot.members[0].ledger.units) if (u.state === 'gap') u.state = 'skipped';
+  return corpusReport({ snapshot, summary: corpusSummary(snapshot, verdicts(snapshot)), assessment: corpusAssessment(), assessments });
+}
+const needs = (text) => text.slice(text.indexOf('Needs a person')).split('\n\n')[0];
+
+test('an escalated Statement needs a person until its status is no longer escalated', async () => {
+  const asked = assessmentOf('asked', { gate: 'escalated' }, 'Entailed by x through rdfs:subClassOf');
+  const bare = assessmentOf('also-asked', { gate: 'escalated' });
+  const open = await settledBut([asked, bare], [statusOf('asked', 'eval:escalated'), statusOf('also-asked', 'eval:escalated')]);
+  assert.deepEqual(open.escalated, [{ statement: 'also-asked' }, { statement: 'asked', reason: 'Entailed by x through rdfs:subClassOf' }]);
+  assert.match(needs(open.text), /2 Statements escalated: /);
+  assert.match(open.text, /\nEscalated:\n- also-asked\n- asked: Entailed by x/);
+  for (const status of ['context:accepted', 'context:rejected', 'context:draft']) {
+    const settled = await settledBut([asked], [statusOf('asked', status)]);
+    assert.deepEqual(settled.escalated, [], status);
+    assert.match(settled.text, /Needs a person: nothing\./);
+  }
+});
+
+test('a held-back Statement needs a person only while nobody has decided it, and stays in heldBack', async () => {
+  const held = assessmentOf('held', { evidenceGate: true }, 'Held back by the checks: claim s02-c04 was found overstated');
+  const heldBack = [{ statement: 'held', reason: 'claim s02-c04 was found overstated' }];
+  for (const statuses of [[], [statusOf('held', 'context:candidate')], [statusOf('held', 'eval:insufficient')]]) {
+    const r = await settledBut([held], statuses);
+    assert.deepEqual(r.heldBack, heldBack);
+    assert.match(needs(r.text), /1 Statement held back: /);
+  }
+  for (const status of ['context:accepted', 'context:rejected']) {
+    const r = await settledBut([held], [statusOf('held', status)]);
+    assert.deepEqual(r.heldBack, heldBack);
+    assert.match(r.text, /Needs a person: nothing\./);
+    assert.ok(r.text.includes(`- held: claim s02-c04 was found overstated. Decided by a person: ${status}.`), r.text);
+  }
+});
+
+test("a Statement's status is the one that eval reads, when there are several", async () => {
+  const one = statusOf('held', 'eval:insufficient');
+  const other = statusOf('held', 'context:accepted', 'another');
+  for (const list of [[one, other], [other, one]]) assert.equal((await snap(list)).statuses.get('held'), 'eval:insufficient');
+  assert.equal((await snap([other])).statuses.get('held'), 'context:accepted');
+  const elsewhere = statusOf('held', 'context:accepted', 'elsewhere');
+  elsewhere.spec.subject.namespace = 'another';
+  assert.equal((await snap([elsewhere])).statuses.get('held'), undefined);
 });

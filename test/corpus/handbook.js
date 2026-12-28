@@ -42,9 +42,25 @@ export function corpusAssessment(figures = {}, said) {
 }
 
 // One Statement's Assessment. With evidenceGate, a check holds it back.
-export function assessmentOf(statement, { evidenceGate } = {}, said) {
+export function assessmentOf(statement, { evidenceGate, gate: name = 'insufficient' } = {}, said) {
   return { apiVersion: EVAL, kind: 'Assessment', metadata: { namespace: ns, name: `${statement}-assessment` }, spec: {
-    eval: { assesses: { namespace: ns, apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: statement }, gate: gate('insufficient'),
+    eval: { assesses: { namespace: ns, apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: statement }, gate: gate(name),
       ...(evidenceGate && { evidenceGate: gate('auto-accepted') }) },
     ...comment(said) } };
+}
+
+// An Assessment for each of the handbook's 113 Statements, 90 of them accepted, as corpusAssessment counts them. Those
+// given take the place of ones that aren't accepted.
+export function assessmentsWith(given = []) {
+  const names = Object.values(load('lists.json')).flat().filter((d) => d.kind === 'Statement').map((d) => d.metadata.name);
+  return [...names.slice(0, names.length - given.length).map((n, i) => assessmentOf(n, { gate: i < 90 ? 'auto-accepted' : 'insufficient' })), ...given];
+}
+
+// A Statement's status, as eval and a person store it. status is 'eval:escalated', for example.
+export function statusOf(statement, status, name = `${statement}-status`) {
+  const [namespace, value] = status.split(':');
+  return { apiVersion: 'context.chthonios.org/v1', kind: 'Statement', metadata: { namespace: ns, name }, spec: {
+    subject: { namespace: ns, apiVersion: 'context.chthonios.org/v1', kind: 'Statement', name: statement },
+    predicate: { namespace: 'context', apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', name: 'status' },
+    object: { namespace, apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', name: value } } };
 }

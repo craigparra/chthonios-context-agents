@@ -319,7 +319,8 @@ test("a claim's status and evidence links are not its Statements, even with its 
   const s = await readSnapshot((await withSupport()).reader, ns);
   // Each item with its text and its revisions.
   assert.deepEqual(corpusItems(s), corpusItems(plain));
-  assert.deepEqual(s, plain);
+  assert.deepEqual({ ...s, statuses: plain.statuses }, plain);
+  assert.deepEqual([...s.statuses.values()], ['eval:insufficient']);
   assert.deepEqual(corpusWork(s, verdictsOf(plain)).items, []);
 });
 

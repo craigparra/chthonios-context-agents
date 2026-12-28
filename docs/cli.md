@@ -113,12 +113,15 @@ The counts leave those out. With `--check`, it also gives the reason each of tha
 - `figures`: completeness, fidelity, the share of units skipped, the share accounted for, and how many Statements are
   assessed, accepted and held back. They are eval's, from its `CorpusAssessment`, each with its counts. A figure that eval
   doesn't give, or gives for another version of the corpus, is `unknown` with the reason.
-- `notes`: where eval's counts and what is stored now disagree, which happens until eval rescores.
+- `notes`: where eval's counts and what is stored now disagree. Eval may not have rescored yet. Eval and the toolkit also
+  count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.
 - `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
   is unexamined.
-- `heldBack`: each Statement that the checks hold back, with the reason.
+- `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
+  and `text` says so and doesn't count it among what needs a person.
+- `escalated`: each Statement that eval asks a person about, until its status is no longer `eval:escalated`.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
-  fault has not always passed: `now` says when its item is unchecked or unsure.
+  one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
 - `text`: all of it written out. The figures, what changed and what needs a person come first, and the lists follow.
 
 With `--keep`, it uploads the report as the document `<corpus>.report.json` in the corpus's namespace, in place of the last

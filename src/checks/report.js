@@ -1,4 +1,5 @@
 import { strings } from './snapshot.js';
+import { corpusItems } from './work.js';
 import { itemName, writtenLists } from './summary.js';
 
 // The report on a corpus: eval's figures, what the checks found, what they hold back, and what changed since the last
@@ -18,6 +19,8 @@ const commentOf = (resource) => strings(resource?.spec?.rdfs?.comment)[0] ?? '';
 const collator = new Intl.Collator('en', { numeric: true });
 const compare = (a = '', b = '') => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 const byItem = (a, b) => compare(a.member, b.member) || (a.claim === undefined) - (b.claim === undefined) || compare(a.claim ?? a.unit, b.claim ?? b.unit);
+
+const byStatement = (a, b) => compare(a.statement, b.statement);
 
 function sortedKeys(value) {
   if (Array.isArray(value)) return value.map(sortedKeys);
@@ -66,8 +69,12 @@ function figuresOf(assessment, unknown) {
   };
 }
 
+const statementOf = (a) => a.spec?.eval?.assesses?.name ?? String(a.metadata?.name).replace(/-assessment$/, '');
+const gateOf = (a) => lc(a.spec?.eval?.gate?.name);
+const isHeld = (a) => !!a.spec?.eval?.evidenceGate;
+
 // A note for each count of eval's that the Verdicts, the ledgers or the Assessments no longer give.
-function disagreements(assessment, units, summary, heldBack) {
+function disagreements(assessment, units, summary, assessments) {
   const e = assessment.spec.eval;
   const state = (name) => units.filter((u) => u.state === name).length;
   const now = [
@@ -78,23 +85,34 @@ function disagreements(assessment, units, summary, heldBack) {
     ['unitsSkipped', 'units skipped', state('skipped')],
     ['unitsGap', 'units with a gap', state('gap')],
     ['unitsUnexamined', 'units unexamined', state('unexamined')],
-    ['gatesHeldBack', 'Statements held back', heldBack.length],
+    ['statementsAssessed', 'Statements assessed', assessments.length],
+    ['statementsAccepted', 'Statements accepted', assessments.filter((a) => gateOf(a) === 'auto-accepted').length],
+    ['gatesHeldBack', 'Statements held back', assessments.filter(isHeld).length],
   ];
-  return now.filter(([name, , n]) => isCount(e[name]) && e[name] !== n)
-    .map(([name, what, n]) => `Eval's count of ${what} is ${e[name]}. What is stored now gives ${n}. Eval may not have rescored since a change.`);
+  const notes = now.filter(([name, , n]) => isCount(e[name]) && e[name] !== n)
+    .map(([name, what, n]) => `Eval's count of ${what} is ${e[name]}. What is stored now gives ${n}.`);
+  if (notes.length) notes.push('Where the counts differ, eval may not have rescored since a change. Eval and the toolkit also count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.');
+  return notes;
 }
 
-const statementOf = (a) => a.spec?.eval?.assesses?.name ?? String(a.metadata?.name).replace(/-assessment$/, '');
-
 function heldBackOf(assessments) {
-  const held = new Map();
-  for (const a of assessments) {
-    if (!a.spec?.eval?.evidenceGate) continue;
+  return assessments.filter(isHeld).map((a) => {
     const said = commentOf(a);
     const at = said.lastIndexOf(HELD);
-    held.set(statementOf(a), at < 0 ? 'no reason is recorded' : said.slice(at + HELD.length));
-  }
-  return [...held].map(([statement, reason]) => ({ statement, reason })).sort((a, b) => compare(a.statement, b.statement));
+    return { statement: statementOf(a), reason: at < 0 ? 'no reason is recorded' : said.slice(at + HELD.length) };
+  }).sort(byStatement);
+}
+
+// The Statements that eval asks a person about, and whose status still says so.
+function escalatedOf(assessments, statuses) {
+  return assessments.filter((a) => gateOf(a) === 'escalated' && lc(statuses.get(lc(statementOf(a)))) === 'eval:escalated')
+    .map((a) => ({ statement: statementOf(a), ...(commentOf(a) && { reason: commentOf(a) }) })).sort(byStatement);
+}
+
+// The status that a person gave a Statement, or undefined while it has none or one that eval sets.
+function decidedAs(statuses, statement) {
+  const status = statuses.get(lc(statement));
+  return status === undefined || lc(status) === 'context:candidate' || lc(status).startsWith('eval:') ? undefined : status;
 }
 
 // The figures as a list, with each count of the Statements on its own.
@@ -106,22 +124,30 @@ function flat({ statements, ...shares }) {
 const same = (a, b) => (a?.unknown && b?.unknown ? true : JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b)));
 const usable = (r) => !!r?.figures?.statements && Array.isArray(r.faults) && Array.isArray(r.gaps);
 
-function changesOf(previous, report) {
+function changesOf(previous, report, s) {
   const before = new Map(flat(previous.figures));
   const ordered = (f) => (f && typeof f === 'object' && !f.unknown ? { value: f.value, of: f.of, count: f.count } : f);
   const figures = flat(report.figures)
     .filter(([figure, to]) => before.get(figure) !== undefined && !same(before.get(figure), to))
     .map(([figure, to]) => ({ figure, from: ordered(before.get(figure)), to }));
   const id = (i) => JSON.stringify([i.member, i.claim ?? null, i.unit ?? null]);
-  // A closed fault has not always passed: its claim can have changed since, and wait for a check.
-  const state = new Map([...report.unchecked.map((i) => [id(i), 'unchecked']), ...report.unsure.map((i) => [id(i), 'unsure'])]);
+  // A closed fault has not always passed, and a closed gap isn't always filled. This says what else became of the item.
+  const waiting = new Map([...report.unchecked.map((i) => [id(i), 'unchecked']), ...report.unsure.map((i) => [id(i), 'unsure'])]);
+  const claims = new Set(corpusItems(s).filter((i) => i.claim !== undefined).map(id));
+  const became = (i) => {
+    if (waiting.has(id(i))) return waiting.get(id(i));
+    if (i.claim !== undefined) return claims.has(id(i)) ? undefined : 'removed';
+    const unit = s.members.find((m) => m.ref.name === i.member)?.ledger.units.find((u) => u.id === i.unit);
+    if (!unit) return 'removed';
+    return unit.state === 'gap' || unit.state === 'skipped' ? unit.state : undefined;
+  };
   const moved = (what, was, is) => {
     const [old, current] = [was, is].map((list) => new Set(list.map(id)));
     const entry = (how, i, now) => ({ [what]: how, member: i.member, ...(i.claim !== undefined ? { claim: i.claim } : { unit: i.unit }),
       ...(i.reason !== undefined && { reason: i.reason }), ...(now && { now }) });
     return [
       ...is.filter((i) => !old.has(id(i))).map((i) => entry('new', i)),
-      ...[...was].sort(byItem).filter((i) => !current.has(id(i))).map((i) => entry('closed', i, state.get(id(i)))),
+      ...[...was].sort(byItem).filter((i) => !current.has(id(i))).map((i) => entry('closed', i, became(i))),
     ];
   };
   return [...figures, ...moved('fault', previous.faults, report.faults), ...moved('gap', previous.gaps, report.gaps)];
@@ -138,7 +164,7 @@ function percent(value) {
 const NAMES = { completeness: 'Completeness', fidelity: 'Fidelity', skipRate: 'Skipped', accountedFor: 'Accounted for',
   'statements.assessed': 'Statements assessed', 'statements.accepted': 'Statements accepted', 'statements.heldBack': 'Statements held back' };
 
-function figureLines({ figures: f, unchecked }, unassessed) {
+function figureLines({ figures: f, unchecked }, unassessed, claimed) {
   const none = (n, one) => (n ? plural(n, one) : 'none');
   const units = `Not checked: ${none(unchecked.filter((u) => u.unit !== undefined).length, 'unit')}.`;
   const claims = `Not checked: ${none(unchecked.filter((u) => u.claim !== undefined).length, 'claim')}.`;
@@ -155,17 +181,24 @@ function figureLines({ figures: f, unchecked }, unassessed) {
     line('fidelity', 'checked claims say what their passages say', claims),
     line('accountedFor', 'units in scope are captured or claimed', units),
     line('skipRate', 'units are left out on purpose', 'No check judges a skipped unit.'),
-    `- Statements: ${statements}. Not assessed: ${unassessed || 'none'}.`,
+    `- Statements: ${statements}. Not assessed: ${unassessed || 'none'} of the ${claimed} Statements that have a claim.`,
   ];
 }
 
 const shown = (f) => (typeof f === 'number' ? String(f) : f.unknown ? 'unknown' : `${percent(f.value)} (${f.count} of ${f.of})`);
-const NOW = { unchecked: ' It is now unchecked.', unsure: ' The check is now unsure of it.' };
+const NOW = {
+  unchecked: ['now unchecked', 'It is now unchecked.'],
+  unsure: ['now unsure', 'The check is now unsure of it.'],
+  gap: ['now a gap', 'It is now recorded as a gap.'],
+  skipped: ['now skipped', 'It is now skipped.'],
+  removed: ['removed', 'It is no longer in the corpus.'],
+};
+const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // The lead is at most a page: the figures, what changed and what needs a person, as counts. The lists follow in full.
-function written(report, { previous, unassessed }) {
-  const { namespace, corpus, notes, faults, unsure, unchecked, gaps, heldBack, changes } = report;
-  const out = [`The report on ${corpus} in ${namespace}.`, '', 'Figures, as eval gives them:', ...figureLines(report, unassessed)];
+function written(report, { previous, unassessed, claimed, statuses }) {
+  const { namespace, corpus, notes, faults, unsure, unchecked, gaps, heldBack, escalated, changes } = report;
+  const out = [`The report on ${corpus} in ${namespace}.`, '', 'Figures, as eval gives them:', ...figureLines(report, unassessed, claimed)];
   if (notes.length) out.push('', 'Notes:', ...notes.map((n) => `- ${n}`));
 
   const items = changes.filter((c) => !c.figure);
@@ -175,48 +208,58 @@ function written(report, { previous, unassessed }) {
     out.push('', 'Changed since the last kept report:');
     for (const c of changes) if (c.figure) out.push(`- ${NAMES[c.figure]}: ${shown(c.from)} to ${shown(c.to)}`);
     const tally = [['New faults', 'fault', 'new'], ['Closed faults', 'fault', 'closed'], ['New gaps', 'gap', 'new'], ['Closed gaps', 'gap', 'closed']]
-      .map(([label, what, how]) => [label, items.filter((c) => c[what] === how).length]).filter(([, n]) => n);
-    if (tally.length) out.push(`- ${tally.map(([label, n]) => `${label}: ${n}.`).join(' ')}`);
+      .map(([label, what, how]) => [label, items.filter((c) => c[what] === how)]).filter(([, list]) => list.length);
+    const rest = (list) => Object.keys(NOW).map((k) => [list.filter((c) => c.now === k).length, NOW[k][0]]).filter(([n]) => n).map((x) => x.join(' ')).join(', ');
+    if (tally.length) out.push(`- ${tally.map(([label, list]) => `${label}: ${list.length}${rest(list) && ` (${rest(list)})`}.`).join(' ')}`);
   }
 
+  const undecided = heldBack.filter((h) => !decidedAs(statuses, h.statement));
   const needs = [
+    [escalated, 'Statement escalated', 'Statements escalated', 'the evidence is inconclusive, so accept or reject each one'],
     [faults, 'fault', 'faults', 'repair the claims, or overrule the check if it is wrong'],
     [unsure, 'unsure item', 'unsure items', 'read the passage and decide'],
     [gaps, 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
-    [heldBack, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],
+    [undecided, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],
     [unchecked, 'item not checked', 'items not checked', 'request a check, or read why it could not run'],
   ].filter(([list]) => list.length);
   if (needs.length) out.push('', 'Needs a person:', ...needs.map(([list, one, many, what]) => `- ${plural(list.length, one, many)}: ${what}.`));
   else out.push('', 'Needs a person: nothing.');
 
   if (items.length) {
-    const line = (c) => `- ${c.fault ?? c.gap} ${c.fault ? 'fault' : 'gap'}, ${itemName(c)}: ${c.reason ?? 'no reason is recorded'}${NOW[c.now] ?? ''}`;
+    const line = (c) => `- ${c.fault ?? c.gap} ${c.fault ? 'fault' : 'gap'}, ${itemName(c)}: ${c.now ? `${sentence(c.reason ?? 'no reason is recorded')} ${NOW[c.now][1]}` : c.reason ?? 'no reason is recorded'}`;
     out.push('', 'New and closed:', ...items.map(line));
   }
-  if (heldBack.length) out.push('', 'Held back by the checks:', ...heldBack.map((h) => `- ${h.statement}: ${h.reason}`));
+  if (escalated.length) out.push('', 'Escalated:', ...escalated.map((x) => `- ${x.statement}${x.reason ? `: ${x.reason}` : ''}`));
+  if (heldBack.length) {
+    const line = ({ statement, reason }) => {
+      const status = decidedAs(statuses, statement);
+      return `- ${statement}: ${status ? `${sentence(reason)} Decided by a person: ${status}.` : reason}`;
+    };
+    out.push('', 'Held back by the checks:', ...heldBack.map(line));
+  }
   out.push(...writtenLists({ faults, unsure, unchecked, gaps }));
   return out.join('\n') + '\n';
 }
 
 // summary is corpusSummary's result, assessment the CorpusAssessment or undefined, assessments the namespace's
 // Assessments, and previous the last kept report or undefined.
-export function corpusReport({ snapshot: s, summary, assessment, assessments = [], previous }) {
+export function corpusReport({ snapshot: s, summary, assessment, assessments: given = [], previous }) {
   const unknown = unusable(assessment, s);
   const units = s.members.flatMap((m) => m.ledger.units.map((u) => ({ ...u, member: m.ref.name })));
-  const heldBack = heldBackOf(assessments);
+  const assessments = [...new Map(given.map((a) => [lc(statementOf(a)), a])).values()];
   // A unit that nothing accounts for isn't an item of the check, so the summary doesn't list it. Eval counts it as unchecked.
   const unexamined = units.filter((u) => u.state === 'unexamined')
     .map((u) => ({ question: 'complete', member: u.member, unit: u.id, reason: 'the ledger says that nothing accounts for it yet' }));
   const report = {
     namespace: s.namespace, corpus: s.corpus, figures: figuresOf(assessment, unknown),
-    notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, heldBack),
+    notes: unknown ? [`No figure is given: ${unknown}.`] : disagreements(assessment, units, summary, assessments),
     faults: inOrder(summary.faults), unsure: inOrder(summary.unsure), unchecked: inOrder([...summary.unchecked, ...unexamined]), gaps: inOrder(summary.gaps),
-    heldBack,
+    heldBack: heldBackOf(assessments), escalated: escalatedOf(assessments, s.statuses),
   };
   const last = usable(previous) ? previous : undefined;
   if (previous !== undefined && !last) report.notes.push("The last kept report can't be used, so nothing is compared with it.");
-  report.changes = last ? changesOf(last, report) : [];
+  report.changes = last ? changesOf(last, report, s) : [];
   const assessed = new Set(assessments.map((a) => lc(statementOf(a))));
   const unassessed = s.statements.filter((x) => !assessed.has(lc(x.name))).length;
-  return { ...report, text: written(report, { previous: last, unassessed }) };
+  return { ...report, text: written(report, { previous: last, unassessed, claimed: s.statements.length, statuses: s.statuses }) };
 }
