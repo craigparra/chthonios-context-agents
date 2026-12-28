@@ -13,6 +13,7 @@ import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { startUpdate } from '../../src/mcp/tools/update.js';
 import { handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
+import { PACK } from '../../src/update/views.js';
 import { allVerdicts as verdictsOf } from '../update/helpers.js';
 
 const [CORE, EVAL, CTX] = ['iac.chthonios.org/v1', 'eval.chthonios.org/v1', 'context.chthonios.org/v1'];
@@ -70,8 +71,7 @@ function dressed(resources) {
   ];
 }
 
-async function setup(t, { refuse, extra = () => [], verdicts = true, ...opts } = {}) {
-  const base = served();
+async function setup(t, { refuse, extra = () => [], verdicts = true, base = served(), ...opts } = {}) {
   const all = [...base.resources, ...dressed(base.resources)];
   const plain = await startFake({ ...base, resources: all });
   const snapshot = await readSnapshot(clientReader(new ChthoniosClient({ baseUrl: plain.baseUrl, headers: {} })), ns);
@@ -597,6 +597,7 @@ test('an update that cannot be finished blocks the next one, which names it', as
   // One that was planned before the stop was seen.
   x.gate.refuse = undefined;
   const q = await plan(x, NEXT, skipLast, { request: SECOND, time: 2000 });
+  delete x.get(CORE, 'Event', `result-${SECOND}`, REQUESTS).spec.context.output.output.finished;
   for (const v of x.list('Verdict')) if (v.spec.eval.sourceDigest === sha(NEW) && v.spec.eval.claim === 's04-c01') meanwhile(x, { ...v, spec: { ...v.spec, eval: { ...v.spec.eval, sourceDigest: sha(OLD) } } });
   for (const d of x.list('Statement').filter((y) => isLink(y) && /^c-/.test(y.spec.subject.name))) await x.client.del(`/namespaces/${ns}/Statement/${d.metadata.name}`, { apiVersion: CTX });
   assert.equal((await q.finish()).isError, false);
@@ -960,4 +961,316 @@ test('asking again that stops after its ledger is stored is finished by giving t
   const r = await plan(x, NEW, () => assert.fail('no part'), { request: requested, file: p.file });
   assert.equal((await r.finish()).isError, false);
   assert.equal(links(), 2);
+});
+
+const finalOf = (x, request, ok) => x.put(event(`result-${request}-final`, ok ? 'TaskCompleted' : 'TaskFailed', {}));
+const WORDS = 'Craig says that this is wrong.';
+const wherever = async (x, json) => ({
+  told: [...(await unitsOf(x)).values()].some((u) => u.state === 'gap' && u.reason?.includes(WORDS)) || json.keptWithoutGap.some((k) => k.words?.includes(WORDS)),
+  carried: x.list('Verdict').some((v) => v.spec.eval.sourceDigest === sha(NEW) && v.spec.rdfs?.comment?.value === WORDS) });
+
+test('a failing Verdict that a person gives as the member switches is never taken as shown to a model', async (t) => {
+  // On a claim whose passage a model was asked about, on one that went without a question, on one that stays, and on a unit
+  // whose Verdict only becomes stale, so that the check replaces it.
+  for (const [k, id] of [['claim', 's01-c04'], ['claim', 's03-c10'], ['claim', 's04-c01'], ['unit', 'u2-cfa2']]) {
+    const x = await setup(t);
+    const p = await plan(x, NEW, answers);
+    const did = once(x, (doc) => doc.kind === 'Manual', () => meanwhile(x, byPerson(verdictOf(x, k, id), k === 'unit' ? 'incomplete' : 'contradicted', WORDS)));
+    const { json } = await p.finish();
+    did();
+    assert.equal(json.error, undefined);
+    const { told, carried } = await wherever(x, json);
+    assert.ok(told || carried, `${id}: ${JSON.stringify([json.gaps, json.keptWithoutGap])}`);
+  }
+});
+
+test('words that a brief showed, and that the model answered with a claim, make no gap', async (t) => {
+  const x = await setup(t, { extra: (s) => verdictsOf(s).filter((v) => v.spec.eval.claim === 's01-c04').map((v) => byPerson({ ...v, metadata: { ...v.metadata, namespace: ns } }, 'contradicted', WORDS)) });
+  const p = await plan(x, NEW, answers);
+  const { json } = await p.finish();
+  assert.deepEqual([json.gaps, json.keptWithoutGap], [[], []]);
+  assert.equal((await wherever(x, json)).told, false);
+});
+
+test('when nobody knows what was shown, as when the next update finishes this one, the words are kept', async (t) => {
+  const x = await setup(t, { extra: (s) => verdictsOf(s).filter((v) => v.spec.eval.claim === 's01-c04').map((v) => byPerson({ ...v, metadata: { ...v.metadata, namespace: ns } }, 'contradicted', WORDS)) });
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  x.gate.refuse = (_m, _p, doc) => isLink(doc);
+  assert.equal((await p.finish()).isError, true);
+  x.gate.refuse = undefined;
+  await finalOf(x, REQUEST, false);
+  const q = await plan(x, NEXT, skipLast, { request: SECOND, time: 2000 });
+  assert.equal(q.work.output.finished, REQUEST);
+  assert.equal((await wherever(x, { keptWithoutGap: [] })).told, true);
+});
+
+// Closes a gap in the ledger, as a repair does.
+const closeGap = async (x, id) => {
+  const m = (await x.read()).members[0];
+  const ledger = structuredClone(m.ledger);
+  const u = ledger.units.find((y) => y.id === id);
+  assert.equal(u.state, 'gap');
+  Object.assign(u, u.kind === 'heading' ? { state: 'structure' } : { state: 'skipped' }, { reason: 'a person has settled this' });
+  await x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify(ledger)), 'application/json');
+};
+const reasonAt = async (x, id) => (await unitsOf(x)).get(id).reason;
+
+test('a gap that a person has closed is not opened again by a later update or a second delivery', async (t) => {
+  // The update ended well, and no end was recorded.
+  const x = await setup(t, { extra: () => [statusOf(REPLACES, 'context:accepted')] });
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  const at = (await p.finish()).json.kept[0].unit;
+  await closeGap(x, at);
+  assert.equal((await p.finish()).isError, false);
+  assert.equal(await reasonAt(x, at), 'a person has settled this', 'a second delivery');
+  await x.client.uploadBytes(ns, `handbook.${sha(NEXT).slice(0, 8)}.md`, Buffer.from(NEXT), 'text/markdown');
+  const work = await x.call('update_work', { part: `handbook.${sha(NEXT).slice(0, 8)}.md` });
+  assert.deepEqual([work.isError, work.json.output.finished], [false, undefined]);
+  assert.equal(await reasonAt(x, at), 'a person has settled this', 'the next update');
+
+  // It stopped, and the plan of the next update finished it.
+  const y = await setup(t, { extra: () => [statusOf(REPLACES, 'context:accepted')] });
+  const r = await plan(y, NEW, answers, { time: 1000 });
+  y.gate.refuse = (_m, _p, doc) => isVerdict(doc);
+  assert.equal((await r.finish()).isError, true);
+  y.gate.refuse = undefined;
+  const q = await plan(y, NEXT, skipLast, { request: SECOND, time: 2000 });
+  const [unit] = [...(await unitsOf(y)).values()].filter((u) => u.reason?.includes(REPLACES));
+  await closeGap(y, unit.id);
+  assert.equal((await q.finish()).isError, false);
+  assert.ok(![...(await unitsOf(y)).values()].some((u) => u.reason?.includes(REPLACES)), 'finish_update');
+});
+
+test('an update that ended well is not finished again, though its check is gone', async (t) => {
+  const x = await setup(t, { extra: () => [statusOf(REPLACES, 'context:accepted')] });
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  const { json } = await p.finish();
+  await ended(x, REQUEST);
+  await x.client.del(`/namespaces/${REQUESTS}/Event/${json.check}`, { apiVersion: CORE });
+  await closeGap(x, json.kept[0].unit);
+  const state = corpusIn(x);
+  assert.equal((await x.call('update_work', { part: 'handbook.md' })).isError, false);
+  assert.deepEqual(corpusIn(x), state);
+});
+
+test('asking again can be delivered twice, run twice at once and rerun after a stop, though one reply is unreadable', async (t) => {
+  const both = (b) => (asks(b.text, ADDED) || asks(b.text, CHANGED) ? { failure: 'model' } : answers(b));
+  // A term that is new to the corpus's use changes every later brief.
+  const typed = (b) => (asks(b.text, CHANGED) ? { claims: [{ ...EDITION, context: [], statements: [{ subject: 'supplier-handbook', predicate: 'rdf:type', object: 'Provision' }] }] } : answers(b));
+  for (const mode of ['delivered twice', 'at once', 'stopped', 'only the unreadable one', 'a newer one is asked for']) {
+    const x = await setup(t);
+    const p = await plan(x, NEW, mode === 'only the unreadable one' ? failAdded : both, { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, typed, { request: SECOND, file: p.file, time: 2000 });
+    const name = `result-${q.items[q.requests.findIndex((r) => r.refs[0].part.includes(unitWith(ADDED)))]}`;
+    const got = x.get(CORE, 'Event', name, REQUESTS);
+    got.spec.context.answer = got.spec.context.answer.slice(0, -40);
+    if (mode === 'at once') assert.deepEqual((await Promise.all([q.finish(), q.finish()])).map((r) => r.json.error), [undefined, undefined], mode);
+    else {
+      if (mode === 'stopped' || mode.startsWith('a newer')) x.gate.refuse = (_m, _p, doc) => isLink(doc);
+      const first = await q.finish();
+      assert.equal(first.isError, !!x.gate.refuse, `${mode}: ${first.json.error}`);
+      x.gate.refuse = undefined;
+      if (mode.startsWith('a newer')) askNewer(x);
+      assert.equal((await q.finish()).json.error, undefined, mode);
+    }
+    assert.match(await reasonAt(x, unitWith(ADDED)), /^nothing turned the passage into claims/);
+    const [claim] = (await unitsOf(x)).get(unitWith(CHANGED)).claims ?? [];
+    if (claim?.startsWith('c-') && mode !== 'only the unreadable one') assert.equal(x.list('Statement').filter((d) => isLink(d) && d.spec.subject.name === `${claim}-ev-1`).length, 1, mode);
+  }
+});
+
+test('asking again first finishes the update that made the version', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, failAdded, { time: 1000 });
+  x.gate.refuse = (_m, _p, doc) => isVerdict(doc);
+  assert.equal((await p.finish()).isError, true);
+  x.gate.refuse = undefined;
+  const q = await plan(x, NEW, answers, { request: SECOND, file: p.file, time: 2000 });
+  // As when update_work didn't record that it finished it, and a Verdict is still the old version's.
+  delete x.get(CORE, 'Event', `result-${SECOND}`, REQUESTS).spec.context.output.output.finished;
+  const v = verdictOf(x, 'claim', 's04-c01');
+  meanwhile(x, { ...v, spec: { ...v.spec, eval: { ...v.spec.eval, sourceDigest: sha(OLD) } } });
+  assert.equal((await q.finish()).isError, false);
+  assert.equal(verdictOf(x, 'claim', 's04-c01').spec.eval.sourceDigest, sha(NEW));
+});
+
+test('a Verdict on the new version is never deleted, whatever its name', async (t) => {
+  let done = false;
+  const name = `faithful-${member}-s03-c10`;
+  const x = await setup(t, { htmlErrorFor: (m, at) => {
+    if (!done && m === 'DELETE' && at.includes('/Verdict/')) {
+      done = true;
+      const v = x.get(EVAL, 'Verdict', name);
+      meanwhile(x, byPerson({ ...v, spec: { ...v.spec, eval: { ...v.spec.eval, sourceDigest: sha(NEW) } } }, 'entailed', WORDS));
+    }
+    return 0;
+  } });
+  assert.equal((await (await plan(x, NEW, answers)).finish()).isError, false);
+  assert.ok(done);
+  assert.equal(x.get(EVAL, 'Verdict', name)?.spec.rdfs.comment.value, WORDS);
+});
+
+test('an earlier update whose files are gone says what to put back', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  x.gate.refuse = (_m, _p, doc) => isVerdict(doc);
+  await p.finish();
+  x.gate.refuse = undefined;
+  const ledger = `handbook.md.${sha(OLD).slice(0, 8)}.ledger.json`;
+  const doc = x.fake.docs.get(`${ns}/${ledger}`);
+  x.fake.docs.delete(`${ns}/${ledger}`);
+  const part = `handbook.${sha(NEXT).slice(0, 8)}.md`;
+  await x.client.uploadBytes(ns, part, Buffer.from(NEXT), 'text/markdown');
+  const { json } = await x.call('update_work', { part });
+  assert.ok(json.error.includes(`Put handbook.md and ${ledger} back`), json.error);
+  // When they are gone for good, an end that a person records lets the next update go on.
+  await finalOf(x, REQUEST, true);
+  assert.equal((await x.call('update_work', { part })).isError, false);
+  await finalOf(x, REQUEST, false);
+  assert.equal((await x.call('update_work', { part })).isError, true);
+  x.fake.docs.set(`${ns}/${ledger}`, doc);
+  assert.equal((await x.call('update_work', { part })).isError, false);
+});
+
+// A corpus with one fact, and no rule or view. The pack's terms are on the Chthonios server, with their labels.
+const FACTS = '# Bread\n\nBy Jo Smith.\n\nThe shop sells bread.\n';
+const [MUST, BAN, OPINION] = ['The shop must open the door.', 'The shop must not sell cakes.', 'Bread is wonderful.'];
+const RULED = `${FACTS}\n${MUST}\n\n${BAN}\n\n${OPINION}\n`;
+function facts() {
+  const at = { namespace: ns };
+  const concept = (name) => ({ apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', ...at, name });
+  const sells = { apiVersion: 'owl.chthonios.org/v1', kind: 'ObjectProperty', ...at, name: 'sells' };
+  const manual = ref();
+  const doc = ({ apiVersion, kind, namespace, name }, spec) => ({ apiVersion, kind, metadata: { namespace, name }, spec });
+  // One has no label, and one has its label in two languages.
+  const labels = { object: undefined, creator: [{ value: 'créateur', language: 'fr' }, { value: 'the creator', language: 'en' }] };
+  const labelled = (x) => doc(x, { rdfs: { label: x.name in labels ? labels[x.name] : { value: `the ${x.name}`, language: 'en' } } });
+  const units = splitUnits(FACTS).map(({ text, ...u }) => ({ ...u, ...(u.kind === 'heading' ? { state: 'structure' } : text.startsWith('The shop') ? { state: 'claimed', claims: ['a'] } : { state: 'skipped', reason: 'says who wrote it' }) }));
+  return {
+    documents: { [`${ns}/handbook.md`]: FACTS, [`${ns}/handbook.md.${sha(FACTS).slice(0, 8)}.ledger.json`]: JSON.stringify({ format: 'chthonios-ledger/1', splitter: 'units/1', source: { name: 'handbook.md', sha256: sha(FACTS) }, counts: {}, units }) },
+    resources: [doc({ apiVersion: EVAL, kind: 'Corpus', ...at, name: 'facts' }, { dcterms: { hasPart: manual } }),
+      doc(manual, { bibo: { uri: { value: `/iac/documents/${ns}/handbook.md`, datatype: 'xsd:anyURI' } } }),
+      ...[concept('shop'), concept('bread'), sells, ...PACK.predicates.map((x) => x.ref), ...PACK.classes, ...PACK.strengths].map(labelled),
+      { apiVersion: CTX, kind: 'Statement', metadata: { ...at, name: 'a-1', annotations: { [CLAIM]: 'a', 'context.chthonios.org/evidence': 'The shop sells bread', 'context.chthonios.org/source': `bibo.chthonios.org/v1/${ns}/Manual/${member}` } },
+        spec: { subject: concept('shop'), predicate: sells, object: concept('bread'), context: { apiVersion: 'prov.chthonios.org/v1', kind: 'Entity', ...at, name: 'g-facts' } } }],
+  };
+}
+function ruled({ text }) {
+  const id = (words) => unitWith(words, RULED);
+  const node = (name, more, [a, b, c]) => [['rdf:type', 'rdf:Statement'], ['rdf:subject', a], ['rdf:predicate', b], ['rdf:object', c], ...more].map(([predicate, object]) => ({ subject: name, predicate, object }));
+  const [THING_, CONCEPT] = ['owl.chthonios.org/v1/Thing', 'skos.chthonios.org/v1/Concept'];
+  const all = [
+    [MUST, { evidence: 'The shop must open the door', statements: [{ subject: 'shop', predicate: 'sells', object: 'door', strength: 'bcp14:MUST' }] }, { id: 'door', kind: CONCEPT, label: 'door' }],
+    [BAN, { evidence: 'The shop must not sell cakes', statements: node('rule-shop-cakes', [['dcterms:type', 'bcp14:MUST_NOT']], ['shop', 'sells', 'cakes']) }, { id: 'cakes', kind: CONCEPT, label: 'cakes' }, { id: 'rule-shop-cakes', kind: THING_, label: 'No cakes' }],
+    [OPINION, { evidence: 'Bread is wonderful', context: [id('By Jo Smith.')], statements: node('view-jo-smith-bread', [['dcterms:creator', 'jo-smith']], ['bread', 'dcterms:type', 'wonderful']) },
+      { id: 'wonderful', kind: CONCEPT, label: 'wonderful' }, { id: 'jo-smith', kind: THING_, label: 'Jo Smith' }, { id: 'view-jo-smith-bread', kind: THING_, label: 'Jo on bread' }],
+  ].filter(([words]) => asks(text, words));
+  return { claims: all.map(([words, c]) => ({ unit: id(words), context: [], ...c })), things: all.flatMap(([, , ...things]) => things) };
+}
+
+test("an update that brings a corpus its first rules and views isn't refused for what it stores itself, wherever it stops", async (t) => {
+  for (const twice of [false, true]) {
+    const run = async (failAt) => {
+      let [armed, writes] = [false, 0];
+      const x = await setup(t, { base: facts(), htmlErrorFor: (m) => (armed && ['POST', 'DELETE'].includes(m) && ++writes > failAt ? 500 : 0) });
+      let p = await plan(x, RULED, twice ? () => ({ failure: 'model' }) : ruled, { time: 1000 });
+      if (twice) {
+        assert.equal((await p.finish()).isError, false);
+        await ended(x, REQUEST);
+        p = await plan(x, RULED, ruled, { request: SECOND, file: p.file, time: 2000 });
+      }
+      armed = true;
+      const first = await p.finish();
+      armed = false;
+      if (failAt === Infinity) assert.deepEqual([first.json.error, first.json.gaps, first.json.problems], [undefined, [], []]);
+      else {
+        assert.equal(first.isError, true);
+        assert.equal((await p.finish()).json.error, undefined, `after write ${failAt + 1}`);
+      }
+      return { state: stateOf(x), writes };
+    };
+    const clean = await run(Infinity);
+    assert.ok(Object.values(clean.state.store).some((d) => d.metadata.name === 'g-jo-smith'));
+    assert.ok(clean.writes > 5);
+    for (let i = 0; i < clean.writes; i++) assert.deepEqual((await run(i)).state, clean.state, `write ${i + 1}`);
+  }
+});
+
+test('a label that somebody else changes is still noticed, of a term that the corpus uses or only the pack has', async (t) => {
+  for (const name of ['sells', 'creator', 'NegativePropertyAssertion']) {
+    const x = await setup(t, { base: facts() });
+    const p = await plan(x, RULED, ruled);
+    const term = [...x.fake.store.values()].find((d) => d.metadata.name === name);
+    meanwhile(x, { ...term, spec: { rdfs: { label: { value: 'something else', language: 'en' } } } });
+    assert.match((await p.finish()).json.error ?? '', /the corpus has changed/, name);
+  }
+});
+
+test('a passage of a corpus that has no terms left says that an ingest is needed', async (t) => {
+  const x = await setup(t, { base: facts() });
+  const next = FACTS.replace('sells bread', 'sells cakes');
+  const p = await plan(x, next, () => ({ failure: 'model' }), { time: 1000 });
+  assert.equal((await p.finish()).isError, false);
+  await ended(x, REQUEST);
+  const { json } = await x.call('update_work', { part: p.file });
+  assert.match((await x.call('passage_brief', { part: json.requests[0].refs[0].part })).json.unchecked, /can't be asked again this way: ingest the source with chth-ctx-ingest/);
+});
+
+test('answers are applied once, though they only skip, and what a person settled first is not taken for them', async (t) => {
+  const fail = (b) => (asks(b.text, ADDED) || asks(b.text, CHANGED) ? { failure: 'model' } : answers(b));
+  const skip = (b) => (asks(b.text, CHANGED) ? { skipped: [{ unit: unitWith(CHANGED), reason: 'says  nothing "new"' }] } : answers(b));
+  const claims = (b) => (asks(b.text, CHANGED) ? { claims: [{ ...EDITION, context: [], statements: [{ subject: 'supplier-handbook', predicate: 'rdf:type', object: 'Provision' }] }] } : answers(b));
+  for (const settledFirst of [false, true]) {
+    const x = await setup(t);
+    const p = await plan(x, NEW, fail, { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, settledFirst ? claims : skip, { request: SECOND, file: p.file, time: 2000 });
+    if (settledFirst) {
+      await closeGap(x, unitWith(ADDED));
+      assert.equal((await q.finish()).json.error, undefined);
+      assert.equal(await reasonAt(x, unitWith(ADDED)), 'a person has settled this');
+      assert.equal((await unitsOf(x)).get(unitWith(CHANGED)).state, 'claimed', 'the other answer is taken');
+      continue;
+    }
+    const got = x.get(CORE, 'Event', `result-${q.items[q.requests.findIndex((r) => r.refs[0].part.includes(unitWith(ADDED)))]}`, REQUESTS);
+    got.spec.context.answer = got.spec.context.answer.slice(0, -40);
+    assert.equal((await q.finish()).json.error, undefined);
+    // Another update brings the corpus a new term, so the briefs aren't what they were.
+    const term = [...x.fake.store.values()].find((d) => d.metadata.name === 'bearer');
+    meanwhile(x, { ...term, spec: { ...term.spec, rdfs: { ...term.spec.rdfs, label: { value: 'something else', language: 'en' } } } });
+    assert.equal((await q.finish()).json.error, undefined, 'delivered twice');
+  }
+});
+
+test('what a person set on a leftover is reported by each update that asks again', async (t) => {
+  const x = await setup(t);
+  const p = await plan(x, NEW, failAdded, { time: 1000 });
+  await p.finish();
+  await ended(x, REQUEST);
+  const q = await plan(x, NEW, failAdded, { request: SECOND, file: p.file, time: 2000 });
+  await q.finish();
+  await ended(x, SECOND);
+  // An update that never finished left it.
+  const like = x.get(CTX, 'Statement', 'of-no-ledger');
+  await x.put({ ...like, metadata: { namespace: ns, name: 'c-aaaaaaaaaaaa-1', annotations: { ...like.metadata.annotations, [CLAIM]: 'c-aaaaaaaaaaaa' } } });
+  await x.put(statusOf('c-aaaaaaaaaaaa-1', 'context:accepted'));
+  const r = await plan(x, NEW, answers, { request: THIRD, file: p.file, time: 3000 });
+  const { json } = await r.finish();
+  assert.deepEqual(json.keptWithoutGap.map((k) => k.statement), ['c-aaaaaaaaaaaa-1']);
+});
+
+test('what a person says as the member switches is kept too when the check will replace their Verdict', async (t) => {
+  // The unit keeps its ID, and a claim that cites it goes. So their Verdict on it isn't removed, and doesn't hold any more.
+  const near = OLD.replace('It replaces the 2023 edition.', CHANGED);
+  const x = await setup(t);
+  const p = await plan(x, near, () => ({ skipped: [{ unit: unitWith(CHANGED, near), reason: 'says nothing' }] }));
+  const did = once(x, (doc) => doc.kind === 'Manual', () => meanwhile(x, byPerson(verdictOf(x, 'unit', 'u2-cfa2'), 'incomplete', WORDS)));
+  const { json } = await p.finish();
+  did();
+  assert.equal(json.error, undefined);
+  assert.equal(verdictOf(x, 'unit', 'u2-cfa2').spec.eval.sourceDigest, sha(OLD), 'the check replaces it');
+  assert.equal((await wherever(x, json)).told, true);
 });

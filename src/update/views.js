@@ -173,7 +173,7 @@ author.
 
 | The passage gives | Store it as |
 |---|---|
-| A rule: it binds, forbids, permits or recommends, in a law, policy, contract or standard | A plain "must", with no "not", condition, deadline or other part: a plain Statement with the field "strength". Otherwise a node with a strength, and no holder |
+| A rule: it binds ("must", "is required to", a "will" that binds), forbids, permits or recommends, in a law, policy, contract or standard | A plain "must", with no "not", condition, deadline or other part: a plain Statement with the field "strength". Otherwise a node with a strength, and no holder |
 | Advice: the same from anyone else | A node with a holder and a strength |
 | A conditional: "would", "could", or a result that hangs on an "if" | A node with a holder, a certainty and a condition, as far as given |
 | A possibility: "may", "might", "perhaps" | A node with a holder and a certainty |
@@ -195,9 +195,13 @@ Statement whose subject is the node:
   \`owl.chthonios.org/v1/NegativePropertyAssertion\`.
 - **Holder**: ${q('dcterms:creator')}. The claim's "context" must have a unit that names the holder, such as the line "By ...",
   unless its own unit does. Name an unknown author "the author of <the title>", and cite the title.
-- **Strength**: ${q('dcterms:type')}. "Must", "shall": ${q('bcp14:MUST')}. "Must not", "may not" that forbids: ${q('bcp14:MUST_NOT')}.
+- **Strength**: ${q('dcterms:type')}. "Must", "shall", "is required to", a "will" that binds: ${q('bcp14:MUST')}. "Must not", "may not" that forbids: ${q('bcp14:MUST_NOT')}.
   "Should": ${q('bcp14:SHOULD')}. "Should not": ${q('bcp14:SHOULD_NOT')}. A permission: ${q('bcp14:MAY')}. The strength holds the "not", so the
-  node is no denial.
+  node is no denial. Quote the words that give the strength. If a lead-in has them, cite it in "context".
+- **A rule on an action, with no actor** ("smoking is prohibited"): the action is the ${q('rdf:subject')}, with no ${q('rdf:predicate')} or
+  ${q('rdf:object')}.
+- **What follows from breaking a rule** is a rule of its own. Never say that it happened. If no predicate below gives a rule its
+  consequence, give a gap that says so.
 - **"Need not", "don't have to"**: ${part(own.notRequired, 'not required', (t) => `${q('dcterms:type')} ${t}, and no denial`, 'thing')}.
 - **Certainty**: ${part(own.certainty, 'certainty', (t) => `${t}, with all the passage's words for it, such as "would"`)}.
 - **Condition**: ${part(own.condition, 'condition', (t) => `${t}, with the passage's words, such as "if it rains"`)}.

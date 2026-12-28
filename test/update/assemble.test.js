@@ -134,9 +134,14 @@ test('a part that failed is a gap for each of its units', () => {
 
 test("a person's failing Verdict is at risk until its words are in a gap or were shown to a model", () => {
   const v = { spec: { rdfs: { comment: { value: 'Wrong.' } }, eval: { question: 'faithful', claim: 'a', answer: 'contradicted', judgedBy: 'person' } } };
-  assert.equal(wordsAtRisk(v, { segments: [] }, []), true);
-  assert.equal(wordsAtRisk(v, { segments: [{ words: [{ words: 'Wrong.' }] }] }, []), false);
-  assert.equal(wordsAtRisk({ spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'entailed' } } }, { segments: [] }, []), false);
+  assert.equal(wordsAtRisk(v, [], []), true);
+  assert.equal(wordsAtRisk(v, [{ unit: 'u1', claim: 'a', words: 'Wrong.' }], []), false);
+  // The same words about something else, or that only begin as others do, are other words.
+  assert.equal(wordsAtRisk(v, [{ unit: 'u1', claim: 'b', words: 'Wrong.' }, { unit: 'u2', words: 'Wrong.' }], [], ['u1']), true);
+  assert.equal(wordsAtRisk(v, [{ unit: 'u1', words: 'Wrong.' }], [], ['u1']), false);
+  const gap = (words) => [{ id: 'u1', state: 'gap', reason: `unclear; For a person: a person said of the earlier version: ${words}` }];
+  assert.deepEqual(['Wrong.', 'Wrong. It is 2023.'].map((w) => wordsAtRisk(v, [], gap(w))), [false, true]);
+  assert.equal(wordsAtRisk({ spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'entailed' } } }, [], []), false);
 });
 
 const corpusGraph = { ...graph, name: 'g-essay' };
@@ -176,7 +181,7 @@ test("a view goes in its holder's graph, which is made and attributed when there
   assert.ok(x.at('By Jo Smith.').claims.includes(by.metadata.annotations['context.chthonios.org/claim']));
   assert.equal(x.evidence.length, 2);
 
-  const y = build(s, 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', (us) => ({ claims: us.map((u) => view(u)) }), { more: [theirs], graphOf: () => corpusGraph });
+  const y = build(s, 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n', (us) => ({ claims: us.map((u) => view(u)) }), { more: [theirs], entities: x.things, graphOf: () => corpusGraph });
   assert.deepEqual([statementOf(y, 'It will fail.').spec.context.name, y.things.length, y.statements.length], ['g-jo-smith', 0, 1]);
 
   // Another thing has the graph's name.
@@ -261,4 +266,57 @@ test('a claim can cite the title and the first unit, which no segment has', () =
   assert.deepEqual([x.at('On Alpha').state, x.at('On Alpha').citedBy], ['structure', [c]]);
   assert.deepEqual([x.at('By Jo.').state, x.at('By Jo.').citedBy], ['skipped', [c]]);
   assert.equal(x.evidence.length, 1);
+});
+
+const SRC = 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n';
+const jos = () => corpusOf('By Jo Smith.\n\nGamma ends.\n', { a: ['By Jo Smith.'], c: ['Gamma ends.'] });
+const essay = { apiVersion: 'bibo.chthonios.org/v1', kind: 'Article', namespace: ns, name: 'essay' };
+const node = { ...THING, name: 'view-jo-smith-alpha' };
+const by = (subject, claimId = 'a', context = corpusGraph) => ({ metadata: { name: `by-${subject.name}`, namespace: ns, annotations: { 'context.chthonios.org/claim': claimId } }, spec: { subject, predicate: creator, object: jo, context } });
+const viewsOf = (more, options = {}) => [more, [...more].reverse()].map((order) => build(jos(), SRC, (us) => ({ claims: us.map((u) => ({
+  ...view(u, [idOf(SRC, 'By Jo Smith.')]), statements: [{ subject: node, predicate: creator, object: jo }, ...claim(u).statements] })) }), { graphOf: () => corpusGraph, more: order, ...options }));
+const graphIn = (x) => [...new Set(x.statements.filter((d) => d.metadata.annotations['context.chthonios.org/evidence'] === 'It will fail.').map((d) => `${d.spec.context.kind}/${d.spec.context.name}`))];
+
+test("only a graph is taken for a holder's graph, in whatever order the Statements are read", () => {
+  // What Jo wrote, and the node of an earlier view of theirs, have Jo as creator too.
+  for (const x of [...viewsOf([by(essay), by({ ...essay, name: 'other' })]), ...viewsOf([by({ ...THING, name: 'view-jo-smith-x' }), by(essay)])]) {
+    assert.deepEqual(graphIn(x), ['Entity/g-jo-smith']);
+    assert.deepEqual(x.things.map((d) => d.metadata.name), ['g-jo-smith']);
+  }
+  // A prov Entity that isn't a graph: nothing has it as its context, and it is no part of the corpus's.
+  const paper = { ...graph, name: 'paper' };
+  for (const x of viewsOf([by(essay), by(paper)])) assert.deepEqual(graphIn(x), ['Entity/g-jo-smith']);
+
+  // The right one, beside the document: by its use, and by what its resource is part of.
+  const own = { ...graph, name: 'g-views-of-jo' };
+  const used = { metadata: { name: 'earlier', namespace: ns, annotations: {} }, spec: { subject: node, predicate: said, object: { value: 'x' }, context: own } };
+  const part = { apiVersion: graph.apiVersion, kind: 'Entity', metadata: { namespace: ns, name: own.name }, spec: { dcterms: { isPartOf: corpusGraph } } };
+  for (const x of [...viewsOf([by(essay), by(own), used]), ...viewsOf([by(essay), by(own)], { entities: [part] })]) {
+    assert.deepEqual([graphIn(x), x.things], [['Entity/g-views-of-jo'], []]);
+  }
+});
+
+test('a holder new to the corpus has the same graph and claims in the next round', () => {
+  const [one] = viewsOf([]);
+  for (const two of viewsOf(one.statements, { entities: one.things })) {
+    assert.deepEqual(graphIn(two), ['Entity/g-jo-smith']);
+    assert.deepEqual(two.statements, one.statements);
+    assert.deepEqual(two.ledger, one.ledger);
+  }
+});
+
+test("a holder's graph is attributed again when the claim that did it goes", () => {
+  const own = { ...graph, name: 'g-jo-smith' };
+  const used = { metadata: { name: 'earlier', namespace: ns, annotations: {} }, spec: { subject: node, predicate: said, object: { value: 'x' }, context: own } };
+  const attributions = (x) => x.statements.filter((d) => d.spec.subject.name === own.name).length;
+  for (const x of viewsOf([by(own, 'gone'), used])) assert.deepEqual([graphIn(x), attributions(x)], [['Entity/g-jo-smith'], 1]);
+  for (const x of viewsOf([by(own, 'a'), used])) assert.equal(attributions(x), 0);
+});
+
+test("an attribution goes with the view when the unit that names the holder is a gap", () => {
+  const s = corpusOf('Gamma ends.\n', { c: ['Gamma ends.'] });
+  const source = 'By Jo Smith.\n\nGamma ends.\n\nIt will fail.\n';
+  const x = build(s, source, (us) => (us[0].text === 'By Jo Smith.' ? { gaps: [{ unit: us[0].id, reason: 'unclear' }] } : { claims: us.map((u) => view(u, [idOf(source, 'By Jo Smith.')])) }), { graphOf: () => corpusGraph });
+  assert.deepEqual([x.at('By Jo Smith.').state, x.at('By Jo Smith.').claims], ['gap', undefined]);
+  assert.equal(x.at('It will fail.').claims.length, 2);
 });

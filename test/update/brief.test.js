@@ -391,3 +391,20 @@ test('the strengths come before the things that nothing here names', async () =>
   const ids = rows((await briefed()).text, 'Things').map((t) => t.id);
   assert.ok(ids.indexOf('bcp14:MAY') < ids.indexOf('emergency') && ids.indexOf('bcp14:SHOULD_NOT') < ids.indexOf('always'));
 });
+
+test('a Statement that no ledger holds, and the labels that came with it, change nothing in a brief', async () => {
+  const strip = (s) => { for (const k of [...s.predicates.keys()]) if (k.endsWith('/dcterms/Property/creator')) s.predicates.delete(k); };
+  const one = await briefed(DAYS, { change: strip });
+  const two = await briefed(DAYS, { change: (s) => {
+    strip(s);
+    const creator = { namespace: 'dcterms', apiVersion: 'rdf.chthonios.org/v1', kind: 'Property', name: 'creator' };
+    s.statements.push({ ...s.statements[0], name: 'new-1', claim: 'c-000000000000', predicate: creator });
+    s.predicates.set('rdf.chthonios.org/v1/dcterms/Property/creator', 'Creator');
+  } });
+  assert.deepEqual([two.text, two.revision], [one.text, one.revision]);
+});
+
+test('it says in few words how to store a rule on an action, a consequence and the words for a strength', async () => {
+  const { text } = await briefed();
+  for (const part of ['"is required to", a "will" that binds: `bcp14:MUST`', 'A rule on an action, with no actor', 'What follows from breaking a rule', 'Quote the words that give the strength']) assert.ok(text.includes(part), part);
+});

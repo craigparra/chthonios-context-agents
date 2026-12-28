@@ -17,13 +17,14 @@ const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim 
        chth-ctx corpus [--base URL] [--profile NAME] sample <namespace> [--count N]
        chth-ctx corpus [--base URL] [--profile NAME] repairs <namespace>
        chth-ctx corpus [--base URL] [--profile NAME] workspace <namespace> <folder>
-       chth-ctx corpus [--base URL] [--profile NAME] update <namespace> <member> <file> [--again]
+       chth-ctx corpus [--base URL] [--profile NAME] update <namespace> <member> <file> [--restart]
 Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary, report,
 sample and repairs print JSON. sample gives the next passages for a person to check: 5, or N with --count. workspace
 rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for each document part, and prints
 each file it writes. Only two commands write to the Chthonios server. report --keep uploads the report as the document
 <corpus>.report.json, and the next report is compared with it. update uploads a new version of a source beside the one in
-use, and asks for the task update-corpus, which a model works on. It asks for nothing when the source is unchanged.
+use, and asks for the task update-corpus, which a model works on. It asks for nothing when the source is unchanged, or
+when an update to it is under way. --restart asks even then, for one that has stopped.
 `;
 
 const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, report: 1, sample: 1, repairs: 1, workspace: 2, update: 3 };
@@ -53,14 +54,14 @@ export async function run(argv) {
   }
   let parsed;
   try {
-    parsed = parseToolArgs(argv, { allowPositionals: true, options: { again: { type: 'boolean', default: false }, check: { type: 'string' }, keep: { type: 'boolean', default: false }, count: { type: 'string' } } });
+    parsed = parseToolArgs(argv, { allowPositionals: true, options: { again: { type: 'boolean', default: false }, restart: { type: 'boolean', default: false }, check: { type: 'string' }, keep: { type: 'boolean', default: false }, count: { type: 'string' } } });
     if (parsed.values.count !== undefined && !/^[1-9]\d*$/.test(parsed.values.count)) throw new Error('--count must be a whole number from 1');
   } catch (e) {
     process.stderr.write(`corpus: ${e.message}\n${USAGE}`);
     return 2;
   }
   const { values, positionals: [sub, ...rest] } = parsed;
-  if (!(sub in ARITY) || rest.length !== ARITY[sub]) {
+  if (!(sub in ARITY) || rest.length !== ARITY[sub] || (sub === 'update' ? values.again : values.restart)) {
     process.stderr.write(USAGE);
     return 2;
   }
@@ -68,7 +69,7 @@ export async function run(argv) {
     const { client } = openTarget({ base: values.base, profile: values.profile });
     const [ns, member, id] = rest;
     if (sub === 'update') {
-      const { file, said } = await startUpdate(client, ns, member, fs.readFileSync(id), { again: values.again });
+      const { file, said } = await startUpdate(client, ns, member, fs.readFileSync(id), { restart: values.restart });
       process.stdout.write(`${file}: ${said}\n`);
       return 0;
     }

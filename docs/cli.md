@@ -97,7 +97,7 @@ chth-ctx corpus report context-bench-supplier-handbook-r4 [--keep]
 chth-ctx corpus sample context-bench-supplier-handbook-r4 [--count N]
 chth-ctx corpus repairs context-bench-supplier-handbook-r4
 chth-ctx corpus workspace context-bench-supplier-handbook-r4 handbook-repair
-chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md [--again]
+chth-ctx corpus update context-bench-supplier-handbook-r4 supplier-handbook handbook.md [--restart]
 ```
 
 `write-claim` and `write-unit` print the text that a judge sees. Code writes it, from the Statements and the ledger, so
@@ -168,7 +168,7 @@ If eval never does, `notes` says so.
 the current name with the first 8 digits of its digest: `essay.md` becomes `essay.1a2b3c4d.md`. Then it requests the task
 `update-corpus`, and prints the request's name. Models then turn the changed passages into claims, which can incur a
 charge. When the bytes are the ones the member already has, or an update to them is under way, it says so and requests
-nothing. `--again` requests it even when one is under way, for an update that has stopped.
+nothing. `--restart` requests it even when one is under way, for an update that has stopped.
 
 Give the same file again to finish what is left:
 
@@ -186,7 +186,8 @@ The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version)
 3. `finish_update` stores the new version when each passage has an answer or a failure.
 
 An update builds on the one before it. So the first and the last step first finish an update that stopped after the member
-took its version, and refuse, naming it, if that fails.
+took its version, and refuse, naming it, if that fails. When the earlier version's file or ledger is missing, the message
+names both: put them back under those names, as they were.
 
 What didn't change keeps its claims, Statements, statuses and `Verdict`s. A passage whose answer can't be used is a gap in
 the ledger, with the reason. A long reason is cut, and says so. A check of the corpus follows, and judges only what
@@ -196,10 +197,11 @@ A person's words are never dropped:
 
 - A Statement whose status a person set stays, even when its passage changed or went. A gap names it.
 - When a person said that something was wrong or missing, and the model that saw it made no claim, the passage is a gap with
-  their words.
+  their words. So is one that they failed while the version was being stored, because no model saw that.
 - When the passage is gone, the nearest heading above it becomes that gap, or else the nearest passage without a claim. A
   passage with claims is never made a gap. If there is no other, the Statement or `Verdict` stays, and the result lists it
   in `keptWithoutGap`.
+- A gap that a person has closed stays closed when an update that ended is run again.
 - A `SpotCheck` is never changed or deleted.
 
 The member takes the new file last, so until then readers and eval see the old version whole. New claims with the status
