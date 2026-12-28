@@ -37,6 +37,8 @@ Ask "how is the handbook?" and the secretary reports what needs you first, then 
 shows one passage at a time, with what the Statements say of it, and asks whether anything is missing. Your answer is
 stored in your words. Stop when you like.
 
+To find out why something was missed, and make the next corpus better, see [Improve how corpora are made](improve.md).
+
 ## Add a task
 
 The secretary offers the tasks that `AgentRoute`s describe. An `AgentRoute` (`agent.chthonios.org/v1`), in

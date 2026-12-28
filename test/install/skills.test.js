@@ -124,6 +124,18 @@ test('a view is stored as a node with its holder, strength and certainty, and re
   for (const part of ['`dcterms:creator`', '`prov:wasAttributedTo`', 'strength', 'certainty', '`rdf:subject`', '`owl:sourceIndividual`']) assert.ok(research.includes(part), part);
 });
 
+test('the ingest skill says how to improve the method, what it may not change, and that a person releases', () => {
+  const out = renderSkills({ cli: CLI });
+  const files = out.get('chth-ctx-ingest');
+  const improve = files.get('improve.md');
+  assert.doesNotMatch(improve, /{{CLI}}/);
+  assert.ok(improve.includes(`${CLI} corpus cases <namespace> --out <folder> --developing <member>`));
+  for (const part of ['`explain_miss`', 'the splitter, the sampling rule', 'A person releases', 'node measure/corpus-damage.ts --live',
+    'With no held-out document, the comparison proves nothing about other documents', 'no kind gets worse']) assert.ok(improve.includes(part), part);
+  assert.match(files.get('SKILL.md'), /\[improve\.md\]\(improve\.md\)/);
+  assert.match(out.get('chth-ctx-secretary').get('corpus.md'), /`chth-ctx-ingest` and follow its `improve\.md`/);
+});
+
 test('the secretary keeps what it knows of a corpus in its own file', () => {
   const files = renderSkills({ cli: CLI }).get('chth-ctx-secretary');
   const skill = files.get('SKILL.md');

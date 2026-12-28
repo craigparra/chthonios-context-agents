@@ -12,7 +12,7 @@ test('the package ships its code, skill sources, and no tests or docs', () => {
     'bin/cli.js', 'src/install/engine.js', 'src/commands/extract.js', 'src/commands/units.js', 'src/commands/query-check.js', 'src/tools/query.js', 'src/ledger/units.js', 'src/ledger/ledger.js', 'src/commands/kit.js', 'src/kit/kit.js', 'src/mcp/tools/kit.js',
     'src/hooks/dispatcher.cjs', 'src/commands/hooks.js', 'src/hooks/start.js', 'src/hooks/opencode.js',
     'skills/skills/SKILL.md', 'skills/ingest/SKILL.md', 'skills/ingest-api/SKILL.md', 'skills/reconcile/SKILL.md',
-    'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md', 'skills/ingest/repair.md',
+    'skills/research/SKILL.md', 'skills/research/navigation.md', 'skills/ingest/baseline.md', 'skills/ingest/reviewer.md', 'skills/ingest/repair.md', 'skills/ingest/improve.md',
     'skills/secretary/SKILL.md', 'skills/secretary/PERSONA.md', 'skills/secretary/corpus.md',
     'src/commands/trial.js', 'src/trial/protocol.js', 'src/trial/bindings.js', 'src/trial/storage.js',
     'src/trial/history.js', 'src/trial/prepare.js', 'src/trial/record.js', 'src/trial/run.js', 'src/trial/compare.js',

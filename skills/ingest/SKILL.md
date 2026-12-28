@@ -15,7 +15,7 @@ Each phase below blocks one way that direct text-to-triples fails: invented or f
 
 Read [patterns.md](patterns.md) before Phase 5 (modelling), and whenever a claim doesn't fit a single triple.
 
-To repair what a check of the corpus found, follow [repair.md](repair.md).
+To repair what a check of the corpus found, follow [repair.md](repair.md). To find out why something was missed and change the method, follow [improve.md](improve.md).
 
 ## Requirements
 

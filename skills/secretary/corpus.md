@@ -16,3 +16,7 @@ Find its namespace with `discover` if the user didn't give it. Call `corpus_repo
 If they say a Statement is wrong, no tool here records it. Say so, never put it in `missing`, and quote its claim's ID and line for a repair with `chth-ctx-ingest`. Then ask again whether anything is missing.
 
 Never answer for the user, suggest the answer or put several passages in one question. Stop when they stop. To correct an answer, show the text of `write_unit` and answer again with its `seen`.
+
+## Why was something missed?
+
+When the user asks why, or wants the next corpus to miss less, load `chth-ctx-ingest` and follow its `improve.md`. Say first that it can incur model charges, and that they decide what is adopted.

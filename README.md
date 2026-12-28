@@ -74,7 +74,7 @@ in its place.
 | Section | Start with | Then |
 |---------|------------|------|
 | Set up | [Install](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/install.md) | [Configure the service](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/configure.md) |
-| Context graphs | [Work with a context graph](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/context-graph.md) | [MCP server](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md) |
+| Context graphs | [Work with a context graph](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/context-graph.md) | [MCP server](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/mcp.md), [improve how corpora are made](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/improve.md) |
 | Background work | [The secretary](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/secretary.md) | [Praxes](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/praxis.md) |
 | Flows | [Emit a flow as software](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/flow.md), and [deliver it to a git repository](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/flow.md#deliver-a-flow) | |
 | Kit | [The kit](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/kit.md) | [Kit access](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/kit-access.md), [session hooks](https://github.com/craigparra/chthonios-context-agents/blob/main/docs/hooks.md) |
