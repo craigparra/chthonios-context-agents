@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { UNANSWERED } from '../../src/checks/summary.js';
 import { planAgain } from '../../src/update/again.js';
 import { splitUnits } from '../../src/ledger/units.js';
+import { carryLedger, settle } from '../../src/update/carry.js';
 import { alignment as align, alignUnits, segments } from '../../src/update/align.js';
 import { follow, moved, passedOn, runsOf, stoodBefore } from '../../src/update/waits.js';
 import { corpusOf, member } from './helpers.js';
@@ -74,8 +75,8 @@ function passed(before, now, were, again) {
   const idOf = (w) => old.find((u) => u.text === w).id;
   const ledger = { units: old.map((u) => ({ ...u, ...(were[u.text] && { claims: [`c-${u.id}`] }), citedBy: Object.keys(were).filter((w) => were[w].includes(u.text)).map((w) => `c-${idOf(w)}`) })) };
   const plan = { alignment, segments: segments(alignment, is) };
-  const stood = plan.segments.map((g) => stoodBefore(ledger, (id) => was.get(id).text, g, false));
-  return Object.fromEntries([...passedOn(ledger, plan, stood, follow(plan, was, text), was, text)].map(([id, to]) => [text.get(id).text, [...to].map((c) => text.get(c).text)]));
+  const stood = plan.segments.map((g) => stoodBefore(ledger, (id) => was.get(id).text, g, false, text));
+  return Object.fromEntries([...passedOn(plan, stood, follow(plan, was, text), was, text)].map(([id, to]) => [text.get(id).text, [...to].map((c) => text.get(c).text)]));
 }
 
 test('a passage with the words of an earlier one gets its citations, and the other new ones those of all that have no match', () => {
@@ -102,7 +103,21 @@ test('a gap that waits gets the citations of what waits for it, though its own w
   for (const same of [true, false]) for (const text of ['Beta ran.', 'Beta runs.']) {
     beta.waits = [{ unit: 'u9-0000', text, claims: [{ id: 'b', cites: [alpha.id] }] }];
     const plan = { alignment: { alike: new Map([...texts.keys()].map((id) => [id, id])) }, segments: [{ units: [beta.id], replaces: same ? [] : [beta.id] }] };
-    const stood = [stoodBefore(ledger, (id) => texts.get(id).text, plan.segments[0], same)];
-    assert.deepEqual([...passedOn(ledger, plan, stood, follow(plan, texts, texts), texts, texts)].map(([k, v]) => [k, [...v]]), [[beta.id, [alpha.id]]], String(same));
+    const stood = [stoodBefore(ledger, (id) => texts.get(id).text, plan.segments[0], same, texts)];
+    assert.deepEqual([...passedOn(plan, stood, follow(plan, texts, texts), texts, texts)].map(([k, v]) => [k, [...v]]), [[beta.id, [alpha.id]]], String(same));
   }
+});
+
+test('a unit that waits is asked about and keeps its citations, a reason still names it, and settling again changes nothing', () => {
+  const words = 'Alpha runs. Beta runs. Gamma runs.\n';
+  const { ledger, alpha, beta, gamma } = corpus();
+  const claim = alpha.claims[0];
+  beta.citedBy = [claim];
+  Object.assign(gamma, { reason: `see ${beta.id}` });
+  const [old, now] = [splitUnits(words), splitUnits(`New one. ${words}`)];
+  const once = settle(ledger, alignUnits(old, now), now, { ask: [beta.id] });
+  assert.deepEqual([once.changed, once.gone, [...once.waits]], [[now[0].id, now[2].id], [beta.id], [[now[2].id, beta.id]]]);
+  assert.deepEqual(settle(ledger, once, now), once);
+  assert.deepEqual(carryLedger(ledger, once, now).map((u) => [u.state, u.claims, u.citedBy, u.reason]), [
+    ['unexamined', undefined, undefined, undefined], ['claimed', [claim], undefined, undefined], ['unexamined', undefined, [claim], undefined], ['gap', undefined, undefined, `see ${now[2].id}`]]);
 });

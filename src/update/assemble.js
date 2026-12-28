@@ -108,7 +108,7 @@ function nameThings(candidates, stored, problems) {
 }
 
 // Finds where in a new version to say what a person must see about an old unit. Only a unit that no claim holds or cites
-// is made a gap, because a gap holds its claims back.
+// is made a gap, because a gap holds its claims back. One that is a gap already can say more.
 export function placer({ oldUnits, units, plan }) {
   const newOf = new Map([...plan.alignment.alike].map(([n, o]) => [o, n]));
   const at = new Map(units.map((u, i) => [u.id, i]));
@@ -123,7 +123,7 @@ export function placer({ oldUnits, units, plan }) {
   // That unit, or else the nearest heading above, or else the nearest unit. undefined when each has claims.
   const placeOf = (was) => {
     const own = standIn(was);
-    if (own && bare(units[at.get(own)])) return units[at.get(own)];
+    if (own && (bare(units[at.get(own)]) || units[at.get(own)].state === 'gap')) return units[at.get(own)];
     const before = oldUnits.slice(0, oldUnits.findIndex((u) => u.id === was)).findLast((u) => newOf.has(u.id));
     const here = own ? at.get(own) : before ? at.get(newOf.get(before.id)) : 0;
     return units.slice(0, here + 1).findLast((u) => u.kind === 'heading' && bare(u))
@@ -252,8 +252,8 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
   const oldTexts = unitsIn(m.bytes);
   const text = unitsIn(bytes);
   const followed = follow(plan, oldTexts, text);
-  const stoodIn = new Map(plan.segments.map((g) => [g, stoodBefore(m.ledger, (id) => oldTexts.get(id).text, g, sha256 === m.sha256)]));
-  const cites = passedOn(m.ledger, plan, plan.segments.map((g) => stoodIn.get(g)), followed, oldTexts, text);
+  const stoodIn = new Map(plan.segments.map((g) => [g, stoodBefore(m.ledger, (id) => oldTexts.get(id).text, g, sha256 === m.sha256, text)]));
+  const cites = passedOn(plan, plan.segments.map((g) => stoodIn.get(g)), followed, oldTexts, text);
   let citationsAdded = 0;
   const claimsBefore = (segment) => stoodIn.get(segment).flatMap((w) => w.claims ?? []).map((c) => c.id);
   const graphFor = (segment) => claimsBefore(segment).map((c) => graphOf.get(c)).find((g) => g && !graphs.isSomeones(g)) ?? graphs.own;

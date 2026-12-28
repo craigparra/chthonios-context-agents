@@ -29,16 +29,18 @@ export const stillWaits = (u) => (isUnanswered(u) ? u.waits : undefined);
 
 // What stood where a segment is: what already waited for each unit it replaces, then that unit itself. When the source is the
 // same, it is what waits for the segment's own units. at is the unit of this ledger that each comes from. textOf gives a
-// unit's words. A unit with no claims whose words are there already is left out.
-export function stoodBefore(ledger, textOf, { units, replaces = [] }, same) {
+// unit's words. A unit with no claims whose words are there already is left out, and so is one that no model answered for and
+// whose words are still there. now: the new version's units by ID, with their text.
+export function stoodBefore(ledger, textOf, { units, replaces = [] }, same, now) {
   const byId = new Map(ledger.units.map((u) => [u.id, u]));
   const cites = (claim) => ledger.units.filter((u) => u.citedBy?.includes(claim)).map((u) => u.id);
   const own = (id) => {
     const claims = (byId.get(id)?.claims ?? []).map((claim) => ({ id: claim, cites: cites(claim) }));
     return { unit: id, text: textOf(id), ...(claims.length && { claims }) };
   };
+  const isStill = (at) => !!now && isUnanswered(byId.get(at) ?? {}) && units.some((id) => now.get(id).text === textOf(at));
   const seen = new Set();
-  return (same ? units : replaces).flatMap((at) => [...(stillWaits(byId.get(at) ?? {}) ?? []), ...(same ? [] : [own(at)])].flatMap((w) => {
+  return (same ? units : replaces).flatMap((at) => [...(stillWaits(byId.get(at) ?? {}) ?? []), ...(same || isStill(at) ? [] : [own(at)])].flatMap((w) => {
     if (!w.claims && seen.has(w.text)) return [];
     seen.add(w.text);
     return [{ at, ...w }];
@@ -85,13 +87,11 @@ export const citedBefore = (ledger, segment, after, same) => [...new Set(stoodBe
 // cites, so a claim that leaves an exception out would pass if it didn't cite it. A passage with the words of an earlier one
 // gets the citations of its claims. The other new ones of a segment get those of all the earlier ones there that have no
 // match, because their order doesn't say which took whose place. stood: stoodBefore's, for each segment.
-export function passedOn(ledger, { segments }, stood, { like, after }, before, now) {
-  const waiting = new Set(ledger.units.filter(stillWaits).map((u) => u.id));
+export function passedOn({ segments }, stood, { like, after }, before, now) {
   const out = new Map();
   segments.forEach((g, i) => {
     const textOf = (id) => now.get(id).text;
-    // The words of a gap that waits are no earlier passage's: what waits for it stood there before.
-    const known = new Set(stood[i].filter((w) => w.claims || !waiting.has(w.at)).map((w) => w.text));
+    const known = new Set(stood[i].map((w) => w.text));
     const others = g.units.filter((id) => !known.has(textOf(id)));
     for (const w of stood[i]) {
       const cites = (w.claims ?? []).flatMap((c) => c.cites).flatMap((was) => {

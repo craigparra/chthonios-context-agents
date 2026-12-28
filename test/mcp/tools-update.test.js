@@ -12,6 +12,7 @@ import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
 import { corpusWorkspace, readStored } from '../../src/checks/workspace.js';
+import { verdictName } from '../../src/checks/work.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { startUpdate } from '../../src/mcp/tools/update.js';
@@ -2034,4 +2035,105 @@ for (const told of [true, false]) test(`a passage that waits is asked about by a
   assert.deepEqual([json.error, json.waiting], [undefined, []]);
   const u = (await unitsOf(x)).get(unitWith(CHANGED, moved));
   assert.deepEqual([u.state, u.waits], ['claimed', undefined]);
+});
+
+test('asking again about a waiting exception leaves the rules that cite it as they are, however often it fails', async (t) => {
+  const id = (n) => REQUEST.replace(/1$/, String(n));
+  const start = handbook(RULE2, EXCEPT2);
+  const lines = ['One new line.', 'Another new line.', 'A third new line.'];
+  const versions = lines.map((_, i) => start.replace('\n\n', `\n\n${lines.slice(0, i + 1).join('\n\n')}\n\n`));
+  const x = await setup(t);
+  // The rules are answered, and the exception isn't.
+  await (await plan(x, start, says(start, { fail: (b) => asks(b, EXCEPT2) }), { time: 1000 })).finish();
+  await ended(x, REQUEST);
+  // What the rules, and what waits, look like in a version, without the units' IDs.
+  const seenIn = async (source) => {
+    const units = await unitsOf(x);
+    const textOf = new Map(splitUnits(source).map((u) => [u.id, u.text]));
+    const rule = units.get(unitWith(RULE2, source));
+    const gap = units.get(unitWith(EXCEPT2, source));
+    return { claims: rule.claims, cited: rule.claims.map((c) => gap.citedBy?.includes(c)), state: rule.state, gap: gap.state, reason: gap.reason,
+      waits: [...units.values()].filter((u) => u.waits).map((u) => [textOf.get(u.id), u.waits.map((w) => [w.text, w.claims?.map((c) => [c.id, c.cites.map((y) => textOf.get(y))])])]) };
+  };
+  const first = await seenIn(start);
+  assert.deepEqual([first.cited, first.gap], [[true, true], 'gap']);
+  for (const v of verdictsOf(await x.read())) await x.put({ ...v, metadata: { ...v.metadata, namespace: ns } });
+  const rows = (await x.read()).statements.length;
+
+  for (const [i, source] of versions.entries()) {
+    const answered = i === 2;
+    const n = i + 2;
+    const briefs = [];
+    const q = await plan(x, source, (b) => {
+      briefs.push(b.text);
+      if (!asks(b.text, EXCEPT2)) return { skipped: [{ unit: unitWith(lines[i], source), reason: 'says nothing' }] };
+      if (!answered) return { failure: 'model' };
+      const statements = JSON.parse(/^By ID: (.+)$/m.exec(b.text)[1]).slice(0, 1);
+      return { claims: [{ unit: unitWith(EXCEPT2, source), evidence: EXCEPT2, context: [], statements }],
+        skipped: [...b.text.matchAll(/^Unit (\S+),/gm)].map(([, unit]) => ({ unit, reason: 'says nothing' })).filter((u) => u.unit !== unitWith(EXCEPT2, source)) };
+    }, { request: id(n), time: n * 1000 });
+    assert.equal(q.requests.length, 2, 'the new line, and what waits');
+    assert.ok(!briefs.some((b) => asks(b, RULE2)));
+    const { json } = await q.finish();
+    assert.equal(json.error, undefined);
+    const now = await seenIn(source);
+    assert.deepEqual([now.claims, now.cited, now.state], [first.claims, [true, true], 'claimed'], `update ${n}`);
+    assert.equal(verdictOf(x, 'claim', first.claims[0])?.spec.eval.sourceDigest, sha(source), 'its Verdict is carried');
+    if (answered) assert.deepEqual([now.gap, now.waits, json.waiting], ['claimed', [], []]);
+    else {
+      assert.deepEqual([now.gap, now.reason, now.waits], ['gap', first.reason, first.waits], 'nothing grows');
+      assert.equal((await x.read()).statements.length, rows);
+    }
+    await ended(x, id(n));
+  }
+});
+
+test("a person's words on a waiting passage reopen what cites it, and those that its gap has already do not", async (t) => {
+  const start = handbook(RULE2, EXCEPT2);
+  const next = start.replace('\n\n', '\n\nOne new line.\n\n');
+  for (const how of ['gap', 'Verdict']) {
+    const x = await setup(t);
+    await (await plan(x, start, says(start, { fail: (b) => asks(b, EXCEPT2) }), { time: 1000 })).finish();
+    await ended(x, REQUEST);
+    const at = unitWith(EXCEPT2, start);
+    if (how === 'gap') {
+      const m = (await x.read()).members.find((y) => y.ref.name === member);
+      const ledger = structuredClone(m.ledger);
+      ledger.units.find((u) => u.id === at).reason += '; For a person: a person said of the earlier version: It leaves out the year.';
+      await x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify(ledger)), 'application/json');
+    } else {
+      const [v] = verdictsOf(await x.read()).filter((y) => y.spec.eval.unit);
+      const written = writeUnit(await x.read(), member, at);
+      await x.put({ ...v, metadata: { namespace: ns, name: verdictName('complete', member, at) }, spec: { ...v.spec, rdfs: { comment: { value: 'It leaves out the year.', language: 'en' } },
+        eval: { ...v.spec.eval, unit: at, answer: 'incomplete', judgedBy: 'person', sourceDigest: written.sourceDigest, revisions: JSON.stringify(written.statements), judgedText: written.text } } });
+    }
+    const briefs = [];
+    const q = await plan(x, next, (b) => { briefs.push(b.text); return { failure: 'model' }; }, { request: SECOND, time: 2000 });
+    assert.ok(briefs.some((b) => asks(b, EXCEPT2) && b.includes('It leaves out the year.')), how);
+    assert.equal(briefs.some((b) => asks(b, RULE2)), how === 'Verdict', how);
+    const { json } = await q.finish();
+    assert.equal(json.error, undefined);
+    // The words stay in the passage's own gap, though a claim cites it.
+    assert.match((await unitsOf(x)).get(unitWith(EXCEPT2, next)).reason, /It leaves out the year\./, how);
+  }
+});
+
+test('what a person decided on a waiting passage is said in its own gap, though a claim cites it, each time that it fails', async (t) => {
+  const start = handbook(RULE2, EXCEPT2);
+  const x = await setup(t);
+  await (await plan(x, start, says(start, { fail: (b) => asks(b, EXCEPT2) }), { time: 1000 })).finish();
+  await ended(x, REQUEST);
+  const [held] = (await unitsOf(x)).get(unitWith(EXCEPT2, start)).waits.flatMap((w) => w.claims ?? []).filter((c) => c.id === 's02-c09');
+  const { metadata: { name } } = x.list('Statement').find((d) => d.metadata.annotations?.[CLAIM] === held.id);
+  await x.put(statusOf(name, 'context:accepted'));
+  for (const [i, line] of ['One new line.', 'Another new line.'].entries()) {
+    const next = start.replace('\n\n', `\n\n${line}\n\n`);
+    const request = REQUEST.replace(/1$/, String(i + 2));
+    const { json } = await (await plan(x, next, () => ({ failure: 'model' }), { request, time: (i + 2) * 1000 })).finish();
+    assert.equal(json.error, undefined);
+    const at = unitWith(EXCEPT2, next);
+    assert.deepEqual(json.kept.filter((k) => k.statement === name).map((k) => k.unit), [at], line);
+    assert.equal((await unitsOf(x)).get(at).reason.split(`the Statement ${name},`).length, 2, 'said once');
+    await ended(x, request);
+  }
 });

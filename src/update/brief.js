@@ -248,7 +248,7 @@ export function passageBrief(all, { member, source, units, context: near = [], c
   const lineOf = (what, u) => `${what} ${u.id}, ${u.kind}, lines ${u.lines[0]}-${u.lines[1]}: ${oneLine(u.text)}`;
 
   // What stood there, with each claim once. Its Statements are given by ID too, because the lines name things by label.
-  const stood = stoodBefore(m.ledger, (id) => before.get(id).text, { units, replaces }, sha256(source) === m.sha256);
+  const stood = stoodBefore(m.ledger, (id) => before.get(id).text, { units, replaces }, sha256(source) === m.sha256, now);
   const claimLines = claimLineWriter(snapshot, withPassages(m, stood));
   const [old, written, used] = [[], new Set(), new Set()];
   for (const { unit, text: words, claims = [] } of stood) {
