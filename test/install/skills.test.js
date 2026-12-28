@@ -54,7 +54,7 @@ test('the skills find and index corpora with tools the server has', async () => 
   const tools = new Set();
   for (const g of TOOL_GROUPS) g.register({ registerTool: (name) => tools.add(name) }, () => {});
   const out = renderSkills({ cli: CLI });
-  for (const [skill, names] of [['ingest', ['discover', 'index_corpus']], ['reconcile', ['index_corpus']], ['research', ['discover']], ['secretary', ['open_work', 'request_task', 'query_statements']]]) {
+  for (const [skill, names] of [['ingest', ['discover', 'index_corpus', 'corpus_report']], ['reconcile', ['index_corpus']], ['research', ['discover']], ['secretary', ['open_work', 'request_task', 'query_statements', 'corpus_report', 'corpus_sample', 'answer_sample', 'write_unit', 'apply']]]) {
     for (const name of names) {
       assert.ok(tools.has(name), name);
       assert.ok(out.get(PREFIX + skill).get('SKILL.md').includes(`\`${name}\``), `${skill} uses ${name}`);
@@ -96,6 +96,27 @@ test('the ingest skill says how to repair what a check found', () => {
   const skill = files.get('SKILL.md');
   assert.match(skill, /^description: .*Also use to repair what a check of the corpus found\./m);
   assert.match(skill, /\]\(repair\.md\)/);
+});
+
+test('a repair ends only when nothing is left to repair and nothing is unchecked', () => {
+  const repair = renderSkills({ cli: CLI }).get('chth-ctx-ingest').get('repair.md');
+  assert.match(repair, /finished\s+only\s+when\s+`corpus_repairs`\s+gives\s+no\s+`repair`\s+and\s+`unchecked`\s+is\s+0/);
+  assert.match(repair, /`daily limit`/);
+  assert.match(repair, /`wrong-skip`[^]*take\s+the\s+unit\s+out\s+of\s+`skipped`/);
+  assert.match(repair, /Fewer\s+Statements\s+are\s+accepted\s+until\s+the\s+next\s+check/);
+});
+
+test('an ingest records what made its ledgers, and leaves its sample to a person', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-ingest');
+  const skill = files.get('SKILL.md');
+  assert.match(skill, /--ledger ledger --made-by "<model>; <version>"/);
+  for (const rel of ['eval.md', 'repair.md']) assert.match(files.get(rel), /Phase 7 check with `--ledger`(,| and) `--made-by`/);
+  assert.match(skill, /`corpus_report` with `keep: true`/);
+  assert.match(skill, /Never answer a passage of your own ingest/);
+  assert.match(skill, /at most 117 characters/);
+  const secretary = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('SKILL.md');
+  assert.match(secretary, /Ask "Is anything missing\?"/);
+  assert.match(secretary, /Never answer for the user, suggest the answer or put several passages in one question/);
 });
 
 test('the ingest skill uploads the ledger before the evidence, and requests a check for what the checks hold back', () => {

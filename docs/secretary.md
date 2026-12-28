@@ -5,6 +5,7 @@ persona that your own agent speaks with. The work itself is done by an agent on 
 
 - [Before you start](#before-you-start)
 - [Ask for work](#ask-for-work)
+- [Ask how a corpus is](#ask-how-a-corpus-is)
 - [Add a task](#add-a-task)
 - [Be greeted when a session starts](#be-greeted-when-a-session-starts)
 - [How a request travels](#how-a-request-travels)
@@ -29,6 +30,12 @@ Each request can incur a model charge. Your wording is kept as a note that other
 does the work doesn't see it.
 
 A result is a finding with its evidence. It isn't added to a graph.
+
+## Ask how a corpus is
+
+Ask "how is the handbook?" and the secretary reports what needs you first, then the figures. Say "let me check some" and it
+shows one passage at a time, with what the Statements say of it, and asks whether anything is missing. Your answer is
+stored in your words. Stop when you like.
 
 ## Add a task
 

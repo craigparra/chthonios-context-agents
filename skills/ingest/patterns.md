@@ -1,10 +1,6 @@
 # Modelling patterns for corpus claims
 
-Each claim's `shape` and `modality` (Phase 3) pick one pattern below. The patterns come from three sources, adapted to chthonios Statements and the loaded vocabularies:
-
-- **W3C, Defining N-ary Relations on the Semantic Web** (https://www.w3.org/TR/swbp-n-aryRelations/): when a fact has more than two arguments, introduce a resource for the relation itself.
-- **Dodds and Davis, Linked Data Patterns** (https://patterns.dataincubator.org/): identifier, modelling, publishing and data-management recipes (Qualified Relation, N-ary Relation, Label Everything, Link Not Label, Typed Literal, Named Graphs, Graph per Source, Graph per Aspect, Graph Annotation).
-- **Ontology Design Patterns portal** (http://ontologydesignpatterns.org/): reusable content patterns (Time-Indexed Situation, Time-Indexed Person Role, Participation, Part-Of, Componency, Sequence, Description and Situation, Classification, Information Realization).
+Each claim's `shape` and `modality` (Phase 3) pick one pattern below. They adapt [W3C's n-ary relations](https://www.w3.org/TR/swbp-n-aryRelations/), Dodds and Davis's [Linked Data Patterns](https://patterns.dataincubator.org/) and the [Ontology Design Patterns portal](http://ontologydesignpatterns.org/) (ODP) to chthonios Statements and the loaded vocabularies.
 
 The triples below are written as `subject  predicate  object` in CURIE form. Each is one context Statement with its graph, evidence and status Statement. Get every reference with `terms get`.
 
@@ -23,9 +19,9 @@ The triples below are written as `subject  predicate  object` in CURIE form. Eac
 | `event` | describes something that happened, with several participants | `prov:Activity` with participants and times |
 | `quantity` | gives an amount with a unit | Value node with `rdf:value` and a unit |
 | `normative` | says something must, shall, should or may happen | Requirement Statement plus a `bcp14` strength |
-| `attributed` | reports what someone said, claimed or believes | Claim in an attributed graph; not asserted as fact |
+| `attributed` | reports what someone said, claimed or believes, or gives the author's opinion | Claim in an attributed graph; not asserted as fact |
 | `negated` | denies something | An `owl:NegativePropertyAssertion` |
-| `hypothetical` | says what would or might be | Not asserted. Raise in review |
+| `hypothetical` | says what would, could, might or will be | Relation node with its certainty; no plain triple |
 | `definition` | defines a term | `skos:definition` / `rdfs:comment` on the term |
 | `identity` | says two names refer to the same thing | One entity; `owl:sameAs` only across namespaces |
 | `meta` | gives the source, confidence or date of another fact | A Statement whose subject is that Statement |
@@ -34,8 +30,8 @@ The triples below are written as `subject  predicate  object` in CURIE form. Eac
 
 - **Natural keys** first: a standard number, registration, code or RFC number (`rfc-9110`, `iso-27001`). Else a **URL slug** of the canonical name (`acme-ltd`). Never a slug of a sentence.
 - **Patterned names** for relation nodes, so the same fact always gets the same name: `membership-<member>-<organization>-<role>`, `activity-<verb>-<object>-<date>`.
-- **Shared keys**: when the server already holds the thing, reference it. Don't mint a second name.
-- **Label Everything**: every resource you create carries a human label (`foaf.name`, `skos.prefLabel` or `rdfs.label`) in its spec.
+- **Shared keys**: when the Chthonios server already holds the thing, reference it. Don't mint a second name.
+- **Label Everything**: every resource you create carries an `rdfs.label` in its spec, in the source's own words where it has them (Phase 4).
 
 ## attribute: typed and language-tagged literals
 
@@ -92,7 +88,7 @@ ODP **Part-Of** and **Componency**. Prefer the domain's own part relation (`org:
 
 ## sequence
 
-W3C n-ary pattern 2, Linked Data Patterns **Ordered List**. When order is the point (steps of a procedure, a ranking), the object is an embedded RDF list:
+When order is the point (steps of a procedure, a ranking), the object is an embedded RDF list:
 
 ```yaml
 spec:
@@ -105,7 +101,7 @@ When each step has its own facts, make each step a resource and link them with a
 
 ## qualified-relation: the relation node (n-ary)
 
-W3C n-ary pattern 1 (use cases 1 and 2), Linked Data Patterns **Qualified Relation** and **N-ary Relation**. When a link carries its own facts, the link becomes a resource, and each argument is a Statement from that node:
+When a link carries its own facts, the link becomes a resource, and each argument is a Statement from that node:
 
 ```text
 "Diagnosis of Alice: hypertension, probability high"
@@ -123,7 +119,7 @@ acme:diagnosis-alice-hypertension   acme:probability     acme:probability-high
 
 ## time-indexed-role
 
-ODP **Time-Indexed Situation** and **Time-Indexed Person Role**. Facts true for a period aren't binary: the time qualifies the relation, not either thing.
+Facts true for a period aren't binary: the time qualifies the relation, not either thing.
 
 ```text
 "Alice Example has chaired the Acme board since March 2019."
@@ -141,17 +137,17 @@ The resources (validated against the kind schemas):
 apiVersion: org.chthonios.org/v1
 kind: Membership
 metadata: { name: membership-alice-example-acme-board-chair, namespace: acme }
-spec: { skos: { prefLabel: { value: Alice Example, chair of the Acme board, language: en } } }
+spec: { rdfs: { label: { value: "Alice Example, chair of the Acme board", language: en } } }
 ---
 apiVersion: org.chthonios.org/v1
 kind: Role
 metadata: { name: chair, namespace: acme }
-spec: { skos: { prefLabel: { value: Chair, language: en } } }
+spec: { rdfs: { label: { value: Chair, language: en } } }
 ---
 apiVersion: time.chthonios.org/v1
 kind: Interval
 metadata: { name: from-2019-03, namespace: acme }
-spec: { rdfs: { label: { value: from March 2019, language: en } } }
+spec: { rdfs: { label: { value: since March 2019, language: en } } }
 ---
 apiVersion: time.chthonios.org/v1
 kind: Instant
@@ -165,7 +161,7 @@ spec: { rdfs: { label: { value: March 2019, language: en } } }
 
 ## event: something that happened
 
-ODP **Participation** and **Event**, W3C n-ary use case 3 (no distinguished participant). The event is a resource of kind `prov:Activity`, one claim, with one Statement per participant and qualifier:
+The event is a resource of kind `prov:Activity`, one claim, with one Statement per participant and qualifier:
 
 ```text
 "In June 2025 Acme acquired Beta Ltd from Gamma Holdings for £4m."
@@ -208,12 +204,14 @@ acme:payments-service  acme:encryptsAtRest  acme:card-data                      
 
 ## attributed: what someone says
 
-Linked Data Patterns **Graph Annotation**. "The CEO said the merger would double revenue" doesn't assert the merger doubles revenue.
+"The CEO said the merger would double revenue" doesn't assert the merger doubles revenue.
 
 - Put the reported claim's Statements in a graph of their own (`g-ceo-statements-2026`), a `prov:Entity`, `dcterms.isPartOf` the corpus graph.
 - The corpus's own assertion is the attribution, a Statement in the **corpus graph**, with the "According to..." sentence as evidence: `acme:g-ceo-statements-2026  prov:wasAttributedTo  acme:ceo`. The speaker must be a `prov:Agent` kind for that predicate. Otherwise use `dcterms:creator`.
 - These are two claims: the attribution (asserted) and the reported content (modality `attributed`).
 - Consumers then choose whether to trust that graph.
+
+**The author's own opinion** is attributed too: a judgement, a belief or advice that an essay, a review or a letter gives as the author's view. Its graph is attributed to the author, with the byline as evidence. Advice with "should" also gets its `bcp14` strength. What the author reports as fact stays in the corpus graph, and a rule that a policy sets is normative, not an opinion. If the text names no author, give the graph's `dcterms.source` as the document, and make no attribution Statement.
 
 ## negated
 
@@ -232,7 +230,20 @@ acme:acme-not-operates-in-france  owl:targetIndividual   acme:france      # owl:
 
 ## hypothetical
 
-"Acme may expand to France" isn't a fact. **Don't create a Statement.** Record the claim with status `deferred`, and raise it in review.
+"Would", "could", "might" and a prediction with "will" don't say that something is so. If Phase 0 puts them out of scope, skip them. Otherwise store what the text does say, as a relation node that carries the certainty and any condition:
+
+```text
+"If the merger went ahead, prices would rise."
+acme:merger-price-rise  rdf:type        acme:PossibleSituation   # a corpus class
+acme:merger-price-rise  acme:affects    acme:prices
+acme:merger-price-rise  acme:change     "rise"
+acme:merger-price-rise  acme:condition  acme:merger-goes-ahead
+acme:merger-price-rise  acme:certainty  "would"                  # the text's own word
+```
+
+- No loaded term gives a certainty or a condition. Propose these properties once (Phase 5), and use them for every such claim.
+- Never add the plain triple, and never leave out `certainty`: "would" then reads as "is".
+- "Should" is normative. An author's own prediction goes in the author's graph ([attributed](#attributed-what-someone-says)).
 
 The consequence that a rule gives for breaking it is different, even with "may" or "might": the rule states it. "Return the key by Friday, or the deposit may be kept" says that keeping the deposit is a possible consequence. Make it a second claim, modality `normative`, and a Statement on the rule's node. Never assert that the event happened.
 
@@ -262,7 +273,4 @@ The evidence annotation already gives the corpus passage. Use meta Statements fo
 
 ## Named graphs
 
-Linked Data Patterns **Named Graphs**, **Graph per Source** and **Graph Annotation**:
-- **Graph per Source**: one corpus graph `g-<corpus>`, a `prov:Entity`, whose `dcterms.source` is the corpus's document or documents. It holds everything the corpus asserts. The section is on each Statement, in `context.chthonios.org/source`.
-- **A graph per speaker**, only for reported claims ([attributed](#attributed-what-someone-says)). It's `dcterms.isPartOf` the corpus graph.
-- **Graph Annotation**: facts about a graph (its source parts, who produced it, its attribution) are on the graph resource or are Statements about it, never repeated on each Statement. The section isn't one of them, because it differs between Statements.
+One corpus graph, and one for each speaker ([attributed](#attributed-what-someone-says)), `dcterms.isPartOf` it. Facts about a graph (its sources, its attribution) are on the graph resource or are Statements about it, never repeated on each Statement. The section is on each Statement, because it differs between them.
