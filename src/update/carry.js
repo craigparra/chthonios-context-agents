@@ -35,32 +35,35 @@ function sectionsOf(units) {
 // reason was about that section, and one whose claim cites a unit with something new between the two, in one section of
 // either version, because its "it" may now be something else. A unit's own lead-ins and table header don't count: it is
 // under them whatever stands between.
+// Each has the new units that stand between.
 function movedGround(units, alike, newUnits) {
   const [before, after] = [sectionsOf(units), sectionsOf(newUnits)];
   const newOf = new Map([...alike].map(([n, o]) => [o, n]));
   const at = new Map(newUnits.map((u, i) => [u.id, i]));
-  const added = [0]; // how many units with new words come before each place
-  for (const u of newUnits) added.push(added.at(-1) + (alike.has(u.id) ? 0 : 1));
   const holders = new Map();
   for (const u of units) for (const c of u.claims ?? []) holders.set(c, [...(holders.get(c) ?? []), u]);
   const byId = new Map(units.map((u) => [u.id, u]));
   const isUnder = (u, id) => { for (let up = u; up; up = byId.get(up.parent)) if (up.parent === id) return true; return false; };
-  const out = new Set();
+  const out = new Map();
   for (const u of units) {
     const n = newOf.get(u.id);
     if (n === undefined) continue;
     const [was, now] = [units[before.get(u.id)]?.id, newUnits[after.get(n)]?.id];
     const moved = now === undefined ? was !== undefined : was === undefined || alike.get(now) !== was;
-    if (u.state === 'skipped' && moved) out.add(u.id);
+    if (u.state === 'skipped' && moved && !out.has(u.id)) out.set(u.id, new Set());
     for (const h of (u.citedBy ?? []).flatMap((c) => holders.get(c) ?? [])) {
       const m = newOf.get(h.id);
       if (m === undefined || isUnder(h, u.id) || (before.get(h.id) !== before.get(u.id) && after.get(m) !== after.get(n))) continue;
       const [from, to] = [at.get(n), at.get(m)].sort((a, b) => a - b);
-      if (added[to] > added[from + 1]) out.add(h.id);
+      const added = newUnits.slice(from + 1, to).filter((x) => !alike.has(x.id));
+      if (added.length) out.set(h.id, new Set([...(out.get(h.id) ?? []), ...added.map((x) => x.id)]));
     }
   }
   return out;
 }
+
+// By old unit, the new passages that stand between it and one that its claims cite, in one section.
+export const insertedBetween = (ledger, alike, newUnits) => movedGround(ledger.units, alike, newUnits);
 
 // The new headings and table headers with other words than before, where the old one in their place had something to lose.
 function renamed(units, alike, newUnits, holds) {
@@ -99,7 +102,7 @@ function settled(oldLedger, { same: matching, changed, alike, waits: asking = ne
   const waiting = new Set([...ask, ...asking.values()]);
   const again = new Set(reopen);
   const known = new Set(units.map((u) => u.id));
-  const drop = new Set([...again, ...movedGround(units, alike, newUnits), ...units.filter((u) => u.state === 'unexamined').map((u) => u.id)]);
+  const drop = new Set([...again, ...movedGround(units, alike, newUnits).keys(), ...units.filter((u) => u.state === 'unexamined').map((u) => u.id)]);
   const matched = new Set([...same.values()].filter((id) => known.has(id) && !drop.has(id)));
   const lost = new Set();
   const claimIds = [...new Set(units.flatMap((u) => u.claims ?? []))];
@@ -202,6 +205,15 @@ export function judgedClaims(s, verdicts) {
       return !!v?.spec?.eval && holds(v, { claim }, passages({ claim }));
     }).length;
   }, 0);
+}
+
+// The claims of a member that have a passing Verdict that still holds.
+export function passedClaims(s, member, verdicts) {
+  const { holds, passages } = judgedIn(s, s.members.find((x) => x.ref.name === member));
+  return new Set(verdicts.flatMap((v) => {
+    const { claim, answer } = v?.spec?.eval ?? {};
+    return claim !== undefined && answer === ACCEPT.faithful && v.metadata?.name === verdictName('faithful', member, claim) && holds(v, { claim }, passages({ claim })) ? [claim] : [];
+  }));
 }
 
 // How many units eval counts as captured: those the ledger says are, and the claimed ones that passed a check that still holds.

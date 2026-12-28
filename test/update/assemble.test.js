@@ -5,6 +5,9 @@ import { splitUnits } from '../../src/ledger/units.js';
 import { UNANSWERED } from '../../src/checks/summary.js';
 import { planAgain } from '../../src/update/again.js';
 import { planUpdate } from '../../src/update/plan.js';
+import { earlierIn } from '../../src/update/stays.js';
+import { verdictName } from '../../src/checks/work.js';
+import { changed, essay as signed } from './essay.js';
 import { allVerdicts, corpusOf, member, ns, sha } from './helpers.js';
 
 const THING = { apiVersion: 'owl.chthonios.org/v1', kind: 'Thing', namespace: ns };
@@ -330,4 +333,73 @@ test('a new claim takes the graph and the document part of what waited for its p
   const x = build(s, 'Alpha runs. Beta stops.\n', all, { graphOf: (c) => (c === 'b' ? other : graph) });
   assert.deepEqual(x.statements.map((d) => [d.spec.context.name, d.metadata.annotations['context.chthonios.org/source'].split('/').at(-1)]), [['other', 'b-part']]);
   assert.equal(x.at('Beta stops.').waits, undefined);
+});
+
+// A view whose passage names its holder in words that no label has, as "the founders of our country" does. A change to the
+// passage that it cites has it asked again.
+test('a judge that passed a view of a holder on a passage has accepted how it names them', () => {
+  const s = signed({ labels: { 'jo-smith': ['Joanna Smithers'] }, cites: 'The industry sold 40 books.' });
+  const { source, byText } = changed(s, 'The industry sold 50 books.', 'The industry sold 40 books.');
+  const at = byText('The law hurts readers.');
+  const made = [{ subject: 'v', predicate: 'rdf:type', object: 'rdf:Statement' }, { subject: 'v', predicate: 'rdf:subject', object: 'law' }, { subject: 'v', predicate: 'rdf:predicate', object: 'hurts' },
+    { subject: 'v', predicate: 'rdf:object', object: 'shops' }, { subject: 'v', predicate: 'dcterms:creator', object: 'jo-smith' }];
+  const answer = JSON.stringify({ claims: [{ unit: at, evidence: 'The law hurts readers', context: [], statements: made }], things: [{ id: 'v', kind: 'owl.chthonios.org/v1/Thing', label: 'the law hurts shops' }] });
+  const passes = allVerdicts(s);
+  const refused = passes.map((v) => (v.spec.eval.claim === 'view' ? { ...v, spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'overstated' } } } : v));
+  const byPerson = [...passes, { ...passes.find((v) => v.spec.eval.unit), metadata: { name: verdictName('complete', 'essay', at) } }];
+  Object.assign(byPerson.at(-1), { spec: { ...byPerson.at(-1).spec, eval: { ...byPerson.at(-1).spec.eval, unit: at, answer: 'incomplete', judgedBy: 'person' } } });
+  for (const [verdicts, kept] of [[passes, true], [refused, false], [[], false], [byPerson, false]]) {
+    const plan = planUpdate({ snapshot: s, member: 'essay', bytes: source, verdicts: verdicts === byPerson ? passes : verdicts });
+    const i = plan.segments.findIndex((g) => g.units.includes(at));
+    assert.ok(i >= 0);
+    const old = heldOnly(s);
+    const earlier = earlierIn({ old, member: 'essay', plan, bytes: source, verdicts });
+    const got = readParts({ old, plan, bytes: source, parts: plan.segments.map((_, n) => (n === i ? { answer } : { failure: 'model' })), terms: [], earlier })[i];
+    assert.deepEqual([got.claims.filter((c) => c.unit === at).length, got.gaps.some((g) => g.unit === at && /names who holds it/.test(g.reason))], [kept ? 1 : 0, !kept]);
+  }
+});
+
+test('a claim of two passages stays only when it stays on both, and one whose lead-in is gone goes', () => {
+  const [A, B, C] = ['Alpha runs.', 'Beta runs.', 'Gamma stops.'];
+  const two = corpusOf(`${A}\n\n${B}\n\n${C}\n`, { ab: [A, [C]], c: [C] });
+  two.members[0].ledger.units.find((u, i) => i === 1).claims = ['ab'];
+  Object.assign(two.members[0].ledger.units[1], { state: 'claimed' });
+  delete two.members[0].ledger.units[1].reason;
+  const next = `${A}\n\n${B}\n\nGamma stops soon.\n`;
+  const answered = (texts) => (us) => ({ gaps: us.filter((u) => texts.includes(u.text)).map((u) => ({ unit: u.id, reason: 'no term' })), claims: us.filter((u) => !texts.includes(u.text)).map((u) => claim(u)) });
+  const both = build(two, next, answered([A, B]), { verdicts: allVerdicts(two) });
+  assert.deepEqual([both.at(A).claims, both.at(B).claims, both.at(A).stays], [['ab'], ['ab'], { claims: ['ab'], reason: 'no term' }]);
+  const one = build(two, next, answered([A]), { verdicts: allVerdicts(two) });
+  assert.deepEqual([one.at(A).state, one.at(A).claims], ['gap', undefined]);
+
+  const list = '- keep a contact';
+  const led = corpusOf(`Suppliers should:\n\n${list}\n\nIt ends.\n`, { k: ['keep a contact', ['Suppliers should:', 'It ends.']] });
+  const gap = answered(['keep a contact']);
+  const under = build(led, `Vendors ought always to:\n\n${list}\n\nIt ends.\n`, gap, { verdicts: allVerdicts(led) });
+  assert.deepEqual(under.at('keep a contact').claims, ['k']);
+  assert.deepEqual(under.at('Vendors ought always to:').citedBy, ['k'], 'the lead-in that it is under now');
+  const bare = build(led, `Something else now.\n\n${list}\n\nIt ends.\n`, gap, { verdicts: allVerdicts(led) });
+  assert.deepEqual([bare.at('keep a contact').state, bare.at('keep a contact').claims], ['gap', undefined]);
+});
+
+test('a claim that stays cites a lead-in that is new above it, and one that a gap held back does not stay', () => {
+  const [ITEM, END] = ['keep a contact', 'It ends.'];
+  const next = `Vendors ought always to:\n\n- ${ITEM}\n\nIt ends soon.\n`;
+  const gaps = (us) => ({ gaps: us.map((u) => ({ unit: u.id, reason: 'no term' })) });
+  const of = (states) => corpusOf(`- ${ITEM}\n\n${END}\n`, { k: [ITEM, [END]] }, { states });
+  const s = of({});
+  const x = build(s, next, gaps, { verdicts: allVerdicts(s) });
+  assert.deepEqual([x.at(ITEM).claims, x.at('Vendors ought always to:').citedBy], [['k'], ['k']]);
+  const held = of({ [ITEM]: { state: 'gap', reason: 'two readings' } });
+  assert.deepEqual([held.members[0].ledger.units[0].claims, build(held, next, gaps, { verdicts: allVerdicts(held) }).at(ITEM).claims], [['k'], undefined]);
+});
+
+test("one of the corpus's things with a new label never takes the name that it has", () => {
+  const s = corpusOf('Alpha runs.\n', { a: ['Alpha runs.'] });
+  Object.assign(s.statements[0], { subject: { ...THING, name: 'alpha' }, predicate: said });
+  const [byId] = thingsOf({ old: s, terms: [], read: [{ things: ['alpha', 'beta'].map((name) => ({ ...THING, name, label: 'By post' })) }] });
+  const names = (id) => byId.get(id).map((r) => r.metadata.name);
+  assert.equal(names('alpha').length, 1);
+  assert.match(names('alpha')[0], /^alpha-[0-9a-f]{8}$/);
+  assert.deepEqual(names('beta')[0], 'beta');
 });

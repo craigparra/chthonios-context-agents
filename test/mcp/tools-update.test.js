@@ -9,13 +9,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
-import { Client as ChthoniosClient } from '../../src/mcp/client.js';
+import { ChthoniosError, Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
 import { corpusWorkspace, readStored } from '../../src/checks/workspace.js';
 import { verdictName } from '../../src/checks/work.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
-import { startUpdate } from '../../src/mcp/tools/update.js';
+import { RETRY, startUpdate } from '../../src/mcp/tools/update.js';
 import { handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
 import YAML from 'yaml';
 import { account } from '../../src/ledger/ledger.js';
@@ -26,6 +26,7 @@ const [CORE, EVAL, CTX] = ['iac.chthonios.org/v1', 'eval.chthonios.org/v1', 'con
 const CLAIM = 'context.chthonios.org/claim';
 const REQUESTS = 'context-requests';
 const REQUEST = 'request-00000000-0000-4000-8000-000000000001';
+RETRY.waits.fill(0);
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 const OLD = handbookServed().documents[`${ns}/handbook.md`];
 const CHANGED = 'It replaces the 2024 edition.';
@@ -2136,4 +2137,324 @@ test('what a person decided on a waiting passage is said in its own gap, though 
     assert.equal((await unitsOf(x)).get(at).reason.split(`the Statement ${name},`).length, 2, 'said once');
     await ended(x, request);
   }
+});
+
+// The exception changes, and the rules that cite it don't. Every claim on them had passed. each(unit, words) gives what an answer
+// says of a passage.
+const LIMITED = handbook(RULE, EXCEPT2);
+const RULES = ['s02-c04', 's02-c05', 's02-c06', 's02-c07', 's02-c08'];
+const gapFor = (unit) => ({ gaps: [{ unit, reason: 'no term for a contact' }] });
+const saying = (each) => ({ text }) => {
+  const out = { claims: [], skipped: [], gaps: [], things: [] };
+  for (const l of partsOf(text, 'The passages')) {
+    const [, unit, , words] = /^Unit (\S+), (.*?), lines \S+: (.*)$/.exec(l);
+    for (const [k, v] of Object.entries(each(unit, words, text))) out[k].push(...v);
+  }
+  return out;
+};
+const CONTACT = unitWith(RULE, LIMITED);
+const TELL = splitUnits(LIMITED).find((u) => u.text.startsWith('tell the Trust when')).id;
+const LEAD = unitWith('Suppliers should:', LIMITED);
+const ofClaim = (x, claim) => x.list('Statement').filter((d) => d.metadata.annotations?.[CLAIM] === claim).map((d) => d.metadata.name);
+
+test('claims that had passed stay when only what they depend on changed, and the answer can take the place of none', async (t) => {
+  const x = await setup(t);
+  const before = Object.fromEntries(RULES.map((c) => [c, ofClaim(x, c)]));
+  // A gap, a skip, a refused claim beside a good one, and nothing at all.
+  const good = (unit, words, name) => ({ unit, evidence: words, context: [], statements: [{ subject: name, predicate: 'rdf:type', object: 'Provision' }] });
+  const p = await plan(x, LIMITED, saying((unit, words) => (unit === CONTACT ? gapFor(unit)
+    : unit === TELL ? { claims: [good(unit, words, 'unused-thing'), { ...good(unit, words, 'unused-thing'), evidence: 'not there' }], things: [{ id: 'unused-thing', kind: 'prov.chthonios.org/v1/Entity', label: 'Unused' }] }
+      : words.startsWith('public') ? { skipped: [{ unit, reason: 'not said here' }] }
+        : words === EXCEPT2 ? { claims: [{ ...good(unit, words, 'supplier-handbook'), statements: [{ subject: 'supplier-handbook', predicate: 'dcterms:replaces', object: 'supplier-handbook-2023' }] }] } : {})));
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  assert.deepEqual(json.gaps, []);
+  assert.deepEqual(json.stayed.map((s) => [s.claims, s.reason.split(':')[0]]), [
+    [['s02-c04'], 'no term for a contact'], [['s02-c05', 's02-c06'], json.stayed[1].reason.split(':')[0]], [['s02-c07'], 'skipped'], [['s02-c08'], 'the answer says nothing of it']]);
+  assert.match(json.stayed[1].reason, /isn't in the unit/);
+  assert.deepEqual(json.went.map((w) => w.claim), ['s02-c09']);
+  assert.equal(json.counts.claims, 1);
+
+  const units = await unitsOf(x);
+  assert.deepEqual([units.get(CONTACT).state, units.get(CONTACT).reason, units.get(CONTACT).claims], ['claimed', undefined, ['s02-c04']]);
+  assert.deepEqual(units.get(TELL).claims, ['s02-c05', 's02-c06'], 'none of the answer\'s');
+  assert.equal(units.get(LEAD).state, 'claimed', 'a lead-in stays for the claims that cite it');
+  const by = units.get(unitWith(EXCEPT2, LIMITED)).citedBy;
+  for (const c of RULES) {
+    assert.ok(by.includes(c), c);
+    assert.deepEqual(ofClaim(x, c), before[c]);
+    for (const n of before[c]) assert.equal(about(x, n).length, 2, 'its status and its link');
+  }
+  assert.equal(x.get('prov.chthonios.org/v1', 'Entity', 'unused-thing'), undefined);
+  // A judge reads each again, with the exception as it is now.
+  const items = (await x.call('corpus_work', {})).json.items.filter((i) => i.member === member);
+  for (const c of RULES) assert.ok(items.some((i) => i.claim === c), c);
+  assert.ok(items.some((i) => i.unit === CONTACT));
+  assert.match(writeClaim(await x.read(), member, 's02-c04').text, /2,000 a year/);
+  // Again, nothing is different.
+  const state = stateOf(x);
+  const second = (await p.finish()).json;
+  assert.deepEqual([second.stayed, second.error], [json.stayed, undefined]);
+  assert.deepEqual(stateOf(x), state);
+});
+
+test('a claim goes with a gap when a person found a fault, when it had not passed or did not stand, or when what it cites is gone', async (t) => {
+  const gone = OLD.replace(`${EXCEPT}\n\n`, '');
+  assert.ok(gone !== OLD);
+  const refutes = () => [linkBy(ofClaimIn('s02-c04'), 'refutes')];
+  const ofClaimIn = (c) => handbookServed().resources.find((r) => r.metadata.annotations?.[CLAIM] === c).metadata.name;
+  const of = (s, k, id) => ({ ...verdictsOf(s).find((v) => v.spec.eval[k] === id && v.metadata.name.includes(`-${member}-`)) });
+  const at = (s, k, id, how) => { const v = how(of(s, k, id)); return { ...v, metadata: { ...v.metadata, namespace: ns } }; };
+  const cases = {
+    'a person said that the claim is wrong': [LIMITED, (s) => [at(s, 'claim', 's02-c04', (v) => byPerson(v, 'contradicted', 'Two contacts.'))]],
+    'a person said that the passage is incomplete': [LIMITED, (s) => [at(s, 'unit', unitWith(RULE, OLD), (v) => byPerson(v, 'incomplete', 'It is named.'))]],
+    'a judge had not passed it': [LIMITED, (s) => [at(s, 'claim', 's02-c04', (v) => ({ ...v, spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'overstated' } } }))]],
+    'evidence refutes it': [LIMITED, refutes],
+    'what it cites is gone': [gone, () => []],
+  };
+  for (const [what, [source, extra]] of Object.entries(cases)) {
+    const x = await setup(t, { extra });
+    const { json } = await (await plan(x, source, saying((unit) => gapFor(unit)))).finish();
+    assert.equal(json.error, undefined, what);
+    const u = (await unitsOf(x)).get(unitWith(RULE, source));
+    assert.deepEqual([u.state, u.claims], ['gap', undefined], what);
+    assert.ok(json.went.some((w) => w.claim === 's02-c04'), what);
+    assert.ok(!json.stayed.some((s) => s.claims.includes('s02-c04')), what);
+  }
+});
+
+test('claims that had passed stay after a part without an answer too, wherever the update stops', async (t) => {
+  const run = async (failAt) => {
+    let [armed, writes] = [false, 0];
+    const x = await setup(t, { extra: () => [HUMAN, linkBy(handbookServed().resources.find((r) => r.metadata.annotations?.[CLAIM] === 's02-c04').metadata.name)],
+      htmlErrorFor: (m) => (armed && ['POST', 'DELETE'].includes(m) && ++writes > failAt ? 500 : 0) });
+    const linksOn = (c) => ofClaim(x, c).flatMap((n) => about(x, n)).filter(isLink).map(plain).sort((a, b) => (a.name < b.name ? -1 : 1));
+    const had = Object.fromEntries(RULES.map((c) => [c, linksOn(c)]));
+    const p = await plan(x, LIMITED, timeout, { time: 1000 });
+    assert.equal((await p.finish()).json.error, undefined);
+    await ended(x, REQUEST);
+    for (const n of ofClaim(x, 's02-c04')) assert.deepEqual(about(x, n), []);
+    const q = await plan(x, LIMITED, saying((unit) => gapFor(unit)), { request: SECOND, file: p.file, time: 2000 });
+    armed = true;
+    const first = await q.finish();
+    armed = false;
+    const { json } = failAt === Infinity ? first : await q.finish();
+    assert.equal(first.isError, failAt !== Infinity);
+    assert.equal(json.error, undefined);
+    assert.ok(json.stayed.some((s) => s.claims.includes('s02-c04')));
+    assert.deepEqual([json.waiting, json.counts.claims, json.went.map((w) => w.claim)], [[], 0, failAt === Infinity ? ['s02-c09'] : json.went.map((w) => w.claim)]);
+    const units = await unitsOf(x);
+    assert.deepEqual([units.get(CONTACT).state, units.get(CONTACT).claims, units.get(CONTACT).waits], ['claimed', ['s02-c04'], undefined]);
+    assert.equal(units.get(LEAD).state, 'claimed');
+    for (const c of RULES) {
+      assert.deepEqual(linksOn(c), had[c], c);
+      for (const n of ofClaim(x, c)) assert.deepEqual(about(x, n).filter((d) => !isLink(d)).map((d) => d.spec.object.name), ['candidate'], n);
+    }
+    return { state: stateOf(x), writes };
+  };
+  const clean = await run(Infinity);
+  for (let i = 0; i < clean.writes; i += i < 8 || i > clean.writes - 8 ? 1 : 4) assert.deepEqual((await run(i)).state, clean.state, `write ${i + 1} of ${clean.writes}`);
+});
+
+test('a claim that stays cites a new passage that now stands between it and what it cites', async (t) => {
+  const NEWER = 'A small supplier is exempt from all of it.';
+  const source = OLD.replace(`\n${EXCEPT}`, `\n${NEWER}\n\n${EXCEPT}`);
+  const x = await setup(t);
+  const { json } = await (await plan(x, source, saying((unit) => gapFor(unit)))).finish();
+  assert.equal(json.error, undefined);
+  assert.ok(json.stayed.some((s) => s.claims.includes('s02-c04')));
+  assert.ok((await unitsOf(x)).get(unitWith(NEWER, source)).citedBy.includes('s02-c04'));
+  assert.match(writeClaim(await x.read(), member, 's02-c04').text, /A small supplier is exempt/);
+});
+
+test('a write or a delete that fails for the moment is tried again, one that is refused is not, and a lasting failure says what to do', async (t) => {
+  const run = async (failing) => {
+    let [armed, writes, asked] = [false, 0, 0];
+    const x = await setup(t, { htmlErrorFor: (m) => {
+      if (!armed || !['POST', 'DELETE'].includes(m)) return 0;
+      asked += 1;
+      return failing(m, asked, () => { writes += 1; return writes; });
+    } });
+    const p = await plan(x, NEW, answers);
+    armed = true;
+    const first = await p.finish();
+    armed = false;
+    return { x, p, first, asked };
+  };
+  const clean = await run(() => 0);
+  // Each delete fails twice, and then each write.
+  for (const which of ['DELETE', 'POST']) {
+    let left = 2;
+    const { x, first } = await run((m) => { if (m !== which) return 0; if (left) { left -= 1; return 500; } left = 2; return 0; });
+    assert.equal(first.json.error, undefined, which);
+    assert.deepEqual(stateOf(x), stateOf(clean.x), which);
+    assert.ok(first.json.check);
+  }
+  for (const [status, tries] of [[500, 4], [503, 4], [403, 1]]) {
+    let n = 0;
+    const { x, p, first } = await run((m) => { if (m !== 'DELETE') return 0; n += 1; return status; });
+    assert.equal(first.isError, true);
+    assert.equal(n, tries, String(status));
+    assert.equal(/It was tried 4 times\. Give the same file again to finish the update/.test(first.json.error), tries > 1, first.json.error);
+    assert.equal((await p.finish()).json.error, undefined);
+    assert.deepEqual(stateOf(x), stateOf(clean.x));
+  }
+});
+
+test('a write whose reply was lost is not done over what somebody else has stored since', async (t) => {
+  // The Verdict of a person comes between the failure and the next try, under a name that nothing had.
+  const x = await setup(t);
+  const p = await plan(x, NEW, answers);
+  const { post } = ChthoniosClient.prototype;
+  t.after(() => { ChthoniosClient.prototype.post = post; });
+  let name;
+  let events = 0;
+  ChthoniosClient.prototype.post = async function lost(...args) {
+    const doc = args[2];
+    if (doc?.kind === 'Verdict' && !name && !x.get(EVAL, 'Verdict', doc.metadata.name)) {
+      ({ name } = doc.metadata);
+      meanwhile(x, byPerson(doc, 'contradicted', 'Mine.'));
+      throw new ChthoniosError('POST -> request failed: socket hang up', { status: 0 });
+    }
+    if (doc?.kind === 'Event') {
+      events += 1;
+      await post.apply(this, args);
+      throw new ChthoniosError('POST -> request failed: socket hang up', { status: 0 });
+    }
+    return post.apply(this, args);
+  };
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  assert.ok(name);
+  assert.equal(x.get(EVAL, 'Verdict', name).spec.rdfs.comment.value, 'Mine.');
+  assert.equal(events, 1, 'the check is requested once');
+});
+
+test('an answer gives a thing that only the replaced claims used a new label, and a judge reads that', async (t) => {
+  const source = byPost(OLD);
+  const at = unitWith(POST, source);
+  const label = 'by post';
+  const x = await setup(t);
+  const thing = 'in-writing';
+  const { kind, apiVersion } = x.snapshot.statements.find((s) => s.object.name === thing).object;
+  const [had] = [x.get(apiVersion, kind, thing)];
+  let brief;
+  const p = await plan(x, source, saying((unit, words, text) => {
+    if (unit !== at) return gapFor(unit);
+    brief = text;
+    return { claims: [{ unit, evidence: 'by post', context: [], statements: JSON.parse([...text.matchAll(/^By ID: (.+)$/gm)].map((m) => m[1]).find((l) => l.includes(`"${thing}"`))) }],
+      things: [{ id: thing, kind: `${apiVersion}/${kind}`, label }] };
+  }));
+  assert.match(brief, new RegExp(`Only these claims use the things .*\`${thing}\``));
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  const [claim] = (await unitsOf(x)).get(at).claims;
+  const text = writeClaim(await x.read(), member, claim).text;
+  assert.match(text, /\| manner \| by post$/m);
+  assert.doesNotMatch(text, /in.writing/);
+  assert.deepEqual(x.get(apiVersion, kind, thing), had, 'the earlier thing is as it was');
+  assert.deepEqual(x.list(kind).filter((d) => d.metadata.name.startsWith(`${thing}-`)).map((d) => d.spec.rdfs.label.value), [label]);
+  assert.ok(!json.staleLabels.some((l) => JSON.stringify(l).includes(thing)));
+  const state = stateOf(x);
+  assert.equal((await p.finish()).json.error, undefined);
+  assert.deepEqual(stateOf(x), state);
+});
+
+test('a new passage between a claim and what it cites is still cited when the first ask got no answer', async (t) => {
+  const NEWER = 'A small supplier is exempt from all of it.';
+  const source = OLD.replace(`\n${EXCEPT}`, `\n${NEWER}\n\n${EXCEPT}`);
+  const x = await setup(t);
+  const p = await plan(x, source, timeout, { time: 1000 });
+  assert.equal((await p.finish()).json.error, undefined);
+  await ended(x, REQUEST);
+  const { json } = await (await plan(x, source, saying((unit) => gapFor(unit)), { request: SECOND, file: p.file, time: 2000 })).finish();
+  assert.ok(json.stayed.some((s) => s.claims.includes('s02-c04')), JSON.stringify(json));
+  assert.ok((await unitsOf(x)).get(unitWith(NEWER, source)).citedBy.includes('s02-c04'));
+});
+
+test('a Statement that a person accepted is no gap when its claim stays', async (t) => {
+  const name = handbookServed().resources.find((r) => r.metadata.annotations?.[CLAIM] === 's02-c04').metadata.name;
+  const x = await setup(t, { extra: () => [statusOf(name, 'context:accepted')] });
+  const { json } = await (await plan(x, LIMITED, saying((unit, words) => (words === EXCEPT2 ? { skipped: [{ unit, reason: 'not said here' }] } : gapFor(unit))))).finish();
+  assert.deepEqual([json.error, json.kept, json.keptWithoutGap, json.gaps], [undefined, [], [], []]);
+  assert.equal((await x.read()).statuses.get(name.toLowerCase()), 'context:accepted');
+});
+
+test('a claim that stayed is not asked for again when another part had no answer, and answers are applied once', async (t) => {
+  const source = LIMITED.replace(/\n$/, `\n\n${ADDED}\n`);
+  const added = unitWith(ADDED, source);
+  const x = await setup(t);
+  const p = await plan(x, source, saying((unit) => (unit === added ? { claims: [{ unit, evidence: ADDED, context: [], statements: [{ subject: 'supplier', predicate: 'rdf:type', object: 'Provision' }] }] } : gapFor(unit))), { time: 1000 });
+  const got = x.get(CORE, 'Event', `result-${p.items[p.requests.findIndex((r) => r.refs[0].part.includes(added))]}`, REQUESTS);
+  got.spec.context.answer = got.spec.context.answer.slice(0, -5);
+  assert.equal((await p.finish()).json.error, undefined);
+  await ended(x, REQUEST);
+  const had = (await unitsOf(x)).get(CONTACT).stays;
+  assert.deepEqual(had, { claims: ['s02-c04'], reason: 'no term for a contact' });
+  const q = await plan(x, source, () => ({ skipped: [{ unit: added, reason: 'says nothing' }] }), { request: SECOND, file: p.file, time: 2000 });
+  assert.equal(q.requests.length, 1);
+  const { json } = await q.finish();
+  assert.deepEqual([json.error, json.stayed], [undefined, []], 'only what this one asked about');
+  assert.deepEqual((await unitsOf(x)).get(CONTACT).stays, had);
+});
+
+test('answers that leave claims in place are applied once, though another reply is unreadable and the briefs have changed since', async (t) => {
+  const source = LIMITED.replace(/\n$/, `\n\n${ADDED}\n`);
+  const added = unitWith(ADDED, source);
+  const x = await setup(t);
+  const p = await plan(x, source, timeout, { time: 1000 });
+  assert.equal((await p.finish()).json.error, undefined);
+  await ended(x, REQUEST);
+  // Nothing but claims that stay: the exception itself gets no answer either.
+  const isOpen = (text) => asks(text, ADDED) || asks(text, EXCEPT2);
+  const q = await plan(x, source, (b) => (isOpen(b.text) ? { skipped: [] } : saying((unit) => gapFor(unit))(b)), { request: SECOND, file: p.file, time: 2000 });
+  for (const [i, r] of q.requests.entries()) {
+    const got = x.get(CORE, 'Event', `result-${q.items[i]}`, REQUESTS);
+    if (r.refs[0].part.includes(added) || got.spec.context.answer === '{"skipped":[]}') got.spec.context.answer = '{"skipped": [';
+  }
+  const first = (await q.finish()).json;
+  assert.equal(first.error, undefined);
+  assert.ok(first.stayed.length > 0);
+  const term = [...x.fake.store.values()].find((d) => d.metadata.name === 'bearer');
+  meanwhile(x, { ...term, spec: { ...term.spec, rdfs: { ...term.spec.rdfs, label: { value: 'something else', language: 'en' } } } });
+  const state = stateOf(x);
+  assert.equal((await q.finish()).json.error, undefined);
+  assert.deepEqual(stateOf(x), state);
+});
+
+test('a thing keeps its name when an answer gives it the label that it has, and one that other claims use gets no new label', async (t) => {
+  const source = byPost(OLD);
+  const at = unitWith(POST, source);
+  for (const [thing, label, wanted] of [['in-writing', undefined, 'claimed'], ['supplier', 'a vendor', 'gap']]) {
+    const base = served();
+    const used = base.resources.map((r) => r.spec?.object).find((r) => r?.name === thing);
+    const own = 'In writing';
+    if (!label) base.resources.push({ apiVersion: used.apiVersion, kind: used.kind, metadata: { namespace: ns, name: thing }, spec: { rdfs: { label: { value: own, language: 'en' } } } });
+    const x = await setup(t, { base });
+    const p = await plan(x, source, saying((unit, _w, text) => (unit !== at ? gapFor(unit)
+      : { claims: [{ unit, evidence: 'by post', context: [], statements: JSON.parse([...text.matchAll(/^By ID: (.+)$/gm)].map((m) => m[1]).find((l) => l.includes('"in-writing"'))) }],
+        things: [{ id: thing, kind: `${used.apiVersion}/${used.kind}`, label: label ?? own }] })));
+    const { json } = await p.finish();
+    assert.equal(json.error, undefined);
+    assert.equal((await unitsOf(x)).get(at).state, wanted, JSON.stringify([own, json.gaps]));
+    assert.equal(json.counts.things, 0);
+    if (wanted === 'gap') assert.match(json.gaps.find((g) => g.unit === at).reason, /has the name of one that the corpus has already/);
+  }
+});
+
+test('a Verdict that a person gives between two tries of its delete is left', async (t) => {
+  let target;
+  const x = await setup(t, { htmlErrorFor: (m, at) => {
+    if (m !== 'DELETE' || target || !at.includes('/Verdict/')) return 0;
+    target = decodeURIComponent(at.split('/').pop());
+    meanwhile(x, byPerson(x.get(EVAL, 'Verdict', target), 'contradicted', 'Mine.'));
+    return 500;
+  } });
+  const p = await plan(x, NEW, answers);
+  const { isError, json } = await p.finish();
+  assert.ok(target);
+  assert.equal(isError, true);
+  assert.match(json.error, /changed while it was being deleted, so it is left\. Give the same file again/);
+  assert.equal(x.get(EVAL, 'Verdict', target).spec.rdfs.comment.value, 'Mine.');
+  assert.equal((await p.finish()).json.error, undefined);
 });

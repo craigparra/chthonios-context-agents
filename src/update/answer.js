@@ -1,12 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { literalProblem, Ontology } from '../tools/check.js';
-import { above, holdersIn, isProperty, literalType, oneLine, sectionOf, typeKey, unitsIn, vocabularyOf } from './brief.js';
+import { above, holdersIn, isProperty, literalType, NEW_ID, oneLine, sectionOf, typeKey, unitsIn, vocabularyOf } from './brief.js';
 import { curie, isPlainStrength, isStrength, namer, nodesOf, ownTerms } from './views.js';
 
 // Reads a model's answer to a brief. The answer is data: each ID, quotation, literal and name in it is checked here, and
 // what fails is a gap with the reason. Nothing is repaired by guessing, and nothing is dropped without a word.
 
-const NEW_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const LARGEST = 2 ** 20; // characters
 const DEEPEST = 12; // the form itself has six levels
 const START = /\{\s*"(?:claims|things|skipped|gaps)"\s*:/g;
@@ -179,7 +178,9 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 }
 
 // snapshot, source, units, context and terms are what the brief was made from. Check its revision before this. No answer
-// makes it throw.
+// makes it throw. accepted(unit, holder) says whether a judge has passed a view of that holder on that passage, as holderAccepted in
+// stays.js does. The passage then names them well enough. renames has the things that an answer may give again with another label, as
+// renamesIn in brief.js gives them. Each is then a new thing, for the claims of this answer.
 //
 // Returns, in the order of the source:
 // - claims: [{ unit, context, evidence, statements: [{ subject, predicate, object, strength? }], holder? }] with whole references. context has
@@ -193,7 +194,7 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 // - problems: [{ unit?, reason }], all that was refused or left out, and what a kept claim relates that its predicate may
 //   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet;
 // - unreadable: true, only when nothing of the answer could be read, such as one that is cut off. Every unit is then a gap.
-export function readAnswer(answer, { snapshot, source, units, context = [], cited = [], terms = [] }) {
+export function readAnswer(answer, { snapshot, source, units, context = [], cited = [], terms = [], accepted = () => false, renames = new Set() }) {
   const byId = unitsIn(source);
   const missing = [...units, ...context].find((id) => !byId.has(id));
   if (missing) throw new Error(`the source has no unit ${missing}: it may have changed`);
@@ -237,11 +238,13 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
 
   // A new thing with a fault is kept with it, so that a claim that names it can say why it was refused.
   const fresh = new Map();
+  const earlier = (t) => { const ref = renames.has(t.id) && known.get(t.id)?.ref; return ref && `${ref.apiVersion}/${ref.kind}` === t.kind ? ref : undefined; };
+  const isRenamed = (t) => !!earlier(t);
   const newThing = (t) => {
     onlyHas(`the new thing ${shown(t?.id)}`, t, ['id', 'kind', 'label']);
     if (typeof t.id !== 'string') fault(`the ID ${shown(t.id)} of a new thing isn't text`);
     if (!NEW_ID.test(t.id)) fault(`the ID ${shown(t.id)} of a new thing can't be a name`);
-    if (taken.has(t.id)) fault(`the new thing ${shown(t.id)} has the name of one that the corpus has already`);
+    if (taken.has(t.id) && !isRenamed(t)) fault(`the new thing ${shown(t.id)} has the name of one that the corpus has already`);
     if (!vocabulary.kinds.includes(t.kind)) fault(`the new thing ${shown(t.id)} has the kind ${shown(t.kind)}, which the corpus gives none of its things`);
     if (!isLine(t.label)) fault(`the new thing ${shown(t.id)} has no label of one line`);
     const at = t.kind.lastIndexOf('/');
@@ -249,6 +252,8 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
   };
   for (const t of things) {
     const id = typeof t?.id === 'string' ? t.id.toLowerCase() : undefined;
+    // With the label that it has, it is the corpus's own.
+    if (id !== undefined && isRenamed(t) && isLine(t.label) && called(earlier(t)).own.includes(t.label.trim())) continue;
     let entry;
     try {
       entry = { thing: newThing(t) };
@@ -264,7 +269,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
 
   // Whose view a claim is, if it is one. It refuses what the Statements themselves show to be stored wrongly. What the
   // passage means is for a judge.
-  const holderOf = (statements, cited) => {
+  const holderOf = (statements, cited, unit) => {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const nodes = nodesOf(statements, snapshot.namespace);
     for (const x of statements) {
@@ -283,7 +288,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
     const [holder] = holders.values();
     if (!holder) return undefined;
     const label = fresh.get(holder.name.toLowerCase())?.thing?.label;
-    if (!cited.some((id) => viewing.names(holder, label === undefined ? undefined : [label], byId.get(id)))) {
+    if (!accepted(unit, holder) && !cited.some((id) => viewing.names(holder, label === undefined ? undefined : [label], byId.get(id)))) {
       fault(`a claim is a view, and it cites no unit that names who holds it, ${shown(holder.name)}`);
     }
     return holder;
@@ -361,7 +366,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], cite
     }
     const leadIns = above(byId, unit).filter((u) => u.kind === 'lead-in').map((u) => u.id);
     const own = inOrder(new Set([...cited, ...leadIns])).filter((id) => id !== unit.id);
-    const holder = holderOf([...statements.values()], [unit.id, ...own]);
+    const holder = holderOf([...statements.values()], [unit.id, ...own], unit.id);
     for (const id of names) used.add(id);
     return { unit: unit.id, context: own, evidence, statements: [...statements.values()], ...(holder && { holder: { ...holder } }) };
   };
