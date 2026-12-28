@@ -53,13 +53,20 @@ export function sampleSize(spotChecks, { genre, process }) {
 }
 
 // Whether an answer still holds for a unit. It does as a Verdict does, while the source, the Statements and the
-// passages are unchanged. No Statement answers for a skipped unit, so there only the source and the passages count. A
-// clean answer given before the unit was skipped was about its Statements, so it doesn't clear the skip.
+// passages are unchanged. No Statement answers for a skipped unit. So a miss on one holds while the source is unchanged:
+// with the unit's ID, that fixes the passage. A clean answer on one also needs the same passages, context included, and
+// one given before the unit was skipped was about its Statements, so it doesn't clear the skip.
 function holds(check, m, u, written) {
   const e = check.spec.eval;
-  if (u.state !== 'skipped' || (e.answer === CLEAN && e.unitState !== 'skipped')) return isCurrent(check, written);
+  if (u.state !== 'skipped') return isCurrent(check, written);
+  if (e.answer === MISSING) return e.sourceDigest === m.sha256;
+  if (e.unitState !== 'skipped') return isCurrent(check, written);
   return e.sourceDigest === m.sha256 && (!e.judgedText || !written.text || passagesOf(e.judgedText) === passagesOf(written.text));
 }
+
+// Whether a later clean answer on the same source corrected this miss. It stays corrected when that answer goes stale.
+const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => c.spec.eval.answer === CLEAN
+  && c.spec.eval.sourceDigest === check.spec.eval.sourceDigest && (timeOf(c) || 0) > (timeOf(check) || 0));
 
 // Gives the newest answer that still holds for one unit: (member, unit, written) -> SpotCheck or undefined, where member
 // and unit are the snapshot's own. A newer answer corrects an older one. Of two at the same moment, the miss counts.
@@ -73,7 +80,7 @@ export function currentAnswers(spotChecks) {
     byUnit.set(id, [...(byUnit.get(id) ?? []), c]);
   }
   const newest = (a, b) => (timeOf(b) || 0) - (timeOf(a) || 0) || (b.spec.eval.answer === MISSING) - (a.spec.eval.answer === MISSING);
-  return (m, u, written) => (byUnit.get(idOf(m.ref, u.id)) ?? []).filter((c) => holds(c, m, u, written)).sort(newest)[0];
+  return (m, u, written) => (byUnit.get(idOf(m.ref, u.id)) ?? []).filter((c, _, all) => holds(c, m, u, written) && !corrected(c, all)).sort(newest)[0];
 }
 
 const commentOf = (check) => strings(check.spec.rdfs?.comment)[0];

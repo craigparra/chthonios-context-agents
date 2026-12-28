@@ -185,8 +185,9 @@ It prints:
 
 - `size`, `clean`: the size of the sample, and the clean answers it comes from.
 - `answered`, `left`, `misses`: the passages answered, those still to answer, and the answers that are misses. An answer
-  is current while the passage, its Statements and its source are unchanged. For a skipped one, only the passage and the
-  source count. After that the passage can be drawn again, and the old answer still counts towards the size.
+  is current while the passage, its Statements and its source are unchanged. A miss on a skipped one is current while
+  the source is unchanged, and a clean answer on it while the passage and its context are too. After that the passage
+  can be drawn again, and the old answer still counts towards the size.
 - `answers`: each current answer, with what is missing. `notShown`: each passage that is too long to show, with the reason.
 - `items`: each passage, with its `member`, `unit`, `unitState` and `text`, and `seen`, a digest of the text. A
   skipped one has the `reason` it was skipped.

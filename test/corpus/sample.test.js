@@ -433,3 +433,36 @@ test('the report names each open wrong skip among what needs a person', async ()
   assert.equal(needs.trim(), 'Needs a person:\n- supplier-handbook, unit u2-cfa2 is skipped, and a person found something missing: It names the owner. Repair it.');
   assert.deepEqual(r.sample.open, [{ member, unit: 'u2-cfa2', state: 'wrong-skip', reason: 'It names the owner.' }]);
 });
+
+test('a miss on a skipped unit holds when a claim that cites it cites another unit too', async () => {
+  const s = await snap();
+  skip(s, 'u5-fe1a');
+  const miss = answered(s, 'u5-fe1a', { missing: 'The exception.' });
+  const before = writeUnit(s, member, 'u5-fe1a').text;
+  unitOf(s, 'u2-cfa2').citedBy = [unitOf(s, 'u5-fe1a').citedBy[0]];
+  assert.notEqual(writeUnit(s, member, 'u5-fe1a').text, before);
+  const open = [{ member, unit: 'u5-fe1a', state: 'wrong-skip', reason: 'The exception.' }];
+  assert.deepEqual(openMisses(s, miss), open);
+  assert.deepEqual(corpusRepairs(s, corpusSummary(s, verdicts(s)), [], miss).repair, [{ ...open[0], pass: 1, of: 3 }]);
+  assert.equal(drawSample(input(s, { spotChecks: miss })).misses, 1);
+  const clean = answered(s, 'u5-fe1a', { previous: miss[0] });
+  delete unitOf(s, 'u2-cfa2').citedBy;
+  const r = drawSample(input(s, { spotChecks: [...miss, ...clean] }));
+  assert.deepEqual([r.misses, r.items.some((i) => i.unit === 'u5-fe1a')], [0, true], 'the clean answer goes stale, and the miss that it corrected stays corrected');
+  assert.deepEqual(openMisses(s, [...miss, ...clean]), []);
+});
+
+test('a corrected miss does not come back when the unit is skipped later', async () => {
+  const s = await snap();
+  const [miss] = answered(s, 'u2-cfa2', { missing: 'The date.' });
+  const [clean] = answered(s, 'u2-cfa2', { previous: miss });
+  const [again] = answered(s, 'u2-cfa2', { missing: 'The owner.', previous: clean });
+  const { claims } = unitOf(s, 'u2-cfa2');
+  s.statements = s.statements.filter((x) => !claims.includes(x.claim));
+  skip(s, 'u2-cfa2');
+  assert.deepEqual(openMisses(s, [miss, clean]), []);
+  assert.ok(drawSample(input(s, { spotChecks: [clean, miss] })).items.some((i) => i.unit === 'u2-cfa2'));
+  assert.deepEqual(openMisses(s, [miss, clean, again]).map((x) => x.reason), ['The owner.'], 'a miss after the correction holds');
+  const elsewhere = { ...clean, spec: { ...clean.spec, eval: { ...clean.spec.eval, sourceDigest: 'another' } } };
+  assert.equal(openMisses(s, [miss, elsewhere]).length, 1, 'an answer on another source corrects nothing');
+});
