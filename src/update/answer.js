@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { literalProblem, Ontology } from '../tools/check.js';
-import { above, holdersIn, isProperty, literalType, oneLine, typeKey, unitsIn, vocabularyOf } from './brief.js';
+import { above, holdersIn, isProperty, literalType, oneLine, sectionOf, typeKey, unitsIn, vocabularyOf } from './brief.js';
 import { curie, isPlainStrength, isStrength, namer, nodesOf, ownTerms } from './views.js';
 
 // Reads a model's answer to a brief. The answer is data: each ID, quotation, literal and name in it is checked here, and
@@ -193,14 +193,14 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 // - problems: [{ unit?, reason }], all that was refused or left out, and what a kept claim relates that its predicate may
 //   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet;
 // - unreadable: true, only when nothing of the answer could be read, such as one that is cut off. Every unit is then a gap.
-export function readAnswer(answer, { snapshot, source, units, context = [], terms = [] }) {
+export function readAnswer(answer, { snapshot, source, units, context = [], cited = [], terms = [] }) {
   const byId = unitsIn(source);
   const missing = [...units, ...context].find((id) => !byId.has(id));
   if (missing) throw new Error(`the source has no unit ${missing}: it may have changed`);
   const asked = new Set(units);
   const called = namer(snapshot, terms);
   const viewing = holdersIn(snapshot, byId, called);
-  const shownUnits = new Set([...units, ...context, ...viewing.extra]);
+  const shownUnits = new Set([...units, ...context, ...cited.flatMap((x) => x.units), ...sectionOf(byId, units), ...viewing.extra]);
   const place = new Map([...byId.keys()].map((id, i) => [id, i]));
   const inOrder = (xs, by = (x) => x) => [...xs].sort((a, b) => place.get(by(a)) - place.get(by(b)));
 

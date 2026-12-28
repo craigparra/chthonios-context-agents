@@ -22,7 +22,7 @@ test('the plan of an insertion at the top holds all of it, and asks about nothin
   const s = corpusOf('# T\n\nAlpha supplies water. It is open daily.\n', { a: ['Alpha supplies water.'], b: ['It is open daily.', ['Alpha supplies water.']] });
   const p = plan(s, '# T\n\nRead this.\n\nAlpha supplies water. It is open daily.\n', { verdicts: allVerdicts(s) });
   assert.deepEqual(p.asked, ['Read this.']);
-  assert.deepEqual(p.segments, [{ units: p.alignment.changed, context: [p.units[0].id], replaces: [], words: [] }]);
+  assert.deepEqual(p.segments, [{ units: p.alignment.changed, context: [p.units[0].id], replaces: [], cited: [], words: [] }]);
   assert.deepEqual(p.gone, []);
   assert.equal(p.store.length, 4);
   assert.equal(p.remove.length, 2);

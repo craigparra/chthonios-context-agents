@@ -44,6 +44,26 @@ export function stoodBefore(ledger, textOf, { units, replaces = [] }, same) {
   }));
 }
 
+// The passages that the earlier claims on a segment cited, as the new version has them: [{ was, units, stands }]. stands is true
+// for one that has the same words. For one that changed, units is what took its place. One that is gone isn't here.
+export function citedBefore(ledger, segment, { alignment, segments }, same) {
+  const newOf = new Map([...alignment.alike].map(([n, o]) => [o, n]));
+  const cites = stoodBefore(ledger, () => '', segment, same).flatMap((w) => (w.claims ?? []).flatMap((c) => c.cites));
+  return [...new Set(cites)].flatMap((was) => {
+    if (newOf.has(was)) return [{ was, units: [newOf.get(was)], stands: true }];
+    const units = segments.find((g) => g.replaces.includes(was))?.units.filter((id) => !alignment.alike.has(id)) ?? [];
+    return units.length ? [{ was, units, stands: false }] : [];
+  });
+}
+
+// What a unit's claims may have lost, in the unit's lost: [{ unit, text }], a passage that the earlier claims there cited and
+// the words of it. One that a claim there cites by now is lost no more, and neither is one of a unit without claims.
+export const stillLost = (units) => units.flatMap((u) => (u.lost ?? []).filter((x) => {
+  const from = units.find((y) => y.id === x.unit);
+  return from && u.claims?.length && !u.claims.some((c) => from.citedBy?.includes(c));
+}).map((x) => ({ unit: u.id, cites: x.unit, text: x.text })));
+export const lostReason = ({ cites, text }) => `it may have lost what unit ${cites} says, "${text}": the earlier claims here cited that passage, and the new ones don't. Read both. If it limits what the claims say, correct them`;
+
 // The same, as the ledger of the next version has it. newOf: the new ID of each unit with the same words.
 export const moved = (waits, newOf) => waits.map(({ unit, text, claims }) => ({ unit, text,
   ...(claims && { claims: claims.map(({ id, cites, links }) => ({ id, cites: cites.flatMap((u) => newOf.get(u) ?? []), ...(links && { links }) })) }) }));

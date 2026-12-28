@@ -1,7 +1,7 @@
 import { UNANSWERED } from '../checks/summary.js';
 import { segments } from './align.js';
 import { notesIn, wordsIn } from './assemble.js';
-import { stillWaits } from './waits.js';
+import { citedBefore, stillWaits } from './waits.js';
 
 const unanswered = (u) => u.state === 'gap' && !!u.reason?.startsWith(UNANSWERED);
 
@@ -11,7 +11,8 @@ export const unansweredIn = (m) => m.ledger.units.filter(unanswered).map((u) => 
 // The plan that asks about those units again, in the form that planUpdate gives. The source is the same, so nothing goes
 // and every Verdict stays. words has what a person said, where the gap holds it.
 export function planAgain({ snapshot, member }) {
-  const { units } = snapshot.members.find((x) => x.ref.name === member).ledger;
+  const { ledger } = snapshot.members.find((x) => x.ref.name === member);
+  const { units } = ledger;
   const asked = new Set(units.filter(unanswered).map((u) => u.id));
   const reasonOf = new Map(units.map((u) => [u.id, u.reason]));
   const others = units.filter((u) => !asked.has(u.id));
@@ -19,7 +20,7 @@ export function planAgain({ snapshot, member }) {
   return {
     alignment,
     segments: segments(alignment, units).map((g) => ({
-      ...g, words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
+      ...g, cited: citedBefore(ledger, g, { alignment, segments: [] }, true), words: g.units.flatMap((unit) => notesIn(reasonOf.get(unit)).map(wordsIn).filter((w) => w !== undefined).map((words) => ({ unit, was: unit, words }))),
     })),
     units: units.map((u) => {
       const { reason, waits: _w, links: _l, ...rest } = u;

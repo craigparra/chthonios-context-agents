@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaimLines } from '../../src/checks/write.js';
 import { passageBrief, termsToRead } from '../../src/update/brief.js';
+import { splitUnits } from '../../src/ledger/units.js';
 import { planUpdate } from '../../src/update/plan.js';
 import * as essay from './essay.js';
 import { handbookReader, load, member, ns } from '../corpus/handbook.js';
@@ -44,6 +45,16 @@ test('it holds the passages asked about, with their IDs, and their context', asy
     'Context u2-cfa2, sentence, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).',
     'Context u4-3875, heading, lines 5-5: Duties',
     'Context u5-fe1a, lead-in, lines 7-7: Except in emergencies, suppliers must:',
+    // The rest of the section, with what limits its rules.
+    'Context u7-84f2, clause, lines 7-7: retain records for 7 years',
+    'Context u8-fe7e, clause, lines 7-7: and not subcontract without consent.',
+    'Context u9-33de, lead-in, lines 9-9: Suppliers should:',
+    'Context u10-afc2, item, lines 11-11: keep a named contact',
+    'Context u11-6e75, item, lines 12-13: tell the Trust when the contact changes, and confirm the new contact in writing',
+    'Context u12-2be1, lead-in, lines 14-14: hold insurance that covers:',
+    'Context u13-56e5, item, lines 15-15: public liability, for at least £5m',
+    'Context u14-2f18, item, lines 16-16: professional indemnity, unless the Trust has waived it',
+    'Context u15-4783, sentence, lines 18-18: Nothing in the list above applies to a supplier paid less than £1,000 a year.',
   ]);
 });
 
@@ -89,8 +100,8 @@ test('it holds the classes, and the kinds a new thing may have', async () => {
 test('it holds the things by ID and label, those named in the passage first', async () => {
   const { text } = await briefed();
   const things = rows(text, 'Things');
-  assert.equal(things[0].id, 'bcp14:MUST');
   const at = (id) => things.findIndex((t) => t.id === id);
+  assert.ok(at('amount-1000-gbp') >= 0 && at('amount-1000-gbp') < at('supplier'), 'named in its section');
   assert.deepEqual(things[at('harbour-water-trust')], { id: 'harbour-water-trust', kind: 'Thing', label: 'Harbour Water Trust', also: ['the Trust'] });
   assert.deepEqual(things[at('supplier')], { id: 'supplier', kind: 'Concept', label: 'Supplier of the Harbour Water Trust' });
   // Named in the passage, then used by the claims that went, then the rest.
@@ -355,7 +366,7 @@ test('its context always has the title, the first unit, and the units that name 
   assert.deepEqual(rows(text, 'Whose views'), [{ holder: 'jo-smith', cite: [byText('By Jo Smith.')] }]);
 
   // A holder who is named far from the title is there because an earlier view cites that.
-  const far = essay.SOURCE.replace('By Jo Smith.', 'A plain note.').replace('The industry', 'We asked Jo Smith.\n\nThe industry');
+  const far = essay.SOURCE.replace('By Jo Smith.', 'A plain note.').replace('## The trade', 'We asked Jo Smith.\n\n## The trade');
   const shown = section(brief(essay.essay({ source: far, cites: 'We asked Jo Smith.' })).text, 'Their context');
   assert.ok(shown.some((l) => l.endsWith(': We asked Jo Smith.')));
   assert.ok(!section(brief(essay.essay({ source: far, without: true })).text, 'Their context').some((l) => l.endsWith(': We asked Jo Smith.')));
@@ -437,4 +448,74 @@ test('a thing that only the words of an earlier version name is still called by 
   Object.assign(unit, { state: 'gap', reason: 'nothing turned the passage into claims: model', waits: [{ unit: 'u9-0000', text: 'The Bakery Act hurts shops.', claims: [{ id: 'fact', cites: [] }] }] });
   const { text } = passageBrief(s, { member: essay.member, source: m.bytes, units: [unit.id] });
   assert.ok(section(text, 'What stood here').some((l) => l.startsWith('- Bakery Act | hurts | ')), text);
+});
+
+// The handbook's rule with an exception below its list, which its claim cites.
+const ITEM = ['keep a named contact', 'keep two named contacts'];
+const EXCEPTION = 'Nothing in the list above applies to a supplier paid less than £1,000 a year.';
+const cites = (s, prefix, claim) => { const u = s.members[0].ledger.units.find((x) => x.id.startsWith(`${prefix}-`)); u.citedBy = [...(u.citedBy ?? []), claim]; };
+const shownIn = (text, words) => section(text, 'Their context').some((l) => l.endsWith(`: ${words}`));
+
+test('what the earlier claims cited is context, wherever it stands and if it changed too', async () => {
+  const LAST = 'The Trust may, but need not, pay late invoices.';
+  const far = (s) => cites(s, 'u29', 's02-c04');
+  assert.ok(!shownIn((await briefed(ITEM)).text, LAST));
+  const { text } = await briefed(ITEM, { change: far });
+  assert.ok(shownIn(text, LAST) && shownIn(text, EXCEPTION));
+  assert.match(text, /The earlier claims cited u15-4783, u29-e08f: see whether that still limits what you say\./);
+  assert.match(text, /When a context passage limits, excepts or conditions what you say, put that in the claim, and cite the passage/);
+  // That one changed too.
+  const s = await snapshot();
+  far(s);
+  const source = Buffer.from(edit(s, ...ITEM).toString().replace(LAST, 'The Trust pays late invoices.'));
+  const { segments: [first] } = planUpdate({ snapshot: s, member, bytes: source });
+  assert.ok(shownIn(passageBrief(s, { member, source, ...first, terms: termsOf(s) }).text, 'The Trust pays late invoices.'));
+});
+
+test('for want of room the farthest of the section goes first, and what the earlier claims cited last, and the brief says so', async () => {
+  const LINE = (n) => `Line ${n} of the section says ${'something '.repeat(12)}at length.`;
+  const rest = Array.from({ length: 300 }, (_, i) => LINE(i)).join('\n\n');
+  const change = (s) => {
+    // The same corpus with a long section: the lines stand between the list and its exception.
+    const m = s.members[0];
+    const before = splitUnits(m.source);
+    m.source = m.source.replace(EXCEPTION, `${rest}\n\n${EXCEPTION}`);
+    m.bytes = Buffer.from(m.source);
+    const old = new Map(before.map((u, i) => [u.text, m.ledger.units[i]]));
+    const ids = new Map();
+    const units = splitUnits(m.source).map(({ text, ...u }) => { const o = old.get(text); if (o) ids.set(o.id, u.id); return { ...o, ...u, state: o?.state ?? 'skipped' }; });
+    m.ledger = { ...m.ledger, units };
+  };
+  const whole = await briefed(ITEM, { change, limit: 10 ** 7 });
+  assert.ok(shownIn(whole.text, LINE(299).trim()));
+  assert.ok(!whole.text.includes('left out for want of room'));
+  const limit = 60_000;
+  const { text, s, source, segment } = await briefed(ITEM, { change, limit });
+  assert.ok(Buffer.byteLength(text) <= limit && Buffer.byteLength(text) > limit - 1000, String(Buffer.byteLength(text)));
+  assert.ok(shownIn(text, EXCEPTION), 'what the claims cited');
+  assert.ok(shownIn(text, LINE(0)) && !shownIn(text, LINE(299)));
+  const [, n, from, to] = /(\d+) passages of it are left out for want of room: (\S+) to (\S+)\. /.exec(text);
+  const units = splitUnits(source.toString());
+  const [a, b] = [from, to].map((id) => units.findIndex((u) => u.id === id));
+  assert.equal(b - a + 1, Number(n));
+  assert.equal(units[b].text, LINE(299));
+  assert.ok(!text.includes(`Context ${from},`) && text.includes(`Context ${units[a - 1].id},`));
+  assert.deepEqual(passageBrief(s, { member, source, ...segment, terms: termsOf(s), limit }).text, text);
+});
+
+test('the words of a long earlier passage are cut to what fits, and its claims are whole', async () => {
+  const s = await snapshot();
+  const u = s.members[0].ledger.units.find((x) => x.id.startsWith('u10-'));
+  u.waits = [{ unit: 'u10-0000', text: `Keep ${'a very '.repeat(25_000)}named contact.`, claims: [{ id: 's02-c04', cites: [] }] }];
+  delete u.claims;
+  Object.assign(u, { state: 'gap', reason: 'nothing turned the passage into claims: model' });
+  const source = s.members[0].bytes;
+  const { text, unchecked } = passageBrief(s, { member, source, units: [u.id], terms: termsOf(s) });
+  assert.equal(unchecked, undefined);
+  assert.ok(Buffer.byteLength(text) <= 160 * 1024);
+  const old = section(text, 'What stood here before');
+  assert.match(old[0], /^Earlier unit u10-0000: Keep a very .*\.\.\. \(cut here: it had 175019 characters\)$/);
+  assert.match(text, /Long passages are cut for want of room\. Their claims are whole\./);
+  assert.ok(old.some((l) => l.startsWith('By ID: ')) && old.length > 4);
+  assert.ok(shownIn(text, EXCEPTION), 'the context comes before them');
 });

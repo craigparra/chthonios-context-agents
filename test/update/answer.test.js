@@ -370,7 +370,7 @@ test('a view cites the unit that names its holder, unless its own does', () => {
 
 test('the title, the first unit and a holder\'s unit can be cited, and no other', () => {
   assert.equal(viewed([st3('shops', 'hurts', 'readers')], { cite: ['Who pays for books', 'By Jo Smith.', 'The trade'] }).claims.length, 1);
-  assert.match(why(viewed([st3('shops', 'hurts', 'readers')], { cite: ['The industry sold 40 books.'] })), /isn't a unit it was shown/);
+  assert.match(why(viewed([st3('shops', 'hurts', 'readers')], { cite: ['Far away.'], from: essay.essay({ source: `${essay.SOURCE}\n## Elsewhere\n\nFar away.\n` }) })), /isn't a unit it was shown/);
 });
 
 test('a view or a rule with "not" that the answer itself gives as a bare triple', () => {
@@ -481,4 +481,17 @@ test('a fact, a plain "must", a ban and an opinion, each stored as the brief say
   assert.deepEqual([r.gaps, r.problems, r.skipped], [[], [], []]);
   assert.deepEqual(r.claims.map((c) => [c.statements.length, c.holder?.name]), [[1, undefined], [1, undefined], [5, undefined], [5, 'jo-smith']]);
   assert.deepEqual(r.claims.map((c) => c.statements.map((x) => x.strength?.name).filter(Boolean)), [[], ['MUST'], [], []]);
+});
+
+test('a passage of the same section, and one that an earlier claim cited, can be cited', () => {
+  const source = `${essay.SOURCE}\n## Elsewhere\n\nFar away.\n`;
+  const cite = (more) => {
+    const from = essay.essay({ source });
+    const { source: after, segment, byText } = essay.changed(from, 'Shops could hurt readers.');
+    const a = { claims: [{ unit: segment.units[0], evidence: 'Shops could hurt readers', context: [byText('By Jo Smith.'), byText(more)], statements: [...said, byJo] }], things: [{ id: 'node', kind: KIND, label: 'it' }], skipped: [], gaps: [] };
+    return (cited) => readAnswer(JSON.stringify(a), { snapshot: from, source: after, ...segment, cited: cited.map((t) => ({ units: [byText(t)] })) }).claims.length;
+  };
+  assert.equal(cite('The industry sold 40 books.')([]), 1);
+  assert.equal(cite('Far away.')([]), 0);
+  assert.equal(cite('Far away.')(['Far away.']), 1);
 });

@@ -108,6 +108,10 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         if (up.kind === 'lead-in' && !context.includes(up)) error(`claim ${c.id} doesn't cite its lead-in ${up.id} in context: "${up.text.slice(0, 80)}"`);
       }
     }
+    for (const { unit, cited } of list(doc?.lost)) {
+      const u = find(unit, 'lost');
+      if (u && list(cited).length) u.lost = cited;
+    }
     for (const [key, what] of [['skipped', 'skipped'], ['gaps', 'gap']]) {
       for (const entry of list(doc?.[key])) {
         const ids = list(entry.units);
@@ -175,6 +179,7 @@ export function account({ sources, claimFiles, complete = false, madeBy }) {
         ...(u.cited.length ? { citedBy: u.cited.map((c) => c.id) } : {}),
         ...(reason ? { reason } : {}),
         ...(state === 'gap' && u.waits ? { waits: u.waits } : {}),
+        ...(u.lost ? { lost: u.lost } : {}),
       };
     });
     if (outside.length) {

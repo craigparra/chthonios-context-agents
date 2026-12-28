@@ -9,7 +9,7 @@ import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
 import { answerSample, correctedFaults, currentAnswers, drawSample, openMisses, processOf, seenOf } from '../../checks/sample.js';
 import { ChthoniosError } from '../client.js';
-import { judgedClaims } from '../../update/carry.js';
+import { capturedUnits, judgedClaims } from '../../update/carry.js';
 import { REQUESTS } from './requests.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
@@ -142,9 +142,10 @@ function storedAt(verdict) {
   return Math.max(at || 0, Date.parse(strings(verdict.spec?.prov?.generatedAtTime)[0]) || 0);
 }
 
-// Waits until eval's assessment is newer than the newest Verdict and counts as many checked claims as there are. A rescore
-// that began before the last Verdicts can end after them. Eval gives its time in whole seconds. When the assessment is
-// newer, but neither count changes for stillMs, the two count differently, and waiting longer would change nothing.
+// Waits until eval's assessment is newer than the newest Verdict and counts as many checked claims and captured units as
+// there are. A rescore that began before the last Verdicts can end after them. Eval gives its time in whole seconds. When
+// the assessment is newer, but no count changes for stillMs, the two count differently, and waiting longer would change
+// nothing.
 // Returns undefined, or a note for the report when the counts never agreed.
 export async function settle(client, ns, { waitMs = 300_000, everyMs = 5000, stillMs = 60_000 } = {}) {
   const end = Date.now() + waitMs;
@@ -156,11 +157,12 @@ export async function settle(client, ns, { waitMs = 300_000, everyMs = 5000, sti
     if (!newest) return undefined;
     const [time] = strings(assessment?.spec?.prov?.generatedAtTime);
     if (Date.parse(time) >= newest) {
-      const [evals, own] = [assessment.spec.eval?.claimsChecked, judgedClaims(s, verdicts)];
-      if (evals === own) return undefined;
-      const now = [time, evals, own, newest].join();
+      const { claimsChecked: claims, unitsCaptured: units } = assessment.spec.eval ?? {};
+      const own = { claims: judgedClaims(s, verdicts), units: capturedUnits(s, verdicts) };
+      if (claims === own.claims && units === own.units) return undefined;
+      const now = [time, claims, units, own.claims, own.units, newest].join();
       if (last?.now !== now) last = { now, since: Date.now() };
-      if (Date.now() - last.since >= stillMs) return `Eval's assessment is newer than every Verdict and counts ${evals ?? 'no'} checked claims, and the toolkit counts ${own}. Either the two count some claims differently, or eval is still assessing.`;
+      if (Date.now() - last.since >= stillMs) return `Eval's assessment is newer than every Verdict and counts ${claims ?? 'no'} checked claims and ${units ?? 'no'} units with nothing left out. The toolkit counts ${own.claims} and ${own.units}. Either the two count some differently, or eval is still assessing.`;
     } else last = undefined;
     if (Date.now() + everyMs > end) return UNSETTLED;
     await pause(everyMs);

@@ -121,6 +121,9 @@ The counts leave those out, and the first line says how many weren't judged and 
   count a few items differently, such as a text over 8 KB, and a rescore leaves that difference.
 - `faults`, `unsure`, `unchecked` and `gaps`, as `summary` lists them. `unchecked` also has each unit that the ledger says
   is unexamined.
+- `lost`, when there are any: each passage whose claims may have lost a condition in an update. The earlier claims cited
+  another passage, and the new ones don't. It stays until a claim there cites that passage, or a repair takes it out of `lost`
+  in the claim file.
 - `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
   and `text` says so and doesn't count it among what needs a person.
 - `escalated`: each Statement that eval asks a person about, until a person has decided it. Only `context:accepted` and
@@ -168,7 +171,7 @@ refused too, because its claims can't be split into one file for each part.
 The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report`, `corpus_sample` and
 `corpus_repairs` do the same as the commands of those names. `workspace` has no tool. `keep_report` does what
 `report --keep` does, but first waits, for up to 5 minutes, until eval has assessed the corpus with all of its `Verdict`s.
-If eval doesn't, or the two still count the checked claims differently after a minute, `notes` says so.
+If eval doesn't, or the two still count the checked claims or the units with nothing left out differently after a minute, `notes` says so.
 
 #### Give a source a new version
 
@@ -206,7 +209,9 @@ The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version)
 
 1. `update_work` compares the two versions, and lists one request for each run of changed passages. A passage is asked
    about again too when a claim that went is cited there, or when a person said something was wrong or missing.
-2. `passage_brief` writes out each of those for a model, with the corpus's own terms and what stood there before.
+2. `passage_brief` writes out each of those for a model, with the corpus's own terms and what stood there before. It also
+   shows the rest of the section and every passage that the earlier claims cited, so that a rule is read with its exceptions.
+   A brief has at most 160 KB. If something has to be left out or cut for that, the brief says what.
 3. `finish_update` stores the new version when each passage has an answer or a failure.
 
 An update builds on the one before it. So the first and the last step first finish an update that stopped after the member

@@ -143,6 +143,8 @@ function claimFile(s, m, annotations, { from, to }) {
   // A waiting claim is in no claim file, but its Statements still have its ID.
   const taken = [...waitingIn(units.slice(from, to + 1))];
   if (taken.length) doc.taken = taken;
+  const lost = units.slice(from, to + 1).filter((u) => u.lost).map((u) => ({ unit: u.id, cited: u.lost }));
+  if (lost.length) doc.lost = lost;
   return doc;
 }
 

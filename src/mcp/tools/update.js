@@ -277,7 +277,8 @@ async function isApplied(client, s, member, bytes, parts) {
     const others = units.map((u) => u.id).filter((id) => !asked.includes(id));
     const [segment] = segments({ same: new Map(others.map((id) => [id, id])), changed: asked, gone: [], alike: new Map() }, units);
     if (!segment) return false;
-    const [{ skipped, gaps }] = readParts({ old: snapshot, plan: { segments: [segment] }, bytes, parts: [{ answer }], terms });
+    // What the earlier claims cited isn't known any more, so it is read with all of the source as context too.
+    const [skipped, gaps] = ['skipped', 'gaps'].map((what) => [[], [{ units: others }]].flatMap((cited) => readParts({ old: snapshot, plan: { segments: [{ ...segment, cited }] }, bytes, parts: [{ answer }], terms })[0][what]));
     const said = (list, u) => list.some((x) => x.unit === u.id && !x.reason.startsWith(UNANSWERED) && u.reason?.startsWith(shortReason(x.reason)));
     return own.some((u) => (u.state === 'gap' && said(gaps, u)) || (u.state === 'skipped' && said(skipped, u)));
   });

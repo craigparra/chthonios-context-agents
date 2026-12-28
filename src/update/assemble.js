@@ -10,7 +10,7 @@ import { SPLITTER } from '../ledger/units.js';
 import { readAnswer } from './answer.js';
 import { heldOnly, oneLine, unitsIn, vocabularyOf, wordsLine } from './brief.js';
 import { carryVerdicts } from './carry.js';
-import { linksIn, moved, stoodBefore, waitingIn } from './waits.js';
+import { linksIn, lostReason, moved, stillLost, stoodBefore, waitingIn } from './waits.js';
 
 // Builds the whole of a new version from the plan of an update and the answers on its passages: the things, the
 // Statements, their evidence and the ledger. It reads and writes nothing, and the same input always gives the same
@@ -318,14 +318,22 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     return attributions.get(k).graph;
   };
 
-  // Leaves what stood where a segment is to wait for its answer, each with the unit that has its words, or else one in its place.
-  const waitFor = (segment) => {
+  // The units of a segment where an old one stood: the one with its words, or else what took its place.
+  const targetsOf = (segment, was) => {
+    const own = newOf.get(was);
+    if (segment.units.includes(own)) return [own];
     const fresh = segment.units.filter((id) => !plan.alignment.alike.has(id));
     const to = fresh.length ? fresh : segment.units;
+    const [i, n] = [segment.replaces.indexOf(was), segment.replaces.length];
+    const from = Math.floor((i * to.length) / n);
+    return to.slice(from, Math.max(from + 1, Math.floor(((i + 1) * to.length) / n)));
+  };
+
+  // Leaves what stood where a segment is to wait for its answer, each with the unit that has its words, or else one in its place.
+  const waitFor = (segment) => {
     const all = new Map();
     for (const { at, ...w } of stoodIn.get(segment)) {
-      const own = newOf.get(at);
-      const unit = segment.units.includes(own) ? own : to[Math.floor((segment.replaces.indexOf(at) * to.length) / segment.replaces.length)];
+      const [unit] = targetsOf(segment, at);
       all.set(unit, [...(all.get(unit) ?? []), w]);
     }
     for (const [unit, waits] of all) {
@@ -357,6 +365,7 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
       const reason = gaps.get(id) ?? skips.get(id);
       if (reason !== undefined) u.reason = reason; else delete u.reason;
       delete u.waits; // An answer lets go of them.
+      delete u.lost;
     }
     if (r.unanswered) waitFor(plan.segments[i]);
   });
@@ -368,6 +377,22 @@ export function assemble({ old, member, bytes, file, sha256, plan, read, candida
     const u = byId.get(at);
     if (u.state === 'skipped' || u.state === 'unexamined') { u.state = 'claimed'; delete u.reason; }
   }
+
+  // A passage that the earlier claims cited, that is still there, and that no new claim in their place cites: it can be an exception
+  // that they lost. The claims stay as they are, and the ledger tells the report. Lead-ins are always cited.
+  plan.segments.forEach((g) => {
+    for (const { at, claims = [] } of stoodIn.get(g)) {
+      const to = targetsOf(g, at).map((id) => byId.get(id)).filter((u) => u.claims?.length);
+      if (!to.length) continue;
+      for (const id of new Set(claims.flatMap((c) => c.cites).flatMap((was) => newOf.get(was) ?? []))) {
+        const from = byId.get(id);
+        if (STRUCTURE.has(from.kind) || from.kind === 'lead-in' || to.includes(from) || to.some((u) => u.claims.some((c) => from.citedBy?.includes(c)))) continue;
+        if (!to[0].lost?.some((x) => x.unit === id)) to[0].lost = [...(to[0].lost ?? []), { unit: id, text: shortReason(oneLine(text.get(id).text)) }];
+      }
+    }
+  });
+  const askedOf = new Set(plan.segments.flatMap((g) => g.units));
+  for (const x of stillLost(units)) if (askedOf.has(x.unit)) problems.push({ unit: x.unit, reason: lostReason(x) });
 
   // What people said. A model that made a claim of the passage has taken it into account, and the check judges that. One that
   // skipped it, or failed, has not.

@@ -140,12 +140,14 @@ export function carryLedger(oldLedger, alignment, newUnits, { statements } = {})
       state = 'gap';
       reason = `rejected: ${old.claims.join(', ')}`;
     }
+    const lack = (old?.lost ?? []).flatMap((x) => (newOf.has(x.unit) ? [{ ...x, unit: newOf.get(x.unit) }] : []));
     return {
       id, kind, range, lines, parent, state,
       ...(old?.claims && { claims: [...old.claims] }),
       ...(citedBy?.length && { citedBy }),
       ...(reason && { reason }),
       ...(old && stillWaits(old) && { waits: moved(old.waits, newOf) }),
+      ...(lack.length && { lost: lack }),
     };
   });
 }
@@ -188,6 +190,18 @@ export function judgedClaims(s, verdicts) {
     return n + [...claims].filter((claim) => {
       const v = byName.get(verdictName('faithful', m.ref.name, claim));
       return !!v?.spec?.eval && holds(v, { claim }, passages({ claim }));
+    }).length;
+  }, 0);
+}
+
+// How many units eval counts as captured: those the ledger says are, and the claimed ones that passed a check that still holds.
+export function capturedUnits(s, verdicts) {
+  const byName = new Map(verdicts.map((v) => [v?.metadata?.name, v]));
+  return s.members.reduce((n, m) => {
+    const { units, holds, passages } = judgedIn(s, m);
+    return n + [...units.values()].filter(({ id: unit, state }) => {
+      const v = state === 'claimed' && byName.get(verdictName('complete', m.ref.name, unit));
+      return state === 'captured' || (v?.spec?.eval?.answer === ACCEPT.complete && holds(v, { unit }, passages({ unit })));
     }).length;
   }, 0);
 }

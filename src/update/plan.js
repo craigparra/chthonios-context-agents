@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { splitUnits } from '../ledger/units.js';
 import { alignUnits, segments } from './align.js';
 import { carryLedger, carryVerdicts, settle } from './carry.js';
+import { citedBefore } from './waits.js';
 
 // As the ledger splits a source, and as readSnapshot decodes one: only the second leaves out a byte order mark.
 const unitsOf = (bytes) => splitUnits(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
@@ -14,8 +15,8 @@ const textOf = (bytes) => new TextDecoder('utf-8', { fatal: true }).decode(bytes
 // isWithdrawn: as carryVerdicts takes it.
 // Returns:
 // - alignment: of the old units and the new ones, settled;
-// - segments: [{ units, context, replaces, words }], the passages to ask about. words has what a person said was wrong
-//   there: [{ unit, was, claim, words }]. was is the old unit, and unit the new one, if its words are still there;
+// - segments: [{ units, context, replaces, cited, words }], the passages to ask about. cited is citedBefore's. words has
+//   what a person said was wrong there: [{ unit, was, claim, words }]. was is the old unit, and unit the new one, if its words are still there;
 // - units: the new ledger's, where each unit in a segment is unexamined;
 // - store, remove: the Verdicts to store, in this order, and the names of those to remove. An answer can add to what a
 //   carried Verdict judged. So call carryVerdicts again with the finished new version and this alignment, use what it
@@ -58,10 +59,12 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
 
   const newId = new Map([...alignment.alike].map(([n, o]) => [o, n]));
   const byId = new Map(m.ledger.units.map((u) => [u.id, u]));
+  const runs = segments(alignment, newUnits);
   return {
     alignment,
-    segments: segments(alignment, newUnits).map((g) => ({
+    segments: runs.map((g) => ({
       ...g,
+      cited: citedBefore(m.ledger, g, { alignment, segments: runs }),
       words: g.replaces.flatMap((was) => said.filter((x) => x.unit === was).map(({ unit, ...rest }) => ({ ...(newId.has(unit) && { unit: newId.get(unit) }), was, ...rest }))),
     })),
     units, store, remove,

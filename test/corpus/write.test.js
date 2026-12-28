@@ -192,7 +192,7 @@ function viewed({ type = 'rdf:Statement', graph = 'g-jo-smith', held = true, mor
 
 test('a graph of views says that somebody holds them, and so does the node of a view', () => {
   const s = viewed();
-  assert.match(text(writeClaim(s, essay.member, 'whose')), /^- Views in this source \| are held by \| Jo Smith$/m);
+  assert.match(text(writeClaim(s, essay.member, 'whose')), /^- Some views in this source \| are held by \| Jo Smith$/m);
   for (const type of ['rdf:Statement', 'owl:NegativePropertyAssertion']) {
     assert.match(text(writeClaim(viewed({ type }), essay.member, 'view')), /^- Thing 1 \| is the view of \| Jo Smith$/m);
   }
@@ -218,7 +218,7 @@ test("a graph's creator is said to hold its views only when each of them is thei
   const line = (s) => text(writeClaim(s, essay.member, 'whose')).split('\n').find((l) => l.startsWith('- '));
   const OLDER = '- Entity 1 | Creator | Jo Smith';
   const creators = (s) => s.statements.filter((x) => x.claim === 'view' && x.predicate.name === 'creator');
-  assert.equal(line(viewed()), '- Views in this source | are held by | Jo Smith');
+  assert.equal(line(viewed()), '- Some views in this source | are held by | Jo Smith');
   const other = viewed();
   for (const x of creators(other)) x.object = { ...x.object, name: 'somebody-else' };
   assert.equal(line(other), OLDER, "another's view");

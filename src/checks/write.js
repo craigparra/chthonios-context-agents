@@ -146,7 +146,7 @@ function writer(s, view) {
     return numbers.get(k);
   };
   const subject = (t) => {
-    if (views.isGraph(t)) return 'Views in this source';
+    if (views.isGraph(t)) return 'Some views in this source';
     const k = key(t, s.namespace);
     const r = s.resources.get(k);
     const label = r?.labels.find(inSource);

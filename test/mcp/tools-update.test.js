@@ -203,7 +203,9 @@ test('an update from the plan to the check: what changed is new, what did not is
   assert.equal(json.counts.statements, 4);
   assert.equal(json.counts.verdictsCarried > 20, true);
   assert.deepEqual(json.went.map((w) => w.claim), ['s01-c04', 's03-c10', 's03-c11']);
-  assert.deepEqual([json.gaps, json.problems, json.kept, json.keptWithoutGap], [[], [], [], []]);
+  assert.deepEqual([json.gaps, json.kept, json.keptWithoutGap], [[], [], []]);
+  // The claim that went cited what "It" is, and the new one doesn't.
+  assert.deepEqual(json.problems.map((p) => [p.unit, /what unit u3-cfa2 says/.test(p.reason)]), [[unitWith(CHANGED), true]]);
 });
 
 test('until the switch a reader has the old version whole, and no link to a new claim is there before it', async (t) => {
@@ -1831,4 +1833,99 @@ test('a rebuilt folder names the claims that wait as taken, and a waiting Statem
   assert.deepEqual(check(), [`${at.file}: claim s01-c04 is taken: a Statement that waits for a passage's answer has it. Give this claim another ID`]);
   at.doc.claims.at(-1).id = 's01-c99';
   assert.deepEqual(check(), []);
+});
+
+test('an exception that a new claim lost is in the result and the kept report, until a claim cites it or a repair clears it', async (t) => {
+  const LIMITS = 'Nothing in the list above applies to a supplier paid less than £1,000 a year.';
+  const TWO = 'keep two named contacts';
+  const source = OLD.replace('keep a named contact', TWO);
+  const [at, from] = [TWO, LIMITS].map((w) => unitWith(w, source));
+  // Every rule of the list is said again as it was, and cites what it did. Only the changed one can leave its exception out.
+  const say = (whole) => ({ text }) => {
+    const [claims, skipped] = [[], []];
+    const old = partsOf(text, 'What stood here before').join('\n').split(/^(?=Earlier unit )/m);
+    for (const l of partsOf(text, 'The passages')) {
+      const [, unit, words] = /^Unit (\S+), .*?: (.*)$/.exec(l);
+      const own = old.find((o) => o.split('\n')[0].endsWith(`: ${words === TWO ? 'keep a named contact' : words}`));
+      const said = [...own.matchAll(/^By ID: (.+)$/gm)].map((m) => JSON.parse(m[1]));
+      const context = unit === at && !whole ? [] : unit === from ? [] : [from, ...(words.startsWith('tell the Trust') ? [at] : [])];
+      for (const statements of said) claims.push({ unit, evidence: words, context, statements });
+      if (!said.length) skipped.push({ unit, reason: 'it only leads in' });
+    }
+    return { claims, skipped };
+  };
+  const kept = await setup(t);
+  const whole = (await (await plan(kept, source, say(true))).finish()).json;
+  assert.deepEqual([whole.error, whole.problems], [undefined, []]);
+  assert.equal((await kept.call('corpus_report', {})).json.lost, undefined);
+  assert.ok([...(await unitsOf(kept)).values()].every((u) => !u.lost));
+
+  const x = await setup(t);
+  const p = await seen(x, source, say(false), { time: 1000 });
+  assert.equal(p.briefs.length, 2, 'the list is asked about in two parts');
+  for (const b of p.briefs) assert.ok(b.includes(`${from}, sentence`), 'each with the exception');
+  const { json } = await p.finish();
+  assert.equal(json.error, undefined);
+  const why = `it may have lost what unit ${from} says, "${LIMITS}": the earlier claims here cited that passage, and the new ones don't. Read both. If it limits what the claims say, correct them`;
+  assert.deepEqual(json.problems, [{ unit: at, reason: why }]);
+  assert.equal((await unitsOf(x)).get(at).claims.length, 1, 'the answer is taken');
+  const { json: report } = await x.call('corpus_report', {});
+  assert.deepEqual(report.lost, [{ member, unit: at, cites: from, reason: why }]);
+  assert.match(report.text, /^- 1 passage that may have lost a condition: read it beside the one it cited, and correct or clear it in a repair\.$/m);
+  assert.ok(report.text.includes(`May have lost a condition:\n- ${member}, unit ${at}: ${why}.\n`), report.text);
+
+  // Another update keeps it, under the new IDs.
+  await ended(x, REQUEST);
+  const moved = source.replace('\n\n', `\n\n${FIRST}\n\n`);
+  const q = await plan(x, moved, () => ({ skipped: [{ unit: unitWith(FIRST, moved), reason: 'says nothing' }] }), { request: SECOND, time: 2000 });
+  assert.deepEqual((await q.finish()).json.problems, []);
+  const now = async () => (await x.call('corpus_report', {})).json.lost?.map((l) => [l.unit, l.cites]);
+  assert.deepEqual(await now(), [[unitWith(TWO, moved), unitWith(LIMITS, moved)]]);
+
+  // A rebuilt folder has it, and gives the same ledger back. Without its entry there, or with a claim that cites the passage, it is gone.
+  const s = await x.read();
+  const m = s.members.find((y) => y.ref.name === member);
+  const { files } = corpusWorkspace(s, await readStored(clientReader(x.client), s));
+  const rebuilt = (change) => {
+    const claimFiles = Object.entries(files).filter(([n]) => n.startsWith('claims/supplier-handbook')).map(([file, doc]) => ({ file, doc: YAML.parse(doc) }));
+    change(claimFiles.find(({ doc }) => doc.lost).doc);
+    return account({ sources: [{ name: m.file, bytes: m.bytes }], claimFiles }).ledgers[0].units;
+  };
+  assert.deepEqual(rebuilt(() => {}), m.ledger.units);
+  const store = async (units) => x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify({ ...m.ledger, units })), 'application/json');
+  await store(rebuilt((doc) => { doc.claims.find((c) => c.unit === unitWith(TWO, moved)).context.push(unitWith(LIMITS, moved)); }));
+  assert.equal(await now(), undefined);
+  await store(rebuilt((doc) => { delete doc.lost; }));
+  assert.equal(await now(), undefined);
+});
+
+test('a refused answer to a passage that is asked about again is applied once, whatever it cited', async (t) => {
+  const far = unitWith('The Trust may, but need not, pay late invoices.');
+  for (const wasCited of [true, false]) {
+    const x = await setup(t);
+    const p = await plan(x, NEW, (b) => (asks(b.text, ADDED) || asks(b.text, CHANGED) ? { failure: 'model' } : answers(b)), { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    if (wasCited) {
+      const m = (await x.read()).members.find((y) => y.ref.name === member);
+      const ledger = structuredClone(m.ledger);
+      ledger.units.find((u) => u.id === unitWith(CHANGED)).waits.flatMap((w) => w.claims ?? [])[0].cites.push(far);
+      await x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify(ledger)), 'application/json');
+    }
+    // One part has a claim that no term can say, and the other's answer is cut off.
+    const q = await plan(x, NEW, (b) => (asks(b.text, CHANGED)
+      ? { claims: [{ unit: unitWith(CHANGED), evidence: EDITION.evidence, context: [far], statements: [{ subject: 'supplier-handbook', predicate: 'no-such-term', object: 'supplier' }] }] } : answers(b)), { request: SECOND, file: p.file, time: 2000 });
+    const got = x.get(CORE, 'Event', `result-${q.items[q.requests.findIndex((r) => r.refs[0].part.includes(unitWith(ADDED)))]}`, REQUESTS);
+    got.spec.context.answer = got.spec.context.answer.slice(0, -40);
+    const first = (await q.finish()).json;
+    assert.equal(first.error, undefined);
+    const reason = (await unitsOf(x)).get(unitWith(CHANGED)).reason;
+    assert.match(reason, wasCited ? /no-such-term/ : /isn't a unit it was shown/);
+    // Another update brings the corpus a new term, so the briefs aren't what they were.
+    const term = [...x.fake.store.values()].find((d) => d.metadata.name === 'bearer');
+    meanwhile(x, { ...term, spec: { ...term.spec, rdfs: { ...term.spec.rdfs, label: { value: 'something else', language: 'en' } } } });
+    const state = stateOf(x);
+    assert.equal((await q.finish()).json.error, undefined, String(wasCited));
+    assert.deepEqual(stateOf(x), state);
+  }
 });

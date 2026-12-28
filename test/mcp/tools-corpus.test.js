@@ -363,7 +363,7 @@ test("corpus_report and keep_report both count the misses, and mark a person's f
   await say({ unit: 'u3-0994', missing: 'It leaves out the owner.' });
   await say({ unit: 'u2-cfa2', missing: 'It leaves out the year.' });
   await say({ unit: 'u2-cfa2' });
-  const assessed = corpusAssessment({ claimsChecked: 0, claimsFaithful: 0 });
+  const assessed = corpusAssessment({ claimsChecked: 0, claimsFaithful: 0, unitsCaptured: 0 });
   assessed.spec.prov = { generatedAtTime: { value: '2099-01-01T00:00:00Z', datatype: 'xsd:dateTime' } };
   store(fake, assessed);
 
@@ -466,7 +466,7 @@ test("settle waits until eval's assessment is newer than the newest Verdict and 
   const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
   const verdict = await currentVerdict('s02-c01', 'entailed');
   Object.assign(verdict.spec, at('2026-12-28T10:00:00.500Z'));
-  const assessed = (time, claimsChecked) => { const a = corpusAssessment(); Object.assign(a.spec, at(time)); a.spec.eval.claimsChecked = claimsChecked; return a; };
+  const assessed = (time, claimsChecked) => { const a = corpusAssessment({ unitsCaptured: 0 }); Object.assign(a.spec, at(time)); a.spec.eval.claimsChecked = claimsChecked; return a; };
   const { fake, call } = await setup(t, { resources: [verdict, assessed('2026-12-28T10:00:00Z', 1)] });
   const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
   const short = { waitMs: 30, everyMs: 10 };
@@ -500,7 +500,7 @@ test('an Assessment whose Statement is gone is not in the report', async (t) => 
 
 test('settle does not wait for a count that eval and the toolkit can never share', async (t) => {
   const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
-  const assessed = (claimsChecked) => { const a = corpusAssessment(); Object.assign(a.spec, at('2026-12-28T10:00:01Z')); a.spec.eval.claimsChecked = claimsChecked; return a; };
+  const assessed = (claimsChecked) => { const a = corpusAssessment({ unitsCaptured: 0 }); Object.assign(a.spec, at('2026-12-28T10:00:01Z')); a.spec.eval.claimsChecked = claimsChecked; return a; };
   const verdict = await currentVerdict('s02-c01', 'entailed');
   Object.assign(verdict.spec, at('2026-12-28T10:00:00Z'));
   const { fake } = await setup(t, { resources: [verdict, assessed(1)] });
@@ -520,4 +520,22 @@ test('settle does not wait for a count that eval and the toolkit can never share
   assert.ok(Date.now() - from < 10_000);
   assert.match(said, /counts 7 checked claims.*1/);
   assert.doesNotMatch(said, /hasn't assessed/);
+});
+
+test('settle waits for the last Verdict on a unit too, and counts only one that passed', async (t) => {
+  const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
+  const assessed = (unitsCaptured) => { const a = corpusAssessment({ claimsChecked: 0, unitsCaptured }); Object.assign(a.spec, at('2026-12-28T10:00:01Z')); return a; };
+  const verdicts = await passed('u2-cfa2', 'u3-0994');
+  for (const v of verdicts) Object.assign(v.spec, at('2026-12-28T10:00:00Z'));
+  const { fake } = await setup(t, { resources: [...verdicts, assessed(1)] });
+  const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
+  const short = { waitMs: 30, everyMs: 10 };
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
+  await client.post('/resources', {}, assessed(2));
+  assert.equal(await settle(client, ns, short), undefined);
+  const v = [...fake.store.values()].find((d) => d.kind === 'Verdict');
+  await client.post('/resources', {}, { ...v, spec: { ...v.spec, eval: { ...v.spec.eval, answer: 'incomplete' } } });
+  assert.match(await settle(client, ns, short), /all of its Verdicts/);
+  await client.post('/resources', {}, assessed(1));
+  assert.equal(await settle(client, ns, short), undefined);
 });
