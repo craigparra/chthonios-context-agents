@@ -325,3 +325,14 @@ test('apply derives the parent only for graph-context Statements', async t => {
   assert.equal(get(fake, 'triple').metadata.annotations, undefined);
   assert.equal(get(fake, 'term', 'Person', alice.apiVersion).metadata.annotations, undefined);
 });
+
+test('apply returns a refusal of a stale revision as an error, though the resource is there', async (t) => {
+  const { call } = await setup(t, { revisions: true });
+  const at = (revision, label) => yamlFor(['r1']).replace('  namespace: acme\n', `  namespace: acme\n  annotations: { iac.chthonios.org/revision: ${revision}, note: ${label} }\n`);
+  for (const [revision, label] of [[1, 'one'], [1, 'two']]) assert.equal((await call('apply', { yaml: at(revision, label) })).isError, false);
+  const r = await call('apply', { yaml: at(1, 'three') });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /409: conflict/);
+  assert.match(r.text, /applied\\*":0/);
+  assert.match(r.text, /acme:r1/);
+});

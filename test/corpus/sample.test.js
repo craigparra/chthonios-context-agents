@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readSnapshot } from '../../src/checks/snapshot.js';
 import { corpusItems, isCurrent, verdictName } from '../../src/checks/work.js';
 import { writeUnit } from '../../src/checks/write.js';
-import { corpusSummary } from '../../src/checks/summary.js';
+import { corpusSummary, writtenLists } from '../../src/checks/summary.js';
 import { corpusRepairs } from '../../src/checks/repair.js';
 import { corpusReport } from '../../src/checks/report.js';
 import { answerSample, correctedFaults, drawSample, openMisses, processOf, sampleSize, seenOf } from '../../src/checks/sample.js';
@@ -377,6 +377,8 @@ test("a fault that a person made says so, and says when their later answer corre
     const { repair, gaps } = corpusRepairs(s, summary, [], spotChecks);
     return { summary, text, fault: faults[0], repair, gaps };
   };
+  const wrong = { member, claim: 's02-c01', judgedBy: 'person', reason: 'It is 3 days.' };
+  assert.ok(writtenLists({ faults: [wrong], unsure: [], unchecked: [], gaps: [] }).includes('- supplier-handbook, claim s02-c01: a person found it wrong: It is 3 days.'));
   const said = '- supplier-handbook, unit u2-cfa2: a person found something missing: The date is missing.';
   const clears = 'The person has since said that nothing is missing. overrule_verdict clears it.';
 
