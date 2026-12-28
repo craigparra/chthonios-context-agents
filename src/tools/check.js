@@ -7,6 +7,8 @@ import { openTarget, parseToolArgs } from './runtime.js';
 import { fromCatalogue } from './terms.js';
 import { account, ledgerFile } from '../ledger/ledger.js';
 import { keyToRef } from '../mcp/refs.js';
+import { isType, strings } from '../checks/snapshot.js';
+import { labelFinder } from '../checks/write.js';
 
 // Port of check.py: same checks, messages and exit codes.
 // Validation uses ajv in place of jsonschema, so schema messages are worded as jsonschema words them where it matters.
@@ -17,6 +19,9 @@ const CORE_STATUSES = new Set(['candidate', 'draft', 'accepted', 'published']);
 const EVIDENCE = 'context.chthonios.org/evidence';
 const CLAIM = 'context.chthonios.org/claim';
 const SOURCE = 'context.chthonios.org/source'; // the key of the document part the claim comes from
+const NAME_LIMIT = 128;
+// Eval names a Statement's Assessment <statement>-assessment, which has the same limit.
+const STATEMENT_LIMIT = NAME_LIMIT - '-assessment'.length;
 const REF_KEYS = new Set(['namespace', 'apiVersion', 'kind', 'name']);
 const TOP = new Set(['rdfs:Resource', 'owl:Thing']);
 const LITERAL_TOPS = new Set(['rdfs:Literal', 'rdf:langString', 'rdf:PlainLiteral', 'rdf:HTML', 'rdf:XMLLiteral', 'rdf:JSON']);
@@ -322,14 +327,14 @@ function docs(file) {
   return readYamlDocs(file);
 }
 
+// The resource a reference names, or null when the Chthonios server gives none.
 async function onServer(client, r) {
   const ns = r.namespace;
   const p = ns ? `/namespaces/${ns}/${r.kind}/${r.name}` : `/kinds/${r.kind}/${r.name}`;
   try {
-    await client.get(p, r.apiVersion ? { apiVersion: r.apiVersion } : {});
-    return true;
+    return await client.get(p, r.apiVersion ? { apiVersion: r.apiVersion } : {});
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -366,7 +371,7 @@ async function check(values, files, io) {
       errors.push(`${d.kind} ${py(m.namespace)}/${m.name}: defined twice`);
     }
     seenNames.set(k, m.name);
-    if (chars(m.name).length > 128) errors.push(`${d.kind} ${py(m.namespace)}/${chars(m.name).slice(0, 40).join('')}...: name is ${chars(m.name).length} characters (max 128)`);
+    if (chars(m.name).length > NAME_LIMIT) errors.push(`${d.kind} ${py(m.namespace)}/${chars(m.name).slice(0, 40).join('')}...: name is ${chars(m.name).length} characters (max ${NAME_LIMIT})`);
     known.set(k, d.apiVersion);
   }
   const source = values.source.length ? norm(values.source.map((s) => fs.readFileSync(s, 'utf8')).join(' ')) : null;
@@ -478,6 +483,8 @@ async function check(values, files, io) {
     else bump(graphs, isObj(s.context) ? s.context.name : s.context);
     if (isStatus(s)) continue;
     if (isEvalLink(s)) { links++; continue; }
+    const size = chars(m.name).length;
+    if (size > STATEMENT_LIMIT && size <= NAME_LIMIT) errors.push(`Statement ${py(m.namespace)}/${chars(m.name).slice(0, 40).join('')}...: name is ${size} characters (max ${STATEMENT_LIMIT}, because eval adds "-assessment")`);
     const st = statusOf.get(n) ?? [];
     if (st.length !== 1) errors.push(`${label}: ${st.length} status Statements (needs exactly one, named ${m.name}-status)`);
     else bump(counts, st[0]);
@@ -570,12 +577,52 @@ async function check(values, files, io) {
     }
   }
 
+  // The subjects a judge would see as "Concept 1", because no rdfs:label of theirs stands in the source. A relation node
+  // is told by its parts instead: it needs none in a claim that gives two or more of them. Nor can a Statement or a graph
+  // be named so.
+  const unnamed = (ledgers) => {
+    const inSource = new Map(ledgers.map((l) => {
+      const file = values.source.find((f) => path.basename(f) === l.source.name);
+      const points = Array.from(new TextDecoder('utf-8', { ignoreBOM: true }).decode(fs.readFileSync(file)));
+      return [l.source.name, labelFinder(l.units.map((u) => points.slice(...u.range).join('')))];
+    }));
+    const docOf = new Map(mine.map(([, d]) => [key(d.metadata?.namespace, d.kind, d.metadata?.name), d]));
+    const isGraph = new Set([...stmts.values()].map((d) => d.spec?.context).filter(isRef).map(rkey));
+    const found = new Map();
+    for (const { doc } of claimFiles) {
+      const source = doc?.source ? path.basename(String(doc.source)) : ledgers[0]?.source.name;
+      for (const c of doc?.claims ?? []) {
+        const own = (claimIds.get(c.id) ?? []).map((n) => stmts.get(n.toLowerCase()).spec).filter((s) => isRef(s.subject));
+        const listed = new Set((c.entities ?? []).map((n) => String(n).toLowerCase()));
+        for (const { subject } of own) {
+          const k = rkey(subject);
+          if (subject.kind === 'Statement' || isGraph.has(k)) continue;
+          const parts = own.filter((s) => rkey(s.subject) === k && !(isRef(s.predicate) && isType(s.predicate))).length;
+          if (parts > 1 && subject.kind !== 'Concept' && !listed.has(subject.name.toLowerCase())) continue;
+          const at = docOf.get(k) ?? looked.get(`${k}\0${subject.apiVersion ?? ''}`);
+          if (!at) continue;
+          const labels = strings(at.spec?.rdfs?.label);
+          if (labels.some((l) => inSource.get(source)?.(l))) continue;
+          const why = labels.length ? `its rdfs.label ${labels.map(pyRepr).join(', ')} isn't word for word in one unit of ${source}` : 'it has no rdfs.label';
+          const entry = found.get(`${k}\0${source}`) ?? { name: curieOf(subject), why, claims: new Set() };
+          found.set(`${k}\0${source}`, entry);
+          entry.claims.add(c.id);
+        }
+      }
+    }
+    for (const { name, why, claims } of found.values()) {
+      const ids = [...claims];
+      warnings.push(`a judge sees ${name} without its name in claim${ids.length > 1 ? 's' : ''} ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ', ...' : ''}: ${why}`);
+    }
+  };
+
   // 5. the ledger: every unit of the source is accounted for
   let ledger = [];
   if (values.ledger) {
     const r = account({ sources: values.source.map((f) => ({ name: f, bytes: fs.readFileSync(f) })), claimFiles, complete: values.complete, madeBy: values['made-by'] });
     errors.push(...r.errors);
     warnings.push(...r.warnings);
+    unnamed(r.ledgers);
     ledger = r.summary;
     fs.mkdirSync(values.ledger, { recursive: true });
     for (const l of r.ledgers) fs.writeFileSync(path.join(values.ledger, ledgerFile(l)), `${JSON.stringify(l, null, 1)}\n`);

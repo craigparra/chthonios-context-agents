@@ -107,7 +107,7 @@ the same corpus always gives the same text. A claim or unit that can't be judged
 and the passages its judge saw are unchanged. With `--again`, it lists them all, except those with a person's current
 `Verdict`. `summary` counts the current `Verdict`s of the whole corpus, lists each fault with its correction and each
 unsure item, and counts what a person passed. It also lists each unit that the ledger records as a gap, with its reason.
-The counts leave those out. With `--check`, it also gives the reason each of that check's failed items wasn't judged.
+The counts leave those out, and the first line says how many weren't judged and why. With `--check`, it also gives the reason each of that check's failed items wasn't judged.
 
 `report` says how far the corpus can be trusted. It gives:
 
@@ -240,6 +240,10 @@ chth-ctx check --source source/report.md --claims claims --ledger ledger resourc
 Each Statement names the document part it comes from in the annotation `context.chthonios.org/source`. `check` warns if it is
 missing, and fails if the part doesn't exist or differs within a segment. It also warns if a corpus's own claims are in
 more than one graph.
+
+It fails on an asserted Statement whose name is over 117 characters, because eval adds `-assessment` to it. With `--ledger`,
+it warns about each subject that a judge would see without its name: its `rdfs.label` is missing, or doesn't stand word
+for word in one unit of the source.
 
 It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
 

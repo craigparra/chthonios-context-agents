@@ -12,6 +12,16 @@ const LIMIT = 8192;
 // before the first claim, which finish writes as `Claim <id>:` with its "- " lines under it.
 export const passagesOf = (text) => text.split(/^Claim \S+:\n- /m)[0];
 
+// Gives a function that says whether a label names something in these passages: its words must appear in order, as one
+// run, within one of them.
+export function labelFinder(passages) {
+  const runs = passages.map((p) => ` ${words(p).join(' ')} `);
+  return (label) => {
+    const w = words(label).join(' ');
+    return !!w && runs.some((r) => r.includes(` ${w} `));
+  };
+}
+
 // What is looked up in a member's source and ledger, worked out once.
 function viewOf(m) {
   const points = Array.from(m.source);
@@ -24,8 +34,8 @@ function viewOf(m) {
     for (const c of new Set(u.citedBy)) put(view.citing, c, u);
   }
   // The words of each unit, to look a label up in.
-  let runs;
-  view.runs = () => (runs ??= units.map((u) => words(view.cut(u)).join(' ')));
+  let find;
+  view.inSource = (label) => (find ??= labelFinder(units.map(view.cut)))(label);
   return view;
 }
 const placeOf = (u) => `${u.id}, lines ${u.lines[0]}-${u.lines[1]}`;
@@ -45,11 +55,7 @@ function passageLines({ headings, cut }, focus, context, place = placeOf) {
 
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
 function writer(s, view) {
-  // A label names something only if its words appear in order, as one run, within one unit.
-  const inSource = (label) => {
-    const w = words(label).join(' ');
-    return !!w && view.runs().some((r) => (' ' + r + ' ').includes(' ' + w + ' '));
-  };
+  const { inSource } = view;
   const numbers = new Map();
   const counts = new Map();
   const unnamed = (k, kind) => {

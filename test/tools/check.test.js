@@ -185,6 +185,40 @@ test('evidence must be verbatim in the source; claims are cross-checked', async 
   assert.match(r.out, /by status: \{'draft': 1\} \| unbounded predicates: 0/);
 });
 
+test("a Statement's name leaves room for the name of its Assessment", async () => {
+  const [ok, long] = ['s'.repeat(117), 't'.repeat(118)];
+  const ann = { [EV]: 'x', [CLAIM]: 'c1' };
+  const r = await runCheckOn([person('alice'), person('bob'), ...[ok, long].flatMap((n) => [asserted(n, ann), statusOf(n)])]);
+  const named = r.errors.filter((e) => e.includes('characters'));
+  assert.equal(named.length, 1, r.out);
+  assert.match(named[0], /Statement acme\/t{40}\.\.\.: name is 118 characters \(max 117, because eval adds "-assessment"\)/);
+});
+
+test('a subject that a judge would see without its name is a warning', async () => {
+  const source = 'Fair use is a defence. Alice knows Bob. Alice met Bob in Leeds.\n';
+  const units = splitUnits(source);
+  const RDFS = (value) => ({ rdfs: { label: EN(value) } });
+  const concept = (name, spec) => ({ apiVersion: 'skos.chthonios.org/v1', kind: 'Concept', metadata: { name, namespace: 'acme' }, spec });
+  const at = (doc) => ref('acme', doc.apiVersion, doc.kind, doc.metadata.name);
+  const things = [person('alice', RDFS('alice')), person('bob', { foaf: { name: 'Bob' } }), concept('fair-use', { skos: { prefLabel: EN('Fair use') } }),
+    concept('defence', RDFS('Defences')), person('meeting', RDFS('Alice and Bob meet'))];
+  const [alice, bobby, fair, defence, meeting] = things.map(at);
+  const rows = [['c1', 0, fair, 'a'], ['c1', 0, defence, 'b'], ['c2', 1, alice, 'c'], ['c2', 1, bobby, 'd'], ['c3', 2, meeting, 'e'], ['c3', 2, meeting, 'f'], ['c4', 2, bobby, 'g']];
+  const docs = [...things, ...rows.flatMap(([c, , subject, n]) => [asserted(n, { [EV]: 'x', [CLAIM]: c }, { subject }), statusOf(n)])];
+  const claims = ['c1', 'c2', 'c3', 'c4'].map((id) => ({ id, unit: units[rows.find((r) => r[0] === id)[1]].id, evidence: 'x', status: 'draft', statements: rows.filter((r) => r[0] === id).map((r) => r[3]) }));
+  const run = (list) => runCheckOn(docs, ['--source', 'source/seen.md', '--claims', 'seen', '--ledger', 'seen-ledger'],
+    { 'source/seen.md': source, 'seen/s01.yaml': YAML.stringify({ units: [units[0].id, units.at(-1).id], claims: list }) });
+  const seen = (r) => r.out.split('\n').filter((l) => l.includes('a judge sees'));
+  const masked = seen(await run(claims));
+  assert.deepEqual(masked, [
+    'WARN  a judge sees acme:fair-use without its name in claim c1: it has no rdfs.label',
+    'WARN  a judge sees acme:defence without its name in claim c1: its rdfs.label \'Defences\' isn\'t word for word in one unit of seen.md',
+    'WARN  a judge sees acme:bob without its name in claims c2, c4: it has no rdfs.label',
+  ]);
+  const listed = seen(await run(claims.map((c) => (c.id === 'c3' ? { ...c, entities: ['meeting'] } : c))));
+  assert.ok(listed.some((l) => l.includes('acme:meeting')), 'a node told by its parts needs no name, unless the claim lists it as an entity');
+});
+
 const SOURCE = 'context.chthonios.org/source';
 const BIBO = 'bibo.chthonios.org/v1';
 const part = (name) => ({ apiVersion: BIBO, kind: 'DocumentPart', metadata: { name, namespace: 'acme' }, spec: {} });
