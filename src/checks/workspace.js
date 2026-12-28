@@ -142,8 +142,15 @@ function claimFile(s, m, annotations, { from, to }) {
   return doc;
 }
 
+// Returns { files, left }. left has the Statements that are in no file, because no ledger lists their claim, such as one
+// that an update kept for a person's status: no claim file could hold it, so a check of the folder would always fail.
 export function corpusWorkspace(s, stored) {
-  const statements = sorted(stored.statements, (x) => x.metadata.name);
+  const listed = new Map(s.members.map((m) => [m.ref.name, new Set(m.ledger.units.flatMap((u) => u.claims ?? []))]));
+  const left = sorted(s.statements.filter((x) => !listed.get(x.member)?.has(x.claim)), (x) => x.name)
+    .map(({ name, claim, member }) => ({ statement: name, member, claim, status: s.statuses.get(name.toLowerCase()) }));
+  const isLeft = new Set(left.map((x) => x.statement.toLowerCase()));
+  const about = ({ metadata, spec }) => (isStatus(spec?.predicate) ? String(spec.subject?.name) : metadata.name).toLowerCase();
+  const statements = sorted(stored.statements.filter((x) => !isLeft.has(about(x))), (x) => x.metadata.name);
   const annotations = new Map(statements.map((x) => [x.metadata.name, x.metadata.annotations ?? {}]));
   const files = {};
   const add = (name, data) => {
@@ -161,5 +168,5 @@ export function corpusWorkspace(s, stored) {
   const resources = sorted(stored.resources.filter((r) => !isCheck(r)), recordKey);
   files['resources.yaml'] = resources.map((r) => yaml(clean(r))).join('---\n');
   files['statements.yaml'] = statements.map((r) => yaml(clean(r))).join('---\n');
-  return { files };
+  return { files, left };
 }

@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
-import { readSnapshot } from '../../src/checks/snapshot.js';
+import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
@@ -316,12 +316,14 @@ test('corpus_sample gives five passages unless count says otherwise, and counts 
 
 test('a Chthonios server without the kind SpotCheck has no answers yet, and another failure is an error', async (t) => {
   const resources = await passed('u2-cfa2');
-  for (const status of [400, 404, 403]) {
-    const { call } = await setup(t, { resources, htmlErrorFor: (m, p) => (p === '/kinds/SpotCheck' ? status : 0) });
+  // The Chthonios server's own words for a kind it doesn't have. They come as a JSON string.
+  const absent = { status: 400, message: 'absent', body: 'eval.chthonios.org/v1/SpotCheck not supported.' };
+  for (const error of [absent, { status: 400, message: 'limit must be a whole number' }, 400, 404, 403]) {
+    const { call } = await setup(t, { resources, htmlErrorFor: (m, p) => (p === '/kinds/SpotCheck' ? error : 0) });
     for (const name of ['corpus_sample', 'corpus_report', 'corpus_repairs']) {
       const r = await call(name, { namespace: ns });
-      assert.equal(r.isError, status === 403, `${name} ${status}`);
-      if (name === 'corpus_sample' && status !== 403) assert.equal(r.json.left, 1);
+      assert.equal(r.isError, error !== absent, `${name} ${JSON.stringify(error)}`);
+      if (name === 'corpus_sample' && error === absent) assert.equal(r.json.left, 1);
     }
   }
 });
@@ -494,4 +496,28 @@ test('an Assessment whose Statement is gone is not in the report', async (t) => 
   const { call } = await setup(t, { resources: [corpusAssessment(), assessmentOf('no-such-statement', { gate: 'escalated' }), assessmentOf('supplier-handbook-2023-bibo-edition', { gate: 'escalated' })] });
   const { json } = await call('corpus_report', { namespace: ns });
   assert.deepEqual(json.escalated.map((e) => e.statement), ['supplier-handbook-2023-bibo-edition']);
+});
+
+test('settle does not wait for a count that eval and the toolkit can never share', async (t) => {
+  const at = (time) => ({ prov: { generatedAtTime: { value: time, datatype: 'xsd:dateTime' } } });
+  const assessed = (claimsChecked) => { const a = corpusAssessment(); Object.assign(a.spec, at('2026-12-28T10:00:01Z')); a.spec.eval.claimsChecked = claimsChecked; return a; };
+  const verdict = await currentVerdict('s02-c01', 'entailed');
+  Object.assign(verdict.spec, at('2026-12-28T10:00:00Z'));
+  const { fake } = await setup(t, { resources: [verdict, assessed(1)] });
+  const client = new ChthoniosClient({ baseUrl: fake.baseUrl, headers: {} });
+  // Another claim has since said something long about what this one names. The claim is over 8 KB with that as background, and
+  // eval still counts its Verdict, which nothing has made stale.
+  const [own] = [...fake.store.values()].filter((d) => d.kind === 'Statement' && d.metadata.annotations?.['context.chthonios.org/claim'] === 's02-c01');
+  await client.post('/resources', {}, { ...own, metadata: { ...own.metadata, name: 'zz-long', annotations: { ...own.metadata.annotations, 'context.chthonios.org/claim': 's02-c02' } },
+    spec: { ...own.spec, subject: own.spec.object, object: { value: 'x'.repeat(9000) } } });
+  assert.deepEqual(writeClaim(await readSnapshot(clientReader(client), ns), member, 's02-c01'), { unchecked: 'over 8 KB' });
+  assert.equal(await settle(client, ns, { waitMs: 30, everyMs: 10 }), undefined);
+
+  // Any other lasting difference ends the wait too, and eval isn't blamed.
+  await client.post('/resources', {}, assessed(7));
+  const from = Date.now();
+  const said = await settle(client, ns, { waitMs: 60_000, everyMs: 10, stillMs: 50 });
+  assert.ok(Date.now() - from < 10_000);
+  assert.match(said, /counts 7 checked claims.*1/);
+  assert.doesNotMatch(said, /hasn't assessed/);
 });

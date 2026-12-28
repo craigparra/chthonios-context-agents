@@ -18,6 +18,10 @@ Add `--base "$BASE"` to read the same Chthonios server as your other commands, a
 needs auth. The paths below are relative to the folder you work in. If the command refuses, tell the user the corpus can't
 be rebuilt, and stop.
 
+The command names each Statement that it leaves out because no ledger lists its claim. Tell the user its name and its
+status. An update of the source keeps such a Statement when a person set its status. Don't add it to the folder, unless the
+row `unknown claim` below has you correct its claim file.
+
 If you have an ingest folder from an earlier session, it may be behind the Chthonios server. Compare the ledgers:
 
 ```sh
@@ -47,7 +51,7 @@ it, to see why an item failed:
 | `daily limit` | The agent server has used up its model calls for the last 24 hours. Repair what `repair` lists, request no check, report and stop. A check can be requested once calls are free or its operator raises the limit |
 | `not judged`, or another failure | Ask whether to request a check first |
 | `over 8 KB` | An item `over 8 KB` can't be judged. Tell the user, and request no check for it |
-| `unknown claim` | No ledger lists it. If a gap names its Statement as kept, or a person set its status and its passage has changed or gone, an update of the source left it for that status: change nothing, and ask the user whether to delete it. If an update stopped part way, the user gives the same file again. Otherwise correct its claim file, then check and upload (step 6) |
+| `unknown claim` | No ledger lists it, and a rebuilt folder leaves its Statement out. If a gap names that Statement as kept, or a person set its status and its passage has changed or gone, an update of the source left it for that status: change nothing, and ask the user whether to delete it. If an update stopped part way, the user gives the same file again. Otherwise correct its claim file, then check and upload (step 6) |
 
 Before the first change, tell the user two things and get their go-ahead once, for the whole repair:
 
@@ -81,7 +85,7 @@ Statements, and tell the user.
 
 Show the user the passage, the claim and the check's reason, and ask. Only on their explicit word that the check is
 wrong, call `overrule_verdict` with their reason and store its resource with `apply`. Tell them the case belongs in the
-judges' damage sets.
+judges' damage sets, unless the fault was a person's own that they have since corrected: no judge was wrong there.
 
 Never write, change or delete a Verdict yourself.
 

@@ -9,6 +9,7 @@ import { ACCEPT, personVerdict, recordVerdict } from '../../checks/verdict.js';
 import { corpusRepairs } from '../../checks/repair.js';
 import { answerSample, correctedFaults, currentAnswers, drawSample, openMisses, processOf, seenOf } from '../../checks/sample.js';
 import { ChthoniosError } from '../client.js';
+import { judgedClaims } from '../../update/carry.js';
 import { REQUESTS } from './requests.js';
 import { CONTEXT_API, enc, segment, tool } from './util.js';
 
@@ -34,10 +35,10 @@ export const listVerdicts = async (client, ns) =>
   (await notFound(client.listAll(`/namespaces/${enc(ns)}/Verdict`, { apiVersion: EVAL }), { items: [] })).items;
 
 // Every SpotCheck on the Chthonios server, because clean answers add up across corpora. One whose pack is older doesn't
-// have the kind and answers 400, so there are no answers yet.
+// have the kind and says so, and then there are no answers yet. Any other error is one: the answers can't be read.
 export async function listSpotChecks(client) {
   try { return (await client.listAll('/kinds/SpotCheck', { apiVersion: EVAL })).items; } catch (e) {
-    if (e instanceof ChthoniosError && (e.status === 400 || e.status === 404)) return [];
+    if (e instanceof ChthoniosError && e.status === 400 && /eval\.chthonios\.org\/v1\/SpotCheck not supported/i.test(e.body ?? '')) return [];
     throw e;
   }
 }
@@ -142,16 +143,25 @@ function storedAt(verdict) {
 }
 
 // Waits until eval's assessment is newer than the newest Verdict and counts as many checked claims as there are. A rescore
-// that began before the last Verdicts can end after them. Eval gives its time in whole seconds. Returns undefined, or a
-// note for the report when that didn't happen in time.
-export async function settle(client, ns, { waitMs = 300_000, everyMs = 5000 } = {}) {
+// that began before the last Verdicts can end after them. Eval gives its time in whole seconds. When the assessment is
+// newer, but neither count changes for stillMs, the two count differently, and waiting longer would change nothing.
+// Returns undefined, or a note for the report when the counts never agreed.
+export async function settle(client, ns, { waitMs = 300_000, everyMs = 5000, stillMs = 60_000 } = {}) {
   const end = Date.now() + waitMs;
+  let last;
   for (;;) {
     const s = await readSnapshot(clientReader(client), ns);
     const [verdicts, assessment] = await Promise.all([listVerdicts(client, ns), readAssessment(client, s)]);
     const newest = Math.max(0, ...verdicts.map(storedAt));
-    if (!newest || Date.parse(strings(assessment?.spec?.prov?.generatedAtTime)[0]) >= newest
-      && assessment.spec.eval?.claimsChecked === corpusSummary(s, verdicts).claims.checked) return undefined;
+    if (!newest) return undefined;
+    const [time] = strings(assessment?.spec?.prov?.generatedAtTime);
+    if (Date.parse(time) >= newest) {
+      const [evals, own] = [assessment.spec.eval?.claimsChecked, judgedClaims(s, verdicts)];
+      if (evals === own) return undefined;
+      const now = [time, evals, own, newest].join();
+      if (last?.now !== now) last = { now, since: Date.now() };
+      if (Date.now() - last.since >= stillMs) return `Eval's assessment is newer than every Verdict and counts ${evals ?? 'no'} checked claims, and the toolkit counts ${own}. Either the two count some claims differently, or eval is still assessing.`;
+    } else last = undefined;
     if (Date.now() + everyMs > end) return UNSETTLED;
     await pause(everyMs);
   }
@@ -277,7 +287,7 @@ export function register(server, ctxFor) {
     async ({ profile, namespace: ns, keep }) => report(ctxFor(profile).client, await snapshot(profile, ns), { keep }));
 
   tool(server, 'keep_report',
-    'Report on a whole corpus once eval has caught up, and keep the report. It waits, up to 5 minutes, until eval has assessed the corpus with all of its Verdicts. If eval never does, notes says so. Then it uploads the report as the document <corpus>.report.json in the namespace, in place of the last one. Returns what corpus_report does.',
+    'Report on a whole corpus once eval has caught up, and keep the report. It waits, up to 5 minutes, until eval has assessed the corpus with all of its Verdicts. If eval doesn\'t, or the two still count the checked claims differently after a minute, notes says so. Then it uploads the report as the document <corpus>.report.json in the namespace, in place of the last one. Returns what corpus_report does.',
     { namespace },
     async ({ profile, namespace: ns }) => {
       const { client } = ctxFor(profile);

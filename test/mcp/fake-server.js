@@ -102,6 +102,7 @@ export async function startFake({ statements = [], resources = [], documents = {
     requests.push({ method: req.method, url: req.url, headers: { ...req.headers }, body: raw.toString('latin1') });
     const p = url.pathname.replace(/\/+$/, '');
     const err = htmlErrorFor?.(req.method, p);
+    if (err?.message) return send(res, err.status, err.body ?? { message: err.message });
     if (err) {
       res.writeHead(err, { 'content-type': 'text/html' });
       return res.end(`<html><body><h1>${err} Gateway Time-out</h1></body></html>`);

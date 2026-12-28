@@ -95,13 +95,19 @@ function outcome(event) {
     : { state: 'failed', finished: time, failure: context.failure, ...detailOf(context.detail) };
 }
 
-// Asks for one named task, as request_task does. A retry with the same id finds the first request.
-export async function requestTask(client, { task, text, refs, note, id = randomUUID(), namespace: ns = REQUESTS }) {
+// The task that is on offer under a name, with what its Skill reads. Throws when there is none.
+export async function offeredTask(client, task, ns = REQUESTS) {
   const { tasks: offered, reads } = await tasks(client, ns);
   const chosen = offered.find((t) => t.task === task);
   if (!chosen) {
     throw new Error(`there is no task ${JSON.stringify(task)}. ${offered.length ? `The tasks are ${offered.map((t) => t.task).join(', ')}` : 'This server offers none yet'}`);
   }
+  return { chosen, reads };
+}
+
+// Asks for one named task, as request_task does. A retry with the same id finds the first request.
+export async function requestTask(client, { task, text, refs, note, id = randomUUID(), namespace: ns = REQUESTS }) {
+  const { chosen, reads } = await offeredTask(client, task, ns);
   const takes = chosen.takes.map((t) => ({ input: String(t).replace(/\?$/, ''), optional: String(t).endsWith('?') }));
   const given = { text, refs };
   for (const key of ['text', 'refs']) {

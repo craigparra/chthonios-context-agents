@@ -104,11 +104,12 @@ function heldBackOf(assessments) {
   }).sort(byStatement);
 }
 
-// The status that a person gave a Statement, or undefined while it has none, one that can't be read or one that
-// eval sets.
+// The status by which a person decided a Statement, or undefined. Only these two do, as eval has it: a draft waits for a
+// person, and a status that isn't context's own means nothing here.
+const DECIDED = new Set(['context:accepted', 'context:published']);
 export function decidedAs(statuses, statement) {
   const status = statuses.get(lc(statement));
-  return status === undefined || lc(status) === 'context:candidate' || lc(status).startsWith('eval:') ? undefined : status;
+  return DECIDED.has(lc(status)) ? status : undefined;
 }
 
 // The Statements that eval asks a person about, until a person has decided.

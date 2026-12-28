@@ -23,12 +23,14 @@ const USAGE = `usage: chth-ctx corpus [--base URL] [--profile NAME] write-claim 
 Reads a corpus on the Chthonios server. write-claim and write-unit print the text a judge sees. work, summary, report,
 sample and repairs print JSON. sample gives the next passages for a person to check: 5, or N with --count. workspace
 rebuilds the corpus's ingest workspace in a new or empty folder, with one claim file for each document part, and prints
-each file it writes. cases writes what a person said is missing as test cases, into a new or empty folder. They are
-private. --developing names a document that a fix is written from: the others are held out.
+each file it writes. It leaves out a Statement whose claim no ledger lists, and names it. cases writes what a person said
+is missing as test cases, into a new or empty folder. They are private. --developing names a document that a fix is
+written from: the others are held out.
 Only two commands write to the Chthonios server. report --keep uploads the report as the document
 <corpus>.report.json, and the next report is compared with it. update uploads a new version of a source beside the one in
 use, and asks for the task update-corpus, which a model works on. It asks for nothing when the source is unchanged, or
-when an update to it is under way. --restart asks even then, for one that has stopped.
+when an update to it is under way. --restart asks even then, for one that has stopped. An update scores its new claims by
+evidence, and eval can accept them.
 `;
 
 const ARITY = { 'write-claim': 3, 'write-unit': 3, work: 1, summary: 1, report: 1, sample: 1, repairs: 1, cases: 1, workspace: 2, update: 3 };
@@ -91,7 +93,11 @@ export async function run(argv) {
     const reader = clientReader(client);
     const s = await readSnapshot(reader, ns);
     if (sub === 'workspace') {
-      writeFiles(rest[1], corpusWorkspace(s, await readStored(reader, s)).files);
+      const { files, left } = corpusWorkspace(s, await readStored(reader, s));
+      writeFiles(rest[1], files);
+      for (const x of left) {
+        process.stderr.write(`corpus: the Statement ${x.statement} is left out, because no ledger lists its claim ${x.claim} of ${x.member}. Its status is ${x.status ?? 'not set'}\n`);
+      }
       return 0;
     }
     if (sub === 'write-claim' || sub === 'write-unit') {

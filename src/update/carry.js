@@ -175,6 +175,20 @@ function judgedIn(s, m) {
   return { units, byClaim, holds, passages: passagesIn(s, m.ref.name) };
 }
 
+// How many claims have a Verdict that still holds, as eval counts them: a text that has grown too long to write out for a
+// judge keeps the answer it had.
+export function judgedClaims(s, verdicts) {
+  const byName = new Map(verdicts.map((v) => [v?.metadata?.name, v]));
+  return s.members.reduce((n, m) => {
+    const { units, holds, passages } = judgedIn(s, m);
+    const claims = new Set([...units.values()].flatMap((u) => u.claims ?? []));
+    return n + [...claims].filter((claim) => {
+      const v = byName.get(verdictName('faithful', m.ref.name, claim));
+      return !!v?.spec?.eval && holds(v, { claim }, passages({ claim }));
+    }).length;
+  }, 0);
+}
+
 // The Verdicts to store for the new version, the names of those to remove, and what a person said that is in neither.
 // alignment is of the member whose source changed. A Verdict is carried when it is current for the old version, and its
 // Statements and the passages its judge saw are the same but for unit IDs and line numbers. As in isCurrent, a changed

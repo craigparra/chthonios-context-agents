@@ -1,21 +1,21 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
-import { decidedAs } from '../../checks/report.js';
 import { openMisses, withdrawnFaults } from '../../checks/sample.js';
 import { clientReader, CTX, EVAL, isStatus, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
+import { UNANSWERED } from '../../checks/summary.js';
 import { verdictName } from '../../checks/work.js';
 import { clean } from '../../checks/workspace.js';
 import { splitUnits, SPLITTER } from '../../ledger/units.js';
 import { assemble, heldOnly, ledgerName, ledgerText, linksOf, madeHere, placeKept, placer, placeWords, readParts, shortReason, staleLabels, thingsOf, withUnits, wordsAtRisk } from '../../update/assemble.js';
 import { planAgain, unansweredIn } from '../../update/again.js';
-import { readAnswer } from '../../update/answer.js';
+import { segments } from '../../update/align.js';
 import { passageBrief, termsToRead, wordsShown } from '../../update/brief.js';
 import { carryVerdicts } from '../../update/carry.js';
 import { planUpdate } from '../../update/plan.js';
 import { ChthoniosError } from '../client.js';
 import { listEvents, listSpotChecks, listVerdicts, notFound } from './corpus.js';
-import { REQUESTS, requestTask } from './requests.js';
+import { offeredTask, REQUESTS, requestTask } from './requests.js';
 import { enc, mapLimit, segment, tool } from './util.js';
 
 // Takes a new version of a corpus's source from upload to stored. update_work lists the changed passages, passage_brief
@@ -42,6 +42,11 @@ const passageOf = (file, g) => `${file}#${g.units[0]}-${g.units.length}`;
 const AGAIN = 'Run "chth-ctx corpus update" again';
 const read = (client, apiVersion, ns, kind, name) => notFound(client.get(at(ns, kind, name), { apiVersion }), undefined);
 const apply = (client, doc) => client.post('/resources', {}, doc);
+// The status for which an update keeps a Statement, or undefined. Eval sets its own, and a candidate or a draft waits for a
+// person. Any other is a person's, also one that an organisation has made for itself, and what is removed can't be had back.
+function keptFor(status) {
+  return status === undefined || ['context:candidate', 'context:draft'].includes(lc(status)) || lc(status).startsWith('eval:') ? undefined : status;
+}
 const claimsIn = (m) => new Set(m.ledger.units.flatMap((u) => u.claims ?? []));
 
 // Stores a resource over the one that was read, or in place of none. false when something has changed that one since: the
@@ -163,6 +168,7 @@ export async function startUpdate(client, ns, member, bytes, { now = Date.now(),
   }
   const open = same && unansweredIn(m).length;
   if (same && !open && !unfinished(updates, file)) return { file, said: `${member} already has this version, so nothing is requested` };
+  await offeredTask(client, 'update-corpus');
   if (!same) await client.uploadBytes(ns, file, bytes, file.endsWith('.txt') ? 'text/plain' : 'text/markdown');
   const { apiVersion, kind, namespace, name } = m.ref;
   const { request } = await requestTask(client, { task: 'update-corpus', refs: [{ apiVersion, kind, namespace, name, part: file }], note: `Update ${name} to ${file}` });
@@ -255,18 +261,25 @@ function shownIn(m, parts) {
 }
 
 // Whether an earlier run has put these answers in the ledger of the version they are from. It puts them there all at once, so
-// one is enough: a claim made here, a gap that is an answer's, or a passage skipped for the answer's reason. What a person or
-// a repair did to a passage meanwhile is none of these.
-function isApplied(s, member, bytes, parts) {
+// one is enough: a claim made here, or a gap or a skipped passage with the answer's reason. What a person or a repair did to a
+// passage meanwhile is none of these.
+async function isApplied(client, s, member, bytes, parts) {
   const snapshot = heldOnly(s);
   const m = memberOf(snapshot, member);
-  const open = new Set(unansweredIn(m));
+  const { units } = m.ledger;
+  const terms = await readTerms(client, snapshot);
   return parts.some(({ part, answer }) => {
     if (answer === undefined) return false;
-    const own = unitsOf(m.ledger.units, part);
-    const { skipped } = readAnswer(answer, { snapshot, source: bytes, units: own.map((u) => u.id) });
-    return own.some((u) => u.claims?.some(madeHere) || (u.state === 'gap' && !open.has(u.id))
-      || (u.state === 'skipped' && skipped.some((x) => x.unit === u.id && u.reason?.startsWith(shortReason(x.reason)))));
+    const own = unitsOf(units, part);
+    if (own.some((u) => u.claims?.some(madeHere))) return true;
+    // Read as the brief was made, so that each reason comes out as it did then.
+    const asked = own.map((u) => u.id);
+    const others = units.map((u) => u.id).filter((id) => !asked.includes(id));
+    const [segment] = segments({ same: new Map(others.map((id) => [id, id])), changed: asked, gone: [], alike: new Map() }, units);
+    if (!segment) return false;
+    const [{ skipped, gaps }] = readParts({ old: snapshot, plan: { segments: [segment] }, bytes, parts: [{ answer }], terms });
+    const said = (list, u) => list.some((x) => x.unit === u.id && !x.reason.startsWith(UNANSWERED) && u.reason?.startsWith(shortReason(x.reason)));
+    return own.some((u) => (u.state === 'gap' && said(gaps, u)) || (u.state === 'skipped' && said(skipped, u)));
   });
 }
 // The units of a part, in a ledger of the version that the part is from.
@@ -306,7 +319,7 @@ async function compose(client, s, job) {
   const there = new Set([...stored.keys(), ...entities.map(docKey)]);
   const went = wentOf(memberOf(old, member), plan.units);
   const kept = old.statements.filter((x) => x.member === member && went.has(x.claim)).flatMap((x) => {
-    const status = decidedAs(s.statuses, x.name);
+    const status = keptFor(s.statuses.get(lc(x.name)));
     return status ? [{ statement: x.name, status, was: went.get(x.claim) }] : [];
   });
   const built = assemble({ old, member, bytes, file: to.file, sha256: to.sha256, plan, read: got, candidates, stored, raw, entities, verdicts, kept, models: own.map((p) => p.model).filter(Boolean) });
@@ -374,7 +387,7 @@ const isLink = (p) => p?.namespace === 'eval' && (p.name === 'supports' || p.nam
 // The status that a person gave in one status Statement, or undefined.
 function givenBy(doc, ns) {
   const [to] = refs(doc?.spec?.object);
-  return to && decidedAs(new Map([['x', `${to.namespace ?? ns}:${to.name}`]]), 'x');
+  return to && keptFor(`${to.namespace ?? ns}:${to.name}`);
 }
 
 // Stores each Verdict that still holds. What a person says meanwhile comes first: a Verdict on the new version is never
@@ -507,7 +520,7 @@ async function settleVersion(client, live, job) {
   // A status that a person set keeps its Statement, even one set since the version was worked out.
   const again = await readSnapshot(reader, ns);
   if (memberOf(again, member).sha256 !== to.sha256) throw new Error(`${member} has another version now, so nothing more is removed`);
-  const statusIn = (x) => decidedAs(again.statuses, x.name);
+  const statusIn = (x) => keptFor(again.statuses.get(lc(x.name)));
   use(again);
   let placed = [];
   const keep = async (these, where) => {
@@ -574,7 +587,7 @@ async function answerAgain(client, s, job) {
     if (memberOf(live, member).sha256 !== to.sha256) throw new Error(`${member} no longer has ${from.file}, which the passages are from, so their answers aren't taken. ${AGAIN}`);
     // What an earlier run applied changes the briefs, so its answers can't be compared with them again.
     const present = memberOf(live, member);
-    if (isApplied(live, member, job.bytes, job.parts) || !unapplied(present, job.parts).length) return { live };
+    if (!unapplied(present, job.parts).length || await isApplied(client, live, member, job.bytes, job.parts)) return { live };
     await refuseOlder(client, job);
     if (round === 1) ({ live } = await finishPresent(client, live, member, requests));
     const built = await compose(client, live, job);
@@ -672,7 +685,7 @@ export function register(server, ctxFor) {
   const namespace = segment.describe('The corpus namespace');
   const member = segment.describe('The source member\'s name');
   tool(server, 'update_work',
-    'List the changed passages of a new version of a corpus\'s source, with the ingest-passages request for each. part is the uploaded file\'s name. output says which version it was planned from. When the member has this version already, it lists only the passages that got no answer, because their part failed. It first finishes an update that stopped after the member took its present version, and names it as finished in output. Otherwise it stores nothing. "chth-ctx corpus update" uploads the file and starts the work.',
+    'List the changed passages of a new version of a corpus\'s source, with the ingest-passages request for each. part is the uploaded file\'s name. output says which version it was planned from. When the member has this version already, it lists only the passages that got no answer, because their part failed. It first finishes an update that stopped after the member took its present version, and names it as finished in output. Otherwise it stores nothing. "chth-ctx corpus update" uploads the file and starts the work. An update scores its new claims by evidence, and eval can accept them. For a corpus where a person decides on every Statement, use the ingest skill instead.',
     { namespace, member, part: z.string().min(1).describe('The uploaded file\'s name, such as "essay.1a2b3c4d.md"'),
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },
     async ({ profile, namespace: ns, member: m, part, requests }) => updateWork(ctxFor(profile).client, ns, m, part, { requests }));
@@ -681,7 +694,7 @@ export function register(server, ctxFor) {
     { namespace, member, part: z.string().min(1).describe('<file>#<first unit>-<count>, as update_work gives it') },
     async ({ profile, namespace: ns, member: m, part }) => passageText(ctxFor(profile).client, ns, m, part));
   tool(server, 'finish_update',
-    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
+    'Store a new version of a corpus\'s source, when each passage of the update-corpus request has a result: its claims with evidence, its ledger and the Verdicts that still hold. The new claims are candidates that eval can accept, whatever review mode the corpus was ingested with. The member takes the new file last. Then what the old version alone had is removed, and one check of the corpus is requested. A passage whose part failed is a gap, and giving the same file again asks for it again. An update that stopped after giving the member its present version is finished first. Refuses when that fails, when the member no longer has the version that the work was planned from, or a newer version was asked for. It can be run again after a failure. Returns the counts, the gaps, the problems with the answers, what went, what a person\'s status kept, and the check\'s name.',
     { namespace, member, part: z.string().min(1).describe('The uploaded file\'s name'),
       request: segment.describe('The name of the update-corpus request'),
       requests: segment.optional().describe(`The namespace of the requests, default ${REQUESTS}`) },

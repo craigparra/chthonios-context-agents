@@ -31,6 +31,9 @@ nothing from its cases. If you read its misses in step 1, do step 3 in a fresh s
 {{CLI}} corpus cases <namespace> --out <folder> --developing <member>
 ```
 
+Add `--base "$BASE"` to read the same Chthonios server as your other commands, and `--profile <name>` for a server that
+needs auth. The command exports one namespace, and a corpus with one source can have no held-out document.
+
 Never give `expected/` to an agent that is being measured. Give it only its own file from `inputs/`.
 
 ## 3. Choose one change

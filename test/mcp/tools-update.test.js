@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -10,6 +11,7 @@ import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
+import { corpusWorkspace, readStored } from '../../src/checks/workspace.js';
 import { writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { startUpdate } from '../../src/mcp/tools/update.js';
@@ -1415,4 +1417,93 @@ test('a correction that comes after an update stopped is taken into account by i
   const { isError, json } = await p.finish();
   assert.equal(isError, false, JSON.stringify(json));
   assert.ok(!holdsWords(x));
+});
+
+test('nothing is uploaded when the task is not on offer', async (t) => {
+  const x = await setup(t);
+  const before = [...x.fake.docs.keys()];
+  await assert.rejects(startUpdate(x.client, ns, member, Buffer.from(NEW)), /there is no task "update-corpus"/);
+  assert.deepEqual([...x.fake.docs.keys()], before);
+});
+
+test('answers are applied though a person has given the reason of another gap meanwhile', async (t) => {
+  for (const meddle of [false, true]) {
+    const x = await setup(t);
+    const both = (b) => (asks(b.text, ADDED) || asks(b.text, CHANGED) ? { failure: 'model' } : answers(b));
+    const p = await plan(x, NEW, both, { time: 1000 });
+    await p.finish();
+    await ended(x, REQUEST);
+    const q = await plan(x, NEW, (b) => (asks(b.text, CHANGED) ? { claims: [{ ...EDITION, context: [], statements: [{ subject: 'supplier-handbook', predicate: 'rdf:type', object: 'Provision' }] }] } : { gaps: [{ unit: unitWith(ADDED), reason: 'names no duty' }] }), { request: SECOND, file: p.file, time: 2000 });
+    if (meddle) {
+      const m = (await x.read()).members[0];
+      const ledger = structuredClone(m.ledger);
+      ledger.units.find((u) => u.id === unitWith(ADDED)).reason = 'the source is unclear here';
+      await x.client.uploadBytes(ns, `${m.file}.${m.sha256.slice(0, 8)}.ledger.json`, Buffer.from(JSON.stringify(ledger)), 'application/json');
+    }
+    const { isError, json } = await q.finish();
+    assert.equal(isError, false, JSON.stringify(json));
+    const units = await unitsOf(x);
+    assert.equal(units.get(unitWith(CHANGED)).state, 'claimed', `the other answer is stored, ${meddle}`);
+    assert.equal(units.get(unitWith(ADDED)).reason, meddle ? 'the source is unclear here' : 'names no duty');
+  }
+});
+
+test('an update that stopped is finished, though an earlier one between the same versions was', async (t) => {
+  const x = await setup(t);
+  const id = (n) => REQUEST.replace(/1$/, String(n));
+  const stops = async (run) => { x.gate.refuse = (_m, _p, doc) => isVerdict(doc); assert.equal((await run.finish()).isError, true); x.gate.refuse = undefined; };
+  const failed = (n) => x.put(event(`result-${id(n)}-final`, 'TaskFailed', {}));
+  const first = await plan(x, NEW, answers, { time: 1000 });
+  assert.equal((await first.finish()).isError, false);
+  await ended(x, REQUEST);
+  await stops(await plan(x, OLD, () => ({ claims: [] }), { request: id(2), time: 2000, file: 'handbook.v2.md' }));
+  await failed(2);
+  const third = await plan(x, NEW, () => ({ claims: [] }), { request: id(3), time: 3000, file: 'handbook.v3.md' });
+  assert.equal(third.work.output.finished, id(2));
+  await stops(third);
+  await failed(3);
+  const fourth = await plan(x, NEXT, skipLast, { request: id(4), time: 4000 });
+  assert.equal(fourth.work.output.finished, id(3));
+});
+
+test('a Statement that an update kept is in no rebuilt folder, and is named', async (t) => {
+  const x = await setup(t, { extra: () => [statusOf(REPLACES, 'context:accepted')] });
+  const rebuilt = async () => { const s = await x.read(); return corpusWorkspace(s, await readStored(clientReader(x.client), s)); };
+  const { left } = await rebuilt();
+  assert.deepEqual(left.map((y) => y.statement), ['of-no-ledger']);
+  const { json } = await (await plan(x, NEW, answers)).finish();
+  assert.deepEqual(json.kept.map((k) => k.statement), [REPLACES]);
+  const after = await rebuilt();
+  const kept = after.left.find((y) => y.statement === REPLACES);
+  assert.deepEqual([kept.claim, kept.member, kept.status], ['s01-c04', member, 'context:accepted']);
+  const { files } = after;
+  assert.ok(!files['statements.yaml'].includes(`name: ${REPLACES}\n`) && !files['statements.yaml'].includes(`name: ${REPLACES}-status`));
+
+  // The check of the folder finds no fault that is about it.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'update-ws-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, data] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), data);
+  }
+  const source = Object.keys(files).find((n) => n.startsWith('source/') && n.includes('handbook'));
+  const args = ['check', '--base', x.fake.baseUrl, '--source', source, '--claims', 'claims', '--ledger', 'ledger', '--made-by', 'm', '--complete', 'resources.yaml', 'statements.yaml'];
+  const out = await new Promise((done) => {
+    const c = spawn(process.execPath, [path.resolve('bin/cli.js'), ...args], { cwd: dir, env: { ...process.env, HOME: dir, XDG_CACHE_HOME: dir } });
+    let text = '';
+    for (const from of [c.stdout, c.stderr]) from.on('data', (d) => { text += d; });
+    c.on('close', () => done(text));
+  });
+  assert.match(out, /ledger handbook/);
+  assert.deepEqual(out.split('\n').filter((l) => l.startsWith('ERROR') && /s01-c04|replaces-supplier-handbook-2023/.test(l)), []);
+});
+
+test('an update keeps a decision of a person, and the status of an organisation, but no draft', async (t) => {
+  for (const [status, stays] of [['context:published', true], [`${ns}:legal-approved`, true], ['context:draft', false]]) {
+    const x = await setup(t, { extra: () => [statusOf(REPLACES, status)] });
+    const { isError, json } = await (await plan(x, NEW, answers)).finish();
+    assert.equal(isError, false, JSON.stringify(json));
+    assert.equal(json.kept.some((k) => k.statement === REPLACES), stays, status);
+    assert.equal(!!x.get(CTX, 'Statement', REPLACES), stays, status);
+  }
 });

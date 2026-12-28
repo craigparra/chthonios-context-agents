@@ -122,8 +122,8 @@ The counts leave those out, and the first line says how many weren't judged and 
   is unexamined.
 - `heldBack`: each Statement that the checks hold back, with the reason. One that a person has decided stays in the list,
   and `text` says so and doesn't count it among what needs a person.
-- `escalated`: each Statement that eval asks a person about, until a person has decided it. No status, one that can't be
-  read, `context:candidate` and any status of eval's decide nothing.
+- `escalated`: each Statement that eval asks a person about, until a person has decided it. Only `context:accepted` and
+  `context:published` decide a Statement, as eval has it.
 - `sample`: how many passages of the [sample](#the-sample-a-person-checks) a person has answered, how many are left and how
   many of the answers are misses. `open` has each miss that no check carries, as `repairs` lists it. `notShown` has each
   passage that is too long to show.
@@ -158,13 +158,16 @@ each file it writes:
 | `resources.yaml` | The `Corpus`, its sources, the document parts and what else the Statements name in the corpus's namespace |
 | `statements.yaml` | The corpus's Statements and each one's `-status` Statement |
 
+A Statement whose claim no ledger lists is left out with its status, and the command names it. An update keeps such a
+Statement for the status that a person gave it.
+
 The folder must be new or empty: a folder that holds files is refused. A corpus whose document parts interleave is
 refused too, because its claims can't be split into one file for each part.
 
 The MCP tools `write_claim`, `write_unit`, `corpus_work`, `corpus_summary`, `corpus_report`, `corpus_sample` and
 `corpus_repairs` do the same as the commands of those names. `workspace` has no tool. `keep_report` does what
 `report --keep` does, but first waits, for up to 5 minutes, until eval has assessed the corpus with all of its `Verdict`s.
-If eval never does, `notes` says so.
+If eval doesn't, or the two still count the checked claims differently after a minute, `notes` says so.
 
 #### Give a source a new version
 
@@ -181,6 +184,9 @@ Give the same file again to finish what is left:
   that passage again, and for no other. The report lists such a gap as "not answered yet: give the file again".
 
 The source must be in its corpus's own namespace. Any other is refused.
+
+> **An update scores its new claims by evidence.** Eval can accept them without a person, also in a corpus that was
+> ingested with full ontologist review. For such a corpus, ingest the new version with the ingest skill instead.
 
 The work has three steps, each an [MCP tool](mcp.md#give-a-source-a-new-version):
 
@@ -199,7 +205,8 @@ changed.
 
 A person's words are never dropped:
 
-- A Statement whose status a person set stays, even when its passage changed or went. A gap names it.
+- A Statement whose status a person set stays, even when its passage changed or went. A gap names it. That is any status but
+  `context:candidate`, `context:draft` and those of eval's.
 - When a person said that something was wrong or missing, and the model that saw it made no claim, the passage is a gap with
   their words. So is one that they failed while the version was being stored, because no model saw that.
 - When the passage is gone, the nearest heading above it becomes that gap, or else the nearest passage without a claim. A
@@ -306,7 +313,8 @@ chth-ctx corpus cases context-bench-supplier-handbook-r4 --out cases --developin
 > and keep the folder out of any repository.
 
 `--developing` names a document that a fix is written from, and can be repeated. Its cases are `development`, and all
-others are `held-out`. A name that no case has is refused.
+others are `held-out`. A name that no case has is refused. The command exports one namespace, and a corpus with one
+source can have no held-out document.
 
 A miss is left out of every file, and named, when its `SpotCheck` lacks something, or when its text doesn't let one tell the
 passages from the claims. When none can be a case, nothing is written and the command exits 1.

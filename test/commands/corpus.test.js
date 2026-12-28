@@ -13,7 +13,7 @@ import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaim, writeUnit } from '../../src/checks/write.js';
 import { verdictName } from '../../src/checks/work.js';
 import { answerSample } from '../../src/checks/sample.js';
-import { corpusAssessment, handbookReader, handbookServed, member, ns } from '../corpus/handbook.js';
+import { corpusAssessment, handbookReader, handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'cli.js');
 
@@ -163,6 +163,20 @@ test('corpus workspace refuses a folder that holds files', async (t) => {
     assert.deepEqual(r.stdout.trim().split('\n').sort(), names.map((n) => path.join(folder, n)).sort());
     for (const n of names) assert.ok(fs.statSync(path.join(folder, n)).size > 0, n);
   }
+});
+
+test('corpus workspace names each Statement that it leaves out', async (t) => {
+  const fixture = handbookServed();
+  const one = fixture.resources.find((r) => r.kind === 'Statement' && r.metadata.annotations?.['context.chthonios.org/claim'] === 's01-c04');
+  const annotations = { ...one.metadata.annotations, 'context.chthonios.org/claim': 'c-gone' };
+  fixture.resources.push({ ...one, metadata: { ...one.metadata, name: 'kept-one', annotations } }, statusOf('kept-one', 'context:accepted'));
+  const fake = await startFake(fixture);
+  t.after(() => fake.close());
+  const dir = temporary(t);
+  const r = await run(['--base', fake.baseUrl, 'workspace', ns, dir]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /the Statement kept-one is left out, because no ledger lists its claim c-gone of supplier-handbook\. Its status is context:accepted/);
+  assert.ok(!fs.readFileSync(path.join(dir, 'statements.yaml'), 'utf8').includes('kept-one'));
 });
 
 test('corpus workspace writes nothing when the stored ledger doesn\'t match the source', async (t) => {

@@ -185,8 +185,8 @@ author.
 A plain "must" of a rule has no node. Its strength is a field of the Statement itself:
 \`{"subject": "...", "predicate": "...", "object": "...", "strength": "${id('bcp14:MUST')}"}\`
 
-A node is a new thing of the kind \`owl.chthonios.org/v1/Thing\`, with an ID such as "view-<holder>-<subject>-<object>", or
-"rule-..." for a rule. Never give in plain Statements what a node says: they would read as a fact. Each part is a
+A node is a new thing of the kind \`owl.chthonios.org/v1/Thing\`, with an ID such as
+"view-<holder>-<subject>-<predicate>-<object>", or "rule-..." for a rule. Never give in plain Statements what a node says: they would read as a fact. Each part is a
 Statement whose subject is the node:
 
 - **What is said**: ${q('rdf:type')} ${q('rdf:Statement')}, then ${q('rdf:subject')}, ${q('rdf:predicate')} and ${q('rdf:object')}.

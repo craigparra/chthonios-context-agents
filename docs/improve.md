@@ -26,6 +26,7 @@ agree the cost and decide what to adopt. Start with:
    ```
 
    `--developing` names a document that the change is written from. Every other document is held out.
+   The command exports one namespace, and a corpus with one source can have no held-out document.
 3. **Change one thing:** a rule, a prompt or a model.
 4. **Measure both versions** on the same cases, as [below](#what-each-measurement-needs). This makes model calls.
 5. **Compare.** The agent shows each kind of damage, or each pair of attempts, with held-out documents apart.

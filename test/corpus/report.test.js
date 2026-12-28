@@ -259,12 +259,12 @@ test('an escalated Statement needs a person until a person has decided it', asyn
   assert.deepEqual(open.escalated, [{ statement: 'also-asked' }, { statement: 'asked', reason: 'Entailed by x through rdfs:subClassOf' }]);
   assert.match(needs(open.text), /2 Statements escalated: /);
   assert.match(open.text, /\nEscalated:\n- also-asked\n- asked: Entailed by x/);
-  for (const statuses of [[], [statusOf('asked', 'context:candidate')], [statusOf('asked', 'eval:insufficient')]]) {
+  for (const statuses of [[], [statusOf('asked', 'context:candidate')], [statusOf('asked', 'eval:insufficient')], [statusOf('asked', 'context:draft')]]) {
     const undecided = await settledBut([asked], statuses);
     assert.deepEqual(undecided.escalated.map((x) => x.statement), ['asked'], JSON.stringify(statuses));
     assert.match(needs(undecided.text), /1 Statement escalated: /);
   }
-  for (const status of ['context:accepted', 'context:rejected', 'context:draft']) {
+  for (const status of ['context:accepted', 'context:published']) {
     const settled = await settledBut([asked], [statusOf('asked', status)]);
     assert.deepEqual(settled.escalated, [], status);
     assert.match(settled.text, /Needs a person: nothing\./);
@@ -274,12 +274,12 @@ test('an escalated Statement needs a person until a person has decided it', asyn
 test('a held-back Statement needs a person only while nobody has decided it, and stays in heldBack', async () => {
   const held = assessmentOf('held', { evidenceGate: true }, 'Held back by the checks: claim s02-c04 was found overstated');
   const heldBack = [{ statement: 'held', reason: 'claim s02-c04 was found overstated' }];
-  for (const statuses of [[], [statusOf('held', 'context:candidate')], [statusOf('held', 'eval:insufficient')]]) {
+  for (const statuses of [[], [statusOf('held', 'context:candidate')], [statusOf('held', 'eval:insufficient')], [statusOf('held', 'context:draft')]]) {
     const r = await settledBut([held], statuses);
     assert.deepEqual(r.heldBack, heldBack);
     assert.match(needs(r.text), /1 Statement held back: /);
   }
-  for (const status of ['context:accepted', 'context:rejected']) {
+  for (const status of ['context:accepted', 'context:published']) {
     const r = await settledBut([held], [statusOf('held', status)]);
     assert.deepEqual(r.heldBack, heldBack);
     assert.match(r.text, /Needs a person: nothing\./);
