@@ -131,7 +131,7 @@ export function register(server, ctxFor) {
       };
       const doc = { apiVersion: CONTEXT_API, kind: 'Statement', metadata: { name, namespace: sref.namespace }, spec };
       const out = await applyDocs(client, [doc]);
-      if (out.missing.length) throw incomplete(out);
+      if (out.missing.length || out.refused.length) throw incomplete(out);
       const obj = existing?.spec?.object;
       return {
         statement: curie,

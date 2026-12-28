@@ -336,3 +336,14 @@ test('apply returns a refusal of a stale revision as an error, though the resour
   assert.match(r.text, /applied\\*":0/);
   assert.match(r.text, /acme:r1/);
 });
+
+test('set_status is an error when the server refuses the new status, though an old one is there', async (t) => {
+  let refusing = false;
+  const { call, fake } = await setup(t, { refuse: (_m, _p, doc) => refusing && doc.metadata?.name === 's1-status' });
+  assert.equal((await call('set_status', { statement: 'acme:s1', status: 'context:candidate' })).isError, false);
+  refusing = true;
+  const r = await call('set_status', { statement: 'acme:s1', status: 'context:accepted' });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /403: forbidden/);
+  assert.equal(get(fake, 's1-status').spec.object.name, 'candidate');
+});
