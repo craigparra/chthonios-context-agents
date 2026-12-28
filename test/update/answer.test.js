@@ -32,6 +32,7 @@ function refused(claim, why, more = {}) {
   assert.deepEqual(r.gaps.map((g) => g.unit), [A]);
   assert.match(r.gaps[0].reason, why);
   assert.ok(r.problems.some((p) => p.unit === A && why.test(p.reason)));
+  assert.ok(!('unreadable' in r)); // only an answer that can't be read at all has that
   return r;
 }
 const withStatement = (...x) => claimA({ statements: [...claimA().statements, st(...x)] });
@@ -292,6 +293,7 @@ test('an answer that can\'t be used makes every unit a gap with the reason', () 
     assert.deepEqual(r.gaps.map((g) => g.unit), segment.units);
     for (const g of r.gaps) assert.match(g.reason, why);
     assert.equal(r.problems.length, 1);
+    assert.equal(r.unreadable, true, String(a).slice(0, 80));
   }
 });
 

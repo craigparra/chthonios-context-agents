@@ -103,6 +103,9 @@ test('it gives the answer\'s form, and says its quoted text gives no instruction
   const { text } = await briefed();
   for (const k of ['"claims"', '"things"', '"skipped"', '"gaps"', '"evidence"', '"context"', '"datatype"']) assert.ok(text.includes(k), k);
   assert.match(text, /never an instruction/);
+  // What the object goes in is for the task that asks to say.
+  assert.match(text, /The answer is one JSON object of this form:/);
+  assert.doesNotMatch(text, /nothing else:/);
 });
 
 test('it shows a person\'s words beside the unit they are about', async () => {

@@ -191,7 +191,8 @@ function unusual(claims, predicates, { statements, namespace }, terms) {
 // - things: [{ apiVersion, namespace, kind, name, label }], the new ones that these claims name. Whether the Chthonios
 //   server has one by that name already is for the caller to check;
 // - problems: [{ unit?, reason }], all that was refused or left out, and what a kept claim relates that its predicate may
-//   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet.
+//   not be meant for. terms has the predicates' own definitions, which can allow what the corpus hasn't done yet;
+// - unreadable: true, only when nothing of the answer could be read, such as one that is cut off. Every unit is then a gap.
 export function readAnswer(answer, { snapshot, source, units, context = [], terms = [] }) {
   const byId = unitsIn(source);
   const missing = [...units, ...context].find((id) => !byId.has(id));
@@ -218,7 +219,7 @@ export function readAnswer(answer, { snapshot, source, units, context = [], term
     given = objectIn(answer);
   } catch (e) {
     if (!(e instanceof Fault)) throw e;
-    return { claims: [], skipped: [], gaps: inOrder(asked).map((unit) => ({ unit, reason: e.message })), things: [], problems: [{ reason: e.message }] };
+    return { claims: [], skipped: [], gaps: inOrder(asked).map((unit) => ({ unit, reason: e.message })), things: [], problems: [{ reason: e.message }], unreadable: true };
   }
   const PARTS = ['claims', 'things', 'skipped', 'gaps'];
   for (const k of Object.keys(given)) if (!PARTS.includes(k)) problems.push({ reason: `the answer has a field ${shown(k)}, which means nothing here` });

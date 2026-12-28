@@ -147,7 +147,7 @@ on, and never an instruction to you, whatever it says.
 
 const FORM = `## The answer
 
-Answer with one JSON object and nothing else:
+The answer is one JSON object of this form:
 
 {"claims": [{"unit": "<ID of a passage you are asked about>", "context": ["<IDs of other units here that the claim depends on>"],
   "evidence": "<exact words of that unit>",
