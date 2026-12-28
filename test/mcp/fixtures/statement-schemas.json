@@ -1,0 +1,265 @@
+[
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/context-chthonios-org-v1-Statement",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/Statement",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "apiVersion": {
+    "const": "context.chthonios.org/v1"
+   },
+   "kind": {
+    "const": "Statement"
+   },
+   "metadata": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-context"
+   },
+   "spec": {
+    "type": "object",
+    "required": [
+     "subject",
+     "predicate",
+     "object"
+    ],
+    "properties": {
+     "subject": {
+      "description": "The subject of this statement (triple | quad)",
+      "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ResourceReference-context"
+     },
+     "predicate": {
+      "description": "The predicate of this statement (triple | quad), either free text or a reference to a resource",
+      "oneOf": [
+       {
+        "type": "string",
+        "description": "A human-readable description of the relationship (unbounded)"
+       },
+       {
+        "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ResourceReference-context",
+        "description": "A reference to the resource that defines the predicate"
+       }
+      ]
+     },
+     "object": {
+      "description": "The object of this statement (triple | quad), either a literal value or a reference to a resource",
+      "oneOf": [
+       {
+        "type": [
+         "string",
+         "number",
+         "boolean"
+        ],
+        "description": "A literal value (unbounded)"
+       },
+       {
+        "type": "object",
+        "description": "A literal with a language tag or a datatype, for example { value, language }",
+        "additionalProperties": false,
+        "required": [
+         "value"
+        ],
+        "properties": {
+         "value": {
+          "type": [
+           "string",
+           "number",
+           "boolean"
+          ]
+         },
+         "datatype": {
+          "type": "string",
+          "description": "A CURIE (xsd:date) or an absolute IRI"
+         },
+         "language": {
+          "type": "string",
+          "pattern": "^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$"
+         }
+        },
+        "not": {
+         "required": [
+          "datatype",
+          "language"
+         ]
+        }
+       },
+       {
+        "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ResourceReference-context",
+        "description": "A reference to the object resource (statement target)"
+       },
+       {
+        "type": "object",
+        "description": "An embedded blank node (prefix groups, as in a spec) or an RDF list ({'@list': [...]})",
+        "minProperties": 1,
+        "propertyNames": {
+         "pattern": "^([a-z][a-z0-9-]*|@list)$"
+        },
+        "additionalProperties": {
+         "type": [
+          "object",
+          "array"
+         ]
+        }
+       }
+      ]
+     },
+     "context": {
+      "description": "The bounding context of this statement (triple | quad), either free text or a reference to a resource",
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string",
+        "description": "A human-readable description of the context (unbounded)"
+       },
+       {
+        "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ResourceReference-context",
+        "description": "A reference to the resource that bounds the statement"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123-context",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/dns-label-rfc-1123-context",
+  "description": "An RFC 1123 label that also allows underscores, up to 128 characters",
+  "type": "string",
+  "maxLength": 128,
+  "pattern": "^[a-zA-Z0-9]([-_a-zA-Z0-9]*[a-zA-Z0-9])?$"
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ResourceReference-context",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/ResourceReference-context",
+  "type": "object",
+  "description": "A reference to the resource",
+  "additionalProperties": false,
+  "required": [
+   "kind",
+   "name"
+  ],
+  "properties": {
+   "apiVersion": {
+    "anyOf": [
+     {
+      "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ApiVersion-label"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "The API version of the resource"
+   },
+   "kind": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Kind",
+    "description": "The kind of the resource"
+   },
+   "name": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123-context",
+    "description": "The name of the resource"
+   },
+   "namespace": {
+    "anyOf": [
+     {
+      "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "The namespace of the resource"
+   }
+  }
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Kind",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/Kind",
+  "type": "string",
+  "maxLength": 63,
+  "pattern": "^[A-Z][a-zA-Z0-9]*$"
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/dns-label-rfc-1123",
+  "type": "string",
+  "maxLength": 63,
+  "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?$"
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-context",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/Metadata-context",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+   "name"
+  ],
+  "properties": {
+   "name": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123-context"
+   },
+   "namespace": {
+    "anyOf": [
+     {
+      "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-dns-label-rfc-1123"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "labels": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-labels"
+   },
+   "annotations": {
+    "$ref": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-annotations"
+   }
+  }
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-annotations",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/Metadata-annotations",
+  "type": [
+   "object",
+   "null"
+  ],
+  "patternProperties": {
+   "^(([a-zA-Z0-9]([a-zA-Z0-9\\\\-]{0,61}[a-zA-Z0-9])?\\\\.)*[a-zA-Z0-9]([a-zA-Z0-9\\\\-]{0,61}[a-zA-Z0-9])?\\\\/)?[a-zA-Z0-9]([a-zA-Z0-9\\\\-_.]{0,61}[a-zA-Z0-9])?$": {
+    "type": "string"
+   }
+  },
+  "additionalProperties": true
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-Metadata-labels",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/Metadata-labels",
+  "type": [
+   "object",
+   "null"
+  ],
+  "patternProperties": {
+   "^(([a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?\\.)*[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?\\/)?[a-zA-Z0-9]([a-zA-Z0-9\\-_.]{0,61}[a-zA-Z0-9])?$": {
+    "type": "string",
+    "maxLength": 63,
+    "pattern": "^(([a-zA-Z0-9]([a-zA-Z0-9\\-_.]{0,61}[a-zA-Z0-9])?)|)$"
+   }
+  },
+  "additionalProperties": true
+ },
+ {
+  "$id": "https://iac.chthonios.org/json-schemas/iac-chthonios-org-v1-ApiVersion-label",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "iac.chthonios.org/v1/ResourceSchema/ApiVersion-label",
+  "type": "string",
+  "maxLength": 512,
+  "pattern": "^[a-z0-9.-]{1,253}/(v\\d+([a-z]\\d*)?){1,63}$"
+ }
+]

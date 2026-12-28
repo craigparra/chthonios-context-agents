@@ -99,7 +99,7 @@ async function readFacts(client, namespace, rows) {
       })).count,
     })),
     // Session transcripts and baselines are the process's records, not something to read for the subject.
-    documents: documents.map((d) => d.metadata.name).filter((n) => !/^(index\.md|session-.*\.txt|baseline-.*\.json)$/.test(n)).sort(byName),
+    documents: documents.map((d) => d.metadata.name).filter((n) => !/^(index\.md|session-[0-9a-f]{32}(\.txt)?|baseline-.*\.json)$/.test(n)).sort(byName),
     childrenOf: (p, own = []) => namespaces.filter((n) => lc(parentOf(n)) === lc(p)).map((n) => n.metadata.name).sort(byName)
       .map((n) => ({ namespace: n, title: own.find((o) => lc(o.namespace) === lc(n))?.title ?? titleFor(n) })),
     sources: [...found.values()].filter((s) => !s.part).map(({ part, ...s }) => s),

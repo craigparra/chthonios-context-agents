@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { startFake } from './fake-server.js';
 import { createServer } from '../../src/mcp/server.js';
 
@@ -117,6 +118,20 @@ test('set_status creates -status with candidate→accepted, keeping context', as
   // no context anywhere: omitted
   await call('set_status', { statement: 'acme:s3', status: 'context:draft' });
   assert.equal('context' in get(fake, 's3-status').spec, false);
+});
+
+test('set_status takes a bare name with namespace', async (t) => {
+  const { fake, call } = await setup(t);
+  const r = await call('set_status', { namespace: 'acme', statement: 's1', status: 'context:accepted' });
+  assert.equal(r.isError, false, r.text);
+  assert.deepEqual([r.json.statement, r.json.name], ['acme:s1', 's1-status']);
+  assert.deepEqual(get(fake, 's1-status').spec.subject, stRef('s1'));
+  assert.equal((await call('set_status', { namespace: 'acme', statement: 'acme:s2', status: 'context:draft' })).isError, false);
+  const other = await call('set_status', { namespace: 'elsewhere', statement: 'acme:s2', status: 'context:draft' });
+  assert.equal(other.isError, true);
+  assert.match(other.text, /acme:s2 isn't in elsewhere/);
+  const bare = await call('set_status', { statement: 's1', status: 'context:accepted' });
+  assert.match(bare.text, /give namespace with a bare name/);
 });
 
 test('set_status to a gate concept in the corpus namespace', async (t) => {
@@ -244,7 +259,8 @@ test('graph session writes linked children and reports occurrences in time order
   const transcript = await call('save_session_transcript', { ...args, text: 'User: What changed?\nAssistant: Two claims.' });
   assert.equal(transcript.isError, false, transcript.text);
   const doc = transcript.json.document;
-  assert.match(doc.name, /^session-[a-f0-9]{32}\.txt$/);
+  assert.match(doc.name, /^session-[a-f0-9]{32}$/);
+  assert.equal(fake.docs.get(`acme/${doc.name}`).contentType, 'text/plain');
   const statementName = /^[a-zA-Z0-9]([-_a-zA-Z0-9]*[a-zA-Z0-9])?$/;
   assert.match(transcript.json.statement.name, statementName);
   assert.deepEqual(get(fake, transcript.json.statement.name).spec.object, doc);
@@ -263,6 +279,14 @@ test('graph session writes linked children and reports occurrences in time order
     assert.equal(event.isError, false, event.text);
     assert.deepEqual(get(fake, event.json.statement.name).spec.object, event.json.event);
   }
+  // The Chthonios server's own schemas for a Statement, whose references allow no dot in a name.
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  const [statement, ...parts] = read('statement-schemas.json');
+  for (const p of parts) ajv.addSchema(p);
+  const valid = ajv.compile(statement);
+  const written = [...fake.store.values()].filter((r) => r.apiVersion === CTX && r.metadata.annotations && r.spec.subject);
+  assert.equal(written.length, 4);
+  for (const s of written) assert.ok(valid(s), `${s.metadata.name}: ${ajv.errorsText(valid.errors)}`);
   const activity = await call('graph_activity', { graph, limit: 1 });
   assert.equal(activity.json.count, 2);
   assert.deepEqual(activity.json.events[0].execution, execution);

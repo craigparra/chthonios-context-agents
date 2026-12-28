@@ -63,7 +63,7 @@ asks for it. Kind names such as `Statement` and `Resource` exist in more than on
 | Tool | Does |
 |---|---|
 | `apply` | Applies YAML text or files in batches, sends again what is missing, and reports refusals with the service's message |
-| `set_status` | Writes or replaces a Statement's status, which is a Statement named `<name>-status` |
+| `set_status` | Writes or replaces a Statement's status, which is a Statement named `<name>-status`. Takes one Statement: `<namespace>/<name>`, or a bare name with `namespace` |
 | `delete` | Deletes a resource. For a context Statement, it also deletes the status unless you say otherwise |
 | `upload_document` | Uploads a document and reads it back |
 | `index_corpus` | Writes a corpus's `index.md` and its row in the server's map. `dryRun` shows both and writes nothing |

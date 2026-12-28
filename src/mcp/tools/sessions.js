@@ -71,7 +71,8 @@ export function register(server, ctxFor) {
     const predicate = await ctx.resolver.ref('dcterms:hasPart');
     const contributor = actor && await ctx.resolver.ref('dcterms:contributor');
     const stem = 'session-' + digest(refToKey(graph), session);
-    const ref = { namespace: graph.namespace, kind: 'Document', apiVersion: CORE, name: stem + '.txt' };
+    // The link refers to the document, and a Statement's reference allows no dot in a name, so it has no extension.
+    const ref = { namespace: graph.namespace, kind: 'Document', apiVersion: CORE, name: stem };
     // Upload can replace Document metadata. Keep previously recorded settings on a legacy retry.
     const previous = await readExisting(ctx.client, ref);
     const recorded = execution ? JSON.stringify(execution) : previous?.metadata?.annotations?.[EXECUTION];

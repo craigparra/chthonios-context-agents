@@ -90,16 +90,21 @@ export function register(server, ctxFor) {
     });
 
   tool(server, 'set_status',
-    'Set the curation status of a Statement: writes (or replaces) its status Statement named <name>-status in the same namespace, with predicate context:status and the status concept as object. The statement is a CURIE ns:name (a context.chthonios.org/v1 Statement), a reference or an index key, and must exist. The status is a core status (context:candidate, context:draft, context:accepted, ...) or a gate concept in the corpus namespace (acme:legal-approved). The status Statement\'s context (graph) is the given context, else the existing status\'s, else the Statement\'s own, else none. Returns {statement, before, after, name}. A rejected Statement is not given a status: use delete.',
+    'Set the curation status of a Statement: writes (or replaces) its status Statement named <name>-status in the same namespace, with predicate context:status and the status concept as object. The statement is its name with namespace, a CURIE ns:name (a context.chthonios.org/v1 Statement), a reference or an index key, and must exist. One Statement a call. The status is a core status (context:candidate, context:draft, context:accepted, ...) or a gate concept in the corpus namespace (acme:legal-approved). The status Statement\'s context (graph) is the given context, else the existing status\'s, else the Statement\'s own, else none. Returns {statement, before, after, name}. A rejected Statement is not given a status: use delete.',
     {
-      statement: termInput.describe('Statement CURIE ns:name, reference or index key'),
+      statement: termInput.describe('Statement name (with namespace), CURIE ns:name, reference or index key'),
+      namespace: segment.optional().describe('The Statement\'s namespace, needed with a bare name'),
       status: termInput.describe('Status concept: CURIE (context:accepted, acme:legal-approved), reference or index key'),
       context: termInput.optional().describe('The graph for the status Statement (CURIE or reference); omit to keep the existing one'),
     },
-    async ({ profile, statement, status, context }) => {
+    async ({ profile, statement, namespace, status, context }) => {
       const ctx = ctxFor(profile);
       const { client, resolver } = ctx;
-      const sref = await resolver.ref(statement, { kind: 'Statement', apiVersion: CONTEXT_API });
+      const bare = typeof statement === 'string' && !/[:/]/.test(statement);
+      if (bare && namespace === undefined) throw new Error(`cannot resolve "${statement}": give namespace with a bare name`);
+      const sref = bare ? { namespace, apiVersion: CONTEXT_API, kind: 'Statement', name: statement.trim() }
+        : await resolver.ref(statement, { kind: 'Statement', apiVersion: CONTEXT_API });
+      if (namespace !== undefined && lc(sref.namespace) !== lc(namespace)) throw new Error(`${compactTerm(sref)} isn't in ${namespace}`);
       if (lc(sref.kind) !== 'statement' || lc(sref.apiVersion) !== CONTEXT_API) {
         throw new Error(`${compactTerm(sref)} is a ${sref.apiVersion} ${sref.kind}; set_status needs a ${CONTEXT_API} Statement`);
       }
