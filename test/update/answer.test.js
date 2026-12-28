@@ -5,6 +5,7 @@ import { readAnswer } from '../../src/update/answer.js';
 import { termsToRead } from '../../src/update/brief.js';
 import { planUpdate } from '../../src/update/plan.js';
 import { damaged, random } from './damage.js';
+import * as essay from './essay.js';
 import { handbookReader, load, member, ns } from '../corpus/handbook.js';
 
 const s = await readSnapshot(handbookReader(), ns);
@@ -242,7 +243,7 @@ test('an xsd datatype is checked, or refused when nothing here can check it', ()
 });
 
 test('context is among the units shown, and holds the unit\'s own lead-ins', () => {
-  refused(claimA({ context: ['u1-2b95'] }), /context/);
+  refused(claimA({ context: ['u3-0994'] }), /context/);
   refused(claimA({ context: 'u5-fe1a' }), /context/);
   assert.deepEqual(read(answer({ claims: [claimA({ context: [] })] })).claims[0].context, [LEAD]);
   assert.deepEqual(read(answer({ claims: [claimA({ context: [B, A, LEAD, B] })] })).claims[0].context, [LEAD, B]);
@@ -319,22 +320,123 @@ test('a source that no longer has a unit asked about is an error', () => {
   assert.throws(() => readAnswer('{}', { snapshot: s, source, ...segment, units: ['u1-0000'] }), /u1-0000/);
 });
 
+// The answer to a change of the essay's last sentence: one claim on it, with a node of its own.
+const st3 = (subject, predicate, object) => ({ subject, predicate, object });
+const KIND = 'owl.chthonios.org/v1/Thing';
+function viewed(statements, { to = 'Shops could hurt readers.', cite = ['By Jo Smith.'], from = essay.essay(), things = [], context } = {}) {
+  const { source: next, segment: g, byText } = essay.changed(from, to);
+  const a = { claims: [{ unit: g.units[0], evidence: to.replace(/\.$/, ''), context: context ?? cite.map(byText), statements }], things: [{ id: 'node', kind: KIND, label: 'it' }, ...things] };
+  return { ...readAnswer(JSON.stringify(a), { snapshot: from, source: next, ...g }), byText };
+}
+const said = [st3('node', 'rdf:type', 'rdf:Statement'), st3('node', 'rdf:subject', 'shops'), st3('node', 'rdf:predicate', 'hurts'), st3('node', 'rdf:object', 'readers')];
+const byJo = st3('node', 'dcterms:creator', 'jo-smith');
+const denied = [st3('node', 'rdf:type', 'owl:NegativePropertyAssertion'), st3('node', 'owl:sourceIndividual', 'shops'), st3('node', 'owl:assertionProperty', 'hurts'), st3('node', 'owl:targetIndividual', 'readers')];
+const why = (r) => { assert.deepEqual(r.claims, []); return r.gaps[0].reason; };
+
+test('a view has its holder, and a fact, a denied fact or a rule has none', () => {
+  const r = viewed([...said, byJo]);
+  assert.deepEqual([r.gaps, r.problems], [[], []]);
+  assert.deepEqual(r.claims[0].holder, essay.ref('jo-smith'));
+  assert.deepEqual(r.claims[0].context, [r.byText('By Jo Smith.')]);
+  assert.deepEqual(r.claims[0].statements.map((x) => `${x.predicate.namespace}:${x.predicate.name}`), ['rdf:type', 'rdf:subject', 'rdf:predicate', 'rdf:object', 'dcterms:creator']);
+  assert.deepEqual(viewed([...denied, byJo]).claims[0].holder, essay.ref('jo-smith'));
+  for (const own of [denied, [...said, st3('node', 'dcterms:type', 'bcp14:SHOULD_NOT')], [st3('shops', 'hurts', 'readers')], [st3('law', 'dcterms:creator', 'jo-smith')]]) {
+    const { claims, gaps } = viewed(own, { cite: [] });
+    assert.deepEqual(gaps, []);
+    assert.ok(!('holder' in claims[0]));
+  }
+  const fresh = viewed([...said, st3('node', 'dcterms:creator', 'ann-lee')], { to: 'Ann Lee said shops hurt readers.', cite: [], things: [{ id: 'ann-lee', kind: KIND, label: 'Ann Lee' }] });
+  assert.deepEqual(fresh.claims[0].holder, essay.ref('ann-lee'));
+});
+
+test('a view cites the unit that names its holder, unless its own does', () => {
+  assert.match(why(viewed([...said, byJo], { cite: [] })), /cites no unit that names.*"jo-smith"/);
+  assert.match(why(viewed([...said, byJo], { cite: ['Who pays for books'] })), /cites no unit that names/);
+  assert.equal(viewed([...said, byJo], { cite: [], to: 'Jo Smith says shops hurt readers.' }).claims.length, 1);
+  // The title names an author who is known by nothing else.
+  const author = [{ id: 'author-of-essay', kind: KIND, label: 'the author of Who pays for books' }];
+  const by = st3('node', 'dcterms:creator', 'author-of-essay');
+  assert.equal(viewed([...said, by], { cite: ['Who pays for books'], things: author }).claims.length, 1);
+  assert.match(why(viewed([...said, by], { cite: ['The trade'], things: author })), /isn't a unit it was shown|cites no unit/);
+  // What an earlier view of a holder cites names them, though not by the label.
+  const from = essay.essay();
+  for (const x of from.statements) if (x.object.name === 'jo-smith') x.object = essay.ref('the-writer');
+  assert.equal(viewed([...said, st3('node', 'dcterms:creator', 'the-writer')], { from }).claims.length, 1);
+  // Only the title does that for "the author of".
+  assert.match(why(viewed([...said, st3('node', 'dcterms:creator', 'trader')], { cite: ['The trade'], things: [{ id: 'trader', kind: KIND, label: 'the trade author' }] })), /cites no unit/);
+});
+
+test('the title, the first unit and a holder\'s unit can be cited, and no other', () => {
+  assert.equal(viewed([st3('shops', 'hurts', 'readers')], { cite: ['Who pays for books', 'By Jo Smith.', 'The trade'] }).claims.length, 1);
+  assert.match(why(viewed([st3('shops', 'hurts', 'readers')], { cite: ['The industry sold 40 books.'] })), /isn't a unit it was shown/);
+});
+
+test('a view or a rule with "not" that the answer itself gives as a bare triple', () => {
+  assert.match(why(viewed([...said, byJo, st3('shops', 'hurts', 'readers')])), /plain/);
+  assert.match(why(viewed([...denied, st3('shops', 'hurts', 'readers')])), /plain/);
+  // A strength with "not" on a Statement, which would leave the Statement saying the opposite.
+  const from = essay.essay({ more: [[essay.ref('fact-0', 'context.chthonios.org/v1/Statement'), essay.ref('dcterms:type'), essay.ref('bcp14:MUST')]] });
+  for (const strength of ['MUST_NOT', 'SHOULD_NOT']) assert.match(why(viewed([st3('fact-0', 'dcterms:type', `bcp14:${strength}`)], { from })), /plain Statement/);
+  assert.equal(viewed([st3('fact-0', 'dcterms:type', 'bcp14:SHOULD')], { from }).claims.length, 1);
+  // The handbook's own rules are nodes of another form, and stay as they are.
+  assert.equal(read(answer({ claims: [withStatement('provision-no-subcontracting', 'dcterms:type', 'bcp14:MUST_NOT')] })).claims.length, 1);
+});
+
+test('a node with no holder and no strength is refused, and so is a view of two holders', () => {
+  assert.match(why(viewed(said)), /neither a holder nor a strength/);
+  assert.match(why(viewed([...said, byJo, st3('node', 'dcterms:creator', 'shops')])), /several holders/);
+});
+
+test('what a node says is what its predicate takes', () => {
+  const sold = (object, what = 'rdf:object') => [st3('node', 'rdf:type', 'rdf:Statement'), st3('node', 'rdf:subject', 'shops'), st3('node', 'rdf:predicate', 'sold'), st3('node', what, object), byJo];
+  assert.deepEqual(viewed(sold({ value: '50', datatype: 'xsd:integer' })).claims[0].statements[3].object, { value: '50', datatype: 'xsd:integer' });
+  assert.match(why(viewed(sold({ value: 'many' }))), /literal/);
+  assert.match(why(viewed(sold('readers'))), /takes a literal/);
+  assert.match(why(viewed([...said.slice(0, 3), st3('node', 'rdf:object', { value: '5', datatype: 'xsd:integer' }), byJo])), /takes no literal/);
+  assert.match(why(viewed([...said.slice(0, 2), st3('node', 'rdf:predicate', 'readers'), byJo])), /takes a predicate/);
+  assert.match(why(viewed([...denied.slice(0, 3), st3('node', 'owl:targetValue', 'readers')])), /owl:targetValue takes a literal/);
+  assert.match(why(viewed([denied[0], denied[1], st3('node', 'owl:assertionProperty', 'sold'), st3('node', 'owl:targetIndividual', { value: '50', datatype: 'xsd:integer' })])), /owl:targetIndividual takes no literal/);
+  // Each node goes by its own predicate.
+  const other = [st3('other', 'rdf:type', 'rdf:Statement'), st3('other', 'rdf:subject', 'shops'), st3('other', 'rdf:predicate', 'sold'), st3('other', 'rdf:object', { value: '5', datatype: 'xsd:integer' }), st3('other', 'dcterms:creator', 'jo-smith')];
+  assert.equal(viewed([...other, ...said, byJo], { things: [{ id: 'other', kind: KIND, label: 'that' }] }).claims.length, 1);
+  const kind = (object) => viewed([said[0], said[1], st3('node', 'rdf:predicate', 'rdf:type'), st3('node', 'rdf:object', object), byJo]);
+  assert.match(why(kind('readers')), /class/);
+  assert.equal(kind('rdf:Statement').claims.length, 1);
+  // A judgement: the predicate is a type, and the object a concept in the passage's words.
+  const wrong = viewed([said[0], said[1], st3('node', 'rdf:predicate', 'dcterms:type'), st3('node', 'rdf:object', 'wrong'), byJo], { things: [{ id: 'wrong', kind: essay.CONCEPT, label: 'wrong' }] });
+  assert.deepEqual([wrong.claims.length, wrong.problems], [1, []]);
+});
+
 test('no damage to an answer makes it throw, or loses a unit', () => {
   const things = [{ id: 'auditor', kind: 'skos.chthonios.org/v1/Concept', label: 'the auditor' }];
   const good = [answer(), answer({ claims: [withStatement('provision-notify-trust', 'addressee', 'auditor'), { ...claimA(), unit: B, evidence: 'retain records' }], things, skipped: [] }),
     answer({ claims: [], gaps: [{ unit: A, reason: 'needs a term' }] })];
+  const signed = essay.essay();
+  const { source: after, segment: g, byText } = essay.changed(signed, 'Shops could hurt readers. Shops close.');
+  const view = { unit: g.units[0], evidence: 'Shops could hurt readers', context: [byText('By Jo Smith.')], statements: [...said, byJo] };
+  const node = { id: 'node', kind: KIND, label: 'it' };
+  const views = [{ claims: [view], things: [node], skipped: [{ unit: g.units[1], reason: 'x' }], gaps: [] }, { claims: [{ ...view, statements: [...denied, byJo] }], things: [node], skipped: [], gaps: [{ unit: g.units[1], reason: 'y' }] }];
   const next = random(7);
+  const cases = [...good.map((a) => [a, segment, { snapshot: s, source, terms, ...segment }]), ...views.map((a) => [a, g, { snapshot: signed, source: after, ...g }])];
   const kept = { claims: 0, gaps: 0, skipped: 0 };
   for (let i = 0; i < Number(process.env.FUZZ ?? 300); i++) {
-    const text = damaged(good[i % good.length], next);
+    const [whole, { units }, from] = cases[i % cases.length];
+    const text = damaged(whole, next);
     let r;
-    try { r = readAnswer(text, { snapshot: s, source, terms, ...segment }); } catch (e) { assert.fail(`round ${i} threw ${e.stack}\n${text.slice(0, 2000)}`); }
+    try { r = readAnswer(text, from); } catch (e) { assert.fail(`round ${i} threw ${e.stack}\n${text.slice(0, 2000)}`); }
     const [claimed, gaps, skipped] = [r.claims, r.gaps, r.skipped].map((xs) => xs.map((x) => x.unit));
-    for (const u of segment.units) assert.ok([...claimed, ...gaps, ...skipped].includes(u), `round ${i} lost ${u}\n${text}`);
-    assert.ok([...claimed, ...gaps, ...skipped].every((u) => segment.units.includes(u)));
+    for (const u of units) assert.ok([...claimed, ...gaps, ...skipped].includes(u), `round ${i} lost ${u}\n${text}`);
+    assert.ok([...claimed, ...gaps, ...skipped].every((u) => units.includes(u)));
     assert.ok(skipped.every((u) => !gaps.includes(u) && !claimed.includes(u)));
     assert.ok([...r.gaps, ...r.skipped, ...r.problems].every((x) => typeof x.reason === 'string' && x.reason));
     for (const k of Object.keys(kept)) kept[k] += r[k].length;
   }
   assert.ok(Object.values(kept).every((n) => n > 10), JSON.stringify(kept)); // the damage leaves some answers whole
+});
+
+test('a fact, a ban and an opinion, each stored as the brief says', () => {
+  const { from, source: next, segment: g, good } = essay.rules();
+  const r = readAnswer(JSON.stringify(good), { snapshot: from, source: next, ...g });
+  assert.deepEqual([r.gaps, r.problems, r.skipped], [[], [], []]);
+  assert.deepEqual(r.claims.map((c) => [c.statements.length, c.holder?.name]), [[1, undefined], [5, undefined], [5, 'jo-smith']]);
 });

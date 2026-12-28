@@ -4,6 +4,7 @@ import { readSnapshot } from '../../src/checks/snapshot.js';
 import { writeClaimLines } from '../../src/checks/write.js';
 import { passageBrief, termsToRead } from '../../src/update/brief.js';
 import { planUpdate } from '../../src/update/plan.js';
+import * as essay from './essay.js';
 import { handbookReader, load, member, ns } from '../corpus/handbook.js';
 
 const snapshot = () => readSnapshot(handbookReader(), ns);
@@ -39,6 +40,8 @@ test('it holds the passages asked about, with their IDs, and their context', asy
   assert.equal(segment.units.length, 1);
   assert.deepEqual(section(text, 'The passages'), [`Unit ${segment.units[0]}, clause, lines 7-7: notify the Trust within 3 days`]);
   assert.deepEqual(section(text, 'Their context'), [
+    'Context u1-2b95, heading, lines 1-1: Supplier handbook',
+    'Context u2-cfa2, sentence, lines 3-3: This handbook applies to every supplier of the Harbour Water Trust (the Trust).',
     'Context u4-3875, heading, lines 5-5: Duties',
     'Context u5-fe1a, lead-in, lines 7-7: Except in emergencies, suppliers must:',
   ]);
@@ -60,7 +63,7 @@ test('it holds what stood there before, with each claim as a judge reads it, and
 test('it holds each predicate the corpus uses, with its label, comment and what it relates', async () => {
   const { text } = await briefed();
   const found = new Map(rows(text, 'Predicates').map((p) => [p.id, p]));
-  assert.equal(found.size, 34);
+  assert.equal(found.size, 39); // the corpus's 34, and 5 that every brief offers
   assert.deepEqual(found.get('appointedDate'), {
     id: 'appointedDate', label: 'appointed', comment: 'When the person was appointed. The source may leave open to what.',
     from: ['Thing'], literals: [{ value: '--05', datatype: 'xsd:gMonth' }],
@@ -230,7 +233,9 @@ test('an ID is one thing in all three lists', async () => {
 });
 
 test('it says that a denial names a predicate', async () => {
-  assert.match((await briefed()).text, /kind of property.*ID of a predicate/s);
+  const { text } = await briefed();
+  assert.deepEqual(rows(text, 'Predicates').find((p) => p.id === 'owl:assertionProperty').to, ['a predicate']);
+  assert.match(text, /"a predicate".*the ID of one/s);
 });
 
 test('a datatype with no namespace is the corpus\'s own', async () => {
@@ -273,4 +278,90 @@ test('a thing with no other label takes its dcterms:title', async () => {
   const { text } = passageBrief(s, { member, source, ...g, terms: [titled('supplier'), titled('waiver', { skos: { prefLabel: 'Waiver' } })] });
   const label = (id) => rows(text, 'Things').find((t) => t.id === id).label;
   assert.deepEqual([label('supplier'), label('waiver')], ['A title', 'Waiver']);
+});
+
+const brief = (s, to = 'Shops could close early.', more = {}) => {
+  const { source, segment, byText } = essay.changed(s, to);
+  return { ...passageBrief(s, { member: essay.member, source, ...segment, ...more }), byText, source, segment };
+};
+
+test('it says how each kind of passage is stored', () => {
+  const { text } = brief(essay.essay());
+  const table = text.split('\n').filter((l) => l.startsWith('| ')).map((l) => l.split('|')[1].trim().split(/[:.]/)[0].toLowerCase());
+  assert.deepEqual(table, ['the passage gives', 'a rule', 'advice', 'a conditional', 'a possibility', 'a prediction', 'an opinion', 'reported words', 'a fact']);
+  for (const id of ['rdf:Statement', 'owl:NegativePropertyAssertion', 'dcterms:creator', 'dcterms:type', 'bcp14:SHOULD_NOT']) assert.ok(text.includes(`\`${id}\``), id);
+});
+
+test('it offers the pack\'s own terms for rules and views, whether or not the corpus uses them', async () => {
+  for (const { text } of [brief(essay.essay({ without: true })), brief(essay.essay()), await briefed()]) {
+    const ids = (title) => rows(text, title).map((x) => x.id);
+    for (const id of ['rdf:type', 'rdf:subject', 'rdf:predicate', 'rdf:object', 'owl:sourceIndividual', 'owl:assertionProperty', 'owl:targetIndividual', 'owl:targetValue', 'dcterms:creator', 'dcterms:type']) assert.ok(ids('Predicates').includes(id), id);
+    for (const id of ['rdf:Statement', 'owl:NegativePropertyAssertion']) assert.ok(ids('Classes').includes(id), id);
+    for (const id of ['MUST', 'MUST_NOT', 'SHOULD', 'SHOULD_NOT', 'MAY']) assert.ok(ids('Things').includes(`bcp14:${id}`), id);
+    for (const kind of ['owl.chthonios.org/v1/Thing', 'owl.chthonios.org/v1/NegativePropertyAssertion', 'skos.chthonios.org/v1/Concept']) assert.ok(section(text, 'Kinds').includes(kind), kind);
+  }
+  const names = termsToRead(essay.essay({ without: true })).map((r) => `${r.namespace}:${r.name}`);
+  for (const id of ['rdf:Statement', 'dcterms:creator', 'bcp14:MAY']) assert.ok(names.includes(id), id);
+});
+
+test('the strengths are never left out for want of room', async () => {
+  const { text } = await briefed(DAYS, { change: crowd(3000) });
+  for (const id of ['MUST', 'MUST_NOT', 'SHOULD', 'SHOULD_NOT', 'MAY']) assert.ok(rows(text, 'Things').some((t) => t.id === `bcp14:${id}`), id);
+});
+
+test('certainty, condition and "not required" are the corpus\'s own terms, or it says to leave a gap', () => {
+  const none = brief(essay.essay()).text;
+  for (const what of ['certainty', 'condition', 'not required']) assert.match(none, new RegExp(`no term for "?${what}"?`), what);
+  const view = essay.ref('view-jo-smith-law-hurts-readers');
+  const more = [[view, essay.property('certainty', 'DatatypeProperty'), { value: 'perhaps' }], [view, essay.property('on-condition'), essay.ref('if-it-rains', essay.CONCEPT)], [view, essay.ref('dcterms:type'), essay.ref('not-required', essay.CONCEPT)]];
+  const s = essay.essay({ more });
+  s.predicates.set(`owl.chthonios.org/v1/${essay.ns}/ObjectProperty/on-condition`, 'condition');
+  const { text } = brief(s);
+  for (const id of ['certainty', 'on-condition', 'not-required']) assert.ok(text.includes(`\`${id}\``), id);
+  assert.ok(!text.includes('no term for'));
+});
+
+test('its context always has the title, the first unit, and the units that name the holder of a view', () => {
+  const s = essay.essay();
+  const { text, byText } = brief(s);
+  const lines = section(text, 'Their context');
+  for (const t of ['Who pays for books', 'By Jo Smith.', 'The trade']) assert.ok(lines.some((l) => l.endsWith(`: ${t}`)), t);
+  assert.deepEqual(rows(text, 'Whose views'), [{ holder: 'jo-smith', cite: [byText('By Jo Smith.')] }]);
+
+  // A holder who is named far from the title is there because an earlier view cites that.
+  const far = essay.SOURCE.replace('By Jo Smith.', 'A plain note.').replace('The industry', 'We asked Jo Smith.\n\nThe industry');
+  const shown = section(brief(essay.essay({ source: far, cites: 'We asked Jo Smith.' })).text, 'Their context');
+  assert.ok(shown.some((l) => l.endsWith(': We asked Jo Smith.')));
+  assert.ok(!section(brief(essay.essay({ source: far, without: true })).text, 'Their context').some((l) => l.endsWith(': We asked Jo Smith.')));
+  // One that the new version doesn't have isn't there.
+  const gone = essay.changed(essay.essay({ source: far, cites: 'We asked Jo Smith.' }), 'Somebody asked.', 'We asked Jo Smith.');
+  assert.ok(!passageBrief(essay.essay({ source: far, cites: 'We asked Jo Smith.' }), { member: essay.member, source: gone.source, ...gone.segment }).text.split('## What stood here')[0].includes('We asked Jo Smith'));
+});
+
+test('a passage asked about isn\'t in its own context', () => {
+  const s = essay.essay();
+  const { source, segment } = essay.changed(s, 'By Jo A. Smith.', 'By Jo Smith.');
+  const { text } = passageBrief(s, { member: essay.member, source, ...segment });
+  const [asked, context] = ['The passages', 'Their context'].map((t) => section(text, t).map((l) => l.split(/[ ,]/)[1]));
+  assert.ok(asked.every((id) => !context.includes(id)));
+});
+
+test('of the units that a view cites, only those that name its holder are shown for them', () => {
+  const cite = (options, change = () => {}) => { const s = essay.essay(options); change(s); const b = brief(s); return rows(b.text, 'Whose views').map((h) => h.cite.map((id) => section(b.text, 'Their context').find((l) => l.startsWith(`Context ${id},`)).split(': ')[1])); };
+  assert.deepEqual(cite({ cites: ['By Jo Smith.', 'The trade'] }), [['By Jo Smith.']]);
+  // When none names them in words, it is what the view cites besides the lead-in of its own unit.
+  const writer = (s) => { for (const x of s.statements) if (x.object.name === 'jo-smith') x.object = essay.ref('the-writer'); };
+  const list = essay.SOURCE.replace('The law hurts readers.', 'These hold:\n\n- The law hurts readers.');
+  assert.deepEqual(cite({ source: list, cites: ['By Jo Smith.', 'These hold:'] }, writer), [['By Jo Smith.']]);
+  // A view that names its holder itself is a place to cite.
+  const own = 'Jo Smith says the law hurts readers.';
+  assert.deepEqual(cite({ source: essay.SOURCE.replace('By Jo Smith.', 'A note.').replace('The law hurts readers.', own), view: own, cites: [] }), [[own]]);
+  // Three are enough for one holder.
+  const many = ['By Jo Smith.', 'Jo Smith one.', 'Jo Smith two.', 'Jo Smith three.'];
+  assert.deepEqual(cite({ source: essay.SOURCE.replace('The industry', `${many.slice(1).join('\n\n')}\n\nThe industry`), cites: many }), [many.slice(0, 3)]);
+});
+
+test('the strengths come before the things that nothing here names', async () => {
+  const ids = rows((await briefed()).text, 'Things').map((t) => t.id);
+  assert.ok(ids.indexOf('bcp14:MAY') < ids.indexOf('emergency') && ids.indexOf('bcp14:SHOULD_NOT') < ids.indexOf('always'));
 });
