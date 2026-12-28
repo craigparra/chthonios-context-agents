@@ -23,6 +23,9 @@ function viewOf(m) {
     for (const c of new Set(u.claims)) put(view.holders, c, u); // the units that hold a claim, and those it cites
     for (const c of new Set(u.citedBy)) put(view.citing, c, u);
   }
+  // The words of each unit, to look a label up in.
+  let runs;
+  view.runs = () => (runs ??= units.map((u) => words(view.cut(u)).join(' ')));
   return view;
 }
 const placeOf = (u) => `${u.id}, lines ${u.lines[0]}-${u.lines[1]}`;
@@ -42,12 +45,10 @@ function passageLines({ headings, cut }, focus, context, place = placeOf) {
 
 // Each written text numbers unnamed things afresh, so the same input gives the same text.
 function writer(s, view) {
-  const { m, cut } = view;
-  const runs = m.ledger.units.map((u) => words(cut(u)).join(' '));
   // A label names something only if its words appear in order, as one run, within one unit.
   const inSource = (label) => {
     const w = words(label).join(' ');
-    return !!w && runs.some((r) => (' ' + r + ' ').includes(' ' + w + ' '));
+    return !!w && view.runs().some((r) => (' ' + r + ' ').includes(' ' + w + ' '));
   };
   const numbers = new Map();
   const counts = new Map();
@@ -149,12 +150,19 @@ export function writeClaim(s, member, id) {
   return finish(s, writer(s, viewOf(m)), focus, [id], judged);
 }
 
-export function writeUnit(s, member, id) {
+// Gives a function that writes one unit of a member out. The source and the ledger are read once, so don't change them
+// in between.
+export function unitWriter(s, member) {
   const m = memberNamed(s, member);
-  const unit = m?.ledger.units.find((u) => u.id === id);
-  if (!m || !unit) return { unchecked: 'unknown unit' };
-  const claims = claimsOn(unit);
-  const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
-  const written = finish(s, writer(s, viewOf(m)), [unit], claims, judged);
-  return unit.state === 'skipped' && !written.unchecked && unit.reason ? { ...written, reason: unit.reason } : written;
+  const view = m && viewOf(m);
+  return (id) => {
+    const unit = view?.byId.get(id);
+    if (!unit) return { unchecked: 'unknown unit' };
+    const claims = claimsOn(unit);
+    const judged = s.statements.filter((x) => x.member === member && claims.includes(x.claim));
+    const written = finish(s, writer(s, view), [unit], claims, judged);
+    return unit.state === 'skipped' && !written.unchecked && unit.reason ? { ...written, reason: unit.reason } : written;
+  };
 }
+
+export const writeUnit = (s, member, id) => unitWriter(s, member)(id);

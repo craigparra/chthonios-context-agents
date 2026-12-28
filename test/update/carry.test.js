@@ -243,8 +243,6 @@ test('a lead-in stays while a claim still cites it, and is asked about again whe
   const one = update(s, swap('- report', '- report twice'));
   assert.deepEqual(one.alignment.changed.map(one.text), ['report twice']);
   assert.deepEqual(stateOf(one)['Suppliers must:'], ['claimed', [], ['p']]);
-  // A changed first item is between the lead-in and the next item, whose claim cites it. So no claim is left to cite it.
-  assert.equal(update(s, swap('- pay', '- pay twice')).alignment.changed.length, 3);
   const both = update(s, () => 'Suppliers must:\n\n- pay twice\n- report twice\n');
   assert.deepEqual(both.alignment.changed.map(both.text), ['Suppliers must:', 'pay twice', 'report twice']);
   assert.deepEqual(stateOf(both)['Suppliers must:'], ['unexamined', [], []]);

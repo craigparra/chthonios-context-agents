@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { EVAL, refs, strings } from './snapshot.js';
 import { currentVerdicts, isCurrent, verdictName } from './work.js';
-import { passagesOf, writeUnit } from './write.js';
+import { passagesOf, unitWriter, writeUnit } from './write.js';
 import { ACCEPT, personVerdict } from './verdict.js';
 
 // The sample of passages that a person checks, so that models aren't the only judges of a corpus. Code counts and
@@ -68,8 +68,8 @@ function holds(check, m, u, written) {
 const corrected = (check, all) => check.spec.eval.answer === MISSING && all.some((c) => c.spec.eval.answer === CLEAN
   && c.spec.eval.sourceDigest === check.spec.eval.sourceDigest && (timeOf(c) || 0) > (timeOf(check) || 0));
 
-// Gives the newest answer that still holds for one unit: (member, unit, written) -> SpotCheck or undefined, where member
-// and unit are the snapshot's own. A newer answer corrects an older one. Of two at the same moment, the miss counts.
+// Gives the newest answer that still holds for one unit: (member, unit, write) -> SpotCheck or undefined, where member
+// and unit are the snapshot's own, and write gives the written unit. It is called only for a unit with an answer. A newer answer corrects an older one. Of two at the same moment, the miss counts.
 export function currentAnswers(spotChecks) {
   const idOf = (at, unit) => [at.namespace, at.kind, at.name, unit].map(lc).join('\0');
   const byUnit = new Map();
@@ -80,7 +80,12 @@ export function currentAnswers(spotChecks) {
     byUnit.set(id, [...(byUnit.get(id) ?? []), c]);
   }
   const newest = (a, b) => (timeOf(b) || 0) - (timeOf(a) || 0) || (b.spec.eval.answer === MISSING) - (a.spec.eval.answer === MISSING);
-  return (m, u, written) => (byUnit.get(idOf(m.ref, u.id)) ?? []).filter((c, _, all) => holds(c, m, u, written) && !corrected(c, all)).sort(newest)[0];
+  return (m, u, write) => {
+    const answers = byUnit.get(idOf(m.ref, u.id));
+    if (!answers) return undefined;
+    const written = write();
+    return answers.filter((c) => holds(c, m, u, written) && !corrected(c, answers)).sort(newest)[0];
+  };
 }
 
 const commentOf = (check) => strings(check.spec.rdfs?.comment)[0];
@@ -102,7 +107,7 @@ export function drawSample({ snapshot: s, verdicts, spotChecks, assessment }) {
       const written = writeUnit(s, member, u.id);
       const rank = sha256(`${seed} ${member} ${u.id}`);
       const head = { member, unit: u.id, unitState: u.state === 'skipped' ? 'skipped' : 'captured' };
-      const answer = answerOn(m, u, written);
+      const answer = answerOn(m, u, () => written);
       if (answer) {
         const missed = answer.spec.eval.answer === MISSING;
         done.push({ rank, item: { ...head, answer: answer.spec.eval.answer, ...(missed && { missing: commentOf(answer) }) } });
@@ -125,10 +130,13 @@ export function openMisses(s, spotChecks) {
   if (!spotChecks.length) return [];
   const states = { skipped: 'wrong-skip', captured: 'missed' };
   const answerOn = currentAnswers(spotChecks);
-  return s.members.flatMap((m) => m.ledger.units.filter((u) => Object.hasOwn(states, u.state)).flatMap((u) => {
-    const answer = answerOn(m, u, writeUnit(s, m.ref.name, u.id));
-    return answer?.spec.eval.answer === MISSING ? [{ member: m.ref.name, unit: u.id, state: states[u.state], reason: commentOf(answer) }] : [];
-  }));
+  return s.members.flatMap((m) => {
+    const write = unitWriter(s, m.ref.name);
+    return m.ledger.units.filter((u) => Object.hasOwn(states, u.state)).flatMap((u) => {
+      const answer = answerOn(m, u, () => write(u.id));
+      return answer?.spec.eval.answer === MISSING ? [{ member: m.ref.name, unit: u.id, state: states[u.state], reason: commentOf(answer) }] : [];
+    });
+  });
 }
 
 // A person's answer on one passage of the sample, to store. missing is what the person said is missing, or undefined

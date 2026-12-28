@@ -32,7 +32,8 @@ function sectionsOf(units) {
 
 // The old units that the new version's text alone reopens: a skipped one under another heading than before, because its
 // reason was about that section, and one whose claim cites a unit with something new between the two, in one section of
-// either version, because its "it" may now be something else.
+// either version, because its "it" may now be something else. A unit's own lead-ins and table header don't count: it is
+// under them whatever stands between.
 function movedGround(units, alike, newUnits) {
   const [before, after] = [sectionsOf(units), sectionsOf(newUnits)];
   const newOf = new Map([...alike].map(([n, o]) => [o, n]));
@@ -41,6 +42,8 @@ function movedGround(units, alike, newUnits) {
   for (const u of newUnits) added.push(added.at(-1) + (alike.has(u.id) ? 0 : 1));
   const holders = new Map();
   for (const u of units) for (const c of u.claims ?? []) holders.set(c, [...(holders.get(c) ?? []), u]);
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const isUnder = (u, id) => { for (let up = u; up; up = byId.get(up.parent)) if (up.parent === id) return true; return false; };
   const out = new Set();
   for (const u of units) {
     const n = newOf.get(u.id);
@@ -49,7 +52,7 @@ function movedGround(units, alike, newUnits) {
     if (u.state === 'skipped' && (now && alike.get(now)) !== was) out.add(u.id);
     for (const h of (u.citedBy ?? []).flatMap((c) => holders.get(c) ?? [])) {
       const m = newOf.get(h.id);
-      if (m === undefined || (before.get(h.id) !== before.get(u.id) && after.get(m) !== after.get(n))) continue;
+      if (m === undefined || isUnder(h, u.id) || (before.get(h.id) !== before.get(u.id) && after.get(m) !== after.get(n))) continue;
       const [from, to] = [at.get(n), at.get(m)].sort((a, b) => a - b);
       if (added[to] > added[from + 1]) out.add(h.id);
     }

@@ -211,7 +211,7 @@ export function register(server, ctxFor) {
       if (written.unchecked) throw new Error(`Unit ${unit} of ${m} can't be shown: ${written.unchecked}`);
       if (seenOf(written.text) !== seen) throw new Error(`The text of unit ${unit} of ${m} has changed since the user saw it. Read corpus_sample again, or write_unit to correct an answer, and show them the new text`);
       const from = s.members.find((x) => x.ref.name === m);
-      const previous = currentAnswers(spotChecks)(from, from.ledger.units.find((u) => u.id === unit), written);
+      const previous = currentAnswers(spotChecks)(from, from.ledger.units.find((u) => u.id === unit), () => written);
       const verdict = currentVerdicts(s, verdicts)({ question: 'complete', member: m, unit, written });
       return answerSample({ item, written, member: written.source, seed, process: processOf(s, m, verdicts, assessment), genre: from.genre, missing, previous, verdict }, new Date());
     });

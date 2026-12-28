@@ -163,6 +163,31 @@ test('a claim is asked about again when something new falls between it and what 
   assert.deepEqual(asked('# T\n\nAlpha supplies water.\n\n## Beta\n\nIt is open daily. Gamma rests.\n'), ['It is open daily.'], 'a new heading between them');
 });
 
+test('an edited row or a new item is asked about alone, though the others cite the header or lead-in across it', () => {
+  const table = '| Who | When |\n|---|---|\n| Alpha | May |\n| Beta | June |\n| Gamma | July |\n';
+  const [header, ...rows] = splitUnits(table).map((u) => u.text);
+  const t = corpusOf(table, Object.fromEntries(rows.map((r, i) => [`r${i}`, [r, [header]]])));
+  assert.deepEqual(plan(t, table.replace('May', 'March')).asked, [rows[0].replace('May', 'March')]);
+  // Each item cites every lead-in above it, so a nested one cites two.
+  const [top, inner] = ['Suppliers must:', 'hold cover for:'];
+  const list = `${top}\n\n- pay\n- ${inner}\n  - fire\n  - flood\n- report\n`;
+  const l = corpusOf(list, { p: ['pay', [top]], f: ['fire', [top, inner]], w: ['flood', [top, inner]], r: ['report', [top]] });
+  assert.deepEqual(plan(l, list.replace('- pay', '- sign\n- pay')).asked, ['sign']);
+  assert.deepEqual(plan(l, list.replace('  - fire', '  - theft\n  - fire')).asked, ['theft']);
+  assert.deepEqual(plan(l, list.replace('must', 'should')).asked.length, 6, 'a changed lead-in still changes its items');
+});
+
+test('an item or a row that also cites another unit across something new is asked about', () => {
+  const list = 'Alpha is a supplier.\n\nIt must:\n\n- pay\n- report\n';
+  const s = corpusOf(list, { a: ['Alpha is a supplier.'], p: ['pay', ['It must:']], r: ['report', ['It must:', 'Alpha is a supplier.']] });
+  assert.deepEqual(plan(s, list.replace('- pay', '- sign\n- pay')).asked, ['sign', 'report']);
+  const beside = corpusOf(list, { a: ['Alpha is a supplier.'], p: ['pay', ['It must:']], r: ['report', ['It must:', 'pay']] });
+  assert.deepEqual(plan(beside, list.replace('- report', '- sign\n- report')).asked, ['sign', 'report'], 'another item is not its lead-in');
+  // A sentence that cites a lead-in it isn't under.
+  const after = corpusOf(`${list}\nThat list is final.\n`, { p: ['pay', ['It must:']], r: ['report', ['It must:']], z: ['That list is final.', ['It must:']] });
+  assert.deepEqual(plan(after, `${list.replace('- pay', '- sign\n- pay')}\nThat list is final.\n`).asked, ['sign', 'That list is final.']);
+});
+
 test('a citation of a later unit counts too, and one of another section does not', () => {
   const s = corpusOf('# T\n\nIt is open daily. Alpha supplies water.\n\n# U\n\nThey rest.\n', { b: ['It is open daily.', ['Alpha supplies water.']], a: ['Alpha supplies water.'], r: ['They rest.', ['Alpha supplies water.']] });
   assert.deepEqual(plan(s, '# T\n\nIt is open daily. Beta supplies power. Alpha supplies water.\n\n# U\n\nThey rest.\n').asked, ['It is open daily.', 'Beta supplies power.']);
@@ -218,6 +243,19 @@ test('a unit asked about again is in the segment that replaces it', () => {
 test('a source too long to compare is refused with its size', () => {
   const units = Array.from({ length: 20_000 }, (_, i) => ({ id: `u${i + 1}-0000`, kind: 'sentence', text: `t${i}`, parent: null }));
   assert.throws(() => alignUnits(units, units), /20000 units.*20000.*too long/s);
+});
+
+test('the open misses of 2,000 skipped units take under 3 seconds, with an answer on one or on each', () => {
+  const s = corpusOf(`${Array.from({ length: 2000 }, (_, i) => `Supplier ${i} rests.`).join('\n\n')}\n`, {});
+  const { ref, sha256, ledger } = s.members[0];
+  const answers = ledger.units.map((u, i) => ({ metadata: { namespace: ns, name: `spot-${i}` }, spec: { rdfs: { comment: { value: 'It rests.' } },
+    eval: { unit: u.id, inSource: ref, answer: 'missing', unitState: 'skipped', sourceDigest: sha256, revisions: '[]' }, prov: { generatedAtTime: '2026-12-28T00:00:00.000Z' } } }));
+  for (const some of [answers.slice(0, 1), answers]) {
+    const from = Date.now();
+    assert.equal(openMisses(s, some).length, some.length);
+    const took = Date.now() - from;
+    assert.ok(took < 3000, `${took} ms`);
+  }
 });
 
 test('2,000 units with a verdict on each take under 3 seconds', () => {
