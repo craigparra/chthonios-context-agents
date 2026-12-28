@@ -29,7 +29,7 @@ function sortedKeys(value) {
   return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortedKeys(value[k])]));
 }
 
-const ITEM_KEYS = ['question', 'member', 'claim', 'unit', 'answer', 'reason', 'judged', 'correction', 'omissions'];
+const ITEM_KEYS = ['question', 'member', 'claim', 'unit', 'answer', 'reason', 'judged', 'judgedBy', 'corrected', 'correction', 'omissions'];
 const inOrder = (items) => items
   .map((i) => Object.fromEntries(ITEM_KEYS.filter((k) => i[k] !== undefined).map((k) => [k, sortedKeys(i[k])])))
   .sort(byItem);
@@ -228,7 +228,8 @@ function written(report, { previous, unassessed, claimed, statuses }) {
   const undecided = heldBack.filter((h) => !decidedAs(statuses, h.statement));
   const needs = [
     [escalated, 'Statement escalated', 'Statements escalated', 'the evidence is inconclusive, so accept or reject each one'],
-    [faults, 'fault', 'faults', 'repair the claims, or overrule the check if it is wrong'],
+    [faults.filter((f) => f.corrected), 'fault that a person has since corrected', 'faults that a person has since corrected', 'overrule_verdict clears it'],
+    [faults.filter((f) => !f.corrected), 'fault', 'faults', 'repair the claims, or overrule the check if it is wrong'],
     [unsure, 'unsure item', 'unsure items', 'read the passage and decide'],
     [gaps, 'gap', 'gaps', 'say what the source means, or accept that it is missing'],
     [undecided, 'Statement held back', 'Statements held back', 'each waits for its claim to pass a check, or for a person to accept it'],

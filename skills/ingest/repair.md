@@ -67,6 +67,9 @@ A `wrong-skip` is a skipped unit in which a person found something missing. Add 
 and take the unit out of `skipped`. A `missed` unit needs those claims too. Only the person can correct their answer, with
 `answer_sample`.
 
+A fault with `judgedBy: person` is what a person found missing, in their words. If it also has `corrected`, they have since
+said that nothing is missing. Don't repair it: ask the user whether to clear it, and do so as step 4 says.
+
 When a claim is right but the judge lacked the passage that settles it, such as the one that names a person, cite that
 unit in the claim's `context`. That alone is a change, and the next check judges the claim again.
 

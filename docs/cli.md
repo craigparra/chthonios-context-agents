@@ -128,7 +128,8 @@ The counts leave those out, and the first line says how many weren't judged and 
   many of the answers are misses. `open` has each miss that no check carries, as `repairs` lists it. `notShown` has each
   passage that is too long to show.
 - `misses`: how many misses a person confirmed in this namespace, how many have each [cause](#name-the-cause-of-a-miss),
-  and how many have none, in `unnamed`. A repaired miss still counts, and a corrected one doesn't.
+  and how many have none, in `unnamed`. A repaired miss still counts. One that a later answer
+  on the same passage replaced doesn't.
 - `changes`: each figure that differs from the last kept report, and each fault and gap that is new or closed. A closed
   one isn't always resolved: `now` says when its claim or unit is `unchecked`, `unsure`, a `gap`, `skipped` or `removed`.
   `removed` means that no check judges it any more, or it is gone.
@@ -238,7 +239,8 @@ It prints:
 The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It takes the passage's `seen`, and refuses
 when the text has changed since the person saw it. To correct an answer, answer the passage again: `write_unit` gives its
 text and `seen`. The newest answer counts for what the unit needs, and every answer stays in the record. A corrected miss
-still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit. It has no
+still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit.
+Until then the report and `repairs` list the fault as the person's own, and say that they corrected it. `answer_sample` has no
 command.
 
 #### Name the cause of a miss
@@ -258,8 +260,10 @@ first of these that fits is the cause:
 
 #### Export misses as test cases
 
-`cases` writes each miss of a namespace as a test case, to measure a judge or an ingest on. A miss that the person
-corrected later isn't one. A case comes from the `SpotCheck` alone, so it stays when its passage or source is gone.
+`cases` writes each miss of a namespace as a test case, to measure a judge or an ingest on. The newest answer on a passage
+counts. So a miss isn't a case once the person answers again on the same Statements, or on a passage skipped both times:
+"nothing missing" ends it, and another miss takes its place. If two things are missing, put both in one answer. An answer
+after a repair replaces nothing. A case comes from the `SpotCheck` alone, so it stays when its passage or source is gone.
 
 ```sh
 chth-ctx corpus cases context-bench-supplier-handbook-r4 --out cases --developing supplier-handbook
@@ -278,8 +282,12 @@ chth-ctx corpus cases context-bench-supplier-handbook-r4 --out cases --developin
 `--developing` names a document that a fix is written from, and can be repeated. Its cases are `development`, and all
 others are `held-out`. A name that no case has is refused.
 
-The folder must be new or empty. A folder that already holds exactly this export, or part of it, is accepted too.
-Anything else in it is refused, so export again into a new folder after an answer or a cause changes.
+A miss is left out of every file, and named, when its `SpotCheck` lacks something, or when its text doesn't let one tell the
+passages from the claims. When none can be a case, nothing is written and the command exits 1.
+
+The folder must be new or empty. A folder that already holds exactly this export, or part of it, is accepted too, so a
+run that was stopped can be run again. Anything else in it is refused, so export again into a new folder after an answer
+or a cause changes.
 
 `judge-cases.json` is what `measure/corpus-damage.ts` in `chthonios-context-agents-server` reads. To use
 `benchmark-cases.json`:

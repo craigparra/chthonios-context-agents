@@ -54,10 +54,10 @@ test('the skills find and index corpora with tools the server has', async () => 
   const tools = new Set();
   for (const g of TOOL_GROUPS) g.register({ registerTool: (name) => tools.add(name) }, () => {});
   const out = renderSkills({ cli: CLI });
-  for (const [skill, names] of [['ingest', ['discover', 'index_corpus', 'corpus_report']], ['reconcile', ['index_corpus']], ['research', ['discover']], ['secretary', ['open_work', 'request_task', 'query_statements', 'corpus_report', 'corpus_sample', 'answer_sample', 'write_unit', 'apply']]]) {
+  for (const [skill, names, rel = 'SKILL.md'] of [['ingest', ['discover', 'index_corpus', 'corpus_report']], ['reconcile', ['index_corpus']], ['research', ['discover']], ['secretary', ['open_work', 'request_task', 'query_statements']], ['secretary', ['discover', 'corpus_report', 'corpus_sample', 'answer_sample', 'write_unit', 'apply'], 'corpus.md']]) {
     for (const name of names) {
       assert.ok(tools.has(name), name);
-      assert.ok(out.get(PREFIX + skill).get('SKILL.md').includes(`\`${name}\``), `${skill} uses ${name}`);
+      assert.ok(out.get(PREFIX + skill).get(rel).includes(`\`${name}\``), `${skill} uses ${name}`);
     }
   }
 });
@@ -124,8 +124,30 @@ test('a view is stored as a node with its holder, strength and certainty, and re
   for (const part of ['`dcterms:creator`', '`prov:wasAttributedTo`', 'strength', 'certainty', '`rdf:subject`', '`owl:sourceIndividual`']) assert.ok(research.includes(part), part);
 });
 
+test('the ingest skill says how to improve the method, what it may not change, and that a person releases', () => {
+  const out = renderSkills({ cli: CLI });
+  const files = out.get('chth-ctx-ingest');
+  const improve = files.get('improve.md');
+  assert.doesNotMatch(improve, /{{CLI}}/);
+  assert.ok(improve.includes(`${CLI} corpus cases <namespace> --out <folder> --developing <member>`));
+  for (const part of ['`explain_miss`', 'the splitter, the sampling rule', 'A person releases', 'node measure/corpus-damage.ts --live', '`CHTHONIOS_AGENT_PROFILES`', 'context-bench-library-lending-r1', "`expected/<id>.json`", 'at least one document',
+    'With no held-out document, the comparison proves nothing about other documents', 'no kind gets worse']) assert.ok(improve.includes(part), part);
+  assert.match(files.get('SKILL.md'), /\[improve\.md\]\(improve\.md\)/);
+  assert.match(out.get('chth-ctx-secretary').get('corpus.md'), /`chth-ctx-ingest` and follow its `improve\.md`/);
+});
+
+test('the secretary keeps what it knows of a corpus in its own file', () => {
+  const files = renderSkills({ cli: CLI }).get('chth-ctx-secretary');
+  const skill = files.get('SKILL.md');
+  assert.match(files.get('corpus.md'), /^# A corpus\n[^]*\n## How is a corpus\?\n[^]*\n## Checking passages with the user\n/);
+  // One line says when to read it, and the description still brings the user's question here.
+  assert.equal(skill.split('\n').filter((line) => line.includes('](corpus.md)')).length, 1);
+  assert.match(skill, /^description: .*how a corpus is, to check some of its passages/m);
+  assert.doesNotMatch(skill, /corpus_|answer_sample|write_unit|claim|verdict/i);
+});
+
 test('the secretary passes over an unsure passage, and never takes a wrong Statement for a missing one', () => {
-  const text = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('SKILL.md');
+  const text = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('corpus.md');
   assert.match(text, /`count` at 5 plus the number of unsure ones/);
   assert.match(text, /When it gives only those, stop/);
   assert.match(text, /Statement is wrong[^\n]*never put it in `missing`/);
@@ -139,7 +161,7 @@ test('an ingest records what made its ledgers, and leaves its sample to a person
   assert.match(skill, /`corpus_report` with `keep: true`/);
   assert.match(skill, /Never answer a passage of your own ingest/);
   assert.match(skill, /at most 117 characters/);
-  const secretary = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('SKILL.md');
+  const secretary = renderSkills({ cli: CLI }).get('chth-ctx-secretary').get('corpus.md');
   assert.match(secretary, /Ask "Is anything missing\?"/);
   assert.match(secretary, /Never answer for the user, suggest the answer or put several passages in one question/);
 });
