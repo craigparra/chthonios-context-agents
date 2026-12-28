@@ -116,7 +116,7 @@ test('the ingest skill uploads the ledger before the evidence, and requests a ch
     assert.ok(evalPage.includes(reason), reason);
   }
   assert.match(evalPage, /`request_task` for `check-corpus` once/);
-  for (const [rel, anchor] of [['SKILL.md', 'the-ledger-goes-up-first'], ['SKILL.md', 'held-back-by-the-checks'], ['SKILL.md', 'request-a-check'], ['repair.md', 'held-back-by-the-checks']]) {
+  for (const [rel, anchor] of [['SKILL.md', 'the-ledger-goes-up-first'], ['SKILL.md', 'held-back-by-the-checks'], ['SKILL.md', 'request-a-check'], ['repair.md', 'held-back-by-the-checks'], ['repair.md', 'request-a-check']]) {
     assert.ok(files.get(rel).includes(`(eval.md#${anchor})`), `${rel} links ${anchor}`);
   }
   assert.match(evalPage, /^## The ledger goes up first$/m);

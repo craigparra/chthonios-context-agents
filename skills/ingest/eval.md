@@ -13,11 +13,11 @@ Use this when `plan.yaml` records `reviewMode: eval`. Agents write **evidence**,
 
 ## The ledger goes up first
 
-Eval looks for a claim's check only when a ledger on the server has the claim. Without one, it accepts the claim on its evidence alone, and the claim keeps that acceptance until a check fails it. So before you apply any evidence, in every batch and on a resumed run:
+Eval looks for a claim's check only when a ledger on the server has the claim. Without one, it accepts the claim on its evidence alone, and the claim keeps that acceptance until a check fails it or goes out of date. So before you apply any evidence, in every batch and on a resumed run:
 
 1. If they aren't on the server yet, apply the `Corpus`, its members and their document parts, and upload each source (Phase 1). Eval finds the ledger through them.
 2. Run the Phase 7 check with `--ledger`. It writes the batch's new claims to `ledger/`.
-3. Upload every file in `ledger/` beside its source, with `upload_document`. If an upload fails, try again before you apply evidence. If the source or its ledger can't be uploaded at all, go on, and say in the report at close that its claims are scored on evidence alone and nothing checks them.
+3. Upload every file in `ledger/` beside its source, with `upload_document`. If an upload fails, try again before you apply evidence. If the source or its ledger can't be uploaded at all, go on, and say in the report at close that its claims are scored on evidence alone and nothing checks them. While any source or ledger of the corpus is missing, no check of the corpus can run, so the claims of its other sources stay held back too.
 
 Repeat steps 2 and 3 whenever you add or change a claim. A partly finished ledger is fine: units not reached yet are `unexamined`.
 
@@ -191,12 +191,18 @@ The reason is in the Assessment's `rdfs:comment`, after `Held back by the checks
 | `... was found <answer>`, such as `overstated`, `incomplete` or `unsure` | Repair it: [repair.md](repair.md) |
 | `... has changed since its check` | Request a check. If the change was a mistake, put it right first |
 | `unit <id> is a gap`, or `skipped` or `unexamined` | If the unit's entry in the claim file is wrong or unfinished, correct it, run the Phase 7 check, upload the ledger and request a check. Otherwise leave the claim held back, and report it |
-| `the checks couldn't be read` | See that each source and its ledger are on the server, and upload what is missing. Then `rescore`. If the reason stays, report it |
+| `the checks couldn't be read` | See that each source and its ledger are on the server, and upload what is missing. Then `rescore`. If the reason stays, `rescore` again later, and report it if it still stays |
 | `its check can't be found` | Eval can't find the claim in a usable ledger. See that the namespace has one current `Corpus`, that the document part in the Statement's `source` annotation exists, and that the source's ledger is on the server and lists the claim. Put right what is missing, `rescore`, and request a check. If you can't, a person has to accept the claim |
 
 ## Request a check
 
-First make sure that the ledger is uploaded and the evidence is applied. If `corpus_work` lists no `items`, everything has a current verdict, so there is nothing to request. Otherwise look for `check-corpus` in the `tasks` that `open_work` lists.
+First make sure that the ledger is uploaded and the evidence is applied. Then call `corpus_work`:
+
+- **It gives an error**, such as `no ledger for <source>`. No check of the corpus can run. Put right what it names. If you can't, don't request a check: report the error, and treat the claims held back as when the task isn't listed, below.
+- **It lists no `items`.** There is nothing to request. A person has to accept the claims of anything in `unchecked`, except an `unknown claim`: no ledger lists that one, so correct its claim file and upload the ledger.
+- **It lists `items`.** Call `open_work`. If its `open` has a `check-corpus` for this corpus, wait for that one and don't request another. When it finishes, call `corpus_work` again. Otherwise look for `check-corpus` in `tasks`.
+
+What to do about the task:
 
 - **It is listed.** Tell the user that a check can incur a model charge, and get their go-ahead. Call `request_task` for `check-corpus` once, with the corpus's `Corpus` (`eval.chthonios.org/v1`) as the ref and the user's words as `note`. One request covers the whole corpus, and judges only what has no current verdict. Read the result with `open_work`. If it is still running, say so and leave the claims pending.
 - **It isn't listed, or the user declines.** Say so, and that the claims held back stay `insufficient` until a check passes them or a person accepts them. Show them as in [Escalations](#escalations). For each claim that the person explicitly accepts, call `set_status` with `context:accepted` on its Statements, and write their answer in `review.md`. Eval never changes a status that a person set.

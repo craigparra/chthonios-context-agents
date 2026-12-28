@@ -109,8 +109,8 @@ wording. For a replaced Statement, link that Evidence to the new name, and delet
 deleted links from your files too.
 
 Last, in eval mode, give each corrected or added Statement its evidence as [eval.md](eval.md) says, and run `rescore`. The
-gate sets each status, and the `CorpusAssessment` is made from the new ledger. What changed stays `insufficient` until the next check
-passes it. Tell the user which corrected Statements have no evidence: they aren't scored, and stay candidates.
+gate sets each status, and the `CorpusAssessment` is made from the new ledger. A changed relation stays `insufficient` until the next
+check passes it. Tell the user which corrected Statements have no evidence: they aren't scored, and stay candidates.
 
 ## 7. Ask for another check
 
@@ -123,7 +123,7 @@ Give the user's go-ahead from step 2, in their words, as `note`. Read the result
 running, say so and stop there. When it lists faults or unsure items, start again from step 2.
 
 If `open_work` doesn't list `check-corpus` in its `tasks`, say so and stop. In eval mode, a person then has to accept what
-changed, as [eval.md](eval.md#held-back-by-the-checks) says.
+changed, as [eval.md](eval.md#request-a-check) says.
 
 ## 8. Stop
 
