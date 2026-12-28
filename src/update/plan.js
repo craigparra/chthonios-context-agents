@@ -11,6 +11,7 @@ const textOf = (bytes) => new TextDecoder('utf-8', { fatal: true }).decode(bytes
 // nothing, and the same input always gives the same plan.
 //
 // snapshot: what readSnapshot gives. bytes: the new source. verdicts: the namespace's. misses: what openMisses gives.
+// isWithdrawn: as carryVerdicts takes it.
 // Returns:
 // - alignment: of the old units and the new ones, settled;
 // - segments: [{ units, context, replaces, words }], the passages to ask about. words has what a person said was wrong
@@ -21,7 +22,7 @@ const textOf = (bytes) => new TextDecoder('utf-8', { fatal: true }).decode(bytes
 //   gives, and keep the words in its open;
 // - gone: [{ unit, claims, words }], the old units that aren't matched, each with the claims that went with it. One with
 //   the same words as a unit in a segment is here too, because its claims go.
-export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = [] }) {
+export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = [], isWithdrawn }) {
   const m = snapshot.members.find((x) => x.ref.name === member);
   if (!m) throw new Error(`the corpus has no member ${member}`);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -40,7 +41,7 @@ export function planUpdate({ snapshot, member, bytes, verdicts = [], misses = []
       members: snapshot.members.map((x) => (x === m ? { ...m, source, bytes, sha256, ledger: { ...m.ledger, units } } : x)),
       statements: snapshot.statements.filter((x) => x.member !== member || held.has(x.claim) || !heldBefore.has(x.claim)),
     };
-    return { units, ...carryVerdicts(snapshot, next, judged, alignment) };
+    return { units, ...carryVerdicts(snapshot, next, judged, alignment, { isWithdrawn }) };
   };
 
   // A person's failing Verdict that can't be carried reopens its unit, which can stop another from being carried.

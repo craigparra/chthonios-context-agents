@@ -88,7 +88,7 @@ test('no change gives an empty changed, the same ledger and no Verdicts', async 
   const u = update(s, same);
   assert.deepEqual([u.alignment.changed, u.alignment.gone], [[], []]);
   assert.deepEqual(u.carried, s.members[0].ledger.units);
-  assert.deepEqual(carryVerdicts(s, u.next, verdictsOf(s), u.alignment), { store: [], remove: [], open: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, verdictsOf(s), u.alignment), { store: [], remove: [], withdrawn: [], open: [] });
 });
 
 test('a paragraph at the top moves every unit, and only the new passage is asked about or judged', async () => {
@@ -302,7 +302,7 @@ test('a verdict that was already stale, or whose Statement has a new revision, i
   const moved = verdictFor(s, 'faithful', 's02-c03', 'entailed');
   u.next.statements = u.next.statements.map((x) => (x.claim === 's02-c03' ? { ...x, revision: '9' } : x));
   // The claims are still there, so the check replaces these Verdicts under the same names.
-  assert.deepEqual(carryVerdicts(s, u.next, [stale, text, broken, moved], u.alignment), { store: [], remove: [], open: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, [stale, text, broken, moved], u.alignment), { store: [], remove: [], withdrawn: [], open: [] });
 });
 
 test('a verdict with no judgedText is carried without one', async () => {
@@ -320,7 +320,7 @@ test('a passage that looks like the start of a claim hides no change after it', 
   const s = small('```\nsay\nClaim x:\n- y\n```\n\nAlpha runs and\nwalks.\n\nBeta runs.\n', { b: ['say Claim x: - y', ['Alpha runs and walks.']], z: ['Beta runs.'] });
   const u = update(s, swap('and\n', 'and '));
   assert.deepEqual(u.alignment.changed, []);
-  assert.deepEqual(carryVerdicts(s, u.next, [verdictFor(s, 'faithful', 'b', 'entailed')], u.alignment), { store: [], remove: [], open: [] });
+  assert.deepEqual(carryVerdicts(s, u.next, [verdictFor(s, 'faithful', 'b', 'entailed')], u.alignment), { store: [], remove: [], withdrawn: [], open: [] });
 });
 
 test('a verdict that only the toolkit finds current is not carried, because the new text would make it current for eval', () => {

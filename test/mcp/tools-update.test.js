@@ -10,6 +10,7 @@ import { startFake } from './fake-server.js';
 import { createServer, makeCtxFor } from '../../src/mcp/server.js';
 import { Client as ChthoniosClient } from '../../src/mcp/client.js';
 import { clientReader, readSnapshot } from '../../src/checks/snapshot.js';
+import { writeUnit } from '../../src/checks/write.js';
 import { splitUnits } from '../../src/ledger/units.js';
 import { startUpdate } from '../../src/mcp/tools/update.js';
 import { handbookServed, member, ns, statusOf } from '../corpus/handbook.js';
@@ -1273,4 +1274,145 @@ test('what a person says as the member switches is kept too when the check will 
   assert.equal(json.error, undefined);
   assert.equal(verdictOf(x, 'unit', 'u2-cfa2').spec.eval.sourceDigest, sha(OLD), 'the check replaces it');
   assert.equal((await wherever(x, json)).told, true);
+});
+
+// A person's miss on a unit of the handbook, and their later answer that nothing is missing.
+const OWNER = 'It leaves out the owner.';
+const at0 = '2026-12-28T10:00:00.000Z';
+const at1 = '2026-12-28T11:00:00.000Z';
+const missOn = (s, unit, time = at0) => {
+  const v = byPerson(verdictsOf(s).find((d) => d.spec.eval.unit === unit && d.metadata.name.includes(`-${member}-`)), 'incomplete', OWNER);
+  return { ...v, metadata: { ...v.metadata, namespace: ns }, spec: { ...v.spec, prov: { generatedAtTime: time } } };
+};
+const cleanOn = (s, unit, { time = at1, ...change } = {}) => {
+  const w = writeUnit(s, member, unit);
+  return { apiVersion: EVAL, kind: 'SpotCheck', metadata: { namespace: ns, name: `spot-${unit}` }, spec: {
+    eval: { unit, inSource: w.source, sourceDigest: w.sourceDigest, revisions: JSON.stringify(w.statements), judgedText: w.text, unitState: 'captured', answer: 'nothing-missing', documentGenre: 'x', process: 'y', ...change }, prov: { generatedAtTime: time } } };
+};
+const SAME = unitWith(SCOPE, OLD); // it stays, under another heading's first line
+const EDITED = unitWith('It replaces the 2023 edition.', OLD);
+const holdsWords = (x) => [...x.fake.docs.values()].some((d) => d.body.toString().includes(OWNER)) || x.list('Verdict').some((v) => JSON.stringify(v).includes(OWNER));
+
+test("a person's fault that they have since corrected is not said, kept or carried by an update", async (t) => {
+  for (const unit of [SAME, EDITED]) {
+    const x = await setup(t, { extra: (s) => [missOn(s, unit), cleanOn(s, unit)] });
+    const plain = await setup(t);
+    const shown = [];
+    const see = (b) => { shown.push(b.text); return answers(b); };
+    const [p, q] = [await plan(x, NEW, see), await plan(plain, NEW, answers)];
+    assert.deepEqual(p.requests, q.requests, 'it asks what it would ask without the fault');
+    assert.ok(!shown.some((b) => b.includes(OWNER)));
+    const { isError, json } = await p.finish();
+    assert.equal(isError, false, JSON.stringify(json));
+    assert.ok(!JSON.stringify(json).includes(OWNER));
+    assert.ok(!holdsWords(x));
+    assert.ok(x.list('SpotCheck').length === 1);
+    const now = [...(await unitsOf(x)).values()].find((u) => u.id.slice(-4) === unit.slice(-4));
+    if (unit === SAME) assert.ok(!(await x.call('corpus_report')).json.faults.some((f) => f.unit === now.id));
+  }
+});
+
+test('a clean answer corrects nothing when it is older than the fault, or its Statements or passage changed', async (t) => {
+  for (const change of [{ time: '2026-12-28T09:00:00.000Z' }, { revisions: '[]' }, { sourceDigest: 'x' }]) {
+    const x = await setup(t, { extra: (s) => [missOn(s, EDITED), cleanOn(s, EDITED, change)] });
+    const shown = [];
+    await plan(x, NEW, (b) => { shown.push(b.text); return answers(b); });
+    assert.ok(shown.some((b) => b.includes(OWNER)), JSON.stringify(change));
+  }
+});
+
+test('an update with a corrected fault that stops at any write, and then runs again, ends as one that did not', async (t) => {
+  // One fault on a unit whose ID stays, one on a unit whose ID goes.
+  const source = OLD.replace(/\n$/, `\n\n${ADDED}\n`).replace('It replaces the 2023 edition.', CHANGED);
+  const reply = ({ text }) => {
+    if (text.includes(OWNER)) assert.fail('the words were shown');
+    if (asks(text, ADDED)) return { skipped: [{ unit: unitWith(ADDED, source), reason: 'says nothing' }] };
+    return { claims: [{ ...EDITION, unit: unitWith(CHANGED, source), context: [], statements: JSON.parse(/^By ID: (.+)$/m.exec(text)[1]) }] };
+  };
+  const run = async (failAt) => {
+    const writes = [];
+    let armed = false;
+    const x = await setup(t, { extra: (s) => [EDITED, SAME].flatMap((u) => [missOn(s, u), cleanOn(s, u)]), htmlErrorFor: (m) => {
+      if (!armed || !['POST', 'DELETE'].includes(m)) return 0;
+      const { url, body } = x.fake.requests.at(-1);
+      writes.push(m === 'DELETE' ? `delete ${/\/(Verdict|Statement)\//.exec(url)?.[1]}` : /"?kind"?: ?"?(\w+)/.exec(body)?.[1] ?? 'document');
+      return writes.length > failAt ? 500 : 0;
+    } });
+    const p = await plan(x, source, reply);
+    armed = true;
+    const first = await p.finish();
+    armed = false;
+    if (failAt !== Infinity) {
+      assert.equal(first.isError, true);
+      const again = await p.finish();
+      assert.equal(again.isError, false, JSON.stringify(again.json));
+    } else assert.equal(first.isError, false, JSON.stringify(first.json));
+    assert.ok(!holdsWords(x), `stopped at ${failAt}`);
+    return { writes, state: stateOf(x) };
+  };
+  const whole = await run(Infinity);
+  const { writes } = whole;
+  assert.equal(writes.filter((w) => w === 'delete Verdict').length >= 2, true, writes.join());
+  // Each write to a Verdict, and the first of each other run of writes. The last only asks eval to rescore.
+  const steps = writes.map((_, i) => i).filter((i) => i < writes.length - 1 && (writes[i] === 'delete Verdict' || writes[i] !== writes[i - 1]));
+  for (const i of steps) assert.deepEqual((await run(i)).state, whole.state, `stopped at write ${i + 1}, ${writes[i]}`);
+});
+
+test('the next update finishes one with a corrected fault that stopped, and the words do not come back', async (t) => {
+  let armed = false;
+  const x = await setup(t, { extra: (s) => [missOn(s, SAME), cleanOn(s, SAME)], htmlErrorFor: (m) => (armed && m === 'DELETE' ? 500 : 0) });
+  const p = await plan(x, NEW, answers, { time: 1000 });
+  armed = true;
+  assert.equal((await p.finish()).isError, true);
+  armed = false;
+  assert.equal(fileNow(x), p.file);
+  await x.put(event(`result-${REQUEST}-final`, 'TaskFailed', {}));
+  const q = await plan(x, NEXT, (b) => { assert.ok(!b.text.includes(OWNER)); return skipLast(); }, { request: SECOND, time: 2000 });
+  assert.equal((await q.finish()).isError, false);
+  assert.ok(!holdsWords(x));
+});
+
+test('a fault that a person gives after correcting the last one is kept, even while the version is stored', async (t) => {
+  const x = await setup(t, { extra: (s) => [missOn(s, EDITED), cleanOn(s, EDITED)] });
+  const p = await plan(x, NEW, answers);
+  const did = once(x, isLink, () => { const v = missOn(x.snapshot, EDITED, '2026-12-28T12:00:00.000Z'); v.spec.rdfs.comment.value = 'It leaves out the year.'; meanwhile(x, v); });
+  const { json } = await p.finish();
+  did();
+  assert.ok(JSON.stringify([json.gaps, json.keptWithoutGap]).includes('It leaves out the year.'), JSON.stringify(json));
+});
+
+test('a judge may answer where a corrected fault stood', async (t) => {
+  const x = await setup(t, { extra: (s) => [missOn(s, SAME), cleanOn(s, SAME)] });
+  assert.equal((await (await plan(x, NEW, answers)).finish()).isError, false);
+  const now = [...(await unitsOf(x)).values()].find((u) => u.id.slice(-4) === SAME.slice(-4));
+  const work = (await x.call('corpus_work', { member: undefined })).json;
+  assert.ok(work.items.some((i) => i.unit === now.id), JSON.stringify(now));
+});
+
+test('a new fault on a passage that stays, given after the correction while the rest is removed, is kept', async (t) => {
+  const x = await setup(t, { extra: (s) => [missOn(s, SAME), cleanOn(s, SAME)] });
+  // Only the end is new, so the passage keeps its ID.
+  const source = OLD.replace(/\n$/, `\n\n${ADDED}\n`);
+  const p = await plan(x, source, () => ({ claims: [{ ...breach, unit: unitWith(ADDED, source) }], things: [DUTY], skipped: [], gaps: [] }));
+  let left = 1;
+  // Once the Verdicts are carried over, as the links to the new evidence are stored.
+  const did = once(x, (d) => isLink(d) && left, () => { left = 0; const v = missOn(x.snapshot, SAME, '2026-12-28T12:00:00.000Z'); v.spec.rdfs.comment.value = 'It leaves out the year.'; meanwhile(x, v); });
+  const { isError, json } = await p.finish();
+  did();
+  assert.equal(isError, false, JSON.stringify(json));
+  assert.ok(JSON.stringify([json.gaps, json.keptWithoutGap]).includes('It leaves out the year.'), JSON.stringify(json));
+});
+
+test('a correction that comes after an update stopped is taken into account by its next run', async (t) => {
+  let armed = false;
+  const x = await setup(t, { extra: (s) => [missOn(s, EDITED)], htmlErrorFor: (m) => (armed && m === 'DELETE' ? 500 : 0) });
+  const p = await plan(x, NEW, answers);
+  armed = true;
+  assert.equal((await p.finish()).isError, true);
+  armed = false;
+  assert.equal(fileNow(x), p.file);
+  await x.put(cleanOn(x.snapshot, EDITED));
+  const { isError, json } = await p.finish();
+  assert.equal(isError, false, JSON.stringify(json));
+  assert.ok(!holdsWords(x));
 });

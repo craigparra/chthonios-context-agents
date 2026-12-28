@@ -207,8 +207,9 @@ A person's words are never dropped:
   in `keptWithoutGap`.
 - A gap that a person has closed stays closed when an update that ended is run again.
 - An update never changes or deletes a `SpotCheck`.
-- A failing `Verdict` that a person has since corrected still counts as said. So clear it with `overrule_verdict` before the
-  update.
+- The newest answer counts. When a person has since said that nothing is missing, their earlier fault is withdrawn: no model
+  sees its words, no gap keeps them, and its `Verdict` is removed, so that a check judges the passage again. A clean answer
+  that no longer holds, because the passage or its Statements changed since, withdraws nothing.
 
 The member takes the new file last, so until then readers and eval see the old version whole. New claims with the status
 `context:candidate` can be seen beside it, without links to their evidence. Right after the switch, what went loses the
@@ -264,9 +265,9 @@ It prints:
 The MCP tool `answer_sample` turns a person's answer into a `SpotCheck` to store. It takes the passage's `seen`, and refuses
 when the text has changed since the person saw it. To correct an answer, answer the passage again: `write_unit` gives its
 text and `seen`. The newest answer counts for what the unit needs, and every answer stays in the record. A corrected miss
-still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit.
-Until then the report and `repairs` list the fault as the person's own, and say that they corrected it. `answer_sample` has no
-command.
+still starts the count again, and the failing `Verdict` it gave stays until `overrule_verdict` passes the unit, or
+an update of the source removes it. Until then the report and `repairs` list the fault as the person's own, and say that
+they corrected it. `answer_sample` has no command.
 
 #### Name the cause of a miss
 

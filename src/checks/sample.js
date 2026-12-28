@@ -160,16 +160,35 @@ export function openMisses(s, spotChecks) {
 
 const CORRECTED = 'The person has since said that nothing is missing. overrule_verdict clears it.';
 
+// Whether a person's newest answer on a unit is that nothing is missing, still holds, and came after a time:
+// (member's name, unit's ID, time) -> boolean.
+function correctedAfter(s, spotChecks) {
+  const answerOn = currentAnswers(spotChecks);
+  return (member, unit, time) => {
+    const m = s.members.find((x) => x.ref.name === member);
+    const u = m?.ledger.units.find((x) => x.id === unit);
+    const answer = u && answerOn(m, u, () => writeUnit(s, member, unit));
+    return answer?.spec.eval.answer === CLEAN && timeOf(answer) > (Date.parse(time) || 0);
+  };
+}
+
+// Whether a Verdict on a member is a person's fault that they have withdrawn: Verdict -> boolean. s is the corpus that the
+// fault is about. One given after the clean answer isn't withdrawn, and a clean answer that no longer holds withdraws nothing.
+export function withdrawnFaults(s, member, spotChecks) {
+  const corrected = correctedAfter(s, spotChecks);
+  return (verdict) => {
+    const e = verdict?.spec?.eval;
+    return e?.judgedBy === 'person' && e.question === 'complete' && e.answer !== ACCEPT.complete
+      && verdict.metadata?.name === verdictName('complete', member, e.unit)
+      && corrected(member, e.unit, strings(verdict.spec.prov?.generatedAtTime)[0]);
+  };
+}
+
 // The faults of a summary. Each that a person's own Verdict made, and that a later clean answer corrected, says so: the
 // Verdict stays until a person overrules it, and there is nothing to repair.
 export function correctedFaults(s, faults, spotChecks) {
-  const answerOn = currentAnswers(spotChecks);
-  return faults.map((f) => {
-    if (f.judgedBy !== 'person' || f.unit === undefined) return f;
-    const m = s.members.find((x) => x.ref.name === f.member);
-    const answer = answerOn(m, m.ledger.units.find((u) => u.id === f.unit), () => writeUnit(s, f.member, f.unit));
-    return answer?.spec.eval.answer === CLEAN && timeOf(answer) > (Date.parse(f.judged) || 0) ? { ...f, corrected: CORRECTED } : f;
-  });
+  const corrected = correctedAfter(s, spotChecks);
+  return faults.map((f) => (f.judgedBy === 'person' && f.unit !== undefined && corrected(f.member, f.unit, strings(f.judged)[0]) ? { ...f, corrected: CORRECTED } : f));
 }
 
 // A person's answer on one passage of the sample, to store. missing is what the person said is missing, or undefined

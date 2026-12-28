@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { decidedAs } from '../../checks/report.js';
-import { openMisses } from '../../checks/sample.js';
+import { openMisses, withdrawnFaults } from '../../checks/sample.js';
 import { clientReader, CTX, EVAL, isStatus, key, lookup, readSnapshot, refs, strings } from '../../checks/snapshot.js';
 import { verdictName } from '../../checks/work.js';
 import { clean } from '../../checks/workspace.js';
@@ -77,14 +77,15 @@ async function fileBytes(client, ns, file) {
 }
 
 // The plan of an update, with what its briefs need. s is the corpus with the old version. When the source is the same, it is
-// to ask again about the passages that got no answer.
+// to ask again about the passages that got no answer. verdicts leaves out a person's faults that they have withdrawn.
 async function planned(client, s, member, bytes) {
   const m = memberOf(s, member);
   if (m.ledger.splitter !== SPLITTER) throw new Error(`the ledger of ${member} was made with the splitter ${m.ledger.splitter}, and this one is ${SPLITTER}, so its units can't be compared. Ingest the source again`);
   const old = heldOnly(s);
   const [verdicts, spotChecks] = await Promise.all([listVerdicts(client, s.namespace), listSpotChecks(client)]);
-  const plan = sha(bytes) === m.sha256 ? planAgain({ snapshot: old, member }) : planUpdate({ snapshot: old, member, bytes, verdicts, misses: openMisses(old, spotChecks) });
-  return { old, plan, verdicts };
+  const isWithdrawn = withdrawnFaults(old, member, spotChecks);
+  const plan = sha(bytes) === m.sha256 ? planAgain({ snapshot: old, member }) : planUpdate({ snapshot: old, member, bytes, verdicts, misses: openMisses(old, spotChecks), isWithdrawn });
+  return { old, plan, verdicts: verdicts.filter((v) => !isWithdrawn(v)) };
 }
 
 // Reads resources by reference, each kind as one list. Those that aren't there are left out.
@@ -379,12 +380,13 @@ function givenBy(doc, ns) {
 // Stores each Verdict that still holds. What a person says meanwhile comes first: a Verdict on the new version is never
 // replaced, and when one has changed since the list was read, what to carry is worked out again. first gets what each round
 // works out, before any of it is stored: a Verdict can take the name of another whose words must be kept.
-async function carryOver(client, { old, now, plan, ns, sha256, first }) {
+async function carryOver(client, { old, now, plan, ns, member, sha256, first }) {
   const isNew = (v) => v?.spec?.eval?.sourceDigest === sha256;
   for (let round = 1; round <= ROUNDS; round++) {
-    const verdicts = await listVerdicts(client, ns);
+    const [verdicts, spotChecks] = await Promise.all([listVerdicts(client, ns), listSpotChecks(client)]);
+    const isWithdrawn = withdrawnFaults(old, member, spotChecks);
     const listed = new Map(verdicts.map((v) => [lc(v.metadata.name), v]));
-    const carried = carryVerdicts(old, now, verdicts, plan.alignment);
+    const carried = carryVerdicts(old, now, verdicts, plan.alignment, { isWithdrawn });
     await first(carried, verdicts);
     let whole = true;
     for (const v of carried.store) {
@@ -396,7 +398,7 @@ async function carryOver(client, { old, now, plan, ns, sha256, first }) {
       if (!whole) whole = isNew(await read(client, EVAL, ns, 'Verdict', v.metadata.name));
       if (!whole) break;
     }
-    if (whole) return { ...carried, count: carried.store.length };
+    if (whole) return { ...carried, isWithdrawn, count: carried.store.length };
   }
   throw new Error('the Verdicts kept changing while they were carried over. Run finish_update again');
 }
@@ -485,7 +487,7 @@ async function settleVersion(client, live, job) {
 
   // A failing Verdict that doesn't hold any more, on a claim or a unit that is still there: the check replaces it.
   use(live);
-  const carried = await carryOver(client, { old, now, plan, ns, sha256: to.sha256, first: async ({ open }, verdicts) => {
+  const carried = await carryOver(client, { old, now, plan, ns, member, sha256: to.sha256, first: async ({ open }, verdicts) => {
     if (settled) return;
     const names = new Set(open.map((x) => verdictName(x.claim === undefined ? 'complete' : 'faithful', member, x.claim ?? x.unit)));
     for (const v of verdicts) if (names.has(v.metadata.name)) await keepWords(v);
@@ -518,10 +520,12 @@ async function settleVersion(client, live, job) {
   // Before the Statements, because a rerun can only tell which words a person said, and to whom, while they are here. Each
   // is read just before it goes, because a person may have answered since.
   const removed = { statements: 0, verdicts: 0 };
-  for (const name of carried.remove) {
+  const stays = new Set(carried.withdrawn);
+  for (const name of [...carried.remove, ...stays]) {
     const v = await read(client, EVAL, ns, 'Verdict', name);
     if (!v || v.spec?.eval?.sourceDigest === to.sha256) continue;
-    if (!await keepWords(v)) continue;
+    // A new fault in the place of a withdrawn one, on what is still there: its words are kept, and the check replaces it.
+    if (!carried.isWithdrawn(v) && (!await keepWords(v) || stays.has(name))) continue;
     await del(EVAL, 'Verdict', name);
     removed.verdicts += 1;
   }

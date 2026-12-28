@@ -184,9 +184,13 @@ function judgedIn(s, m) {
 // A name is removed when the new version has no such claim or unit. Any other Verdict that isn't carried is stale, and
 // the check replaces it. open lists a person's current failing Verdicts that aren't carried: [{ unit, claim, words }],
 // with the old unit. Nothing else keeps those words.
-export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment) {
+//
+// isWithdrawn says which Verdicts are a person's faults that they have since corrected. None is carried or in open.
+// withdrawn has the names of those on what the new version still has, which are to be removed too: once the source is another,
+// nothing tells that they were corrected.
+export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment, { isWithdrawn = () => false } = {}) {
   const [old, next] = updated(snapshot, nextSnapshot) ?? [];
-  if (!old) return { store: [], remove: [], open: [] };
+  if (!old) return { store: [], remove: [], withdrawn: [], open: [] };
   const member = old.ref.name;
   const newId = new Map([...alignment.same].map(([n, o]) => [o, n]));
   const [was, now] = [judgedIn(snapshot, old), judgedIn(nextSnapshot, next)];
@@ -211,13 +215,15 @@ export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment) {
   };
 
   const carried = new Map(); // by the old name
-  const [remove, open] = [[], []];
+  const [remove, withdrawn, open] = [[], [], []];
   const held = new Set(next.ledger.units.flatMap((u) => u.claims ?? []));
   for (const v of verdicts) {
     const e = v?.spec?.eval;
     if (!e || v.metadata?.name !== verdictName(e.question, member, e.claim ?? e.unit)) continue;
     const at = e.claim !== undefined ? { claim: e.claim } : { unit: e.unit };
     if (!(e.claim !== undefined ? held.has(e.claim) || now.byClaim.has(e.claim) : now.units.has(e.unit))) remove.push(v.metadata.name);
+    else if (isWithdrawn(v)) withdrawn.push(v.metadata.name);
+    if (isWithdrawn(v)) continue;
     const seen = was.passages(at);
     if (!was.holds(v, at, seen)) continue;
     const c = carry(v, at, seen);
@@ -233,5 +239,5 @@ export function carryVerdicts(snapshot, nextSnapshot, verdicts, alignment) {
     for (let v = first; v && !store.has(v) && !chain.includes(v); v = carried.get(v.metadata.name)) chain.push(v);
     for (const v of chain.reverse()) store.add(v);
   }
-  return { store: [...store], remove, open };
+  return { store: [...store], remove, withdrawn, open };
 }
