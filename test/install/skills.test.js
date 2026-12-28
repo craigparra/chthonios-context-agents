@@ -115,7 +115,7 @@ test('a view is stored as a node with its holder, strength and certainty, and re
   assert.match(patterns, /Never add the plain triple/);
   assert.match(patterns, /cites in `context` the unit that names its holder/);
   assert.match(patterns, /`MUST` with no "not" or other part: a \[requirement\]/);
-  for (const words of ['is required to', 'may not" that forbids', 'is prohibited', 'recommended', 'optional', 'Need not', 'will" that binds']) assert.ok(patterns.includes(words), words);
+  for (const words of ['is required to', 'may not" that forbids', 'is prohibited', 'recommended', 'optional', 'Need not', 'labelled "not required"', 'will" that binds']) assert.ok(patterns.includes(words), words);
   assert.match(patterns, /"Publishers should not control readers" \| Advice \|[^\n]*`bcp14:SHOULD_NOT`/);
   assert.match(patterns, /labelled "the author of <title>"/);
   assert.doesNotMatch(patterns, /make no attribution Statement/);

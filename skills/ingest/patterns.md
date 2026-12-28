@@ -213,7 +213,8 @@ For each claim, take the first row whose meaning fits. The words are only exampl
 | `bcp14:MUST` | "Must", "shall", "is required to", "will" that binds, an instruction in a rule |
 | `bcp14:MUST_NOT` | "Must not", "shall not", "may not" that forbids, "is prohibited" |
 | `bcp14:SHOULD`, `bcp14:SHOULD_NOT` | "Should", "ought", "recommended", an instruction in advice. With "not", `SHOULD_NOT` |
-| `bcp14:MAY` | A permission, "optional". "Need not" and "don't have to" are `MAY` on a denial: the node says what may be left undone |
+| `bcp14:MAY` | A permission, "optional" |
+| `acme:not-required` | "Need not", "don't have to". One corpus `Concept`, labelled "not required", on an ordinary node, not a denial |
 
 | Sentence, with holder `acme:jo-smith` | Row | Subject, predicate, object | Other parts |
 |---|---|---|---|
@@ -224,7 +225,7 @@ For each claim, take the first row whose meaning fits. The words are only exampl
 - **A judgement, or a verb with no object** ("is wrong", "prices would rise"): the predicate is `dcterms:type`, and the object a `Concept` in the text's words. An action or idea as the subject is a `Concept` too.
 - **An action that a rule names with no actor** ("smoking is prohibited"): the action is the `rdf:subject`, with no predicate or object.
 - **More participants, times or amounts**: one more Statement each on the node.
-- **A denial** ("readers would not buy"): use the type and properties of [negated](#negated) in place of the `rdf` ones. In `MUST_NOT` and `SHOULD_NOT`, the strength holds the "not".
+- **A denial** ("readers would not buy"): use the type and properties of [negated](#negated) in place of the `rdf` ones. In `MUST_NOT`, `SHOULD_NOT` and `not-required`, the strength holds the "not".
 - **Each view's claim cites in `context` the unit that names its holder**, such as the byline, unless its own unit does. For an unnamed author, cite the title. A judge sees only those passages.
 - No loaded term gives a certainty or a condition. Propose the two properties once (Phase 5).
 

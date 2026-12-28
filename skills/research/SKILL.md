@@ -42,7 +42,7 @@ Find an unfamiliar gate concept with `get_term`, then follow `skos:broader` to a
 **An accepted Statement can still be only someone's view.** Before you report it as what the graph says, `describe` its graph and its subject, and say what they give:
 
 - whose view it is: `dcterms:creator` or `prov:wasAttributedTo`, on the graph or the node
-- its strength: a `bcp14` keyword as `dcterms:type`, on the node or on the Statement itself
+- its strength: a `bcp14` keyword or "not required" as `dcterms:type`, on the node or on the Statement itself
 - its certainty and condition, from the corpus's own properties
 
 Report the whole node in one sentence: "Smith says that publishers should not control readers", never "publishers control readers".
