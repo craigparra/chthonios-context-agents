@@ -512,6 +512,23 @@ test('text mode loads the packaged ingest reviewer beside the main skill', async
   assert.ok(fs.readFileSync(path.join(r.json.dir, 'reviewer.md'), 'utf8').trim());
 });
 
+test('the secretary\'s corpus page is packaged, published and loaded beside its SKILL.md', async (t) => {
+  const { call, session } = await released(t);
+  const source = path.resolve(import.meta.dirname, '../../skills/secretary');
+  const page = fs.readFileSync(path.join(source, 'corpus.md'), 'utf8');
+  const serves = (r, from) => {
+    assert.equal(r.isError, false, r.text);
+    assert.equal(r.json.source, from);
+    assert.ok(r.json.files.includes('corpus.md'));
+    assert.ok(r.json.text.includes('[corpus.md](corpus.md)'));
+    assert.equal(fs.readFileSync(path.join(r.json.dir, 'corpus.md'), 'utf8'), page);
+  };
+  serves(await call('load_skill', { name: 'secretary' }), 'packaged');
+  const { json } = await call('publish_skill', { name: 'secretary', dir: source, change: 'First.' });
+  await call('release_skill', { releases: [{ name: 'secretary', version: json.version }], reason: 'Ready.' });
+  for (const trust of ['full', 'text']) serves(await (await session(trust)).call('load_skill', { name: 'secretary' }), 'server');
+});
+
 test('off loads only packaged skills, with no request', async (t) => {
   const { fake, session, published: { version } } = await released(t);
   const off = await session('off');

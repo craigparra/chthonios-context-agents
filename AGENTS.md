@@ -43,7 +43,7 @@ For development, `npm run dev:skills` renders all six into `.claude/skills/` (gi
 | `reconcile` | Compare a new snapshot with a graph’s accepted corpus baseline and propose evidence-backed revision relationships |
 | `research` | Answering questions from a graph (read only): finds the corpora with `discover`, finds terms on the service, queries Statements, and reports each fact with its status, verbatim evidence and query URL. Its `navigation.md` is also served as the MCP `query-guide` prompt |
 | `ingest-api` | Inventory local OpenAPI or WSDL contracts and their schema dependencies, then curate supported integration claims using the same review-mode selection as `chth-ctx-ingest` |
-| `secretary` | Speaking as the secretary: report open work, take a request for a named task and bring back its result, all through `request_task` and `open_work`. Its persona is `PERSONA.md` in the same folder |
+| `secretary` | Speaking as the secretary: report open work, take a request for a named task and bring back its result, all through `request_task` and `open_work`. Its persona is `PERSONA.md` in the same folder. What it says of a corpus, and how it checks passages with the user, is `corpus.md`: keep `SKILL.md` free of any one praxis |
 
 A task is a released Skill named `task-<name>` that requires the one PersonaProfile enacting it. Requests and results are Events in `context-requests`, shared with `chthonios-context-agents-server`. Clients never connect to that server.
 
