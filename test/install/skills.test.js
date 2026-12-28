@@ -113,12 +113,15 @@ test('a view is stored as a node with its holder, strength and certainty, and re
   const rows = [...patterns.slice(patterns.indexOf('## Rules and views')).matchAll(/^\| (A rule|Advice|A conditional|A possibility|A prediction|An opinion|Reported words|A fact) \|/gm)].map((m) => m[1]);
   assert.deepEqual(rows, ['A rule', 'Advice', 'A conditional', 'A possibility', 'A prediction', 'An opinion', 'Reported words', 'A fact']);
   assert.match(patterns, /Never add the plain triple/);
+  assert.match(patterns, /cites in `context` the unit that names its holder/);
+  assert.match(patterns, /`MUST` with no "not" or other part: a \[requirement\]/);
+  for (const words of ['is required to', 'may not" that forbids', 'is prohibited', 'recommended', 'optional', 'Need not', 'will" that binds']) assert.ok(patterns.includes(words), words);
   assert.match(patterns, /"Publishers should not control readers" \| Advice \|[^\n]*`bcp14:SHOULD_NOT`/);
   assert.match(patterns, /labelled "the author of <title>"/);
   assert.doesNotMatch(patterns, /make no attribution Statement/);
   for (const rel of ['SKILL.md', 'patterns.md']) assert.match(out.get('chth-ctx-ingest').get(rel), /#rules-and-views\)/);
   const research = out.get('chth-ctx-research').get('SKILL.md');
-  for (const part of ['`dcterms:creator`', '`prov:wasAttributedTo`', 'strength', 'certainty', '`rdf:subject`']) assert.ok(research.includes(part), part);
+  for (const part of ['`dcterms:creator`', '`prov:wasAttributedTo`', 'strength', 'certainty', '`rdf:subject`', '`owl:sourceIndividual`']) assert.ok(research.includes(part), part);
 });
 
 test('the secretary passes over an unsure passage, and never takes a wrong Statement for a missing one', () => {

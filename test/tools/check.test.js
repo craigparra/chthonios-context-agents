@@ -65,11 +65,14 @@ const person = (name, spec) => ({ apiVersion: FOAF, kind: 'Person', metadata: { 
 const knows = (obj) => stmt(`alice-knows-${obj.name}`, 'acme', ref('acme', FOAF, 'Person', 'alice'), KNOWS, obj);
 const bob = ref('acme', FOAF, 'Person', 'bob');
 
+const link = (name, predicate = 'supports', target = 's1') => stmt(name, 'acme', ref('acme', 'eval.chthonios.org/v1', 'Evidence', 'c1-ev-1'),
+  ref('eval', 'owl.chthonios.org/v1', 'ObjectProperty', predicate), ref('acme', CTX, 'Statement', target));
+
 let fake;
 let saved;
 let work;
 before(async () => {
-  fake = await startFake({ statements, resources: [shortTitle], crds: [personCrd, statementCrd] });
+  fake = await startFake({ statements: [...statements, link('c1-ev-1-supports-7', 'supports', 's9')], resources: [shortTitle], crds: [personCrd, statementCrd] });
   saved = { cwd: process.cwd(), HOME: process.env.HOME, XDG: process.env.XDG_CACHE_HOME, ns: process.env.CHTHONIOS_REFERENCE_NAMESPACES, base: process.env.CHTHONIOS_BASE };
   process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'check-home-'));
   delete process.env.XDG_CACHE_HOME;
@@ -194,16 +197,20 @@ test("a Statement's name leaves room for the name of its Assessment", async () =
   assert.match(named[0], /Statement acme\/t{40}\.\.\.: name is 118 characters \(max 117, because eval adds "-assessment"\)/);
 });
 
-test('an evidence link has a name that says what it links, or a short one', async () => {
-  const link = (name, predicate = 'supports', target = 's1') => ({ apiVersion: CTX, kind: 'Statement', metadata: { name, namespace: 'acme' }, spec: {
-    subject: ref('acme', 'eval.chthonios.org/v1', 'Evidence', 'c1-ev-1'), predicate: ref('eval', 'owl.chthonios.org/v1', 'ObjectProperty', predicate),
-    object: ref('acme', CTX, 'Statement', target), context: ref('acme', 'prov.chthonios.org/v1', 'Entity', 'g') } });
-  const long = 's'.repeat(117);
-  const run = async (...links) => (await runCheckOn([person('alice'), person('bob'), ...links])).errors.filter((e) => /evidence link/.test(e));
-  assert.deepEqual(await run(link('c1-ev-1-supports-s1'), link('C1-ev-1-refutes-S1', 'refutes'), link('c1-ev-1-supports-1'), link('c1-ev-1-supports-12')), []);
-  assert.deepEqual(await run(link('c1-ev-1-supports-s2')), ["ERROR Statement acme/c1-ev-1-supports-s2: an evidence link's name is c1-ev-1-supports-s1, or c1-ev-1-supports-<n> when that is over 128 characters"]);
-  assert.equal((await run(link('c1-ev-1-supports-1', 'refutes'))).length, 1);
-  assert.equal((await run(link(`c1-ev-1-supports-${long}`, 'supports', long))).length, 1);
+test("an evidence link's name is refused only when it is too long or another link has it", async () => {
+  const run = async (...links) => {
+    const { out } = await runCheckOn([person('alice'), person('bob'), ...links.map((d) => ({ ...d, spec: { ...d.spec, context: ref('acme', 'prov.chthonios.org/v1', 'Entity', 'g') } }))]);
+    return out.split('\n').filter((l) => /evidence link|is another link|characters \(max|defined twice/.test(l) && !/^\d+ documents/.test(l));
+  };
+  assert.deepEqual(await run(link('c1-ev-1-supports-s1'), link('C1-ev-1-refutes-S1', 'refutes'), link('c1-ev-1-supports-12')), []);
+  // The Chthonios server has this number for another target.
+  assert.deepEqual(await run(link('c1-ev-1-supports-7')), ['ERROR Statement acme/c1-ev-1-supports-7: this name is another link\'s on the Chthonios server, to acme:s9']);
+  assert.deepEqual(await run(link('c1-ev-1-supports-7', 'supports', 's9')), []);
+  // Another form is allowed, and said once.
+  assert.deepEqual(await run(link('c1-ev-1-supports-9f3a'), link('c1-ev-1-supports-9f3b', 'supports', 's2')),
+    ["WARN  2 evidence links are named neither <evidence>-supports-<target> nor <evidence>-supports-<n> (such as c1-ev-1-supports-9f3a)"]);
+  assert.match((await run(link(`c1-ev-1-supports-${'s'.repeat(117)}`, 'supports', 's'.repeat(117))))[0], /^ERROR .*name is 134 characters \(max 128\)/);
+  assert.match((await run(link('c1-ev-1-supports-1'), link('c1-ev-1-supports-1', 'supports', 's2')))[0], /defined twice/);
 });
 
 test('a claim whose Statement has no spec lists its errors', async () => {

@@ -247,7 +247,7 @@ for word in one unit of the source. A check doesn't judge a claim made only of t
 unit.
 
 An evidence link is named `<evidence>-supports-<statement>`, or `refutes`. Over 128 characters, it ends in a number
-instead. `check` fails on any other name.
+instead. `check` warns about any other form, and fails if the Chthonios server has the name for another link.
 
 It prints each problem as `ERROR` or `WARN`, then a summary. Any error gives exit code 1.
 

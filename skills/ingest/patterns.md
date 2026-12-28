@@ -28,8 +28,7 @@ The triples below are written as `subject  predicate  object` in CURIE form. Eac
 
 - **Natural keys** first: a standard number, registration, code or RFC number (`rfc-9110`, `iso-27001`). Else a **URL slug** of the name (`acme-ltd`), never of a sentence.
 - **Patterned names** for relation nodes, so the same fact always gets the same name: `membership-<member>-<organization>-<role>`, `activity-<verb>-<object>-<date>`.
-- **Shared keys**: when the Chthonios server already holds the thing, reference it. 
-- **Label Everything**: every resource you create carries an `rdfs.label` in its spec, in the source's own words where it has them (Phase 4).
+- **Shared keys**: when the Chthonios server already holds the thing, reference it.
 
 ## attribute: typed and language-tagged literals
 
@@ -42,7 +41,7 @@ acme:acme-ltd       dcterms:description {value: "A widget maker", language: en}
 - **Typed Literal**: dates, numbers and booleans carry an `xsd:` datatype, never a bare string.
 - **Multi-lingual Literal**: prose carries a language tag.
 - **Link Not Label**: if the value names a thing that has identity of its own (a person, organisation, place, standard), it's a reference to that thing's resource, not its name as a string. `acme:report dcterms:creator acme:alice-example`, not `"Alice Example"`.
-- A literal is a value, not a statement. A sentence-length object means a claim wasn't split.
+- A sentence-length object means a claim wasn't split.
 
 ## relation: one Statement between two references
 
@@ -50,11 +49,11 @@ acme:acme-ltd       dcterms:description {value: "A widget maker", language: en}
 acme:alice-example  org:headOf  acme:acme-ltd
 ```
 
-Use only when the text links exactly two things and says nothing more about the link. Check the domain and range against both kinds (`terms get`). If the text adds a date, role, amount, manner or location, it's `qualified-relation`.
+Check the domain and range against both kinds (`terms get`). If the text adds a date, role, amount, manner or location, it's `qualified-relation`.
 
 ## type: what kind of thing
 
-The resource's kind is its main type (`foaf.chthonios.org/v1 Person`). When the text states a further type, or a corpus class (`acme:Board`), it's an `rdf:type` Statement, with evidence and status like any other: the resource uses the nearest generated kind (`org:OrganizationalUnit`), and `acme:acme-board rdf:type acme:Board` is the Statement. Use `rdf:type` only for genuine class membership. "Acme is a widget company" may be a type (`acme:WidgetCompany`), or a topic (`acme:acme-ltd dcterms:subject acme:widgets`). Ask in review when it's unclear.
+The resource's kind is its main type (`foaf.chthonios.org/v1 Person`). When the text states a further type, or a corpus class (`acme:Board`), it's an `rdf:type` Statement, with evidence and status like any other: the resource uses the nearest generated kind (`org:OrganizationalUnit`), and `acme:acme-board rdf:type acme:Board` is the Statement. Use `rdf:type` only for genuine class membership. "Acme is a widget company" may be a type or a topic (`acme:acme-ltd dcterms:subject acme:widgets`): ask in review.
 
 ## topic: classification and aboutness
 
@@ -63,9 +62,9 @@ acme:annual-review  dcterms:subject  acme:widget-manufacturing      # a skos:Con
 acme:widget-manufacturing  skos:broader  acme:manufacturing
 ```
 
-A thing is classified under a concept, not made an instance of it. Concepts are `skos.chthonios.org/v1 Concept` resources, gathered in a `ConceptScheme` for the corpus. Reuse a loaded scheme's concept when one fits (`dcmitype`, `bcp14`).
+A thing is classified under a concept, not made an instance of it. Concepts are `skos.chthonios.org/v1 Concept` resources, gathered in a `ConceptScheme` for the corpus. Reuse a loaded scheme's concept when one fits.
 
-For architecture descriptions, analyst workshops and project records, search the reference schemes by label or acronym, then use `terms get` to confirm the namespace and kind. Keep a framework concept as the topic of a passage and create a separate resource for the particular architecture, requirement or project item. For example:
+For architecture, analysis and project records, search the reference schemes by label or acronym. Keep a framework concept as the topic of a passage, and create a separate resource for the particular architecture, requirement or project item:
 
 ```text
 acme:future-state-section  dcterms:subject  togaf:target-architecture
@@ -73,7 +72,7 @@ acme:cutover-needs         dcterms:subject  babok:transition-requirement
 acme:cutover-plan          dcterms:subject  pmbok:milestone
 ```
 
-Use the claim's context when choosing between identically labelled concepts such as “stakeholder”. A reference to a planned cutover supports a milestone. A dated account of the completed cutover can support a separate activity. For delivery practices, distinguish `sdlc:continuous-delivery` (ready to release) from `sdlc:continuous-deployment` (automatic release to production). A claim about a team's regular practice needs evidence of that practice.
+Choose between concepts with one label, such as “stakeholder”, by the claim's context. A planned cutover is a milestone. A completed one, with its date, can be an activity. For delivery practices, distinguish `sdlc:continuous-delivery` (ready to release) from `sdlc:continuous-deployment` (automatic release to production). A claim about a team's regular practice needs evidence of that practice.
 
 ## part-whole
 
@@ -111,7 +110,6 @@ acme:diagnosis-alice-hypertension   acme:probability     acme:probability-high
 
 - First look for a loaded class that already is the relation: `org:Membership`, `org:Post`, `prov:Association`, `prov:Attribution`, `prov:Usage`, `prov:Generation`, `prov:Derivation`, `vcard` structured values. PROV's `qualified...` properties are this pattern.
 - Otherwise propose a corpus class for the relation, a subclass of the nearest loaded class (`prov:Influence`, `prov:Entity`, or `rdfs:Resource` as a last resort), with one property per argument.
-- The node's name comes from its participants (Patterned names), so it's stable.
 - **Shortcut triple** (`alice org:memberOf acme`) next to the node: only if the ontologist wants it, as a second Statement with the same evidence.
 - All the node's Statements share the claim id and evidence. Show them as one row in review.
 
@@ -154,7 +152,7 @@ spec: { rdfs: { label: { value: March 2019, language: en } } }
 ```
 
 - Use `time:inXSDDate`, `inXSDgYearMonth` or `inXSDgYear` for the precision the text gives. Never invent a day.
-- An open-ended period ("since") has a beginning and no end. Don't add an end.
+- An open-ended period ("since") has a beginning and no end.
 - `org:Post` is for a position that exists independently of who holds it (`acme:post-chair` `org:postIn` the board, `alice org:holds acme:post-chair`).
 
 ## event: something that happened
@@ -171,7 +169,7 @@ acme:acquisition-beta-ltd-2025-06  acme:price    acme:price-4m-gbp     # quantit
 acme:acquisition-beta-ltd-2025-06  dcterms:date  {value: '2025-06', datatype: xsd:gYearMonth}
 ```
 
-- **PROV's participant properties need PROV classes.** `prov:wasAssociatedWith` has range `prov:Agent` and `prov:used` has range `prov:Entity`. FOAF and ORG agents (`foaf:Person`, `org:FormalOrganization`) aren't `prov:Agent`s in the loaded vocabularies, so the checker rejects them, correctly. Use corpus role properties whose range is `foaf:Agent` (as above), and don't make them `subPropertyOf` a PROV property whose range they break. Use `prov:wasAssociatedWith` only for participants that are `prov:Agent` kinds.
+- **PROV's participant properties need PROV classes.** `prov:wasAssociatedWith` has range `prov:Agent` and `prov:used` has range `prov:Entity`. FOAF and ORG agents aren't `prov:Agent`s, so `check` rejects them. For those, use corpus role properties whose range is `foaf:Agent`, and don't make them `subPropertyOf` a PROV property.
 - `prov:startedAtTime`/`endedAtTime` need an `xsd:dateTime`. With a coarser date, use `dcterms:date` or a `time:Interval`.
 
 ## quantity
@@ -187,12 +185,12 @@ A bare count or a percentage with no unit is a typed literal (`xsd:integer`, `xs
 
 ## Rules and views
 
-For each claim, take the first row that fits. The holder is who says it: the person, body or document that the text quotes or reports, otherwise the author.
+For each claim, take the first row whose meaning fits. The words are only examples. The holder is who says it: the person, body or document that the text quotes or reports, otherwise the author.
 
 | The text gives | How to tell | `modality` | Graph | Shape |
 |---|---|---|---|---|
-| A rule | "Must", "shall", "should" or "may" in a document that sets rules: a law, policy, contract or standard | `normative` | Corpus | "Must" and "shall": a [requirement](#requirement). Otherwise a node, with no holder |
-| Advice | "Should", "ought", "must", "need to" or an instruction, from anyone else | `normative` | Holder's | Node |
+| A rule | Binds, forbids, permits or recommends, in a document that sets rules (a law, policy, contract or standard): "must", "may not", "will" that binds someone | `normative` | Corpus | A `MUST` with no "not" or other part: a [requirement](#requirement). Otherwise a node, with no holder |
+| Advice | The same from anyone else: "should", "must", an instruction | `normative` | Holder's | Node |
 | A conditional | "Would" or "could", or a result that hangs on an "if". Not what someone used to do or was able to do | `hypothetical` | Holder's | Node |
 | A possibility | "May", "might", "perhaps" | `hypothetical` | Holder's | Node |
 | A prediction | "Will", "is going to" | `hypothetical` | Holder's | Node |
@@ -206,19 +204,28 @@ For each claim, take the first row that fits. The holder is who says it: the per
 |---|---|
 | What is said | `rdf:type` `rdf:Statement`, `rdf:subject`, `rdf:predicate`, `rdf:object`: the triple you would write if the text stated it alone |
 | Holder | `dcterms:creator`. Always there, except on a rule |
-| Strength | `dcterms:type`: `bcp14:SHOULD` for "should", "ought" and an instruction, `SHOULD_NOT` for "should not" and "don't", `MUST` for "must", "shall" and "need to", `MUST_NOT` for "must not", "must never" and "shall not", `MAY` for a permission |
+| Strength | `dcterms:type`, by the table below |
 | Certainty | `acme:certainty`: all the text's words for it, such as "would" or "perhaps could" |
-| Condition | `acme:condition`: a `Concept` with the text's words as its label |
+| Condition | `acme:condition`: a `Concept` labelled with the text's words, such as "if it rains" or "without consent" |
 
-| Sentence, by Jo Smith | Row | Subject, predicate, object | Other parts |
+| Strength | Such as |
+|---|---|
+| `bcp14:MUST` | "Must", "shall", "is required to", "will" that binds, an instruction in a rule |
+| `bcp14:MUST_NOT` | "Must not", "shall not", "may not" that forbids, "is prohibited" |
+| `bcp14:SHOULD`, `bcp14:SHOULD_NOT` | "Should", "ought", "recommended", an instruction in advice. With "not", `SHOULD_NOT` |
+| `bcp14:MAY` | A permission, "optional". "Need not" and "don't have to" are `MAY` on a denial: the node says what may be left undone |
+
+| Sentence, with holder `acme:jo-smith` | Row | Subject, predicate, object | Other parts |
 |---|---|---|---|
-| "The industry would lose sales" | Conditional | `acme:industry` `acme:loses` `acme:sales` | Holder `acme:jo-smith`, certainty "would" |
-| "Publishers should not control readers" | Advice | `acme:publishers` `acme:controls` `acme:readers` | Holder `acme:jo-smith`, strength `bcp14:SHOULD_NOT` |
-| "It may be that the law helps readers" | Possibility | `acme:law` `acme:helps` `acme:readers` | Holder `acme:jo-smith`, certainty "may" |
+| "The industry would lose sales" | Conditional | `acme:industry` `acme:loses` `acme:sales` | Certainty "would" |
+| "Publishers should not control readers" | Advice | `acme:publishers` `acme:controls` `acme:readers` | Strength `bcp14:SHOULD_NOT` |
+| "It may be that the law helps readers" | Possibility | `acme:law` `acme:helps` `acme:readers` | Certainty "may" |
 
 - **A judgement, or a verb with no object** ("is wrong", "prices would rise"): the predicate is `dcterms:type`, and the object a `Concept` in the text's words. An action or idea as the subject is a `Concept` too.
+- **An action that a rule names with no actor** ("smoking is prohibited"): the action is the `rdf:subject`, with no predicate or object.
 - **More participants, times or amounts**: one more Statement each on the node.
-- **A denial** ("readers would not buy"): use the type and properties of [negated](#negated) in place of the `rdf` ones. In "should not" and "must not", the strength holds the "not".
+- **A denial** ("readers would not buy"): use the type and properties of [negated](#negated) in place of the `rdf` ones. In `MUST_NOT` and `SHOULD_NOT`, the strength holds the "not".
+- **Each view's claim cites in `context` the unit that names its holder**, such as the byline, unless its own unit does. For an unnamed author, cite the title. A judge sees only those passages.
 - No loaded term gives a certainty or a condition. Propose the two properties once (Phase 5).
 
 **The holder's graph** is `g-<holder>`, a `prov:Entity`, `dcterms.isPartOf` the corpus graph. A claim of its own attributes it, in the corpus graph: `acme:g-jo-smith dcterms:creator acme:jo-smith`, with the byline or the "said" sentence as evidence. An unnamed holder is an agent labelled in the text's words. An unnamed author is `author-of-<document>`, labelled "the author of <title>", with the title as evidence.
@@ -231,8 +238,8 @@ acme:payments-service  acme:encryptsAtRest  acme:card-data      # a corpus prope
 <that Statement>       dcterms:type         bcp14:MUST
 ```
 
-- Both Statements have the same evidence. With a condition, a deadline or another part, use the node.
-- Lower-case words count. Quote the words that hold the strength, from the lead-in if they are there.
+- Both Statements have the same evidence. With "not", a condition, a deadline or another part, use the node.
+- Quote the words that hold the strength, from the lead-in if they are there.
 - **What a rule says follows from breaking it** is part of the rule, even with "may" or "will". "Return the key by Friday, or the deposit may be kept" is a second `normative` claim: `acme:rule-return-key acme:possibleConsequence acme:deposit-kept` (`acme:consequence` for "will"). Never assert that it happened.
 
 ## negated
@@ -248,7 +255,7 @@ acme:acme-not-operates-in-france  owl:targetIndividual   acme:france      # owl:
 
 - Never add `acme:acme acme:operatesIn acme:france`. `check` fails if the claim has both.
 - Resolve what the text leaves out, and cite where it comes from in `context`. "The Leeds office opens on Saturdays. The York office does not." denies that the York office opens on Saturdays.
-- "Must not" and "should not" are [rules or advice](#rules-and-views).
+- "Must not", "should not" and "need not" are [rules or advice](#rules-and-views).
 
 ## definition
 
@@ -261,14 +268,14 @@ A term the text defines becomes a corpus term (a class, property or `skos:Concep
 
 ## meta: statements about statements
 
-Each context Statement is a resource, so its source, confidence or date is a Statement whose subject is that Statement (as with the status Statement):
+The source, confidence or date of a Statement is a Statement whose subject is that one, as with its status:
 
 ```text
 <acme:alice-example-org-headOf-acme-ltd>  dcterms:source  acme:companies-house-filing-2026
 ```
 
-Use meta Statements for what the text itself says about a fact ("according to the 2026 filing...").
+Use them for what the text itself says about a fact, such as a footnote that gives its source.
 
 ## Named graphs
 
-One corpus graph, and one for each [holder of a view](#rules-and-views). Facts about a graph (its sources, its attribution) are on the graph resource or are Statements about it, never repeated on each Statement. The section is on each Statement.
+One corpus graph, and one for each [holder of a view](#rules-and-views). Facts about a graph are on its resource or are Statements about it, never repeated on each Statement.

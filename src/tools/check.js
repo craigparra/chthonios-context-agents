@@ -474,6 +474,7 @@ async function check(values, files, io) {
   const claimIds = new Map();
   let unbounded = 0;
   let links = 0;
+  const oddLinks = [];
   let unplaced = 0;
   for (const [n, d] of stmts) {
     const s = d.spec ?? {};
@@ -484,12 +485,14 @@ async function check(values, files, io) {
     if (isStatus(s)) continue;
     if (isEvalLink(s)) {
       links++;
-      // A name that says what it links, or a number, can't be another link's.
-      const stem = `${s.subject?.name}-${s.predicate.name}-`;
-      const full = `${stem}${s.object?.name}`;
-      const short = m.name.toLowerCase().startsWith(stem.toLowerCase()) && /^[1-9]\d*$/.test(m.name.slice(stem.length));
-      if (!short && (m.name.toLowerCase() !== full.toLowerCase() || chars(full).length > NAME_LIMIT)) {
-        errors.push(`${label}: an evidence link's name is ${full}, or ${stem}<n> when that is over ${NAME_LIMIT} characters`);
+      // A name that says what it links can't be another link's. Any other might be, so see what the Chthonios server has.
+      const stem = `${s.subject?.name}-${s.predicate.name}-`.toLowerCase();
+      const name = m.name.toLowerCase();
+      if (name === `${stem}${s.object?.name}`.toLowerCase()) continue;
+      if (!name.startsWith(stem) || !/^[1-9]\d*$/.test(name.slice(stem.length))) oddLinks.push(m.name);
+      const stored = values.offline ? null : (await onServer(client, { namespace: m.namespace, apiVersion: CTX, kind: 'Statement', name: m.name }))?.spec;
+      if (stored && !['subject', 'predicate', 'object'].every((k) => isRef(stored[k]) && isRef(s[k]) && rkey(stored[k]) === rkey(s[k]))) {
+        errors.push(`${label}: this name is another link's on the Chthonios server, to ${isRef(stored.object) ? curieOf(stored.object) : pyRepr(stored.object)}`);
       }
       continue;
     }
@@ -526,6 +529,7 @@ async function check(values, files, io) {
     if (isRef(obj) && isRef(s.subject) && rkey(obj) === rkey(s.subject)) warnings.push(`${label}: subject and object are the same resource`);
   }
 
+  if (oddLinks.length) warnings.push(`${oddLinks.length} evidence ${oddLinks.length === 1 ? 'link is' : 'links are'} named neither <evidence>-supports-<target> nor <evidence>-supports-<n> (such as ${oddLinks[0]})`);
   if (unplaced) warnings.push(`${unplaced} ${unplaced === 1 ? 'Statement has' : 'Statements have'} no ${SOURCE} annotation, so nothing says which part of the document ${unplaced === 1 ? 'it comes' : 'they come'} from`);
 
   // One graph holds what the corpus asserts. Only reported claims need a graph of their own, attributed to the speaker.
